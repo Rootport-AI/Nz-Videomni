@@ -2662,6 +2662,31 @@ export const en = {
     /** Shown under the row while it is on: what the row does and its main-memory cost. */
     accelKeepTextConditioningNote:
       "Caches the conditioning the text encoder outputs and reuses it to speed up generation. 64GB or more of memory recommended (because the cache is kept in main memory. LTX: about 13 MB per entry; MiniMax H3: under 1 MB per entry for a prompt alone, several hundred MB with many references; held per clip in Chained)",
+    /** Acceleration (台帳 §1-303): "Text encoder combined read" — MiniMax H3
+     * only. The row is HIDDEN on the engines that publish `te_combined_read` in
+     * `unsupported_features` (LTX 2.3 / 2.5). */
+    accelTeCombinedReadLabel: "Text encoder combined read",
+    accelTeCombinedReadOn: "ON",
+    accelTeCombinedReadOff: "OFF",
+    /** Shown under the row while it is on, as the first of FOUR lines in ONE
+     * paragraph: this note, {@link accelTeCombinedReadNegative},
+     * {@link accelTeCombinedReadLongVideo} (red bold) followed by
+     * {@link accelTeCombinedReadLongVideoDetail} (plain), and
+     * {@link accelTeCombinedReadExperimental}. */
+    accelTeCombinedReadNote: "For a Chained job, the text encoder processes all clips together in one pass.",
+    /** Second line: the negative-prompt case, which applies to Single too. */
+    accelTeCombinedReadNegative:
+      "* In Single too, when there is a negative prompt, the text encoder's usual two passes are combined into one.",
+    /** First half of the third line, rendered as a red bold warning
+     * (`field-hint-error`, like the pi-H3 note). */
+    accelTeCombinedReadLongVideo: "* With a long reference video, generation may become slower.",
+    /** Second half of the third line, in plain type right after
+     * {@link accelTeCombinedReadLongVideo}. The English text carries its own
+     * leading space to separate it from the warning; the Japanese is written
+     * without any. */
+    accelTeCombinedReadLongVideoDetail: " (On an RTX 4070 Ti SUPER: reference videos of 8 seconds or longer)",
+    /** Fourth line. */
+    accelTeCombinedReadExperimental: "* Experimental: verified only on an RTX 4070 Ti SUPER.",
     /** §3-164 (2026-09-24): the Output group, right after Acceleration. */
     outputHeading: "Metadata output:",
     embedMp4MetadataLabel: "Write generation conditions into the generated mp4 as metadata",
@@ -4233,6 +4258,15 @@ export const ja: Strings = {
     accelKeepTextConditioningOff: "OFF",
     accelKeepTextConditioningNote:
       "テキストエンコーダーの出力する条件付けをキャッシュして使い回すことで、生成を高速化します。メモリ64GB以上推奨（※キャッシュをメインメモリに置くため。LTX は 1 件 約 13MB。MiniMax H3 はプロンプトだけなら 1 件 1MB 未満、参照素材が多いと 1 件で数百 MB。Chained ではクリップごとに持ちます）",
+    accelTeCombinedReadLabel: "テキストエンコーダーのまとめ読み",
+    accelTeCombinedReadOn: "ON",
+    accelTeCombinedReadOff: "OFF",
+    accelTeCombinedReadNote: "Chainedのテキストエンコーダーの処理を、全クリップまとめて1回で処理します。",
+    accelTeCombinedReadNegative:
+      "※Singleでもネガティブプロンプトがある場合、通常は2回あるテキストエンコーダーの処理を1回にまとめます。",
+    accelTeCombinedReadLongVideo: "※長い参照動画がある場合、生成が遅くなる可能性があります。",
+    accelTeCombinedReadLongVideoDetail: "（RTX 4070 ti SUPERの場合、8秒以上の参照動画）",
+    accelTeCombinedReadExperimental: "※実験的機能：RTX 4070 ti SUPERでのみ実機検証しています。",
     outputHeading: "メタデータ出力:",
     embedMp4MetadataLabel: "生成したmp4に生成条件をメタデータとして書き込む",
     embedMp4MetadataOn: "ON",

@@ -7415,6 +7415,7 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 
 - **Settings の「生成の高速化」の欄の、「テキストエンコーダーの条件付けのキャッシュ」の行のすぐ下に、行「テキストエンコーダーのまとめ読み」（英語は「Text encoder combined read」）を置きました。** ほかの行と同じ ON／OFF の 2 つのボタンで、既定は OFF です。ベースモデルが MiniMax H3 のときだけ出ます（LTX 2.3・2.5 は `unsupported_features` に `te_combined_read` を載せるので、行と説明をまとめて隠し、保存の値を OFF へ書き戻す）。
 - **ON のあいだだけ、行の下の 1 つの段落に、説明と注釈を出します**（注釈は改行して 2 行目）。日本語の文は、説明「プロンプトが複数あるとき（Chained の各クリップ・ネガティブプロンプト）、テキストエンコーダーの 1 回の読み込みでまとめて処理します。生成結果は変わりません。」、注釈「※実験的機能：RTX 4070 ti SUPERでのみ実機検証しています。」（注釈はオーナーの裁定の表記のまま）。英語は「When there is more than one prompt (each clip of a Chained job, a negative prompt), the text encoder processes them together in one load. The output does not change.」と「* Experimental: verified only on an RTX 4070 Ti SUPER.」です。
+  - 文言は §190 で改めました。
 - **ON のときだけ、要求に `te_combined_read: true` を載せます。** OFF のときは鍵を送らず、要求の本体は今までと同じです。
 - 動き・文言・条件の正本はバックエンド [`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) 裁定 115・§6.12 で、本節には写しません（文言の正本は `i18n/strings.ts`）。**本節は実装の形と、将来の改修者への注意（189.4）の正本です。**
 - 同じテーマで、エンジン・サーバー・MCP は別の担当が並行で変えています。本節は操作パネルだけです。
@@ -7463,3 +7464,34 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - バックエンドの自動テストと、開発機の GPU での確認の結果は、記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §244 です。
 - 操作パネルを作り直し（`scripts\build.ps1`）、AviUtl2 の実機と、配布用の写し（`AviUtl2-Plugin\NzVideomni.aux2`）に配置しました（`scripts\deploy.ps1`）。配布用の写しに、注釈の文言が入っていることを確かめました。
 - オーナーの実機での確認は未了です。確認の項目の正本は、バックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 の 1-305 です。
+
+## 190. テキストエンコーダーのまとめ読みの説明文を 4 行にする — 長い参照動画で遅くなりうることを、赤い太字で画面に出す（設計正本 §6.12。2026-11-29）
+
+### 190.1 結論
+
+- **Settings の「テキストエンコーダーのまとめ読み」の説明文を、4 行にしました。** 3 行目の前半（長い参照動画の注意）だけを赤い太字にしています。
+- **理由**: 長い参照動画があると、ON のほうが生成が遅くなりうることを、画面で伝えるためです（オーナーの指示。2026-11-29）。遅くなる条件の正本は、バックエンド [`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) §6.12 の「既知の限界」です。
+- 以前の説明にあった「生成結果は変わりません。」は、画面から消えました。機能の動きとして、生成結果が変わらないことは同じです。
+
+### 190.2 新しい文言
+
+文言の正本は `webui/src/i18n/strings.ts` です。日本語は、オーナーの指定の表記のままです（「RTX 4070 ti SUPER」の小文字の `ti` などを、そろえる直しをしないこと）。
+
+1. `accelTeCombinedReadNote`（差し替え）: 「Chainedのテキストエンコーダーの処理を、全クリップまとめて1回で処理します。」／「For a Chained job, the text encoder processes all clips together in one pass.」
+2. `accelTeCombinedReadNegative`（新規）: 「※Singleでもネガティブプロンプトがある場合、通常は2回あるテキストエンコーダーの処理を1回にまとめます。」／「* In Single too, when there is a negative prompt, the text encoder's usual two passes are combined into one.」
+3. 赤い太字の `accelTeCombinedReadLongVideo`（新規）: 「※長い参照動画がある場合、生成が遅くなる可能性があります。」／「* With a long reference video, generation may become slower.」。同じ行に、ふつうの文字の `accelTeCombinedReadLongVideoDetail`（新規）が続きます: 「（RTX 4070 ti SUPERの場合、8秒以上の参照動画）」／「 (On an RTX 4070 Ti SUPER: reference videos of 8 seconds or longer)」（英語は先頭に空白 1 つ）。
+4. `accelTeCombinedReadExperimental`（変えない）: 「※実験的機能：RTX 4070 ti SUPERでのみ実機検証しています。」／「* Experimental: verified only on an RTX 4070 Ti SUPER.」
+
+（各行は「日本語」／「英語」の順です。）
+
+### 190.3 作り
+
+- 4 行は 1 つの段落（`<p className="field-hint">`）に入れ、行のあいだを改行（`<br />` が 3 つ）で区切ります（§189.3 (a) と同じ理由）。
+- 赤い太字は、Fast VAE の行の pi-H3 の注意書きと同じ `<strong className="field-hint-error">` です。かっこ書きは、同じ行に、ふつうの文字で続けます。
+- **変えなかったもの**: 機能の動き・行の位置・既定の OFF・説明が ON のあいだだけ出ること・CSS。
+
+### 190.4 テストと配置
+
+- `shell/SettingsPanel.test.tsx` の、段落の形と文言の確かめを、新しい 4 行に合わせて直しました。
+- 操作パネルを作り直し、AviUtl2 の実機と配布用の写しに配置しました。
+- 実機での確認の項目の正本は、バックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 の 1-305 です。

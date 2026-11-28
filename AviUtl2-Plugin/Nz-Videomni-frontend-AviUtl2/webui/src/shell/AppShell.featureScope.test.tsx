@@ -822,8 +822,16 @@ describe("AppShell — base-model feature scope", () => {
     return screen.queryByRole("group", { name: /^Text encoder combined read$/ });
   }
 
+  // The note is the first line of a four-line paragraph (lines joined by <br />),
+  // so match the paragraph whose FIRST text node is exactly that line —
+  // `queryByText` alone would compare the paragraph's text nodes joined together.
   function teCombinedReadNote() {
-    return screen.queryByText(/^When there is more than one prompt \(each clip of a Chained job, a negative prompt\)/);
+    return screen.queryByText(
+      (_content, element) =>
+        element?.tagName === "P" &&
+        element.childNodes[0]?.nodeName === "#text" &&
+        element.childNodes[0]?.textContent === "For a Chained job, the text encoder processes all clips together in one pass.",
+    );
   }
 
   it("hides the Text encoder combined read row AND its note on LTX 2.3 and 2.5, and shows them on MiniMax H3", async () => {

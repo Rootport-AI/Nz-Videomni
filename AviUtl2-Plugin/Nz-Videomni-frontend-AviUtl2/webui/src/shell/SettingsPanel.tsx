@@ -895,9 +895,12 @@ export function SettingsPanel({
             shape as the conditioning-cache row above: two buttons, default OFF,
             note shown only while ON, hidden outright (row and note) on an
             engine whose `unsupported_features` name `te_combined_read` (LTX
-            2.3 / 2.5). The note and its "experimental" remark share ONE
-            paragraph, the remark on its own line (two paragraphs would open a
-            wide gap between them). */}
+            2.3 / 2.5). The explanation is FOUR lines in ONE paragraph,
+            separated by line breaks (separate paragraphs would open wide gaps
+            between them): the note, the negative-prompt remark, the
+            long-reference-video warning, and the "experimental" remark. Only
+            the first half of the third line is red bold (`field-hint-error`,
+            like the pi-H3 note above); its parenthetical stays plain. */}
         {!teCombinedReadUnsupported && (
           <>
             <div className="field">
@@ -922,6 +925,11 @@ export function SettingsPanel({
             {acceleration.teCombinedRead && (
               <p className="field-hint">
                 {strings.settings.accelTeCombinedReadNote}
+                <br />
+                {strings.settings.accelTeCombinedReadNegative}
+                <br />
+                <strong className="field-hint-error">{strings.settings.accelTeCombinedReadLongVideo}</strong>
+                {strings.settings.accelTeCombinedReadLongVideoDetail}
                 <br />
                 {strings.settings.accelTeCombinedReadExperimental}
               </p>

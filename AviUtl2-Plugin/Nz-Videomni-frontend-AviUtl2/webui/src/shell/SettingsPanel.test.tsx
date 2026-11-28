@@ -214,8 +214,11 @@ const KEEP_TEXT_CONDITIONING_LABEL = "Text encoder conditioning cache";
 const KEEP_TEXT_CONDITIONING_NOTE_EN =
   "Caches the conditioning the text encoder outputs and reuses it to speed up generation. 64GB or more of memory recommended (because the cache is kept in main memory. LTX: about 13 MB per entry; MiniMax H3: under 1 MB per entry for a prompt alone, several hundred MB with many references; held per clip in Chained)";
 const TE_COMBINED_READ_LABEL = "Text encoder combined read";
-const TE_COMBINED_READ_NOTE_EN =
-  "When there is more than one prompt (each clip of a Chained job, a negative prompt), the text encoder processes them together in one load. The output does not change.";
+const TE_COMBINED_READ_NOTE_EN = "For a Chained job, the text encoder processes all clips together in one pass.";
+const TE_COMBINED_READ_NEGATIVE_EN =
+  "* In Single too, when there is a negative prompt, the text encoder's usual two passes are combined into one.";
+const TE_COMBINED_READ_LONG_VIDEO_EN = "* With a long reference video, generation may become slower.";
+const TE_COMBINED_READ_LONG_VIDEO_DETAIL_EN = " (On an RTX 4070 Ti SUPER: reference videos of 8 seconds or longer)";
 const TE_COMBINED_READ_EXPERIMENTAL_EN = "* Experimental: verified only on an RTX 4070 Ti SUPER.";
 
 describe("SettingsPanel", () => {
@@ -975,17 +978,48 @@ describe("SettingsPanel", () => {
   });
 
   // 台帳 §1-303: "Text encoder combined read". Default OFF, note only while ON,
-  // no gate, ON persists. The note and the "experimental" remark share ONE
-  // paragraph, the remark on its own line.
-  /** The ON-only paragraph: one <p class="field-hint"> reading note, line
-   * break, remark — and no second paragraph. */
-  function expectTeCombinedReadParagraph(note: string, remark: string) {
-    const paragraph = screen.getByText((_content, element) => element?.tagName === "P" && element.textContent === `${note}${remark}`);
+  // no gate, ON persists. The explanation is FOUR lines in ONE paragraph; only
+  // the first half of the third line (the long-reference-video warning) is red
+  // bold, its parenthetical stays plain.
+  /** The ON-only paragraph: one <p class="field-hint"> reading note, BR,
+   * negative remark, BR, <strong> warning, plain detail, BR, experimental
+   * remark — and no second paragraph. */
+  function expectTeCombinedReadParagraph(lines: {
+    note: string;
+    negative: string;
+    longVideo: string;
+    longVideoDetail: string;
+    experimental: string;
+  }) {
+    const { note, negative, longVideo, longVideoDetail, experimental } = lines;
+    const paragraph = screen.getByText(
+      (_content, element) =>
+        element?.tagName === "P" &&
+        element.textContent === `${note}${negative}${longVideo}${longVideoDetail}${experimental}`,
+    );
+    expect(paragraph.tagName).toBe("P");
     expect(paragraph).toHaveClass("field-hint");
-    expect(paragraph.querySelectorAll("br")).toHaveLength(1);
+    expect(paragraph).not.toHaveClass("field-hint-error");
+    expect(paragraph.querySelectorAll("br")).toHaveLength(3);
+    const strongs = paragraph.querySelectorAll("strong");
+    expect(strongs).toHaveLength(1);
+    expect(strongs[0]).toHaveClass("field-hint-error");
+    expect(strongs[0]?.textContent).toBe(longVideo);
+    expect(paragraph.childNodes.length).toBe(8);
+    expect(paragraph.childNodes[0]?.nodeName).toBe("#text");
     expect(paragraph.childNodes[0]?.textContent).toBe(note);
     expect(paragraph.childNodes[1]?.nodeName).toBe("BR");
-    expect(paragraph.childNodes[2]?.textContent).toBe(remark);
+    expect(paragraph.childNodes[2]?.nodeName).toBe("#text");
+    expect(paragraph.childNodes[2]?.textContent).toBe(negative);
+    expect(paragraph.childNodes[3]?.nodeName).toBe("BR");
+    expect(paragraph.childNodes[4]).toBe(strongs[0]);
+    // The parenthetical is a plain text node OUTSIDE the <strong>.
+    expect(paragraph.childNodes[5]?.nodeName).toBe("#text");
+    expect(paragraph.childNodes[5]?.textContent).toBe(longVideoDetail);
+    expect(strongs[0]?.textContent).not.toContain(longVideoDetail);
+    expect(paragraph.childNodes[6]?.nodeName).toBe("BR");
+    expect(paragraph.childNodes[7]?.nodeName).toBe("#text");
+    expect(paragraph.childNodes[7]?.textContent).toBe(experimental);
   }
 
   it("Text encoder combined read sits right under the conditioning cache, defaults to OFF without its note; ON shows note and remark in one paragraph and persists", async () => {
@@ -1006,7 +1040,13 @@ describe("SettingsPanel", () => {
     await waitFor(() => {
       expect(row.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
     });
-    expectTeCombinedReadParagraph(TE_COMBINED_READ_NOTE_EN, TE_COMBINED_READ_EXPERIMENTAL_EN);
+    expectTeCombinedReadParagraph({
+      note: TE_COMBINED_READ_NOTE_EN,
+      negative: TE_COMBINED_READ_NEGATIVE_EN,
+      longVideo: TE_COMBINED_READ_LONG_VIDEO_EN,
+      longVideoDetail: TE_COMBINED_READ_LONG_VIDEO_DETAIL_EN,
+      experimental: TE_COMBINED_READ_EXPERIMENTAL_EN,
+    });
     await waitFor(() => {
       expect(readStoredAcceleration().teCombinedRead).toBe(true);
     });
@@ -1018,6 +1058,9 @@ describe("SettingsPanel", () => {
       expect(row.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
     });
     expect(screen.queryByText(TE_COMBINED_READ_NOTE_EN, { exact: false })).not.toBeInTheDocument();
+    expect(screen.queryByText(TE_COMBINED_READ_NEGATIVE_EN, { exact: false })).not.toBeInTheDocument();
+    expect(screen.queryByText(TE_COMBINED_READ_LONG_VIDEO_EN, { exact: false })).not.toBeInTheDocument();
+    expect(screen.queryByText(TE_COMBINED_READ_EXPERIMENTAL_EN, { exact: false })).not.toBeInTheDocument();
     expect(readStoredAcceleration().teCombinedRead).toBe(false);
   });
 
@@ -1030,10 +1073,13 @@ describe("SettingsPanel", () => {
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     const row = within(screen.getByRole("group", { name: "テキストエンコーダーのまとめ読み" }));
     expect(row.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
-    expectTeCombinedReadParagraph(
-      "プロンプトが複数あるとき（Chained の各クリップ・ネガティブプロンプト）、テキストエンコーダーの 1 回の読み込みでまとめて処理します。生成結果は変わりません。",
-      "※実験的機能：RTX 4070 ti SUPERでのみ実機検証しています。",
-    );
+    expectTeCombinedReadParagraph({
+      note: "Chainedのテキストエンコーダーの処理を、全クリップまとめて1回で処理します。",
+      negative: "※Singleでもネガティブプロンプトがある場合、通常は2回あるテキストエンコーダーの処理を1回にまとめます。",
+      longVideo: "※長い参照動画がある場合、生成が遅くなる可能性があります。",
+      longVideoDetail: "（RTX 4070 ti SUPERの場合、8秒以上の参照動画）",
+      experimental: "※実験的機能：RTX 4070 ti SUPERでのみ実機検証しています。",
+    });
   });
 
   // Ruling 107 (2026-11-23) / Sol-H3-VAE (2026-11-24): the "Fast VAE" row.

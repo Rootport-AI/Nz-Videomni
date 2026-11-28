@@ -2668,10 +2668,24 @@ export const en = {
     accelTeCombinedReadLabel: "Text encoder combined read",
     accelTeCombinedReadOn: "ON",
     accelTeCombinedReadOff: "OFF",
-    /** Shown under the row while it is on, in ONE paragraph with
-     * {@link accelTeCombinedReadExperimental} on the next line. */
-    accelTeCombinedReadNote:
-      "When there is more than one prompt (each clip of a Chained job, a negative prompt), the text encoder processes them together in one load. The output does not change.",
+    /** Shown under the row while it is on, as the first of FOUR lines in ONE
+     * paragraph: this note, {@link accelTeCombinedReadNegative},
+     * {@link accelTeCombinedReadLongVideo} (red bold) followed by
+     * {@link accelTeCombinedReadLongVideoDetail} (plain), and
+     * {@link accelTeCombinedReadExperimental}. */
+    accelTeCombinedReadNote: "For a Chained job, the text encoder processes all clips together in one pass.",
+    /** Second line: the negative-prompt case, which applies to Single too. */
+    accelTeCombinedReadNegative:
+      "* In Single too, when there is a negative prompt, the text encoder's usual two passes are combined into one.",
+    /** First half of the third line, rendered as a red bold warning
+     * (`field-hint-error`, like the pi-H3 note). */
+    accelTeCombinedReadLongVideo: "* With a long reference video, generation may become slower.",
+    /** Second half of the third line, in plain type right after
+     * {@link accelTeCombinedReadLongVideo}. The English text carries its own
+     * leading space to separate it from the warning; the Japanese is written
+     * without any. */
+    accelTeCombinedReadLongVideoDetail: " (On an RTX 4070 Ti SUPER: reference videos of 8 seconds or longer)",
+    /** Fourth line. */
     accelTeCombinedReadExperimental: "* Experimental: verified only on an RTX 4070 Ti SUPER.",
     /** §3-164 (2026-09-24): the Output group, right after Acceleration. */
     outputHeading: "Metadata output:",
@@ -4247,8 +4261,11 @@ export const ja: Strings = {
     accelTeCombinedReadLabel: "テキストエンコーダーのまとめ読み",
     accelTeCombinedReadOn: "ON",
     accelTeCombinedReadOff: "OFF",
-    accelTeCombinedReadNote:
-      "プロンプトが複数あるとき（Chained の各クリップ・ネガティブプロンプト）、テキストエンコーダーの 1 回の読み込みでまとめて処理します。生成結果は変わりません。",
+    accelTeCombinedReadNote: "Chainedのテキストエンコーダーの処理を、全クリップまとめて1回で処理します。",
+    accelTeCombinedReadNegative:
+      "※Singleでもネガティブプロンプトがある場合、通常は2回あるテキストエンコーダーの処理を1回にまとめます。",
+    accelTeCombinedReadLongVideo: "※長い参照動画がある場合、生成が遅くなる可能性があります。",
+    accelTeCombinedReadLongVideoDetail: "（RTX 4070 ti SUPERの場合、8秒以上の参照動画）",
     accelTeCombinedReadExperimental: "※実験的機能：RTX 4070 ti SUPERでのみ実機検証しています。",
     outputHeading: "メタデータ出力:",
     embedMp4MetadataLabel: "生成したmp4に生成条件をメタデータとして書き込む",

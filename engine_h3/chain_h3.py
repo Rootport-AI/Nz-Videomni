@@ -509,8 +509,9 @@ def run_chain_h3(
     retake = spec.retake
     retake_runtime: dict = {}
     # te_combined_read (台帳 1-303 方向 B): the later clips' text encoder inputs while clip 0's
-    # encode runs, and the conditioning it made for them, each let go at its clip's turn; held
-    # here only (never on ``pipe``), emptied in the ``finally``.
+    # encode runs, and the conditioning it made for them, the inputs let go after clip 0's
+    # encode, each conditioning at its clip's turn; held here only (never on ``pipe``), emptied
+    # in the ``finally``.
     te_others: list = []
     te_prepared: list = []
     combined = bool(base.te_combined_read)

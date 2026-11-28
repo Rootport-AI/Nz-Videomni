@@ -843,7 +843,7 @@ export interface AccelerationRequestFields {
 }
 
 /**
- * The seven acceleration settings as they would EFFECTIVELY run, expressed in
+ * The acceleration settings as they would EFFECTIVELY run, expressed in
  * the SERVER's own vocabulary (the request field names) — every key always
  * present, so it can be matched key-by-key against a served
  * `AppLimits.comfort_budgets` row's `requires` map (2026-08-31,

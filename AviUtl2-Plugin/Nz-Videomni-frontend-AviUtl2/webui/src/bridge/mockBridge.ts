@@ -538,14 +538,14 @@ const MOCK_UNSUPPORTED_FEATURES: Record<string, readonly string[]> = {
     // `sol_vae`, as in the server's REJECT_TABLE. Hides the Settings row; the
     // chain refusal has its `MOCK_CHAIN_FEATURE_FIELDS` row below.
     "spark_h3",
-    // 台帳 §1-297: `keep_reference_latents` likewise — last, after `spark_h3` as
-    // in the server's REJECT_TABLE. Hides the Settings row; the chain refusal
-    // has its `MOCK_CHAIN_FEATURE_FIELDS` row below.
+    // 台帳 §1-297: `keep_reference_latents` likewise — after `spark_h3` as in
+    // the server's REJECT_TABLE. Hides the Settings row; the chain refusal has
+    // its `MOCK_CHAIN_FEATURE_FIELDS` row below.
     "keep_reference_latents",
     // 台帳 §1-299: `keep_text_conditioning` is NOT listed — LTX takes it (1-298
     // listed it; 1-299 lets LTX 2.3 / 2.5 use the cache).
     // 台帳 §1-303: `te_combined_read` (MiniMax H3's text encoder combined read)
-    // likewise — last, after `keep_reference_latents` as in the server's
+    // is listed — last, after `keep_reference_latents`, as in the server's
     // REJECT_TABLE. Hides the Settings row; the chain refusal has its
     // `MOCK_CHAIN_FEATURE_FIELDS` row below.
     "te_combined_read",

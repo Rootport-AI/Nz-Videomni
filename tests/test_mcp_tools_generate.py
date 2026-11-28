@@ -3076,7 +3076,7 @@ def test_keep_text_conditioning_sent_only_when_true():
 _SPARK_KEYS = ("spark_h3", "spark_h3_topk_ratio", "spark_h3_full_steps")
 
 
-def test_both_tools_expose_the_spark_h3_arguments_last_with_the_server_defaults():
+def test_both_tools_expose_the_spark_h3_arguments_with_the_server_defaults():
     from api.models import GenerateChainRequest, GenerateRequest
 
     async def _run():

@@ -1022,7 +1022,7 @@ describe("SettingsPanel", () => {
     expect(paragraph.childNodes[7]?.textContent).toBe(experimental);
   }
 
-  it("Text encoder combined read sits right under the conditioning cache, defaults to OFF without its note; ON shows note and remark in one paragraph and persists", async () => {
+  it("Text encoder combined read sits right under the conditioning cache, defaults to OFF without its note; ON shows the four lines in one paragraph and persists", async () => {
     const bridge = createMockBridge({ delayMs: 0, baseUrl: "http://127.0.0.1:18620" });
     const user = userEvent.setup();
     renderPanel(bridge);

@@ -27,15 +27,15 @@ inside Hugging Face's ``Qwen3VLModel.forward``, which is used unmodified.
 
 Direct read (Docs/MINIMAX_H3_DESIGN.md §4)
 ------------------------------------------
-The encoder runs ONE forward per job (one prompt, no CFG), so no layer is
-worth keeping in main memory. ``load`` only builds the model on meta (and the
+The encoder runs ONE forward per prompt, so no layer is worth keeping in main
+memory. ``load`` only builds the model on meta (and the
 tokenizer); ``encode`` reads the embedding table (and, for I2V, the vision
 tower) onto the GPU, then runs the
 unmodified Hugging Face ``forward`` with a pre-hook on every decoder layer that
 reads that layer's tensors from the file onto the GPU right before its forward,
 and a hook that drops them back to meta right after. The layer loop itself is
 HF's (the vision path's DeepStack injection and 3-axis positions live inside
-it), so nothing of it is rewritten here. The tensors keep the file's dtypes and
+it), so ``encode`` rewrites none of it. The tensors keep the file's dtypes and
 the forward is the same code on the same device, so reading the weights this
 way does not change the hidden state (VERIFICATION_LOG §166, 2a-G2). The CPU
 side never holds more than one tensor of a layer, of the embedding table or of
@@ -54,10 +54,11 @@ through ONE read of the weights, and runs its own layer loop instead of HF's
 ``forward``: each decoder layer is read once, every prompt's hidden state goes
 through it, one prompt at a time, and the layer is dropped. The loop copies,
 call for call, what ``Qwen3VLModel.forward`` / ``Qwen3VLTextModel.forward`` do
-for one prompt (the embeddings, one vision call per prompt, the scatter, the
-positions, the layer calls, DeepStack after the first layers, no final norm),
-so each prompt's output is ``encode``'s for it bit for bit (VERIFICATION_LOG
-§241). The waiting prompts' states stay in main memory between their turns.
+for one prompt (the embeddings, one vision call per distinct vision input, the
+scatter, the positions, the layer calls, DeepStack after the first layers, no
+final norm), so each prompt's output is ``encode``'s for it bit for bit
+(VERIFICATION_LOG §244). The waiting prompts' states stay in main memory
+between their turns.
 
 Prompts whose reference part (the rows in front of the prompt: the labels and
 the vision blocks) is the same share it (:func:`share_groups`): the reference

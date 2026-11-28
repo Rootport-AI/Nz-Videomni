@@ -65,7 +65,7 @@ LTX では ``True`` が 422。``submit_chain`` には出さない（H3 の連結
 LTX 2.3・LTX 2.5 で使える。
 
 ``spark_h3``（MiniMax H3 の高速化 Spark-H3。真偽値）と、その 2 つの数
-``spark_h3_topk_ratio``・``spark_h3_full_steps`` は引数の並びのいちばん後ろに置き、
+``spark_h3_topk_ratio``・``spark_h3_full_steps`` は ``te_combined_read`` の前に置き、
 ``spark_h3`` が ``True`` のときだけ 3 つをまとめて送る（``False`` ならどれも送らない）。
 範囲の検査はサーバーの 422 に任せる。LTX では ``True`` が 422。使えない環境・
 ステップが足りない・短い動画では、サーバーが Spark-H3 なしで完走させ、

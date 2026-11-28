@@ -7463,7 +7463,7 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - 操作パネルの試験の全件は、213 ファイル・4,234 件がすべて合格しました（件数は、試験を回した担当の報告による）。
 - バックエンドの自動テストと、開発機の GPU での確認の結果は、記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §244 です。
 - 操作パネルを作り直し（`scripts\build.ps1`）、AviUtl2 の実機と、配布用の写し（`AviUtl2-Plugin\NzVideomni.aux2`）に配置しました（`scripts\deploy.ps1`）。配布用の写しに、注釈の文言が入っていることを確かめました。
-- オーナーの実機での確認は未了です。確認の項目の正本は、バックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 の 1-305 です。
+- オーナーの実機での確認は未了です。確認の項目の正本は、バックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 の 1-305 です。（その後、合格しました。§190.4）
 
 ## 190. テキストエンコーダーのまとめ読みの説明文を 4 行にする — 長い参照動画で遅くなりうることを、赤い太字で画面に出す（設計正本 §6.12。2026-11-29）
 
@@ -7494,4 +7494,4 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 
 - `shell/SettingsPanel.test.tsx` の、段落の形と文言の確かめを、新しい 4 行に合わせて直しました。
 - 操作パネルを作り直し、AviUtl2 の実機と配布用の写しに配置しました。
-- 実機での確認の項目の正本は、バックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 の 1-305 です。
+- オーナーの実機での確認で、改めた 4 行の見え方は合格しました（2026-11-29。§189 の分を含め、結果の正本は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §244.9、完了の記録はバックエンドの [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 1-305）。

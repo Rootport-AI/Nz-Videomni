@@ -21,33 +21,6 @@
 - **判断材料**: 暫定の線の値は快適上限表 [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §1.1、概算の前提と印の位置は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §222、概算と実機 1 点（1280×768×73）との照合は同 §221.9。線の決まり（実測で快適だった最も大きい総行数にちょうど置く）は快適上限表 §17.5 と設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 94。
 - **出典**: オーナー裁定 2026-11-22（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 105・裁定 106）。
 
-## 2. 実装済み・ユーザーのテスト待ち
-
-実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。各項目は「何を操作して確認するか → どうなれば合格か」のチェックリストで書く。全項目が合格して空になったら、本節は見出しごと削除する。
-
-### 1-294. MiniMax H3 の pi-H3 の段 4（Gradio・MCP・インストーラーでの取得の確認・文書・台帳）（起票：2026-11-23）
-
-- **概要**: Gradio の Settings に pi-H3 の切り替え（Generate タブの単発だけ）、MCP の `submit_generate`・`submit_chain` に引数 `pi_h3`、インストーラーに pi-H3 の案内を足した（dev の `0917e48a`・`941860c4`・`afb1f11d`・`9ab8cc56`）。機械の確認、MCP の実機の確認、Gradio の実機での確認、アプリの試験の全件は済み、main へ取り込んだ。残るのは、オーナーが後日、検証用の別の機械で行うインストーラーの確認だけ（オーナー指示 2026-11-23）。Sol-H3-VAE（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-295。2026-11-24 にクローズ）の重みの取得の確認も、ここにまとめた。
-- **これからすること**: 検証用の別の機械で、1-301 の「検証用の別の機械」の一覧を行う（本項の分も、そこに入っている）。本項は、その一覧の次の 3 つが合格したら閉じる——「インストーラー」の表の `pi_h3_4steps`・`pi_h3_2steps`・`h3_sol_vae` の 3 行が `PASS`、「生成 1 本目」の mp4 info に `"sol_vae_used": "on"`、「生成 2 本目」の mp4 info に `pi_h3_used` の欄。合格したら、本項を [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) へ移す。
-- **出典**: 作りと採った選択は設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.7 の「Gradio と MCP（段 4）」、裁定は同 裁定 107、機械の確認と実機の確認の結果は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §227。段 3 までは [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-293。Sol-H3-VAE の重みと取得は設計正本 §6.8 の「重みと取得」、裁定は同 裁定 108 ⑪。実機確認の項目の正本は 1-301 の「検証用の別の機械」。
-
-### 1-301. MiniMax H3 の Spark-H3（注意の計算を間引く高速化）の実機での確認（起票：2026-11-26）
-
-- **概要**: Spark-H3 を、エンジン・サーバー・インストーラー・操作パネル・Gradio・MCP に足した。開発機の GPU での確認と、オーナーの開発機での実機の確認は済み、main へ取り込んだ（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §239）。残るのは、オーナーが後日、検証用の別の機械で行う確認だけ（オーナー指示 2026-11-26）。
-- **これからすること**: 検証用の別の機械で、下の確認を行う。合格したら、本項と 1-294 を [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) へ移し、README の Spark-H3 の対応 GPU の RTX 30 シリーズを「確認済み」に直す。1-294 に当たるのは「インストーラー」「生成 1 本目」「生成 2 本目」の各項（どの欄を見るかは 1-294）。
-- **出典**: 作りは設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.11、裁定は同 裁定 113、実験の数値は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §238。一覧から外した項目と、それを固定しているテスト・確認の対応は記録簿 §239.9、Spark-H3 ありの組み合わせの機械の確認は同 §239.10、開発機での実機の確認の結果は同 §239.11。本節が実機確認の項目の正本（1-294 の分を含む）。
-- 結果の見方: 「mp4 info」は、できた mp4 を Toolbox の mp4 info に落としたときの表示。`unbuffered_read` と `te_prefetch` は、単発では `h3` → `phases` → `encode` → `te` の中にある。
-
-#### 検証用の別の機械（RTX 30 シリーズ。インストーラー 1 回と生成 2 本。1-294 を兼ねる。`unbuffered_read` と `te_prefetch` の欄も、ここで見る）
-
-前提: その機械で、main を取り込み（`git pull`）、`setup.bat` を済ませておく。pi-H3 と Sol-H3-VAE のファイルが無い機械なら、インストーラーがこの実行で取得する（すでにある機械では、表はそのファイルを見る）。時間は、その機械の生成の速さと取得するファイルの量によるので、見積もっていない。
-
-- [ ] **インストーラー**: `install-MiniMaxH3.bat` を実行する → Spark-H3 の段に「GPU の系統: 8.6（sm86）」と「Spark-H3 の部品を入れました（…）」の行が出る。最後の表で、`pi_h3_4steps`・`pi_h3_2steps`・`h3_sol_vae` の 3 行が `PASS`。
-- [ ] **生成 1 本目**（Sol と Spark-H3）: 操作パネルの Single で、Turbo LoRA の 4 ステップ・Spark-H3 あり（割合 20%・フル演算するステップ数 1）・Fast VAE を Sol・大きさ 1280×768・フレーム数 56 以上・今まで使っていないプロンプトで生成する → 完走し、絵と音が崩れていない。mp4 info に `"spark_h3_used": "on"`・`"sol_vae_used": "on"`・`"unbuffered_read": "on"`・`"te_prefetch": "on"` がある。
-- [ ] **生成 2 本目**（pi-H3 と Spark-H3）: Turbo LoRA を外し、Fast VAE を pi-H3_4s に替えて、ほかは 1 本目と同じで生成する → 完走し、絵と音が崩れていない。mp4 info に `"spark_h3_used": "on"` と `pi_h3_used` の欄がある。
-- 補足: プロンプトを今まで使っていないものにするのは、テキストエンコーダーの条件付けのキャッシュが on で、プロンプトが前回と同じだと、テキストエンコーダーの段が省かれて `unbuffered_read`・`te_prefetch` の欄が出ないため。2 本目で Turbo LoRA を外すのは、pi-H3 と Turbo LoRA の併用が非推奨（設計正本 裁定 107）のため。
-- 補足: 生成が完走したのに、`spark_h3_used`・`sol_vae_used`・`unbuffered_read`・`te_prefetch` のどれかが `"on"` でなかった場合（`"on->off"` など）は、その欄の値と、理由の欄（`reason`・`unbuffered_read_reason`・`te_prefetch_reason`）の文を監督に伝える（使えない環境で今までの動きに戻るのは作りのとおりなので、理由を見て判断する）。
-
 ## 3. 将来の研究課題
 
 調査・検討段階の大きめのテーマ。着手時期は未定。欠番の対応は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)冒頭を参照。
@@ -177,7 +150,7 @@
   - (g) `webui/src/modes/batch/buildA2vChainPayload.ts` の `A2vChainPayload` の注釈が、生成の高速化の欄を「6 つ」とし「`accelerationRequestFields` が出す欄は全部ここに要る（無いと型検査で落ちる）」と書くが、その関数は `vram16_mode`・`embed_mp4_metadata`・`pi_h3` も出し、ここに無くても型検査は通る。
   - (h) Gradio の Settings の pi-H3 の注意書きが、赤い太字で表示されない（文言は正しい。オーナーの実機での確認 2026-11-23 で、オーナーは合格扱いとした。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §227.11）。部品（`gradio_ui/ui.py` の `gr.Markdown`）にはクラス `pi-h3-warning` を付けてあり、`gradio_ui/styles.py` に同じ名前の定義（赤の文字色と太字）がある。
   - (a)・(b) の事実と場所は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11（1 と 2）。
-- **前提**: (a)・(b) は 1-279 の敵対的レビューで見つかり（記録簿 §206.6 の提-3）、コードの読解で確かめました。(c) は 1-124 の実装で見つかりました。(d) は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-292 の、(e)〜(g) は同 1-293 の実装で、(h) は台帳 §1-294 のオーナーの実機での確認で見つけたものです。どれも実害の観測はありません。
+- **前提**: (a)・(b) は 1-279 の敵対的レビューで見つかり（記録簿 §206.6 の提-3）、コードの読解で確かめました。(c) は 1-124 の実装で見つかりました。(d) は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-292 の、(e)〜(g) は同 1-293 の実装で、(h) は同 1-294 のオーナーの実機での確認で見つけたものです。どれも実害の観測はありません。
 - **留意**: 直すときは 1-279 の原則「終端の状態は後片付けの後に最後に書く」（記録簿 §206.4・§206.5）に揃える。新しい件が見つかったら本項に足し、別番号を立てません。
 - **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11。
 
@@ -189,7 +162,7 @@
   - MiniMax H3 の pi-H3 の Retake で、冒頭と末尾の凍結部分に、ちらつくブロックノイズが出た（オーナーの実機での確認 2026-11-23。裁定は「今回は直さず記録する」）。事実と関連の記録は設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.7 の「知られている性質」。原因は調べていません。
   - MiniMax H3 のサーバーのログで、テキストエンコーダーの段（encode）の進捗が「6/5」「5/4」のように、番号が総数を超えて表示される（オーナーが以前から見ていた症状で、実害が少ないため放置していた。オーナー指示 2026-11-25）。単発（`generate text encode`）は「3/5 → 4/5 → 5/5 → 6/5」や「3/4 → 4/4 → 5/4」、連結（`chain text encode`）は「3/4 → 4/4 → 5/4」と、段の最後の行だけが総数を 1 超えます（段の最初の行は「1/N」で、0 ではなく 1 から始まります）。キャッシュの ON／OFF にかかわらず出ており（1-298 の GPU での確認のログ `Docs/Outputs-archive/h3-tecache-gates-2026-11-25/logs/server.stderr.log` の単発の 6/5 と連結の 5/4、`Docs/Outputs-archive/h3-refcache-gates-2026-11-24/logs/server.console.excerpt.log` の 1-297 の確認の 5/4）、1-298 の変更で起きたものではありません。判断材料として、番号と総数を出している場所は、worker 側が `engine_h3/pipeline_h3.py` の `_encode`（`self._progress("encode", index, total)`。総数は `encode_steps`）、ログの行を組み立てる側が `services/engines/ltx/adapter.py` の `_log_stage_progress` を呼ぶ手前（`done = idx if is_step else idx + 1`。`encode` は `_STEP_STAGES` に入っていないので `idx + 1` の側を通る）です。worker 側の最後の呼び出し（`self._progress("encode", 3 + int(has_neg), total)` など）は番号に総数と同じ値を渡すので、`+ 1` された行が総数を超える、というところまでは読み取れましたが、原因としては確かめていません（原因は未調査）。実害の範囲: `encode` の段の進捗の番号は、操作パネルの進捗の帯の位置の計算に使われていません（`_progress_frac` は `encode` で番号を読まない。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §235.3 の棚卸し）。ログの見た目だけの症状です。
   - ベースモデルを切り替えて戻すと、戻った側の重みの選択が `default` になる（設計の文書の記述と、仕様書・実装が食い違っている）。`POST /pipeline/load` を `base_model` だけ指定して呼ぶと、切り替え先の選択は全部のカテゴリが `default` から始まります（`api/pipeline.py` の `carried = pm.active_models if not base_changed else {}` と、その次の `effective` の行）。読み込みが成功すると、その選択が状態ファイル（`state.json`）のそのベースモデルの欄に書かれ（`services/pipeline_manager.py` の `_remember` → `services/runtime_state.py` の `save`）、前に選んでいた名前は上書きされます。仕様書 [`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.1 の呼び方の表の「`base_model` のみ」の行は、実装と同じことを書いています。一方、設計 [`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §6.3 は「2 回目以降は、`state.json` が覚えている、そのベースモデルで最後に使った組み合わせ」と書いており、`webui/src/shell/useBaseModels.ts` のベースモデルの切り替えの所のコメントと、`services/runtime_state.py` の `save` の説明文も、覚えている選択が戻る前提で書いてあります。覚えている選択が実際に使われるのは、サーバーの起動のときだけです（`api/context.py` の `_restore_selection`）。操作パネルのヘッダーのベースモデルの切り替えは、選択を空にしてベースモデルだけを送るので（`useBaseModels.ts` の `client.loadPipeline({}, id)`）、コードの上では同じ動きになります（実機では未確認）。観測は、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-299 の GPU での確認で、MCP の `load_pipeline` を `base_model` だけで呼んで MiniMax H3 へ戻したとき、H3 の変換器の選択が `default` になったこと（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §236）。**決めること**: 実装を設計 §6.3（覚えている選択へ戻す）に寄せるか、文書を仕様書（`default` から始まる）に寄せるか。オーナーの判断が要ります。
-  - MiniMax H3 で、ワーカーが立ち上がって最初のジョブのテキストエンコーダーの段に、読み込みと計算の外の約 13 秒が乗ることがある。オーナーが操作パネルで流した連結 2 本（2026-11-26。どちらも、記録の上では立ち上がって最初のジョブ）のうち 1 本で観測し、もう 1 本では起きませんでした。数字は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §240.9。過去の記録にも「起動して最初のジョブでだけ、段が 14〜18 秒長い」という観測があります（調査ノート [`H3_TE_READ_NOTES.md`](H3_TE_READ_NOTES.md) §3）が、同じものかは確かめていません。原因は確かめていません。
+  - MiniMax H3 で、ワーカーが立ち上がって最初のジョブのテキストエンコーダーの段に、読み込みと計算の外の約 13 秒が乗ることがある。オーナーが操作パネルで流した連結 2 本（2026-11-26。どちらも、記録の上では立ち上がって最初のジョブ）のうち 1 本で観測し、もう 1 本では起きませんでした。数字は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §240.9。過去の記録にも「起動して最初のジョブでだけ、段が 14〜18 秒長い」という観測があります（調査ノート [`H3_TE_READ_NOTES.md`](H3_TE_READ_NOTES.md) §3）が、同じものかは確かめていません。原因は確かめていません。オーナーの見解（2026-11-29）: resident transformerの構築などの影響で、初回生成時には生成が遅くなることがある。着手する際は、そのような自然な挙動との切り分けから。
 - **前提**: 症状は門の台本（一時サーバーと MCP の stdio クライアント）で繰り返し観測しました。操作パネルや Gradio で同じ症状が出るかは未確認です。
 - **留意**: 調べるときは仮説を立てて順番に潰す（先行の設計変更へ跳ばない）。新しい件が見つかったら本項に足し、別番号を立てません。
 - **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11。

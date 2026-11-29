@@ -25977,6 +25977,7 @@ VRAM の山（MiB。割り当て／予約）:
 
 - **main へのマージ**: dev を main へマージ済みです（`--no-ff`。2026-11-23）。取り込みの前に、dev と main のプッシュ分の個人情報の確認も通っています。ハッシュは git の履歴を正とします。
 - **台帳の扱い**: オーナーの指示（「インストーラーの確認は後日行うので、クローズの処理に進んでほしい。」）を受け、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §1-294 は、残ったインストーラーの確認の項目だけを持って、同じ番号のまま §2 に残しました。インストーラーの確認が済んだら、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) へ移します（main へ取り込んだあとにサブ検証機で確かめる項目を残した [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-283 の前例と同じ扱い）。
+- （その後、検証用の別の機械での確認に合格し、1-294 はクローズしました。§239.12）
 
 ## 228. MiniMax H3 の高速な復号器 Sol-H3-VAE を、製品のコードを変えずに動かした実験（2026-11-23）
 
@@ -28159,6 +28160,35 @@ LTX 2.3 の記録には段の秒数が無いので、ワーカーのログの、
 
 - 「文言」は、文言を直した操作パネルを開発機の AviUtl2 に配置したあと（フロントエンド `Docs/DEVLOG.md` §188.4）に見ました。
 - オーナーは、1 本目のテキストエンコーダーの段（240.9）が再び長くなるかを見るために、同じ形の連結をさらに 2 本流しました。その記録は 240.9 です。
+- 検証用の別の機械での確認は、239.12 です。
+
+### 239.12 検証用の別の機械での確認と、クローズ（2026-11-29）
+
+- **結論を先に**: 台帳 1-301 の「検証用の別の機械」（RTX 30 シリーズ。GPU の系統 8.6〔sm86〕）の 3 項目は、すべて合格しました（オーナーの確認 2026-11-29）。1-301 が兼ねていた 1-294（pi-H3 と Sol-H3-VAE のインストーラーでの取得）の 3 つ——インストーラーの表の `pi_h3_4steps`・`pi_h3_2steps`・`h3_sol_vae` の 3 行が `PASS`、生成 1 本目の `sol_vae_used` が `"on"`、生成 2 本目に `pi_h3_used` の欄——も合格です。台帳 1-301 と 1-294 を [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) へ移し、README の Spark-H3 の対応 GPU の RTX 30 シリーズを「確認済み」に直しました。
+- 項目の文は、台帳から消えたので、ここに要約して残します。記録の値の根拠は、オーナーが渡した、そのジョブの記録（`metadata.json`）です。その機械のものなので、このリポジトリの `outputs\` にはありません。
+
+| 項目 | 何を見て合格としたか | 結果 |
+|---|---|---|
+| インストーラー | `install-MiniMaxH3.bat` を実行して、Spark-H3 の段に「GPU の系統: 8.6（sm86）」と「Spark-H3 の部品を入れました（…）」の行が出る。最後の表で、`pi_h3_4steps`・`pi_h3_2steps`・`h3_sol_vae` の 3 行が `PASS` | 合格 |
+| 生成 1 本目（Sol と Spark-H3） | 完走し、絵と音が崩れていない（オーナーの判定）。記録に `spark_h3_used`・`sol_vae_used`・`unbuffered_read`・`te_prefetch` がどれも `"on"` | 合格 |
+| 生成 2 本目（pi-H3 と Spark-H3） | 完走し、絵と音が崩れていない（オーナーの判定）。記録に `spark_h3_used` が `"on"` と、`pi_h3_used` の欄 | 合格 |
+
+**生成の条件**（2 本に共通）: MiniMax H3・単発・文字だけのプロンプト（38 トークン。2 本とも同じ文）・1280×768・124 フレーム・4 ステップ・Spark-H3 あり（割合 0.2・フル演算するステップ数 1）・VRAM 16GB mode on・テキストエンコーダーのまとめ読み on・条件付けのキャッシュ on。1 本目は Turbo LoRA（強さ 0.8）と Fast VAE の Sol、2 本目は Turbo LoRA なしで `pi_h3` が `"4steps"`（Sol は off）です。
+
+| 欄 | 1 本目（`4e0113eb-39f9-4271-bc76-5bd5bbccddf6`） | 2 本目（`19a403cd-c7cb-46f3-b8ac-19726d18c58c`） |
+|---|---|---|
+| Spark-H3 | `spark_h3_used` `"on"`（`sparse_evaluations` 3・`kernel_calls` 1050・`kitchen_version` `0.2.37+spark.h3.sm86.cu130.1`・`backend` `comfy-kitchen-spark-global`） | `spark_h3_used` `"on"`（`sparse_evaluations` 3） |
+| 復号 | `sol_vae_used` `"on"` | `pi_h3_used` `"4steps"`（`vae_source` `"dwd"`） |
+| テキストエンコーダー | `unbuffered_read` `"on"`・`te_prefetch` `"on"`・`te_cache.positive` `"miss"` | `te_cache.positive` `"hit"`（段は省かれた） |
+| 段の秒（encode／denoise／decode） | 22.38／263.28／15.07 | 0.0／189.68／9.28 |
+| 全体の秒（`generation_time_seconds`） | 309.16 | 199.19 |
+| VRAM の山（予約） | 5,414MB | 5,818MB |
+
+- **1 本目のテキストエンコーダーの読み込み**（`te_read`）: `read_gib` 24.17・`read_seconds` 7.13・`layers_read` 50・`prefetch_layers` 50・`prefetch_wait_seconds` 4.52・`prefetch_bg_read_seconds` 4.95・`encode_seconds` 7.95。
+- **2 本目のテキストエンコーダー**: プロンプトが 1 本目と同じなので、条件付けのキャッシュに当たり、段が省かれました（台帳の一覧の補足に書いてあったとおりの動き）。そのため 2 本目の合格の形は、`spark_h3_used` と `pi_h3_used` の欄だけです。
+- **1 本目の encode の段**: 22.38 秒のうち、読み込みと計算（`te_read.encode_seconds`）は 7.95 秒、読み手の用意（`te.seconds`）は 0.55 秒でした。このジョブは、記録の上では、ワーカーが立ち上がって最初のジョブです（`rss_after_load_gib` 1.43・`commit_after_load_gib` 2.62）。オーナーの見解（2026-11-29）は「初回の生成では、resident transformer の形成や TE condition の Cache などで少し遅くなる。自然な挙動だと思う。」です。内訳は測っていません。開発機の 240.9 の 1 本目と同じ形の数字です。
+
+**クローズ**: 台帳 1-301 と 1-294 は、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) へ移しました。台帳の「2. 実装済み・ユーザーのテスト待ち」は空になったので、見出しごと削除しました。
 
 ## 240. MiniMax H3 のテキストエンコーダーの読み込み: 内訳の計測と、OS のキャッシュを通さない読み方の実装・開発機での確認（2026-11-26）
 
@@ -28332,7 +28362,7 @@ LTX 2.3 の記録には段の秒数が無いので、ワーカーのログの、
 - 488b4b63 と 194027ef の 1 本目は、どちらも段の時点のメモリの使用量（`rss_after_load_gib`）が 1.06GiB で、記録の上では、ワーカーが立ち上がって最初のジョブでした。つまり、最初のジョブなら必ず起きるわけではなく、確かめた 2 回のうち 1 回だけ起きた、というのが事実です。原因は確かめていません。受け皿は台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-281 です。
 - 根拠: `outputs/194027ef-deaf-44fa-9034-0cab656ffbca/metadata.json`・`outputs/756fbb8e-3770-4610-916f-44925483f7f5/metadata.json`。
 
-**クローズ**: 台帳 1-304 は、開発機の確認に合格し、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) へ移しました。dev は main へ取り込みました（2026-11-26。§239.11 と同じ取り込み）。検証用の別の機械で `unbuffered_read` を見る分は、台帳 §2 の 1-301 の一覧に入っています。
+**クローズ**: 台帳 1-304 は、開発機の確認に合格し、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) へ移しました。dev は main へ取り込みました（2026-11-26。§239.11 と同じ取り込み）。検証用の別の機械で `unbuffered_read` を見る分は、台帳 §2 の 1-301 の一覧に入っています。（その後、検証用の別の機械での確認に合格しました。§239.12）
 
 ## 241. MiniMax H3 のテキストエンコーダーの「まとめ読み」（台帳 1-303 の方向 B）: 効果の計測（2026-11-28）
 
@@ -28865,4 +28895,4 @@ LTX 2.3 の記録には段の秒数が無いので、ワーカーのログの、
 - **確かめていないこと**: 同じ条件の先読みなしの記録は無いので、このジョブで縮んだ秒は言えません（1-306 で、段の秒は合否に使わないとしたとおり）。
 - 根拠: `outputs/e7d97978-31a6-40e2-8d7b-4ad6c2e3fcd4/metadata.json` の `h3` → `phases` → `clips` の 1 本目の `encode`（`te`・`te_combined`）と、`h3` → `clips` の各クリップの `seconds` → `encode`。
 
-**クローズ**: 台帳 1-306 と、テーマ全体の 1-303 は、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) へ移しました。dev は main へ取り込みました（2026-11-29。オーナーの指示「main へのマージとクローズ作業を進めてほしい」）。検証用の別の機械で `te_prefetch` を見る分は、台帳 §2 の 1-301 の一覧に入っています。
+**クローズ**: 台帳 1-306 と、テーマ全体の 1-303 は、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) へ移しました。dev は main へ取り込みました（2026-11-29。オーナーの指示「main へのマージとクローズ作業を進めてほしい」）。検証用の別の機械で `te_prefetch` を見る分は、台帳 §2 の 1-301 の一覧に入っています。（その後、検証用の別の機械での確認に合格しました。§239.12）

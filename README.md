@@ -262,9 +262,8 @@ git clone https://github.com/Rootport-AI/Nz-Videomni.git
   - RTX 20 シリーズは、int8（8 ビットの整数）の計算が遅い経路になり、SageAttention も使えません（標準の SDPA で動きます）。動くかどうかも未確認です。w4a8 の重み（下の「MiniMax H3 の重みの形式」）は、RTX 20 シリーズでは読み込みの時点で断ります（Settings には定型文が出ます。理由はアプリのフォルダの `logs\h3_worker.log` に残ります）。
   - fp8 の重みは、RTX 40 シリーズ以降では fp8 のまま行列の計算をし、RTX 30 シリーズ以前では毎回 bf16（16 ビットの浮動小数点）に戻して計算します。戻すぶん、RTX 30 シリーズでは RTX 40 シリーズより遅くなります。w4a8 の重みは RTX 30 シリーズ以降で動きます。仕組みは [`Docs/MINIMAX_H3_DESIGN.md`](Docs/MINIMAX_H3_DESIGN.md) §5 です。
   - **高速化の Spark-H3**（§5 の「[Spark-H3](#spark-h3)」）は、作者が GPU の世代ごとに配っている部品を使うので、使える GPU が限られます。
-    - RTX 40 シリーズ: 確認済みです。
+    - RTX 40 シリーズ・RTX 30 シリーズ: 確認済みです。
     - RTX 50 シリーズ: 配布物があります。こちらでは確かめていません（作者は確認済みと書いています）。
-    - RTX 30 シリーズ: 配布物があります。確認はこれからです。
     - それ以外（RTX 20 シリーズなど）: 配布物が無いので、使えません（MiniMax H3 そのものは使えます）。
 
 attention は全世代で PyTorch の SDPA を既定にしており、xformers や flash-attn はインストールもしなければコードからも呼びません（16GB 環境で速度を決めているのは attention ではなく重みの転送であるため。仕様書 §5.4）。SageAttention に必要なパッケージは `setup.bat` が標準で入れるため、追加の作業は要りません（`sageattention` 2.2.0 と `triton-windows` 3.5.1.post24。後者は必要なコンパイラを同梱しているため、**Visual Studio の導入は不要**です）。MiniMax H3 の仮想環境に入れる SageAttention は、CUDA 13 系の torch に合わせたものを `install-MiniMaxH3.bat` が入れます。

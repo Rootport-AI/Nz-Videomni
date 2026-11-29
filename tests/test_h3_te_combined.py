@@ -16,7 +16,9 @@ themselves are the GPU check's, only their edges are tested here):
     REAL ``presentation``, synthetic pictures and video pairs): each item's
     output is ``encode``'s for that item, bit for bit, shared or not; each layer
     is read once whatever the number of items; a mismatch in a shared group's
-    reference part stops it; a read or input failure leaves no weight behind;
+    reference part stops it; a read or input failure (also a failed background
+    read of the prefetch) leaves no weight behind; with the prefetch every layer
+    is handed over from it and the outputs are the buffered read's bit for bit;
   * a single job's ``_encode`` with the switch on (``generate``): a positive and
     a negative through one ``encode_many``; one side held, no negative, or the
     switch off: as before.
@@ -317,8 +319,10 @@ def test_encode_many_is_each_items_encode(tiny, case):
     shared = {k for g in want_groups for k in g}
     assert sorted([e["item"] for e in report["not_shared"]] + sorted(shared)) == list(range(len(items)))
     assert report["items"] == len(items) and report["layers_read"] == 3
-    assert set(report) == {"items", "read_gib", "read_seconds", "layers_read", "encode_seconds", "shared",
+    assert set(report) == {"items", "read_gib", "read_seconds", "layers_read", "prefetch_layers",
+                           "prefetch_wait_seconds", "prefetch_bg_read_seconds", "encode_seconds", "shared",
                            "not_shared"}
+    assert report["prefetch_layers"] == (3 if tiny._reader is not None else 0)   # every layer from a prefetch
     _check_equal(tiny, items, outs, counts)
 
 
@@ -388,6 +392,58 @@ def test_a_read_failing_mid_layers_leaves_nothing_and_the_encoder_works_again(ti
     monkeypatch.setattr(TE, "load_mapped_to", real)
     outs, counts, _report = _many(tiny, items)
     _check_equal(tiny, items, outs, counts)
+
+
+def test_encode_many_with_the_prefetch_is_the_buffered_reads(tiny):
+    """The prefetch (台帳 1-303) changes no bit of ``encode_many``: the same outputs with the
+    unbuffered reader (every layer handed over from a prefetch) and with the buffered read."""
+    reader = tiny._reader
+    if reader is None:
+        pytest.skip("the unbuffered reader is Windows only")
+    items = [(LONG, [], _pictures(1, 2)), (LONG2, [], _pictures(1, 2)), (LONG, [_picture(5)], None),
+             ("blurry, low quality", [], None)]
+    outs, counts, report = _many(tiny, items)
+    assert report["prefetch_layers"] == 3 and report["layers_read"] == 3
+    tiny._reader = None                      # the buffered read (as load leaves it when the reader cannot be made)
+    try:
+        b_outs, b_counts, b_report = _many(tiny, items)
+    finally:
+        tiny._reader = reader
+    assert b_report["prefetch_layers"] == 0 and b_report["prefetch_wait_seconds"] == 0.0
+    assert counts == b_counts
+    for (h, t), (bh, bt) in zip(outs, b_outs):
+        assert torch.equal(h, bh) and torch.equal(t, bt)
+
+
+def test_a_background_read_failing_mid_layers_fails_the_call_and_leaves_nothing(tiny, monkeypatch):
+    """The background read of layer 1 fails: ``encode_many`` raises it, every weight is back on
+    meta, no background read is left, and the reader can be let go (and works again)."""
+    from engine_h3 import unbuffered_read as UR
+
+    reader = tiny._reader
+    if reader is None:
+        pytest.skip("the unbuffered reader is Windows only")
+    real = UR.UnbufferedReader._read_ahead
+    calls = {"n": 0}
+
+    def read_ahead(self, jobs):
+        calls["n"] += 1
+        if calls["n"] == 2:          # layer 0 is the first prefetch, layer 1 the second
+            raise OSError("unbuffered read: ReadFile of 4096 bytes of te.safetensors failed: error 23")
+        return real(self, jobs)
+
+    monkeypatch.setattr(UR.UnbufferedReader, "_read_ahead", read_ahead)
+    items = [(LONG, [], _pictures(1)), (LONG2, [], _pictures(1)), (LONG, [], None)]
+    with pytest.raises(OSError, match="error 23"):
+        _many(tiny, items)
+    assert calls["n"] == 2
+    assert _all_meta(tiny)[1] == []
+    assert reader._pending is None
+    monkeypatch.setattr(UR.UnbufferedReader, "_read_ahead", real)
+    outs, counts, _report = _many(tiny, items)   # the same reader works again
+    _check_equal(tiny, items, outs, counts)
+    tiny.release()
+    assert reader.closed and tiny._reader is None
 
 
 def test_an_input_failure_reads_nothing(tiny, monkeypatch):
@@ -476,6 +532,7 @@ def _combined_pipe(monkeypatch):
                 outs.append((h, t))
                 counts.append(P._te_counts(self.read_report))
             report = {"items": len(items), "read_gib": 2.0, "read_seconds": 1.0, "layers_read": 50,
+                      "prefetch_layers": 50, "prefetch_wait_seconds": 0.25, "prefetch_bg_read_seconds": 4.5,
                       "encode_seconds": 3.0, "shared": [],
                       "not_shared": [{"item": k, "reason": "no_vision_tokens"} for k in range(len(items))]}
             return outs, counts, report
@@ -521,6 +578,8 @@ def test_single_job_positive_and_negative_in_one_read(monkeypatch):
     counts = {"tokens": 3, "vision_tokens": 0, "vision_tokens_per_image": []}
     assert enc["te_read"] == counts and enc["te_read_negative"] == counts
     assert enc["te_combined"] == {"items": 2, "read_gib": 2.0, "read_seconds": 1.0, "layers_read": 50,
+                                  "prefetch_layers": 50, "prefetch_wait_seconds": 0.25,
+                                  "prefetch_bg_read_seconds": 4.5,
                                   "encode_seconds": 3.0, "shared": [],
                                   "not_shared": [{"clip": 0, "reason": "no_vision_tokens"}]}
     assert enc["te"] == off_enc["te"]

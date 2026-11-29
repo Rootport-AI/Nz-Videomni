@@ -15,16 +15,30 @@ What is pinned:
     the staging buffer;
   * the reader's file handle refuses a 1-byte read: it really is a
     ``FILE_FLAG_NO_BUFFERING`` handle;
+  * the staging buffer: 2**29 tried first, then 2**27 (``prefetch_off_reason``,
+    no background thread, every prefetch refused);
+  * the prefetch: what it hands over is what ``read_tensors`` gives, byte for
+    byte, with buffer sizes the set fits in and does not (refused, read as
+    before); another set of keys drops it and is read right; a failed
+    background read raises in the read it was for (the same exception), is
+    only logged when nobody takes it, and ``close`` still works; with the
+    background read held by an Event, every entry that uses the buffer
+    (``read_tensors`` of the same and of other keys, ``prefetch``,
+    ``discard_prefetch``, ``close``) waits until it is done;
   * ``load_mapped_to`` with and without a reader: the same weights, the same
     byte count, the same refusals;
   * the decoder-layer hooks with a reader give the fully loaded model's hidden state;
   * ``H3TextEncoder`` (a tiny Qwen3-VL behind it): ``load`` records
-    ``unbuffered_read: "on"`` and the reader does the reads (embedding table,
-    vision tower, layers); when the reader cannot be made (not Windows, the
+    ``unbuffered_read: "on"`` and ``te_prefetch: "on"``, and the reader does the
+    reads (embedding table, vision tower, layers, every layer from a prefetch);
+    the 2**27 buffer records ``te_prefetch: "on->off"`` with why, and the hidden
+    state is the same bit for bit with the prefetch, the 2**27 buffer and the
+    buffered read; when the reader cannot be made (not Windows, the
     open, the trial read, the buffer) the buffered read gives the same hidden
-    state and ``"on->off"`` with the reason is recorded; a read that fails in the
-    middle of ``encode`` raises, every handle is closed and ``release`` (twice)
-    lets the buffer go.
+    state and ``"on->off"`` with the reason is recorded (and no ``te_prefetch``);
+    a background read that fails in the middle of ``encode`` raises, every
+    handle is closed and ``release`` (twice) lets the buffer go and stops the
+    background thread.
 """
 
 from __future__ import annotations
@@ -32,6 +46,8 @@ from __future__ import annotations
 import json
 import struct
 import sys
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -142,7 +158,7 @@ def test_not_windows_is_unavailable(monkeypatch, tmp_path):
 # --------------------------------------------------------------------------- #
 
 @needs_windows
-@pytest.mark.parametrize("staging", [3 * ALIGN, 5 * ALIGN + 123, UR.STAGING_BYTES])
+@pytest.mark.parametrize("staging", [3 * ALIGN, 5 * ALIGN + 123, UR.STAGING_BYTES, UR.PREFETCH_STAGING_BYTES])
 def test_reader_matches_read_tensors(awkward, staging):
     path, header, tensors = awkward
     keys = list(tensors)[::-1]   # asked in reverse: both answer in file order
@@ -297,7 +313,261 @@ def test_staging_is_the_exact_size_and_pinned_only_for_cuda(monkeypatch, tmp_pat
     for dev in ("cpu", "cuda"):
         with pytest.raises(UR.UnbufferedReadUnavailable):
             UR.UnbufferedReader(str(tmp_path / "x"), dev)
-    assert asked == [(2**27, False), (2**27, True)]
+    # 2**29 first (a decoder layer fits: the prefetch), then 2**27
+    assert asked == [(2**29, False), (2**27, False), (2**29, True), (2**27, True)]
+    assert (UR.PREFETCH_STAGING_BYTES, UR.STAGING_BYTES) == (2**29, 2**27)
+
+
+# --------------------------------------------------------------------------- #
+# the prefetch (the next layer read by the background thread)
+# --------------------------------------------------------------------------- #
+
+def _check_against_read_tensors(path, header, tensors, keys, got, staging_ptr):
+    want = list(read_tensors(str(path), keys, header))
+    assert [k for k, _ in got] == [k for k, _ in want]
+    for (key, g), (_, w) in zip(got, want):
+        assert g.dtype == w.dtype and g.shape == w.shape, key
+        assert torch.equal(_bytes(g), _bytes(w)), key
+        assert torch.equal(_bytes(g), _bytes(tensors[key])), key
+        if g.numel():
+            assert g.untyped_storage().data_ptr() != staging_ptr, key   # nothing points into the buffer
+
+
+def _windows_bytes(header, keys) -> int:
+    """The 4,096-byte windows of ``keys`` laid one after the other (0-byte tensors take none)."""
+    total = 0
+    for key in keys:
+        begin, end = header.tensors[key].data_offsets
+        if end > begin:
+            start, finish, _ = UR.aligned_window(header.data_base + begin, end - begin)
+            total += finish - start
+    return total
+
+
+@needs_windows
+@pytest.mark.parametrize("staging, all_fit", [
+    (3 * ALIGN, False),               # the whole file does not fit: refused, read as before
+    (5 * ALIGN + 123, False),
+    (64 * ALIGN, True),               # fits: handed over from the buffer
+    (UR.PREFETCH_STAGING_BYTES, True),
+])
+def test_prefetch_hands_over_the_same_bytes(awkward, staging, all_fit):
+    path, header, tensors = awkward
+    reader = UR.UnbufferedReader(str(path), "cpu", staging_bytes=staging)
+    try:
+        staging_ptr = reader._staging.untyped_storage().data_ptr()
+        sets = (list(tensors)[::-1], ["f32_cross", "u8_first"], ["bf16_tail"], ["i8_scalar", "f32_empty"])
+        assert (_windows_bytes(header, sets[0]) <= reader._usable) == all_fit
+        assert _windows_bytes(header, sets[3]) <= reader._usable    # two tiny tensors fit in any buffer
+        for keys in sets:
+            started = reader.prefetch(str(path), keys, header)
+            assert started == (_windows_bytes(header, keys) <= reader._usable), (keys, staging)
+            got = list(reader.read_tensors(str(path), keys, header, torch.device("cpu")))
+            _check_against_read_tensors(path, header, tensors, keys, got, staging_ptr)
+            assert reader.take_prefetch_counts()["prefetch_layers"] == (1 if started else 0)
+    finally:
+        reader.close()
+    assert reader.closed
+
+
+@needs_windows
+def test_prefetch_of_other_keys_is_dropped_and_the_read_is_right(awkward):
+    path, header, tensors = awkward
+    reader = UR.UnbufferedReader(str(path), "cpu", staging_bytes=64 * ALIGN)
+    try:
+        ptr = reader._staging.untyped_storage().data_ptr()
+        assert reader.prefetch(str(path), ["bf16_tail", "f8"], header)
+        got = list(reader.read_tensors(str(path), ["f32_cross", "bf16_odd"], header, "cpu"))   # other keys
+        _check_against_read_tensors(path, header, tensors, ["f32_cross", "bf16_odd"], got, ptr)
+        # the same set in another order is the same read
+        assert reader.prefetch(str(path), ["bf16_tail", "f8"], header)
+        got = list(reader.read_tensors(str(path), ["f8", "bf16_tail"], header, "cpu"))
+        _check_against_read_tensors(path, header, tensors, ["f8", "bf16_tail"], got, ptr)
+        # a subset is another set: dropped, read here
+        assert reader.prefetch(str(path), ["bf16_tail", "f8"], header)
+        got = list(reader.read_tensors(str(path), ["bf16_tail"], header, "cpu"))
+        _check_against_read_tensors(path, header, tensors, ["bf16_tail"], got, ptr)
+        # a second prefetch replaces the first
+        assert reader.prefetch(str(path), ["bf16_tail"], header)
+        assert reader.prefetch(str(path), ["f32_cross"], header)
+        got = list(reader.read_tensors(str(path), ["f32_cross"], header, "cpu"))
+        _check_against_read_tensors(path, header, tensors, ["f32_cross"], got, ptr)
+        counts = reader.take_prefetch_counts()
+        assert counts["prefetch_layers"] == 2
+        assert counts["prefetch_bg_read_seconds"] > 0
+        assert reader.take_prefetch_counts() == {
+            "prefetch_layers": 0, "prefetch_wait_seconds": 0.0, "prefetch_bg_read_seconds": 0.0}   # read and zeroed
+        with pytest.raises(ValueError, match="this reader reads awkward.safetensors"):
+            reader.prefetch("other.safetensors", ["f8"], header)
+    finally:
+        reader.close()
+    assert not reader.prefetch(str(path), ["f8"], header)   # closed: refused
+
+
+@needs_windows
+def test_background_read_failure_raises_in_its_read_and_close_works(awkward, monkeypatch, caplog):
+    path, header, tensors = awkward
+    reader = UR.UnbufferedReader(str(path), "cpu", staging_bytes=64 * ALIGN)
+    real_fill = reader._fill
+    boom = OSError("unbuffered read: ReadFile of 4096 bytes of awkward.safetensors failed: error 23")
+
+    def fill(handle, start, length, address):
+        if threading.current_thread().name.startswith("h3-te-read"):
+            raise boom
+        return real_fill(handle, start, length, address)
+
+    monkeypatch.setattr(reader, "_fill", fill)
+    try:
+        assert reader.prefetch(str(path), ["bf16_tail"], header)
+        with pytest.raises(OSError) as info:
+            list(reader.read_tensors(str(path), ["bf16_tail"], header, "cpu"))
+        assert info.value is boom                      # the background read's own exception
+        # a failed prefetch nobody takes: dropped (logged), the other read is right
+        assert reader.prefetch(str(path), ["bf16_tail"], header)
+        with caplog.at_level("WARNING", logger=UR.__name__):
+            got = list(reader.read_tensors(str(path), ["f8"], header, "cpu"))
+        assert torch.equal(_bytes(got[0][1]), _bytes(tensors["f8"]))
+        assert "error 23" in caplog.text
+        # discard_prefetch and close never raise, even with a failed read in flight
+        assert reader.prefetch(str(path), ["bf16_tail"], header)
+        reader.discard_prefetch()
+        assert reader.prefetch(str(path), ["bf16_tail"], header)
+        assert reader.take_prefetch_counts()["prefetch_layers"] == 0
+    finally:
+        reader.close()
+    assert reader.closed
+    reader.close()
+
+
+@needs_windows
+def test_reader_on_the_smaller_buffer_has_no_thread_and_refuses(awkward, monkeypatch):
+    """2**29 cannot be had: the 2**27 buffer, no background thread, every prefetch refused
+    (even one that would fit), the reads as before; why is kept."""
+    path, header, tensors = awkward
+    real = UR._allocate_staging
+
+    def no_big(nbytes, pinned):
+        if nbytes == UR.PREFETCH_STAGING_BYTES:
+            raise RuntimeError("CUDA error: out of memory\nmore lines")
+        return real(nbytes, pinned)
+
+    monkeypatch.setattr(UR, "_allocate_staging", no_big)
+    reader = UR.UnbufferedReader(str(path), "cpu")
+    try:
+        assert reader.staging_bytes == UR.STAGING_BYTES and reader._executor is None
+        assert reader.prefetch_off_reason == (
+            f"unbuffered read: allocating the {UR.PREFETCH_STAGING_BYTES}-byte staging buffer (not pinned) failed: "
+            "RuntimeError: CUDA error: out of memory"
+        )
+        assert not reader.prefetch(str(path), ["f8"], header)
+        got = list(reader.read_tensors(str(path), list(tensors), header, "cpu"))
+        _check_against_read_tensors(path, header, tensors, list(tensors), got,
+                                    reader._staging.untyped_storage().data_ptr())
+        assert reader.take_prefetch_counts()["prefetch_layers"] == 0
+    finally:
+        reader.close()
+    monkeypatch.setattr(UR, "_allocate_staging", real)
+    reader = UR.UnbufferedReader(str(path), "cpu")
+    try:
+        assert reader.staging_bytes == UR.PREFETCH_STAGING_BYTES and reader.prefetch_off_reason is None
+        assert reader._executor is not None
+    finally:
+        reader.close()
+
+
+class _HeldRead:
+    """The reader's first background read held (``threading.Event``) until the main thread
+    is seen waiting on it; ``log`` keeps the order of what happened."""
+
+    def __init__(self, reader, monkeypatch):
+        self.started = threading.Event()
+        self.release = threading.Event()
+        self.log: list[str] = []
+        self.main = threading.get_ident()
+        real = reader._read_ahead
+        first = [True]
+
+        def read_ahead(jobs):
+            if first[0]:
+                first[0] = False
+                self.started.set()
+                assert self.release.wait(30), "the held read was never released"
+                seconds = real(jobs)
+                self.log.append("background read done")
+                return seconds
+            return real(jobs)
+
+        monkeypatch.setattr(reader, "_read_ahead", read_ahead)
+        self.watcher = threading.Thread(target=self._watch, name="test-watcher", daemon=True)
+
+    def _main_waits(self) -> bool:
+        """The main thread is blocked in a ``threading`` wait called from inside the reader."""
+        frame = sys._current_frames().get(self.main)
+        waits = in_reader = False
+        while frame is not None:
+            name = frame.f_code.co_filename.replace("\\", "/")
+            waits = waits or (frame.f_code.co_name == "wait" and name.endswith("/threading.py"))
+            in_reader = in_reader or name.endswith("/engine_h3/unbuffered_read.py")
+            frame = frame.f_back
+        return waits and in_reader
+
+    def _watch(self):
+        self.started.wait(30)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:   # polled; what is checked is the order in log
+            if self._main_waits():
+                self.log.append("main waits")
+                break
+            time.sleep(0.001)
+        self.release.set()
+
+    def start(self):
+        assert self.started.wait(30)
+        self.watcher.start()
+
+    def done(self, what):
+        self.log.append(what)
+        self.watcher.join(30)
+        assert self.log == ["main waits", "background read done", what], self.log
+
+
+@needs_windows
+@pytest.mark.parametrize("entry", ["read_same", "read_other", "prefetch", "discard", "close"])
+def test_every_entry_waits_for_the_background_read(awkward, monkeypatch, entry):
+    """Each entry that uses the buffer does not go on until the background read in flight
+    is done (held by an Event; a missing wait shows as the entry returning first)."""
+    path, header, tensors = awkward
+    reader = UR.UnbufferedReader(str(path), "cpu", staging_bytes=64 * ALIGN)
+    ptr = reader._staging.untyped_storage().data_ptr()
+    held = _HeldRead(reader, monkeypatch)
+    try:
+        assert reader.prefetch(str(path), ["bf16_tail", "f32_cross"], header)
+        held.start()
+        if entry == "read_same":
+            got = list(reader.read_tensors(str(path), ["bf16_tail", "f32_cross"], header, "cpu"))
+            held.done("entry returned")
+            _check_against_read_tensors(path, header, tensors, ["bf16_tail", "f32_cross"], got, ptr)
+            assert reader.take_prefetch_counts()["prefetch_layers"] == 1
+        elif entry == "read_other":
+            got = list(reader.read_tensors(str(path), ["bf16_odd", "f8"], header, "cpu"))
+            held.done("entry returned")
+            _check_against_read_tensors(path, header, tensors, ["bf16_odd", "f8"], got, ptr)
+        elif entry == "prefetch":
+            assert reader.prefetch(str(path), ["bf16_odd", "f8"], header)
+            held.done("entry returned")
+            got = list(reader.read_tensors(str(path), ["bf16_odd", "f8"], header, "cpu"))
+            _check_against_read_tensors(path, header, tensors, ["bf16_odd", "f8"], got, ptr)
+        elif entry == "discard":
+            reader.discard_prefetch()
+            held.done("entry returned")
+            assert reader._pending is None
+        else:
+            reader.close()
+            held.done("entry returned")
+            assert reader.closed
+    finally:
+        held.release.set()
+        reader.close()
 
 
 # --------------------------------------------------------------------------- #
@@ -533,11 +803,54 @@ def test_text_encoder_reads_unbuffered_and_records_on(tiny_te, monkeypatch, kind
     te = make()
     info, hidden, tags, reader = _run(te, [object()] if kind == "i2v" else [])
     assert info["unbuffered_read"] == "on" and "unbuffered_read_reason" not in info
+    assert info["te_prefetch"] == "on" and "te_prefetch_reason" not in info
     assert torch.equal(hidden, want[kind])
-    # trial read + embedding table (+ vision tower) + 3 layers, each opened and closed once
+    # trial read + embedding table (+ vision tower) + 3 layers (read by the background
+    # thread: the prefetch), each opened and closed once
     assert seen["open"] == seen["close"] == 1 + 1 + (1 if kind == "i2v" else 0) + 3
     assert reader is not None and reader.closed and te._reader is None
     assert te.read_report["layers_read"] == 3
+    assert te.read_report["prefetch_layers"] == 3
+    assert {"prefetch_wait_seconds", "prefetch_bg_read_seconds"} <= set(te.read_report)
+    assert not [t for t in threading.enumerate() if t.name.startswith("h3-te-read")]   # stopped by release
+
+
+@needs_windows
+@pytest.mark.parametrize("kind", ["t2v", "i2v"])
+def test_text_encoder_prefetch_equals_the_buffered_read_and_the_smaller_buffer(tiny_te, monkeypatch, kind):
+    """The same hidden state, bit for bit, with the prefetch (2**29), on the 2**27 buffer
+    (``te_prefetch: "on->off"`` and why; nothing prefetched) and with the buffered read
+    (no ``te_prefetch``)."""
+    make, want, tmp_path = tiny_te
+    images = [object()] if kind == "i2v" else []
+    info, on, _tags, _r = _run(make(), images)
+    assert info["te_prefetch"] == "on"
+    real = UR._allocate_staging
+
+    def no_big(nbytes, pinned):
+        if nbytes == UR.PREFETCH_STAGING_BYTES:
+            raise RuntimeError("out of memory\nmore")
+        return real(nbytes, pinned)
+
+    monkeypatch.setattr(UR, "_allocate_staging", no_big)
+    te = make()
+    info, smaller, _tags, reader = _run(te, images)
+    assert info["unbuffered_read"] == "on" and "unbuffered_read_reason" not in info
+    assert info["te_prefetch"] == "on->off"
+    assert info["te_prefetch_reason"] == (
+        f"unbuffered read: allocating the {UR.PREFETCH_STAGING_BYTES}-byte staging buffer (not pinned) failed: "
+        "RuntimeError: out of memory"
+    )
+    assert info["te_prefetch_reason"].isascii() and str(tmp_path) not in info["te_prefetch_reason"]
+    assert reader.staging_bytes == UR.STAGING_BYTES and reader.closed
+    assert te.read_report["prefetch_layers"] == 0 and te.read_report["layers_read"] == 3
+    monkeypatch.setattr(UR, "_allocate_staging", real)
+    monkeypatch.setattr(UR, "_IS_WINDOWS", False)
+    te = make()
+    info, buffered, _tags, reader = _run(te, images)
+    assert reader is None and info["unbuffered_read"] == "on->off" and "te_prefetch" not in info
+    assert te.read_report["prefetch_layers"] == 0
+    assert torch.equal(on, buffered) and torch.equal(smaller, buffered) and torch.equal(on, want[kind])
 
 
 def _cannot_open(self):
@@ -586,33 +899,51 @@ def test_text_encoder_falls_back_with_the_same_result(tiny_te, monkeypatch, case
         assert info["unbuffered_read"] == "on->off"
         assert info["unbuffered_read_reason"].startswith(expect)
         assert info["unbuffered_read_reason"].isascii() and str(tmp_path) not in info["unbuffered_read_reason"]
+        assert "te_prefetch" not in info and "te_prefetch_reason" not in info   # the buffered read: no prefetch
         assert reader is None
         assert torch.equal(hidden, want[kind])
+        assert te.read_report["prefetch_layers"] == 0
 
 
 @needs_windows
-def test_text_encoder_read_failing_mid_stage_raises_and_lets_go(tiny_te, monkeypatch):
-    """A read that fails after the trial read (here: in the second decoder layer) is not
-    a fallback: ``encode`` raises the OSError, every handle opened was closed, the
-    layers are back on meta, and ``release`` (twice) lets the buffer go."""
+@pytest.mark.parametrize("staging", ["prefetch", "smaller"])
+def test_text_encoder_read_failing_mid_stage_raises_and_lets_go(tiny_te, monkeypatch, staging):
+    """A read that fails after the trial read (here: the read of the second decoder layer;
+    with the 2**29 buffer the background read, with the 2**27 one the compute thread's)
+    is not a fallback: ``encode`` raises the OSError (from that layer's read), every
+    handle opened was closed, the layers are back on meta, and ``release`` (twice) lets
+    the buffer go and stops the background thread."""
     from engine_h3.sft_load import meta_tensor_names
 
     make, _, _ = tiny_te
+    if staging == "smaller":
+        real_alloc = UR._allocate_staging
+
+        def no_big(nbytes, pinned):
+            if nbytes == UR.PREFETCH_STAGING_BYTES:
+                raise RuntimeError("out of memory")
+            return real_alloc(nbytes, pinned)
+
+        monkeypatch.setattr(UR, "_allocate_staging", no_big)
     seen = _counting(monkeypatch)
     te = make()
     info = te.load()
     assert info["unbuffered_read"] == "on"
+    assert info["te_prefetch"] == ("on" if staging == "prefetch" else "on->off")
     reader = te._reader
     assert seen["open"] == 1                       # the trial read
     real_fill = UR.UnbufferedReader._fill
     fills = {"n": 0}
 
-    def fill(self, handle, start, length):
+    def fill(self, handle, start, length, address):
         # opens: 1 trial read, 2 embedding table, 3 layer 0, 4 layer 1
+        # (layers: the background thread with the 2**29 buffer, the compute thread with the 2**27 one)
         if seen["open"] == 4:
+            on_background = threading.current_thread().name.startswith("h3-te-read")
+            assert on_background == (staging == "prefetch")
             raise OSError("unbuffered read: ReadFile of 4096 bytes of te.safetensors failed: error 23")
         fills["n"] += 1
-        return real_fill(self, handle, start, length)
+        return real_fill(self, handle, start, length, address)
 
     monkeypatch.setattr(UR.UnbufferedReader, "_fill", fill)
     with pytest.raises(OSError, match="error 23"):
@@ -624,4 +955,5 @@ def test_text_encoder_read_failing_mid_stage_raises_and_lets_go(tiny_te, monkeyp
     assert not reader.closed            # the stage's owner lets it go
     te.release()
     assert reader.closed and te._reader is None
+    assert not [t for t in threading.enumerate() if t.name.startswith("h3-te-read")]
     te.release()                        # twice is fine

@@ -338,6 +338,7 @@ def _ref_chain_job(monkeypatch, tmp_path, clip_refs, frames=(39, 39, 39), sample
                 counts.append({k: v for k, v in self.read_report.items()})
             builds["many"].append(te_calls[first:])
             report = {"items": len(items), "read_gib": 1.0, "read_seconds": 0.5, "layers_read": 50,
+                      "prefetch_layers": 50, "prefetch_wait_seconds": 0.1, "prefetch_bg_read_seconds": 4.2,
                       "encode_seconds": 1.5, "shared": [], "not_shared": []}
             return outs, counts, report
 

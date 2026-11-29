@@ -1803,7 +1803,7 @@ class H3Pipeline:
         ``te_read`` / ``te_read_negative``: ``encode``'s read report as before, or the
         numbers only (:data:`TE_COUNT_FIELDS`) for a held item and for an
         ``encode_many`` item; ``te_combined`` (only after ``encode_many``) carries the
-        read, its seconds and the share decision by clip number (0 = this call's
+        read, its seconds, the prefetch's numbers and the share decision by clip number (0 = this call's
         positive, ``i`` = ``others[i - 1]``; the negative is counted in ``items``
         only). The progress lines are :meth:`_encode`'s.
 
@@ -1922,6 +1922,9 @@ class H3Pipeline:
                     "read_gib": te_report["read_gib"],
                     "read_seconds": te_report["read_seconds"],
                     "layers_read": te_report["layers_read"],
+                    "prefetch_layers": te_report["prefetch_layers"],
+                    "prefetch_wait_seconds": te_report["prefetch_wait_seconds"],
+                    "prefetch_bg_read_seconds": te_report["prefetch_bg_read_seconds"],
                     "encode_seconds": te_report["encode_seconds"],
                     "shared": [
                         {"reference_rows": int(g["reference_rows"]),

@@ -47,6 +47,18 @@ The reads go past the OS file cache through one reused staging buffer
 (``unbuffered_read: "on->off"``) and the buffered read (a fresh CPU buffer per
 tensor) is used. Either way the same bytes reach the same device.
 
+With the unbuffered reader, the next decoder layer is read from the disk into
+its staging buffer in the background while the current one runs (the
+prefetch, 台帳 1-303): ``encode`` / ``encode_many`` tell the reader layer 0
+once the embedding table (and the vision tower) are read, and each layer's
+read tells it the next one. The copies to the GPU are the same as without it.
+``load`` records ``te_prefetch`` (``"on"`` with the 2**29 buffer; ``"on->off"``
+and ``te_prefetch_reason`` with the 2**27 one, where a layer does not fit and
+nothing is prefetched; not written with the buffered read). The read reports
+carry ``prefetch_layers``, ``prefetch_wait_seconds`` and
+``prefetch_bg_read_seconds``; ``read_seconds`` stays the time the compute side
+spent in the reads, which no longer includes what the background read.
+
 Combined read (te_combined_read, 台帳 1-303 方向 B)
 --------------------------------------------------
 ``encode_many`` takes two or more prompts (a chain's clips, a negative prompt)
@@ -105,7 +117,7 @@ import h3_format
 from engine_h3.constants import MODALITY_TEXT, MODALITY_VIDEO, REFERENCE_KINDS
 from engine_h3.quant_linear import swap_in_int8_linears
 from engine_h3.sft_load import drop_to_meta, load_mapped_to, move_module_tree
-from engine_h3.unbuffered_read import UnbufferedReadUnavailable, UnbufferedReader
+from engine_h3.unbuffered_read import PREFETCH_STAGING_BYTES, UnbufferedReadUnavailable, UnbufferedReader
 
 logger = logging.getLogger(__name__)
 
@@ -743,16 +755,22 @@ def install_layer_read_hooks(layers, plans, path: str, header, device, stats: di
     hooks fire from ``Module.__call__``. ``stats`` accumulates ``bytes``,
     ``read_seconds`` and ``layers`` (how many layers were read). ``reader``
     (``engine_h3.unbuffered_read.UnbufferedReader``, or None for the buffered
-    read) is handed to ``load_mapped_to``.
+    read) is handed to ``load_mapped_to``; once a layer is read, the reader is
+    told the next layer's tensors (``reader.prefetch``; the last layer tells
+    nothing). The caller tells it the first layer's.
     """
     handles = []
-    for layer, plan in zip(layers, plans):
+    plans = list(plans)
+    for index, (layer, plan) in enumerate(zip(layers, plans)):
+        following = plans[index + 1] if index + 1 < len(plans) else None
 
-        def pre(module, args, kwargs, _plan=plan):
+        def pre(module, args, kwargs, _plan=plan, _next=following):
             t0 = time.perf_counter()
             stats["bytes"] += load_mapped_to(module, path, header, _plan, device, reader=reader)
             stats["read_seconds"] += time.perf_counter() - t0
             stats["layers"] += 1
+            if reader is not None and _next is not None:
+                reader.prefetch(path, list(_next), header)
 
         def post(module, args, kwargs, output):
             drop_to_meta(module)
@@ -863,6 +881,16 @@ class H3TextEncoder:
         except UnbufferedReadUnavailable as exc:
             read_mode = {"unbuffered_read": "on->off", "unbuffered_read_reason": str(exc)}
             logger.warning("H3 TE: unbuffered read not used, reading through the OS cache: %s", exc)
+        if self._reader is not None:
+            # The prefetch (台帳 1-303): on with the 2**29 buffer (a layer fits in it); on the
+            # 2**27 one nothing is prefetched, and why the larger one was not had is recorded.
+            if self._reader.staging_bytes == PREFETCH_STAGING_BYTES:
+                read_mode["te_prefetch"] = "on"
+            else:
+                read_mode["te_prefetch"] = "on->off"
+                read_mode["te_prefetch_reason"] = str(self._reader.prefetch_off_reason)
+                logger.warning("H3 TE: prefetch not used (the smaller staging buffer): %s",
+                               self._reader.prefetch_off_reason)
         info = {
             "num_layers_file": te_cfg.num_layers,
             "num_layers_built": len(lm.layers),
@@ -1026,6 +1054,9 @@ class H3TextEncoder:
                 )
                 move_module_tree(model.visual.rotary_pos_emb, self.device, skip=set())
             stats["read_seconds"] += time.perf_counter() - t0
+            if self._reader is not None:
+                # Layer 0 is read in the background from here; each layer's hook tells the next.
+                self._reader.prefetch(self.te_path, list(self._layer_plans[0]), self._header)
             move_module_tree(lm.rotary_emb, self.device, skip=set())
             handles = install_drop_after_forward_hooks([lm.embed_tokens] + ([model.visual] if vision else []))
             handles += install_layer_read_hooks(
@@ -1047,6 +1078,7 @@ class H3TextEncoder:
             if hidden.dtype != torch.bfloat16:
                 hidden = hidden.to(torch.bfloat16)
         finally:
+            prefetch = self._take_prefetch_counts()   # first: no background read outlives the call
             for handle in handles:
                 handle.remove()
             # Whatever the forward reached (all of it, or a layer that failed):
@@ -1067,6 +1099,7 @@ class H3TextEncoder:
             "read_gib": round(stats["bytes"] / 2**30, 2),
             "read_seconds": round(stats["read_seconds"], 2),
             "layers_read": stats["layers"],
+            **prefetch,
             "encode_seconds": round(time.perf_counter() - started, 2),
             "tokens": len(ids),
             "vision_tokens": int(sum(image_tokens)),
@@ -1094,12 +1127,14 @@ class H3TextEncoder:
         (``tokens``, ``vision_tokens``, ``vision_tokens_per_image``, and ``references``
         with references). ``report``: ``items`` (how many), ``read_gib`` /
         ``read_seconds`` (the read, all items together), ``layers_read``,
-        ``encode_seconds``, ``shared`` (per share group: ``{"reference_rows": P,
-        "items": [k, ...]}``) and ``not_shared`` (``[{"item": k, "reason": str}]``, the
+        ``prefetch_layers`` / ``prefetch_wait_seconds`` / ``prefetch_bg_read_seconds``
+        (the prefetch, module docstring), ``encode_seconds``, ``shared`` (per share group:
+        ``{"reference_rows": P, "items": [k, ...]}``) and ``not_shared`` (``[{"item": k, "reason": str}]``, the
         facts :func:`share_groups` found). ``read_report`` / ``last_ids`` are not touched.
 
         Whatever fails, the embedding table, the vision tower and every layer are back on
-        meta when this returns or raises, and no state of the call is kept.
+        meta when this returns or raises, no background read of the prefetch is left in
+        flight, and no state of the call is kept.
         """
         items = [(str(prompt), list(images or ()), list(refs or ())) for prompt, images, refs in items]
         if len(items) < 2:
@@ -1184,6 +1219,9 @@ class H3TextEncoder:
                     )
                     move_module_tree(model.visual.rotary_pos_emb, dev, skip=set())
                 stats["read_seconds"] += time.perf_counter() - t0
+                if self._reader is not None:
+                    # Layer 0 is read in the background while the inputs are made (the prefetch).
+                    self._reader.prefetch(self.te_path, list(self._layer_plans[0]), self._header)
                 move_module_tree(lm.rotary_emb, dev, skip=set())
                 from transformers.masking_utils import create_causal_mask
 
@@ -1292,6 +1330,9 @@ class H3TextEncoder:
                     )
                     stats["read_seconds"] += time.perf_counter() - t0
                     stats["layers"] += 1
+                    if self._reader is not None and li + 1 < len(self._layer_plans):
+                        # The next layer is read in the background while this one runs.
+                        self._reader.prefetch(self.te_path, list(self._layer_plans[li + 1]), self._header)
                     for kind, idx in order:
                         if kind == "item":
                             st = states[idx]
@@ -1360,6 +1401,7 @@ class H3TextEncoder:
                         raise RuntimeError(f"H3 TE: {hidden.shape[0]} hidden rows for {e['n']} tokens")
                     outs.append((hidden, torch.tensor(e["tags"], dtype=torch.long)))
         finally:
+            prefetch = self._take_prefetch_counts()   # first: no background read outlives the call
             # Whatever was reached: no weight and no state of the call outlives it.
             drop_to_meta(lm.embed_tokens)
             for layer in lm.layers:
@@ -1377,6 +1419,7 @@ class H3TextEncoder:
             "read_gib": round(stats["bytes"] / 2**30, 2),
             "read_seconds": round(stats["read_seconds"], 2),
             "layers_read": stats["layers"],
+            **prefetch,
             "encode_seconds": round(time.perf_counter() - started, 2),
             "shared": [{"reference_rows": int(entries[m[0]]["p"]), "items": list(m)} for m in groups],
             "not_shared": [{"item": k, "reason": r} for k, r in reasons.items()],
@@ -1385,6 +1428,20 @@ class H3TextEncoder:
         return outs, [e["counts"] for e in entries], report
 
     # -- release ---------------------------------------------------------------
+
+    def _take_prefetch_counts(self) -> dict:
+        """Drop the background read in flight (if any) and return the prefetch's numbers
+        since the last call (``prefetch_layers``, ``prefetch_wait_seconds``,
+        ``prefetch_bg_read_seconds``); zero with the buffered read, which has no prefetch."""
+        if self._reader is None:
+            return {"prefetch_layers": 0, "prefetch_wait_seconds": 0.0, "prefetch_bg_read_seconds": 0.0}
+        self._reader.discard_prefetch()
+        counts = self._reader.take_prefetch_counts()
+        return {
+            "prefetch_layers": int(counts["prefetch_layers"]),
+            "prefetch_wait_seconds": round(counts["prefetch_wait_seconds"], 2),
+            "prefetch_bg_read_seconds": round(counts["prefetch_bg_read_seconds"], 2),
+        }
 
     def _close_reader(self) -> None:
         reader, self._reader = self._reader, None

@@ -167,8 +167,10 @@ def load_mapped_to(
     one tensor of it. Without ``reader``: file -> a fresh CPU buffer per tensor
     (``read_tensors``) -> ``device``. With ``reader`` (an
     ``engine_h3.unbuffered_read.UnbufferedReader`` for ``path``): the reader
-    reads past the OS cache through its one reused staging buffer and hands
-    over tensors already on ``device`` (台帳 1-303). ``mapping`` is file name ->
+    reads past the OS cache through its one reused staging buffer (or hands
+    over what its background thread already read into the buffer, when the
+    caller had it prefetch these tensors) and hands over tensors already on
+    ``device`` (台帳 1-303). ``mapping`` is file name ->
     the module's own state-dict key (relative to ``module``). The tensors keep
     the file's dtype (``assign=True``), exactly as :func:`load_streaming` does,
     so a layer read this way computes bit for bit what a streamed-in layer

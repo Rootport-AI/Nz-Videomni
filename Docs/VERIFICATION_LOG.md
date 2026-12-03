@@ -28916,3 +28916,37 @@ LTX 2.3 の記録には段の秒数が無いので、ワーカーのログの、
 - 根拠: `outputs/e7d97978-31a6-40e2-8d7b-4ad6c2e3fcd4/metadata.json` の `h3` → `phases` → `clips` の 1 本目の `encode`（`te`・`te_combined`）と、`h3` → `clips` の各クリップの `seconds` → `encode`。
 
 **クローズ**: 台帳 1-306 と、テーマ全体の 1-303 は、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) へ移しました。dev は main へ取り込みました（2026-11-29。オーナーの指示「main へのマージとクローズ作業を進めてほしい」）。検証用の別の機械で `te_prefetch` を見る分は、台帳 §2 の 1-301 の一覧に入っています。（その後、検証用の別の機械での確認に合格しました。§239.12）
+
+## 246. 操作パネル Settings 画面: 高速化・メタデータ出力スイッチの Off / On 統一（2026-12-03）
+
+### 246.1 結論
+
+- **結論を先に**: 操作パネル Settings 画面の高速化スイッチ 8 箇所＋メタデータ出力 1 箇所を左 `Off`・右 `On` のローカル `OnOffToggle` に統一し、Spark-H3 を `Off / Spark-H3` に統一しました（`dev` コミット `4b9afa79`、後続のコメント同期は `dd5b20c7`）。
+- 実装の詳細はフロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §191 に譲り、本節は機械の門・配布物・点検・実機確認の一次正本とします。
+
+### 246.2 機械の門と配布用 aux2
+
+| 項目 | 物差し（コマンド・条件） | 結果 |
+|---|---|---|
+| 依存復元 | `npm.cmd ci`（事前実行） | 成功 |
+| WebUI 型検査 | `npm.cmd run typecheck`（`tsc -b --noEmit`） | 合格 |
+| WebUI Lint | `npm.cmd run lint`（`oxlint`） | エラー 0（変更 4 ファイルへの警告 0、無関係な既存警告 40 件） |
+| WebUI 対象スイート | `SettingsPanel.test.tsx`・`AppShell.featureScope.test.tsx`・`AppShell.sparkH3.test.tsx`・`strings.test.ts` | 4 ファイル・105 件すべて合格 |
+| WebUI 全単体テスト | `npx.cmd vitest run --exclude "**/backend.integration.test.ts"` | 212/213 ファイル・4,235/4,236 件合格（失敗 1 件は既知 flake、下記参照） |
+| プラグイン Release ビルド・C++ 単体テスト | `scripts\build.ps1 -Config Release -RunTests`（ネイティブは `--test-suite-exclude=integration`） | ビルド成功（52/52）、doctest 402 件合格・失敗 0・スキップ 7（2,090 アサーション合格） |
+| 配布用 aux2 | `AviUtl2-Plugin/NzVideomni.aux2` | 1,675,776 バイト（更新前 1,671,168 バイト）、SHA-256 `40FB82030D821C675552FE642A9A300D926098C01EF096339AB31EBE8E18C823` |
+
+- **全単体テストの失敗 1 件の内訳**: `SingleScreen.reference.test.tsx` の `a video truncated to the 15 s total carries max_sec; the shorter one before it does not`（並列実行時の `waitFor` 5 秒タイムアウト）。同ファイルの単独再実行は 1 ファイル・17 件すべて合格（該当ケース 344ms）であり、今回の変更とは無関係な既知 flake です（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-238 枠）。
+- **注記**: テスト件数は検証担当サブエージェントの報告によるものです（出力ログは保管なし）。
+
+### 246.3 計画の敵対的レビュー（要点）
+
+実装前に敵対的レビューと独立裏取りを実施しました。
+
+- **採用**: `webui/node_modules` 不在に対する `npm ci` の明記、`origin/dev` を追跡する `git checkout -b dev origin/dev`、全 17 件の `role="group"` 網羅回帰テスト、`buttonTitle` の優先順（`on ? (onTitle ?? title) : title`）、`-RunTests` 失敗時の `aux2` 復元ルール、`backend.integration.test.ts` 除外実行。
+- **見送り（過剰変更回避）**: `OnOffToggle` の未使用デフォルトラベル付与、`SPARK_H3_OPTIONS` の `OnOffToggle` 統合。
+
+### 246.4 オーナーの実機確認（2026-12-03）
+
+- **結果**: `dev` `4b9afa79` の `AviUtl2-Plugin/NzVideomni.aux2` を使い、LTX 2.3・LTX 2.5・MiniMax H3 のいずれでも Settings 画面の表示更新を確認し、合格しました。
+- **台帳の扱い**: [`PENDING_TASKS.md`](PENDING_TASKS.md) に未起票の単独改修のため、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) への転記はありません。

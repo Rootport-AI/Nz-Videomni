@@ -7495,3 +7495,35 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - `shell/SettingsPanel.test.tsx` の、段落の形と文言の確かめを、新しい 4 行に合わせて直しました。
 - 操作パネルを作り直し、AviUtl2 の実機と配布用の写しに配置しました。
 - オーナーの実機での確認で、改めた 4 行の見え方は合格しました（2026-11-29。§189 の分を含め、結果の正本は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §244.9、完了の記録はバックエンドの [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 1-305）。
+
+## 191. Settings 画面の高速化・メタデータ出力スイッチを Off / On（左 Off・右 On）に統一 — ローカル OnOffToggle 導入・Spark-H3 の Off 表記統一・全 role="group" 網羅テスト追加（2026-12-03）
+
+### 191.1 結論
+
+- Settings 画面の「生成の高速化」配下 8 箇所と直下の「メタデータ出力」1 箇所（計 9 箇所）のボタン並びを **左 `Off`・右 `On`** に統一し、Spark-H3 の左側ボタンも `"off"` → `"Off"` に統一しました（`dev` コミット `4b9afa79`、後続のコメント同期は `dd5b20c7`）。
+- すでに左端が標準または `Off` だった `Attention`・`VAE`・`Fast VAE` と合わせて、Settings 内の高速化・出力スイッチすべてで「左が `Off` または標準、右が `On` または有効選択肢」が揃いました。
+- 文言の正本は引き続き `webui/src/i18n/strings.ts` です。本節は実装の形と採った選択の正本です。
+
+### 191.2 変えたファイル
+
+置き場所は `webui/src/`。
+
+| ファイル | 要旨 |
+|---|---|
+| `shell/SettingsPanel.tsx` | 非 export のローカル共通部品 `OnOffToggle`（`role="group"` 部分のみ担当、左 `Off`・右 `On` 固定）を追加して 9 箇所を集約。`SPARK_H3_OPTIONS` の `"off"` → `"Off"` と Spark-H3 関連コメントを同期 |
+| `i18n/strings.ts` | 9 スイッチに対応する既存 18 キー（日英計 36 行）を `"On"` / `"Off"` に更新（キー構造は維持）。Spark-H3 コメントを同期 |
+| `shell/SettingsPanel.test.tsx` | 既存ボタン名参照を更新し、英語・日本語の双方でパネル内全 17 件の `role="group"` と全ボタン表記（`"ON"` / `"OFF"` / `"off"` 不在）を網羅検証する回帰テストを追加 |
+| `shell/AppShell.featureScope.test.tsx` | 既存ボタン名参照（`"ON"` / `"OFF"` → `"On"` / `"Off"`）を更新 |
+
+- **配布物**: `AviUtl2-Plugin/NzVideomni.aux2`（Release リビルドで上書き更新）。
+
+### 191.3 採った選択と変えなかったもの
+
+- `OnOffToggle` は `SettingsPanel.tsx` 内の極小ローカル部品に留め、他ファイルや汎用 UI 基盤化は行いませんでした（既存 DOM 構造・CSS・`field-hint` を壊さず、今後のベースモデル追加時の左右順ズレを防ぐため）。
+- `SPARK_H3_OPTIONS` は `ATTENTION_OPTIONS` と対を成す非翻訳定数配列のため統合せず 1 文字修正に留め、将来の追加漏れ・表記ズレは `SettingsPanel.test.tsx` の全 `role="group"` 走査テストで自動検知する形にしました。
+- **変えなかったもの**: 状態管理・`localStorage`・API 送信仕様（`accelerationSettings.ts`）、表示制御テーブル（`featureScope.ts`・`gradio_ui/feature_scope.py`・各エンジンアダプタ）、他画面の `【🔴ON】` バッジや説明文の地の文、バックエンド・Gradio UI・ネイティブ C++。
+
+### 191.4 テスト・機械の門・実機確認
+
+- 機械の門の数値と物差し・`NzVideomni.aux2` のサイズと SHA-256・計画の敵対的レビュー要点は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §246 に記載しています。
+- オーナーの実機確認（2026-12-03）: LTX 2.3・LTX 2.5・MiniMax H3 のすべてで Settings 画面の表示更新を確認し、合格しました。

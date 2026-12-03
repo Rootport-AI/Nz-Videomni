@@ -648,7 +648,7 @@ export function SettingsPanel({
             prefetch: BOTH buttons go disabled while prefetch is effectively
             off (the backend's guard would silently turn keep-resident off
             anyway, so offering the choice there was the "the UI says it's on"
-            trap in miniature). Unlike the prefetch row's own gate, the OFF
+            trap in miniature). Unlike the prefetch row's own gate, the Off
             button is disabled too — there is nothing left to choose. */}
         <div className="field">
           <span className="field-label">{strings.settings.accelKeepResidentLabel}</span>

@@ -272,11 +272,11 @@ export interface AccelerationSettings {
   sparkH3: boolean;
   /** Spark-H3's "full-attention ratio" in whole percent (1-50). Sent as
    * `spark_h3_topk_ratio: sparkH3TopkPercent / 100`, only while
-   * {@link sparkH3} is on. Kept while the row shows "off". */
+   * {@link sparkH3} is on. Kept while the row shows "Off". */
   sparkH3TopkPercent: number;
   /** Spark-H3's "full-attention steps" (0-10): the first steps of each clip
    * that run without Spark-H3. Sent as `spark_h3_full_steps`, only while
-   * {@link sparkH3} is on. Kept while the row shows "off". */
+   * {@link sparkH3} is on. Kept while the row shows "Off". */
   sparkH3FullSteps: number;
   /** REAL (台帳 §1-303): "Text encoder combined read" — MiniMax H3 only. When a
    * job has more than one prompt (the clips of a Chained job, a negative

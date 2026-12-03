@@ -51,12 +51,62 @@ const ATTENTION_OPTIONS: ReadonlyArray<{ backend: AttentionBackend; label: strin
   { backend: "sage", label: "sage attention" },
 ];
 
-/** Acceleration → Attention's second row (裁定 113): "off / Spark-H3". Not
+/** Acceleration → Attention's second row (裁定 113): "Off / Spark-H3". Not
  * translated, for {@link ATTENTION_OPTIONS}' reason — technical names. */
 const SPARK_H3_OPTIONS: ReadonlyArray<{ on: boolean; label: string }> = [
-  { on: false, label: "off" },
+  { on: false, label: "Off" },
   { on: true, label: "Spark-H3" },
 ];
+
+interface OnOffToggleProps {
+  ariaLabel: string;
+  value: boolean;
+  offLabel: string;
+  onLabel: string;
+  onChange: (on: boolean) => void;
+  disabled?: boolean | undefined;
+  onDisabled?: boolean | undefined;
+  title?: string | undefined;
+  onTitle?: string | undefined;
+}
+
+function OnOffToggle({
+  ariaLabel,
+  value,
+  offLabel,
+  onLabel,
+  onChange,
+  disabled,
+  onDisabled,
+  title,
+  onTitle,
+}: OnOffToggleProps) {
+  const options: ReadonlyArray<{ on: boolean; label: string }> = [
+    { on: false, label: offLabel },
+    { on: true, label: onLabel },
+  ];
+  return (
+    <div className="settings-lang-toggle" role="group" aria-label={ariaLabel}>
+      {options.map(({ on, label }) => {
+        const isDisabled = Boolean(disabled || (on && onDisabled));
+        const buttonTitle = on ? (onTitle ?? title) : title;
+        return (
+          <button
+            key={on ? "on" : "off"}
+            type="button"
+            className={`mode-tab${value === on ? " mode-tab--active" : ""}`}
+            aria-pressed={value === on}
+            disabled={isDisabled}
+            title={buttonTitle}
+            onClick={() => onChange(on)}
+          >
+            {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export interface SettingsPanelProps {
   onClose: () => void;
@@ -159,7 +209,7 @@ export interface SettingsPanelProps {
    * {@link keepReferenceLatentsUnsupported}; it is LTX 2.3 / 2.5 that publish
    * the name and hide this row (and its note). */
   teCombinedReadUnsupported: boolean;
-  /** Acceleration (裁定 113): the "off / Spark-H3" row under the Attention row
+  /** Acceleration (裁定 113): the "Off / Spark-H3" row under the Attention row
    * and its two sliders (MiniMax H3 only). The ratio slider's value is the
    * stored whole percent. The Spark-H3 button is greyed out only on an explicit
    * `spark_h3_available: false` in `GET /status` (the Sage rule). */
@@ -485,22 +535,13 @@ export function SettingsPanel({
           <>
             <div className="field">
               <span className="field-label">{strings.settings.accelFusedGgufKernelLabel}</span>
-              <div className="settings-lang-toggle" role="group" aria-label={strings.settings.accelFusedGgufKernelLabel}>
-                {[
-                  { on: true, label: strings.settings.accelFusedGgufKernelOn },
-                  { on: false, label: strings.settings.accelFusedGgufKernelOff },
-                ].map(({ on, label }) => (
-                  <button
-                    key={label}
-                    type="button"
-                    className={`mode-tab${acceleration.fusedGgufDequantKernel === on ? " mode-tab--active" : ""}`}
-                    aria-pressed={acceleration.fusedGgufDequantKernel === on}
-                    onClick={() => onFusedGgufDequantKernelChange(on)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <OnOffToggle
+                ariaLabel={strings.settings.accelFusedGgufKernelLabel}
+                value={acceleration.fusedGgufDequantKernel}
+                offLabel={strings.settings.accelFusedGgufKernelOff}
+                onLabel={strings.settings.accelFusedGgufKernelOn}
+                onChange={onFusedGgufDequantKernelChange}
+              />
             </div>
             {/* Shown only while it is ON, like the prefetch/keep-resident notes —
                 and like them it is reassurance, not a warning: the output is
@@ -588,24 +629,15 @@ export function SettingsPanel({
 
         <div className="field">
           <span className="field-label">{strings.settings.accelPrefetchLabel}</span>
-          <div className="settings-lang-toggle" role="group" aria-label={strings.settings.accelPrefetchLabel}>
-            {[
-              { on: true, label: strings.settings.accelPrefetchOn },
-              { on: false, label: strings.settings.accelPrefetchOff },
-            ].map(({ on, label }) => (
-              <button
-                key={label}
-                type="button"
-                className={`mode-tab${acceleration.blockSwapPrefetch === on ? " mode-tab--active" : ""}`}
-                aria-pressed={acceleration.blockSwapPrefetch === on}
-                disabled={on && prefetchDisabled}
-                title={on && prefetchDisabled ? strings.settings.accelPrefetchUnavailableTooltip : undefined}
-                onClick={() => onBlockSwapPrefetchChange(on)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <OnOffToggle
+            ariaLabel={strings.settings.accelPrefetchLabel}
+            value={acceleration.blockSwapPrefetch}
+            offLabel={strings.settings.accelPrefetchOff}
+            onLabel={strings.settings.accelPrefetchOn}
+            onChange={onBlockSwapPrefetchChange}
+            onDisabled={prefetchDisabled}
+            onTitle={prefetchDisabled ? strings.settings.accelPrefetchUnavailableTooltip : undefined}
+          />
         </div>
         {/* Unlike sage's note above, this one is not a warning — the output
             is bit-identical either way, only the transfer method changes. */}
@@ -620,24 +652,15 @@ export function SettingsPanel({
             button is disabled too — there is nothing left to choose. */}
         <div className="field">
           <span className="field-label">{strings.settings.accelKeepResidentLabel}</span>
-          <div className="settings-lang-toggle" role="group" aria-label={strings.settings.accelKeepResidentLabel}>
-            {[
-              { on: true, label: strings.settings.accelKeepResidentOn },
-              { on: false, label: strings.settings.accelKeepResidentOff },
-            ].map(({ on, label }) => (
-              <button
-                key={label}
-                type="button"
-                className={`mode-tab${keepResidentShown === on ? " mode-tab--active" : ""}`}
-                aria-pressed={keepResidentShown === on}
-                disabled={!keepResidentUsable}
-                title={!keepResidentUsable ? strings.settings.accelKeepResidentPrefetchOffTooltip : undefined}
-                onClick={() => onKeepResidentChange(on)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <OnOffToggle
+            ariaLabel={strings.settings.accelKeepResidentLabel}
+            value={keepResidentShown}
+            offLabel={strings.settings.accelKeepResidentOff}
+            onLabel={strings.settings.accelKeepResidentOn}
+            onChange={onKeepResidentChange}
+            disabled={!keepResidentUsable}
+            title={!keepResidentUsable ? strings.settings.accelKeepResidentPrefetchOffTooltip : undefined}
+          />
         </div>
         {/* Shown only while it is ON — the RAM cost is the thing the reader
             needs in front of them at that moment. Not a warning about output
@@ -663,26 +686,13 @@ export function SettingsPanel({
           <>
             <div className="field">
               <span className="field-label">{strings.settings.accelKeepResidentEmbeddingsLabel}</span>
-              <div
-                className="settings-lang-toggle"
-                role="group"
-                aria-label={strings.settings.accelKeepResidentEmbeddingsLabel}
-              >
-                {[
-                  { on: true, label: strings.settings.accelKeepResidentEmbeddingsOn },
-                  { on: false, label: strings.settings.accelKeepResidentEmbeddingsOff },
-                ].map(({ on, label }) => (
-                  <button
-                    key={label}
-                    type="button"
-                    className={`mode-tab${acceleration.keepResidentEmbeddings === on ? " mode-tab--active" : ""}`}
-                    aria-pressed={acceleration.keepResidentEmbeddings === on}
-                    onClick={() => onKeepResidentEmbeddingsChange(on)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <OnOffToggle
+                ariaLabel={strings.settings.accelKeepResidentEmbeddingsLabel}
+                value={acceleration.keepResidentEmbeddings}
+                offLabel={strings.settings.accelKeepResidentEmbeddingsOff}
+                onLabel={strings.settings.accelKeepResidentEmbeddingsOn}
+                onChange={onKeepResidentEmbeddingsChange}
+              />
             </div>
             {/* Shown only while it is ON, like the keep-resident note above:
                 the RAM cost is what the reader needs in front of them at that
@@ -795,22 +805,13 @@ export function SettingsPanel({
           <>
             <div className="field">
               <span className="field-label">{strings.settings.accelVram16Label}</span>
-              <div className="settings-lang-toggle" role="group" aria-label={strings.settings.accelVram16Label}>
-                {[
-                  { on: true, label: strings.settings.accelVram16On },
-                  { on: false, label: strings.settings.accelVram16Off },
-                ].map(({ on, label }) => (
-                  <button
-                    key={label}
-                    type="button"
-                    className={`mode-tab${acceleration.vram16Mode === on ? " mode-tab--active" : ""}`}
-                    aria-pressed={acceleration.vram16Mode === on}
-                    onClick={() => onVram16ModeChange(on)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <OnOffToggle
+                ariaLabel={strings.settings.accelVram16Label}
+                value={acceleration.vram16Mode}
+                offLabel={strings.settings.accelVram16Off}
+                onLabel={strings.settings.accelVram16On}
+                onChange={onVram16ModeChange}
+              />
             </div>
             {acceleration.vram16Mode && <p className="field-hint">{strings.settings.accelVram16Note}</p>}
           </>
@@ -827,26 +828,13 @@ export function SettingsPanel({
           <>
             <div className="field">
               <span className="field-label">{strings.settings.accelKeepReferenceLatentsLabel}</span>
-              <div
-                className="settings-lang-toggle"
-                role="group"
-                aria-label={strings.settings.accelKeepReferenceLatentsLabel}
-              >
-                {[
-                  { on: true, label: strings.settings.accelKeepReferenceLatentsOn },
-                  { on: false, label: strings.settings.accelKeepReferenceLatentsOff },
-                ].map(({ on, label }) => (
-                  <button
-                    key={label}
-                    type="button"
-                    className={`mode-tab${acceleration.keepReferenceLatents === on ? " mode-tab--active" : ""}`}
-                    aria-pressed={acceleration.keepReferenceLatents === on}
-                    onClick={() => onKeepReferenceLatentsChange(on)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <OnOffToggle
+                ariaLabel={strings.settings.accelKeepReferenceLatentsLabel}
+                value={acceleration.keepReferenceLatents}
+                offLabel={strings.settings.accelKeepReferenceLatentsOff}
+                onLabel={strings.settings.accelKeepReferenceLatentsOn}
+                onChange={onKeepReferenceLatentsChange}
+              />
             </div>
             {acceleration.keepReferenceLatents && (
               <p className="field-hint">{strings.settings.accelKeepReferenceLatentsNote}</p>
@@ -864,26 +852,13 @@ export function SettingsPanel({
           <>
             <div className="field">
               <span className="field-label">{strings.settings.accelKeepTextConditioningLabel}</span>
-              <div
-                className="settings-lang-toggle"
-                role="group"
-                aria-label={strings.settings.accelKeepTextConditioningLabel}
-              >
-                {[
-                  { on: true, label: strings.settings.accelKeepTextConditioningOn },
-                  { on: false, label: strings.settings.accelKeepTextConditioningOff },
-                ].map(({ on, label }) => (
-                  <button
-                    key={label}
-                    type="button"
-                    className={`mode-tab${acceleration.keepTextConditioning === on ? " mode-tab--active" : ""}`}
-                    aria-pressed={acceleration.keepTextConditioning === on}
-                    onClick={() => onKeepTextConditioningChange(on)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <OnOffToggle
+                ariaLabel={strings.settings.accelKeepTextConditioningLabel}
+                value={acceleration.keepTextConditioning}
+                offLabel={strings.settings.accelKeepTextConditioningOff}
+                onLabel={strings.settings.accelKeepTextConditioningOn}
+                onChange={onKeepTextConditioningChange}
+              />
             </div>
             {acceleration.keepTextConditioning && (
               <p className="field-hint">{strings.settings.accelKeepTextConditioningNote}</p>
@@ -905,22 +880,13 @@ export function SettingsPanel({
           <>
             <div className="field">
               <span className="field-label">{strings.settings.accelTeCombinedReadLabel}</span>
-              <div className="settings-lang-toggle" role="group" aria-label={strings.settings.accelTeCombinedReadLabel}>
-                {[
-                  { on: true, label: strings.settings.accelTeCombinedReadOn },
-                  { on: false, label: strings.settings.accelTeCombinedReadOff },
-                ].map(({ on, label }) => (
-                  <button
-                    key={label}
-                    type="button"
-                    className={`mode-tab${acceleration.teCombinedRead === on ? " mode-tab--active" : ""}`}
-                    aria-pressed={acceleration.teCombinedRead === on}
-                    onClick={() => onTeCombinedReadChange(on)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <OnOffToggle
+                ariaLabel={strings.settings.accelTeCombinedReadLabel}
+                value={acceleration.teCombinedRead}
+                offLabel={strings.settings.accelTeCombinedReadOff}
+                onLabel={strings.settings.accelTeCombinedReadOn}
+                onChange={onTeCombinedReadChange}
+              />
             </div>
             {acceleration.teCombinedRead && (
               <p className="field-hint">
@@ -943,22 +909,13 @@ export function SettingsPanel({
         <span className="field-label settings-group-heading">{strings.settings.outputHeading}</span>
         <div className="field">
           <span className="field-label">{strings.settings.embedMp4MetadataLabel}</span>
-          <div className="settings-lang-toggle" role="group" aria-label={strings.settings.embedMp4MetadataLabel}>
-            {[
-              { on: true, label: strings.settings.embedMp4MetadataOn },
-              { on: false, label: strings.settings.embedMp4MetadataOff },
-            ].map(({ on, label }) => (
-              <button
-                key={label}
-                type="button"
-                className={`mode-tab${acceleration.embedMp4Metadata === on ? " mode-tab--active" : ""}`}
-                aria-pressed={acceleration.embedMp4Metadata === on}
-                onClick={() => onEmbedMp4MetadataChange(on)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <OnOffToggle
+            ariaLabel={strings.settings.embedMp4MetadataLabel}
+            value={acceleration.embedMp4Metadata}
+            offLabel={strings.settings.embedMp4MetadataOff}
+            onLabel={strings.settings.embedMp4MetadataOn}
+            onChange={onEmbedMp4MetadataChange}
+          />
         </div>
 
         <label className="field">

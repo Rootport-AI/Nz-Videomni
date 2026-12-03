@@ -2525,8 +2525,8 @@ export const en = {
      * dequantization Triton kernel. Replaced the old `accelFusedGguf*` mock
      * keys ("Fused GGUF dequant + GEMM"), which were removed with the mock. */
     accelFusedGgufKernelLabel: "Fused GGUF Dequantization Kernel",
-    accelFusedGgufKernelOn: "ON",
-    accelFusedGgufKernelOff: "OFF",
+    accelFusedGgufKernelOn: "On",
+    accelFusedGgufKernelOff: "Off",
     /** Shown under the row while it is on. Like `accelPrefetchNote` this is
      * reassurance, not a warning: the output is bit-identical either way. */
     accelFusedGgufKernelNote:
@@ -2547,7 +2547,7 @@ export const en = {
     /** Tooltip on the sage button while `GET /status` explicitly reports
      * SageAttention as missing (never shown while availability is unknown). */
     accelSageUnavailableTooltip: "SageAttention is not installed on the server, so it cannot be selected.",
-    /** 裁定 113: the "off / Spark-H3" row under the Attention row (MiniMax H3
+    /** 裁定 113: the "Off / Spark-H3" row under the Attention row (MiniMax H3
      * only). The buttons' own labels are technical names, not translated
      * (`SettingsPanel.tsx`'s `SPARK_H3_OPTIONS`); this is the row's accessible
      * name. */
@@ -2568,8 +2568,8 @@ export const en = {
       "With sage attention, fine details of the output change even with the same seed (the numeric precision differs). Speed is about 1.2-1.6x.",
     /** Acceleration (2026-08-01, backend §44): block-swap prefetch. */
     accelPrefetchLabel: "Block-swap prefetch",
-    accelPrefetchOn: "ON",
-    accelPrefetchOff: "OFF",
+    accelPrefetchOn: "On",
+    accelPrefetchOff: "Off",
     /** Tooltip on the On button while `GET /status` explicitly reports
      * block-swap prefetch as unavailable (never shown while unknown). */
     accelPrefetchUnavailableTooltip: "The server is not running with block swap, so this has no effect.",
@@ -2580,8 +2580,8 @@ export const en = {
     /** Acceleration (2026-08-02, backend §48): keep the model skeleton
      * resident between jobs. */
     accelKeepResidentLabel: "Keep the model skeleton resident (cache between jobs)",
-    accelKeepResidentOn: "ON",
-    accelKeepResidentOff: "OFF",
+    accelKeepResidentOn: "On",
+    accelKeepResidentOff: "Off",
     /** §1-10 (2026-08-03): tooltip on BOTH buttons while block-swap prefetch
      * is off or unavailable — keep-resident only pays off alongside it, so the
      * row is greyed out and shows Off until prefetch comes back. */
@@ -2600,8 +2600,8 @@ export const en = {
      * it belongs to — a reader who sees the row is on 2.5, and a reader who has
      * heard of it and cannot find it learns why from the label alone. */
     accelKeepResidentEmbeddingsLabel: "Keep embeddings processor resident (LTX 2.5)",
-    accelKeepResidentEmbeddingsOn: "ON",
-    accelKeepResidentEmbeddingsOff: "OFF",
+    accelKeepResidentEmbeddingsOn: "On",
+    accelKeepResidentEmbeddingsOff: "Off",
     /** Shown under the row while it is on, same role as
      * `accelKeepResidentNote`: the memory cost is what the reader needs at that
      * moment, and it is not an output warning. */
@@ -2612,8 +2612,8 @@ export const en = {
      * `unsupported_features` (LTX 2.3 / 2.5). The name is the owner's (ruling
      * 44) and stays the same in both languages. */
     accelVram16Label: "VRAM 16GB mode",
-    accelVram16On: "ON",
-    accelVram16Off: "OFF",
+    accelVram16On: "On",
+    accelVram16Off: "Off",
     /** Shown under the row while it is on (the default), like the fused-kernel
      * note: reassurance, not a warning — precision does not change. */
     accelVram16Note:
@@ -2646,8 +2646,8 @@ export const en = {
      * `keep_reference_latents` in `unsupported_features` (LTX 2.3 / 2.5), so the
      * label names the engine it belongs to, like the embeddings-processor row. */
     accelKeepReferenceLatentsLabel: "Keep reference latents resident (MiniMax H3)",
-    accelKeepReferenceLatentsOn: "ON",
-    accelKeepReferenceLatentsOff: "OFF",
+    accelKeepReferenceLatentsOn: "On",
+    accelKeepReferenceLatentsOff: "Off",
     /** Shown under the row while it is on: the main-memory cost is what the
      * reader needs at that moment; not an output warning. */
     accelKeepReferenceLatentsNote:
@@ -2657,8 +2657,8 @@ export const en = {
      * Still hidden where an older server publishes `keep_text_conditioning` in
      * `unsupported_features`. */
     accelKeepTextConditioningLabel: "Text encoder conditioning cache",
-    accelKeepTextConditioningOn: "ON",
-    accelKeepTextConditioningOff: "OFF",
+    accelKeepTextConditioningOn: "On",
+    accelKeepTextConditioningOff: "Off",
     /** Shown under the row while it is on: what the row does and its main-memory cost. */
     accelKeepTextConditioningNote:
       "Caches the conditioning the text encoder outputs and reuses it to speed up generation. 64GB or more of memory recommended (because the cache is kept in main memory. LTX: about 13 MB per entry; MiniMax H3: under 1 MB per entry for a prompt alone, several hundred MB with many references; held per clip in Chained)",
@@ -2666,8 +2666,8 @@ export const en = {
      * only. The row is HIDDEN on the engines that publish `te_combined_read` in
      * `unsupported_features` (LTX 2.3 / 2.5). */
     accelTeCombinedReadLabel: "Text encoder combined read",
-    accelTeCombinedReadOn: "ON",
-    accelTeCombinedReadOff: "OFF",
+    accelTeCombinedReadOn: "On",
+    accelTeCombinedReadOff: "Off",
     /** Shown under the row while it is on, as the first of FOUR lines in ONE
      * paragraph: this note, {@link accelTeCombinedReadNegative},
      * {@link accelTeCombinedReadLongVideo} (red bold) followed by
@@ -2690,8 +2690,8 @@ export const en = {
     /** §3-164 (2026-09-24): the Output group, right after Acceleration. */
     outputHeading: "Metadata output:",
     embedMp4MetadataLabel: "Write generation conditions into the generated mp4 as metadata",
-    embedMp4MetadataOn: "ON",
-    embedMp4MetadataOff: "OFF",
+    embedMp4MetadataOn: "On",
+    embedMp4MetadataOff: "Off",
     /** §3-166 (2026-09-24): the base-model dropdown above the Models section,
      * the same control as the header's. */
     baseModelHeading: "Base model",
@@ -4198,8 +4198,8 @@ export const ja: Strings = {
     prefillPolicyPanelTooltip: "操作パネルに今設定されている値を保つ",
     accelerationHeading: "生成の高速化:",
     accelFusedGgufKernelLabel: "GGUF脱量子化カーネルの1本化",
-    accelFusedGgufKernelOn: "ON",
-    accelFusedGgufKernelOff: "OFF",
+    accelFusedGgufKernelOn: "On",
+    accelFusedGgufKernelOff: "Off",
     accelFusedGgufKernelNote:
       "圧縮されたモデルの重みを展開する処理をまとめて実行し、生成を高速化します。生成結果は変わりません（同じシードなら完全に同じ絵になります）。1回の生成あたり約20秒短縮します。この環境で動かせない場合は自動的に従来の方法に切り替わり、生成そのものには影響しません。",
     accelAttentionLabel: "Attention機構の実装",
@@ -4217,25 +4217,25 @@ export const ja: Strings = {
     accelSparkH3FullStepsNote: "フル演算するステップ数は、総ステップ数の 2 割が目安です（デノイズ4 stepsなら 1、8 stepsなら 2、20 stepsなら 4）",
     accelSageNote: "sage attentionでは、同じシードでも生成結果の細部が変わります（数値精度が異なるため）。速度は約1.2〜1.6倍",
     accelPrefetchLabel: "Block swapの先読み",
-    accelPrefetchOn: "ON",
-    accelPrefetchOff: "OFF",
+    accelPrefetchOn: "On",
+    accelPrefetchOff: "Off",
     accelPrefetchUnavailableTooltip: "サーバーがブロック入れ替えを使わない設定のため、効果がありません",
     accelPrefetchNote:
       "ブロック転送を計算と並行して先読みし、生成を高速化します。生成結果は変わりません（同じシードなら完全に同じ絵になります）。速度は約10〜13%短縮",
     accelKeepResidentLabel: "モデル骨格の常駐（ジョブ間キャッシュ）",
-    accelKeepResidentOn: "ON",
-    accelKeepResidentOff: "OFF",
+    accelKeepResidentOn: "On",
+    accelKeepResidentOff: "Off",
     accelKeepResidentPrefetchOffTooltip: "先読みblock swapが有効なときだけ使えます",
     accelKeepResidentNote:
       "メモリ64GB以上を推奨（LTX 2.3では約20GB、LTX 2.5では約8GBをメインメモリに常駐で使用します。2.5で常駐するのは文章を読み取る部分だけです）。MiniMax H3ではDiTとVAEを保持します。モデルのCPU側骨格をジョブ間で保持し、2回目以降の生成の前処理を大幅に短縮します。生成結果は変わりません。",
     accelKeepResidentEmbeddingsLabel: "Embeddings processorの常駐（LTX 2.5）",
-    accelKeepResidentEmbeddingsOn: "ON",
-    accelKeepResidentEmbeddingsOff: "OFF",
+    accelKeepResidentEmbeddingsOn: "On",
+    accelKeepResidentEmbeddingsOff: "Off",
     accelKeepResidentEmbeddingsNote:
       "LTX 2.5専用の項目です。文章の読み取り結果を整える部品をジョブ間で保持し、2回目以降の生成の前処理を短縮します。メインメモリを約5GB常駐で使用します（上のモデル骨格の常駐とは別枠で、両方onにすると合算されます）。生成結果は変わりません。既定はoffです。",
     accelVram16Label: "VRAM 16GB mode",
-    accelVram16On: "ON",
-    accelVram16Off: "OFF",
+    accelVram16On: "On",
+    accelVram16Off: "Off",
     accelVram16Note: "MiniMax H3 専用。ノイズ除去の計算を分割して VRAM 16GB に収めます。精度は変えません。",
     accelFastVaeLabel: "Fast VAE",
     accelFastVaeOff: "Off",
@@ -4249,18 +4249,18 @@ export const ja: Strings = {
     accelPiH3Note: "pi-H3はTurbo LoRAやTurboモデルとの併用は非推奨です。",
     accelPiH3NoteDetail: "生成が高速になる代わりに、動画の品質は劣化します。",
     accelKeepReferenceLatentsLabel: "参照素材の潜在の常駐（MiniMax H3）",
-    accelKeepReferenceLatentsOn: "ON",
-    accelKeepReferenceLatentsOff: "OFF",
+    accelKeepReferenceLatentsOn: "On",
+    accelKeepReferenceLatentsOff: "Off",
     accelKeepReferenceLatentsNote:
       "メインメモリ64GB以上を推奨。参照画像・参照動画・参照音声を符号化した結果をメインメモリに保持し、同じ参照素材を使う次の生成と、Chainedの後続クリップで符号化を省きます。生成結果は変わりません。",
     accelKeepTextConditioningLabel: "テキストエンコーダーの条件付けのキャッシュ",
-    accelKeepTextConditioningOn: "ON",
-    accelKeepTextConditioningOff: "OFF",
+    accelKeepTextConditioningOn: "On",
+    accelKeepTextConditioningOff: "Off",
     accelKeepTextConditioningNote:
       "テキストエンコーダーの出力する条件付けをキャッシュして使い回すことで、生成を高速化します。メモリ64GB以上推奨（※キャッシュをメインメモリに置くため。LTX は 1 件 約 13MB。MiniMax H3 はプロンプトだけなら 1 件 1MB 未満、参照素材が多いと 1 件で数百 MB。Chained ではクリップごとに持ちます）",
     accelTeCombinedReadLabel: "テキストエンコーダーのまとめ読み",
-    accelTeCombinedReadOn: "ON",
-    accelTeCombinedReadOff: "OFF",
+    accelTeCombinedReadOn: "On",
+    accelTeCombinedReadOff: "Off",
     accelTeCombinedReadNote: "Chainedのテキストエンコーダーの処理を、全クリップまとめて1回で処理します。",
     accelTeCombinedReadNegative:
       "※Singleでもネガティブプロンプトがある場合、通常は2回あるテキストエンコーダーの処理を1回にまとめます。",
@@ -4269,8 +4269,8 @@ export const ja: Strings = {
     accelTeCombinedReadExperimental: "※実験的機能：RTX 4070 ti SUPERでのみ実機検証しています。",
     outputHeading: "メタデータ出力:",
     embedMp4MetadataLabel: "生成したmp4に生成条件をメタデータとして書き込む",
-    embedMp4MetadataOn: "ON",
-    embedMp4MetadataOff: "OFF",
+    embedMp4MetadataOn: "On",
+    embedMp4MetadataOff: "Off",
     baseModelHeading: "ベースモデル",
     backendUrlLabel: "接続先URL",
     backendUrlPlaceholder: "http://127.0.0.1:18620",

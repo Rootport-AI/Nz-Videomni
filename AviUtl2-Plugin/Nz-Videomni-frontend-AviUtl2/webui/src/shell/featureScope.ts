@@ -196,11 +196,11 @@ interface FeatureUiEntry {
  *    scoped like `keep_reference_latents` (MiniMax H3 only, so LTX 2.3 / 2.5
  *    publish the name). Its default is OFF, so the write-back lands on
  *    `false` — which is what an LTX request then omits.
- *  - **spark_h3** (裁定 113 / MINIMAX_H3_DESIGN §6.11) is the "off / Spark-H3"
+ *  - **spark_h3** (裁定 113 / MINIMAX_H3_DESIGN §6.11) is the "Off / Spark-H3"
  *    row under the Attention row, scoped like `vram16_mode` (MiniMax H3 only,
  *    so LTX 2.3 / 2.5 publish the name). Only the on/off choice is written
  *    back (to `false`); the two slider values stay stored, as they do while
- *    the row shows "off".
+ *    the row shows "Off".
  *
  * Note what is NOT here. `single` and `inventory` have no row and never will:
  * Single IS the baseline any engine must serve, and Inventory only browses
@@ -517,7 +517,7 @@ export interface SettingsRowsHidden {
   /** MiniMax H3's "Text encoder combined read" row and its ON-only note
    * (`te_combined_read`). */
   teCombinedRead: boolean;
-  /** MiniMax H3's "off / Spark-H3" row with its two sliders (`spark_h3`). The
+  /** MiniMax H3's "Off / Spark-H3" row with its two sliders (`spark_h3`). The
    * generate-button notes need no flag of their own: they read `sparkH3`, which
    * the write-back has already turned off wherever this row is hidden. */
   sparkH3: boolean;

@@ -593,7 +593,7 @@ describe("AppShell — base-model feature scope", () => {
     // the choice off, so it is the row that has to be turned on for the note to
     // return. That is the sibling relationship this assertion is really about.
     expect(embeddingsNote()).toBeNull();
-    await user.click(within(embeddingsRow()!).getByRole("button", { name: "ON" }));
+    await user.click(within(embeddingsRow()!).getByRole("button", { name: "On" }));
     await waitFor(() => expect(embeddingsNote()).toBeInTheDocument());
   });
 
@@ -658,9 +658,9 @@ describe("AppShell — base-model feature scope", () => {
     await waitFor(() => expect(select.value).toBe("MiniMaxH3"));
     await waitFor(() => expect(vram16Row()).toBeInTheDocument());
     // Default ON, so the note is on screen with the row.
-    expect(within(vram16Row()!).getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(vram16Row()!).getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
     expect(vram16Note()).toBeInTheDocument();
-    await user.click(within(vram16Row()!).getByRole("button", { name: "OFF" }));
+    await user.click(within(vram16Row()!).getByRole("button", { name: "Off" }));
     await waitFor(() => expect(vram16Note()).toBeNull());
   });
 
@@ -793,12 +793,12 @@ describe("AppShell — base-model feature scope", () => {
     await waitFor(() => expect(select.value).toBe("MiniMaxH3"));
     await waitFor(() => expect(keepReferenceLatentsRow()).toBeInTheDocument());
     // The leftover ON was written back to off on LTX, and stays off on H3.
-    expect(within(keepReferenceLatentsRow()!).getByRole("button", { name: "OFF" })).toHaveAttribute(
+    expect(within(keepReferenceLatentsRow()!).getByRole("button", { name: "Off" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     expect(keepReferenceLatentsNote()).toBeNull();
-    await user.click(within(keepReferenceLatentsRow()!).getByRole("button", { name: "ON" }));
+    await user.click(within(keepReferenceLatentsRow()!).getByRole("button", { name: "On" }));
     await waitFor(() => expect(keepReferenceLatentsNote()).toBeInTheDocument());
   });
 
@@ -852,9 +852,9 @@ describe("AppShell — base-model feature scope", () => {
     await waitFor(() => expect(select.value).toBe("MiniMaxH3"));
     await waitFor(() => expect(teCombinedReadRow()).toBeInTheDocument());
     // The leftover ON was written back to off on LTX, and stays off on H3.
-    expect(within(teCombinedReadRow()!).getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(teCombinedReadRow()!).getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
     expect(teCombinedReadNote()).toBeNull();
-    await user.click(within(teCombinedReadRow()!).getByRole("button", { name: "ON" }));
+    await user.click(within(teCombinedReadRow()!).getByRole("button", { name: "On" }));
     await waitFor(() => expect(teCombinedReadNote()).toBeInTheDocument());
   });
 
@@ -892,7 +892,7 @@ describe("AppShell — base-model feature scope", () => {
     await user.click(screen.getByRole("button", { name: "Settings" }));
     // LTX 2.3 (the starting base model).
     expect(keepTextConditioningRow()).toBeInTheDocument();
-    expect(within(keepTextConditioningRow()!).getByRole("button", { name: "ON" })).toHaveAttribute(
+    expect(within(keepTextConditioningRow()!).getByRole("button", { name: "On" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -1007,7 +1007,7 @@ describe("AppShell — base-model feature scope", () => {
     await user.click(screen.getByRole("button", { name: "Settings" }));
     // LTX 2.3: default ON, so the note is on screen with the row.
     expect(fusedGgufRow()).toBeInTheDocument();
-    expect(within(fusedGgufRow()!).getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(fusedGgufRow()!).getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
     expect(fusedGgufNote()).toBeInTheDocument();
 
     await switchToLtx25(select);

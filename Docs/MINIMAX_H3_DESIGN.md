@@ -503,7 +503,7 @@
 
 - **裁定 113 【オーナー裁定・監督裁定】**: MiniMax H3 の注意の計算を間引いて速くする Spark-H3（以下 Spark）を、製品に入れるときの裁定です（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-247。2026-11-25〜26）。実験のあとのオーナーの裁定と、オーナーが了承した計画（監督の計画ファイル `typed-marinating-plum-of-125541ff-d8d4-4114-8cdf-db24fbc2fc44.md`）の要点をまとめます。仕組みの正本は §6.11 です。実験の条件・数値・オーナーの目視の判定は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §238 にだけ書きます（本書には写しません）。
   - **① 採る実装（オーナー裁定）**: ComfyUI 版のカーネル（記録簿 §238 の「道 1」）を採ります。diffusers 版（同「道 2」）は採りません（記録簿 §238.10）。
-  - **② Settings の形（オーナー裁定）**: Attention の行（sdpa／sage）のすぐ下に「off / Spark-H3」の行を置き、Spark-H3 を選んでいるときだけ、スライダー「フルで演算する割合」（1〜50%・既定 20%。10% と 20% に白いマーカー）と「フル演算するステップ数」（0〜10・既定 2。目安の説明文つき）を出します。範囲と既定は記録簿 §238.10 のとおりです。
+  - **② Settings の形（オーナー裁定）**: Attention の行（sdpa／sage）のすぐ下に「off / Spark-H3」の行（現行の表記は「Off / Spark-H3」）を置き、Spark-H3 を選んでいるときだけ、スライダー「フルで演算する割合」（1〜50%・既定 20%。10% と 20% に白いマーカー）と「フル演算するステップ数」（0〜10・既定 2。目安の説明文つき）を出します。範囲と既定は記録簿 §238.10 のとおりです。
   - **③ 効かないときの注意文（オーナー裁定。2026-11-26 にお伺いして決めた点）**: 総ステップ数が「フル演算するステップ数」**以下**のときと、系列が 12,288 トークンに届かない短い動画のときに、生成ボタンの下に注意文を出します。出す画面は生成の画面すべてで、生成は止めません。エンジンは ComfyUI 版と同じ関門（系列が短ければフル演算）を持ちます。
   - **④ 入口と配布（オーナー裁定）**: Gradio と MCP にも足します。インストーラーに入れ、版は作者の GitHub の Releases の `comfyui-v0.2.0` に固定します。部品は利用者の機械が Releases から直接取り、再ホストしません。
   - **⑤ 数値の忠実さ（監督裁定。オーナー承認の計画）**: ComfyUI 版と同じ関数・同じ手順・同じ設定の値で動かします。割合を独自に丸めず、作者の Python のファイルは変えずに写します。Spark を指定しないジョブは、今と 1 ビットも変わりません。
@@ -2134,9 +2134,9 @@ diffusers／PEFT の分離 QKV の LoRA・量子化 LoRA・LoHa／LoKr／DoRA・
 
 操作パネルのソースは `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/` です。作りと将来の改修者への注意はフロントエンドの `Docs/DEVLOG.md` §182 です。
 
-- **Settings の行（裁定 110 ②）**: 「Acceleration: / 生成の高速化:」の欄の最後（「VRAM 16GB mode」の行の下）に、行「参照素材の潜在の常駐（MiniMax H3）」を、ほかの行と同じ ON／OFF の 2 つのボタンで置きます。既定は OFF で、選択は保存されます。
-- **注意書き**: ON のあいだだけ、行の下に「メインメモリ64GB以上を推奨。参照画像・参照動画・参照音声を符号化した結果をメインメモリに保持し、同じ参照素材を使う次の生成と、Chainedの後続クリップで符号化を省きます。生成結果は変わりません。」（英語は「64GB or more of main memory recommended. Keeps the encoded reference pictures, videos and audio in main memory, so the next generation with the same references and the following clips of a Chained job skip their encoding. The output does not change.」）を出します。「生成結果は変わりません」は裁定 110 ⑨の前提つきです。
-- **LTX のとき**: 既存の機能の表（`featureScope.ts`）で、`unsupported_features` に `keep_reference_latents` があれば行ごと描かず、保存の値を既定（OFF）へ書き戻します。LTX を一度選ぶと、H3 に戻っても OFF です。
+- **Settings の行（裁定 110 ②）**: 「Acceleration: / 生成の高速化:」の欄の「VRAM 16GB mode」の行の下に、行「参照素材の潜在の常駐（MiniMax H3）」を、ほかの行と同じ Off / On の 2 つのボタンで置きます。既定は Off で、選択は保存されます。
+- **注意書き**: On のあいだだけ、行の下に「メインメモリ64GB以上を推奨。参照画像・参照動画・参照音声を符号化した結果をメインメモリに保持し、同じ参照素材を使う次の生成と、Chainedの後続クリップで符号化を省きます。生成結果は変わりません。」（英語は「64GB or more of main memory recommended. Keeps the encoded reference pictures, videos and audio in main memory, so the next generation with the same references and the following clips of a Chained job skip their encoding. The output does not change.」）を出します。「生成結果は変わりません」は裁定 110 ⑨の前提つきです。
+- **LTX のとき**: 既存の機能の表（`featureScope.ts`）で、`unsupported_features` に `keep_reference_latents` があれば行ごと描かず、保存の値を既定（Off）へ書き戻します。LTX を一度選ぶと、H3 に戻っても Off です。
 - **64GB という数**: 裁定のとおり注意書きに入れていますが、この使い回しが使うメモリの大きさから出てくる数ではありません（大きさの見積もりは記録簿 §233）。
 
 ### MCP と Gradio
@@ -2304,9 +2304,9 @@ diffusers／PEFT の分離 QKV の LoRA・量子化 LoRA・LoHa／LoKr／DoRA・
 
 操作パネルのソースは `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/` です。作りと将来の改修者への注意はフロントエンドの `Docs/DEVLOG.md` §184〜§186 です（改修者への今の注意は §185.4）。
 
-- **Settings の行（裁定 111 ①・②、裁定 112 ③）**: 「Acceleration: / 生成の高速化:」の欄のいちばん下（「参照素材の潜在の常駐（MiniMax H3）」の行の下）に、行「テキストエンコーダーの条件付けのキャッシュ」（英語は「Text encoder conditioning cache」）を、ほかの行と同じ ON／OFF の 2 つのボタンで置きます。3 つのベースモデルに共通の 1 行です。既定は OFF で、選択は保存されます。「参照素材の潜在の常駐」の行とは独立です。
-- **注意書き**: ON のあいだだけ、行の下に「テキストエンコーダーの出力する条件付けをキャッシュして使い回すことで、生成を高速化します。メモリ64GB以上推奨（※キャッシュをメインメモリに置くため。LTX は 1 件 約 13MB。MiniMax H3 はプロンプトだけなら 1 件 1MB 未満、参照素材が多いと 1 件で数百 MB。Chained ではクリップごとに持ちます）」（英語は「Caches the conditioning the text encoder outputs and reuses it to speed up generation. 64GB or more of memory recommended (because the cache is kept in main memory. LTX: about 13 MB per entry; MiniMax H3: under 1 MB per entry for a prompt alone, several hundred MB with many references; held per clip in Chained)」）を出します。文言はオーナーの指定（2026-11-25。実機での確認のあとに差し替えた）で、以前の文にあった「LTX 2.5 は、プロンプトのどれか 1 つでも変わると全部作り直します。」は注意書きから外しました（この説明は下の「使い分けの表」にあります）。MiniMax H3 の目安の数の根拠（実測した値と見積もりの区別）は記録簿 §235、LTX の 1 件の大きさは記録簿 §236 です。
-- **行を隠す仕掛け（裁定 112 ⑦）**: 既存の機能の表（`featureScope.ts`）で、`unsupported_features` に `keep_text_conditioning` があるあいだだけ行ごと描かず、保存の値を既定（OFF）へ書き戻します。今のサーバーはどのベースモデルでもこの名前を載せないので、行はいつも出ていて、ベースモデルを切り替えても ON は残ります。仕掛けは、古いサーバーと組んだときの備えとして残しています。
+- **Settings の行（裁定 111 ①・②、裁定 112 ③）**: 「Acceleration: / 生成の高速化:」の欄の「参照素材の潜在の常駐（MiniMax H3）」の行の下に、行「テキストエンコーダーの条件付けのキャッシュ」（英語は「Text encoder conditioning cache」）を、ほかの行と同じ Off / On の 2 つのボタンで置きます。3 つのベースモデルに共通の 1 行です。既定は Off で、選択は保存されます。「参照素材の潜在の常駐」の行とは独立です。
+- **注意書き**: On のあいだだけ、行の下に「テキストエンコーダーの出力する条件付けをキャッシュして使い回すことで、生成を高速化します。メモリ64GB以上推奨（※キャッシュをメインメモリに置くため。LTX は 1 件 約 13MB。MiniMax H3 はプロンプトだけなら 1 件 1MB 未満、参照素材が多いと 1 件で数百 MB。Chained ではクリップごとに持ちます）」（英語は「Caches the conditioning the text encoder outputs and reuses it to speed up generation. 64GB or more of memory recommended (because the cache is kept in main memory. LTX: about 13 MB per entry; MiniMax H3: under 1 MB per entry for a prompt alone, several hundred MB with many references; held per clip in Chained)」）を出します。文言はオーナーの指定（2026-11-25。実機での確認のあとに差し替えた）で、以前の文にあった「LTX 2.5 は、プロンプトのどれか 1 つでも変わると全部作り直します。」は注意書きから外しました（この説明は下の「使い分けの表」にあります）。MiniMax H3 の目安の数の根拠（実測した値と見積もりの区別）は記録簿 §235、LTX の 1 件の大きさは記録簿 §236 です。
+- **行を隠す仕掛け（裁定 112 ⑦）**: 既存の機能の表（`featureScope.ts`）で、`unsupported_features` に `keep_text_conditioning` があるあいだだけ行ごと描かず、保存の値を既定（Off）へ書き戻します。今のサーバーはどのベースモデルでもこの名前を載せないので、行はいつも出ていて、ベースモデルを切り替えても On は残ります。仕掛けは、古いサーバーと組んだときの備えとして残しています。
 
 ### MCP と Gradio
 
@@ -2345,8 +2345,8 @@ diffusers／PEFT の分離 QKV の LoRA・量子化 LoRA・LoHa／LoKr／DoRA・
 
 操作パネルのソースは `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/` です。
 
-- **行（裁定 113 ②）**: 「Attention機構の実装」の欄の中、「sdpa / sage attention」のボタンの行のすぐ下に、2 行目のボタンの行「off / Spark-H3」を置きます。行に見出しはありません。ボタンの名前は技術名なので訳しません（`shell/SettingsPanel.tsx` の `SPARK_H3_OPTIONS`）。ベースモデルが MiniMax H3 のときだけ出します（下の「LTX 2.3・2.5」）。行の ID は `settingsRow.sparkH3` です。
-- **スライダー**: 「Spark-H3」を選んでいるときだけ、Attention の欄の下に 2 本と説明文を出します。off にすると隠れますが、値は保存されたままです。
+- **行（裁定 113 ②）**: 「Attention機構の実装」の欄の中、「sdpa / sage attention」のボタンの行のすぐ下に、2 行目のボタンの行「Off / Spark-H3」を置きます。行に見出しはありません。ボタンの名前は技術名なので訳しません（`shell/SettingsPanel.tsx` の `SPARK_H3_OPTIONS`）。ベースモデルが MiniMax H3 のときだけ出します（下の「LTX 2.3・2.5」）。行の ID は `settingsRow.sparkH3` です。
+- **スライダー**: 「Spark-H3」を選んでいるときだけ、Attention の欄の下に 2 本と説明文を出します。Off にすると隠れますが、値は保存されたままです。
 
 | スライダー | 範囲 | 既定 | 添えるもの |
 |---|---|---|---|
@@ -2675,15 +2675,15 @@ Sage と同じ扱いです（裁定 113 ⑥）。Sage の判定の流れの正�
 
 操作パネルのソースは `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/` です。作りと将来の改修者への注意はフロントエンドの `Docs/DEVLOG.md` §189 です。
 
-- **Settings の行（裁定 115 ②）**: 「Acceleration: / 生成の高速化:」の欄の「テキストエンコーダーの条件付けのキャッシュ」の行のすぐ下に、行「テキストエンコーダーのまとめ読み」（英語は「Text encoder combined read」）を、ほかの行と同じ ON／OFF の 2 つのボタンで置きます。既定は OFF で、選択は保存されます（鍵 `teCombinedRead`）。ほかの行とは独立です。
-- **説明と注釈（裁定 115 ⑤）**: ON のあいだだけ、行の下の 1 つの段落（`<p className="field-hint">`）に、次の 4 行を改行（`<br />`）で区切って出します。3 行目の前半（「※長い参照動画がある場合、…」）だけが赤い太字（`<strong className="field-hint-error">`。Fast VAE の行の pi-H3 の注意書きと同じ）で、続くかっこ書きはふつうの文字です。文言の正本は `i18n/strings.ts` です。
+- **Settings の行（裁定 115 ②）**: 「Acceleration: / 生成の高速化:」の欄の「テキストエンコーダーの条件付けのキャッシュ」の行のすぐ下に、行「テキストエンコーダーのまとめ読み」（英語は「Text encoder combined read」）を、ほかの行と同じ Off / On の 2 つのボタンで置きます。既定は Off で、選択は保存されます（鍵 `teCombinedRead`）。ほかの行とは独立です。
+- **説明と注釈（裁定 115 ⑤）**: On のあいだだけ、行の下の 1 つの段落（`<p className="field-hint">`）に、次の 4 行を改行（`<br />`）で区切って出します。3 行目の前半（「※長い参照動画がある場合、…」）だけが赤い太字（`<strong className="field-hint-error">`。Fast VAE の行の pi-H3 の注意書きと同じ）で、続くかっこ書きはふつうの文字です。文言の正本は `i18n/strings.ts` です。
   1. 「Chainedのテキストエンコーダーの処理を、全クリップまとめて1回で処理します。」（英語は「For a Chained job, the text encoder processes all clips together in one pass.」）
   2. 「※Singleでもネガティブプロンプトがある場合、通常は2回あるテキストエンコーダーの処理を1回にまとめます。」（英語は「* In Single too, when there is a negative prompt, the text encoder's usual two passes are combined into one.」）
   3. 「※長い参照動画がある場合、生成が遅くなる可能性があります。」＋「（RTX 4070 ti SUPERの場合、8秒以上の参照動画）」（英語は「* With a long reference video, generation may become slower.」＋「 (On an RTX 4070 Ti SUPER: reference videos of 8 seconds or longer)」）
   4. 「※実験的機能：RTX 4070 ti SUPERでのみ実機検証しています。」（英語は「* Experimental: verified only on an RTX 4070 Ti SUPER.」）
   - 「8秒以上」は、計算による見積もりで差し引きがほぼゼロになる範囲（約 8〜9 秒）の下の端です。画面の文が触れていない場合（全クリップが条件付けのキャッシュに当たる流し直しでは、8 秒より短い動画でも、読み込みの分だけ遅くなる）を含め、細部は下の「既知の限界」の「参照素材を 2 回読む」です。
-- **行を隠す仕掛け**: 既存の機能の表（`featureScope.ts`）で、`unsupported_features` に `te_combined_read` があるあいだ（LTX 2.3・2.5）は、行と説明をまとめて描かず、保存の値を既定（OFF）へ書き戻します。
-- **送り方**: ON のときだけ、要求に `te_combined_read: true` を足します（OFF のときは鍵を送らない）。
+- **行を隠す仕掛け**: 既存の機能の表（`featureScope.ts`）で、`unsupported_features` に `te_combined_read` があるあいだ（LTX 2.3・2.5）は、行と説明をまとめて描かず、保存の値を既定（Off）へ書き戻します。
+- **送り方**: On のときだけ、要求に `te_combined_read: true` を足します（Off のときは鍵を送らない）。
 
 ### MCP と Gradio
 

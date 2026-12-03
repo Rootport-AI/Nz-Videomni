@@ -385,10 +385,10 @@ describe("SettingsPanel", () => {
     // after gates G1-G8), and BOTH buttons are enabled (no availability gate of
     // any kind).
     const fused = within(screen.getByRole("group", { name: "Fused GGUF Dequantization Kernel" }));
-    expect(fused.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
-    expect(fused.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "false");
-    expect(fused.getByRole("button", { name: "ON" })).toBeEnabled();
-    expect(fused.getByRole("button", { name: "OFF" })).toBeEnabled();
+    expect(fused.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
+    expect(fused.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "false");
+    expect(fused.getByRole("button", { name: "On" })).toBeEnabled();
+    expect(fused.getByRole("button", { name: "Off" })).toBeEnabled();
     // Its note shows while it is ON — which, like block-swap prefetch, is now
     // the resting state.
     expect(screen.getByText(/how the model's compressed weights are unpacked/)).toBeInTheDocument();
@@ -519,10 +519,10 @@ describe("SettingsPanel", () => {
 
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     const prefetch = within(screen.getByRole("group", { name: "Block-swap prefetch" }));
-    expect(prefetch.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
-    expect(prefetch.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "false");
-    expect(prefetch.getByRole("button", { name: "ON" })).toBeEnabled();
-    expect(prefetch.getByRole("button", { name: "OFF" })).toBeEnabled();
+    expect(prefetch.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
+    expect(prefetch.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "false");
+    expect(prefetch.getByRole("button", { name: "On" })).toBeEnabled();
+    expect(prefetch.getByRole("button", { name: "Off" })).toBeEnabled();
     expect(screen.getByText(/only the transfer method changes/)).toBeInTheDocument();
   });
 
@@ -533,12 +533,12 @@ describe("SettingsPanel", () => {
 
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     const prefetch = within(screen.getByRole("group", { name: "Block-swap prefetch" }));
-    await user.click(prefetch.getByRole("button", { name: "OFF" }));
+    await user.click(prefetch.getByRole("button", { name: "Off" }));
 
     await waitFor(() => {
-      expect(prefetch.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
+      expect(prefetch.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
     });
-    expect(prefetch.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "false");
+    expect(prefetch.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByText(/only the transfer method changes/)).not.toBeInTheDocument();
 
     await waitFor(() => {
@@ -564,9 +564,9 @@ describe("SettingsPanel", () => {
     expect(readStoredAcceleration().blockSwapPrefetch).toBe(false);
 
     // Clicking On again restores the note and flips aria-pressed back.
-    await user.click(prefetch.getByRole("button", { name: "ON" }));
+    await user.click(prefetch.getByRole("button", { name: "On" }));
     await waitFor(() => {
-      expect(prefetch.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
+      expect(prefetch.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
     });
     expect(screen.getByText(/only the transfer method changes/)).toBeInTheDocument();
   });
@@ -577,13 +577,13 @@ describe("SettingsPanel", () => {
 
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     const prefetch = within(screen.getByRole("group", { name: "Block-swap prefetch" }));
-    expect(prefetch.getByRole("button", { name: "ON" })).toBeDisabled();
-    expect(prefetch.getByRole("button", { name: "ON" })).toHaveAttribute(
+    expect(prefetch.getByRole("button", { name: "On" })).toBeDisabled();
+    expect(prefetch.getByRole("button", { name: "On" })).toHaveAttribute(
       "title",
       "The server is not running with block swap, so this has no effect.",
     );
     // Off must always stay clickable — it never has a "this has no effect" state.
-    expect(prefetch.getByRole("button", { name: "OFF" })).toBeEnabled();
+    expect(prefetch.getByRole("button", { name: "Off" })).toBeEnabled();
   });
 
   it("leaves both block-swap prefetch buttons enabled while availability is unknown (no status / old backend)", async () => {
@@ -591,8 +591,8 @@ describe("SettingsPanel", () => {
     renderPanel(bridge, vi.fn(), vi.fn(), { kind: "checking" });
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     const prefetch = within(screen.getByRole("group", { name: "Block-swap prefetch" }));
-    expect(prefetch.getByRole("button", { name: "ON" })).toBeEnabled();
-    expect(prefetch.getByRole("button", { name: "OFF" })).toBeEnabled();
+    expect(prefetch.getByRole("button", { name: "On" })).toBeEnabled();
+    expect(prefetch.getByRole("button", { name: "Off" })).toBeEnabled();
   });
 
   it("leaves both block-swap prefetch buttons enabled against a pre-§44 backend with no availability field", async () => {
@@ -600,8 +600,8 @@ describe("SettingsPanel", () => {
     renderPanel(bridge, vi.fn(), vi.fn(), { kind: "online", status: statusWithPrefetch(undefined) });
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     const prefetch = within(screen.getByRole("group", { name: "Block-swap prefetch" }));
-    expect(prefetch.getByRole("button", { name: "ON" })).toBeEnabled();
-    expect(prefetch.getByRole("button", { name: "OFF" })).toBeEnabled();
+    expect(prefetch.getByRole("button", { name: "On" })).toBeEnabled();
+    expect(prefetch.getByRole("button", { name: "Off" })).toBeEnabled();
   });
 
   // Keep-resident (2026-08-02, backend §48). The mirror image of the prefetch
@@ -617,8 +617,8 @@ describe("SettingsPanel", () => {
 
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     const keepResident = within(screen.getByRole("group", { name: KEEP_RESIDENT_GROUP }));
-    expect(keepResident.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
-    expect(keepResident.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "false");
+    expect(keepResident.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
+    expect(keepResident.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByText(/64GB or more of memory recommended/)).not.toBeInTheDocument();
   });
 
@@ -629,12 +629,12 @@ describe("SettingsPanel", () => {
 
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     const keepResident = within(screen.getByRole("group", { name: KEEP_RESIDENT_GROUP }));
-    await user.click(keepResident.getByRole("button", { name: "ON" }));
+    await user.click(keepResident.getByRole("button", { name: "On" }));
 
     await waitFor(() => {
-      expect(keepResident.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
+      expect(keepResident.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
     });
-    expect(keepResident.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "false");
+    expect(keepResident.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByText(/64GB or more of memory recommended/)).toBeInTheDocument();
 
     await waitFor(() => {
@@ -660,9 +660,9 @@ describe("SettingsPanel", () => {
     expect(readStoredAcceleration().keepResident).toBe(true);
 
     // Clicking Off again hides the note and flips aria-pressed back.
-    await user.click(keepResident.getByRole("button", { name: "OFF" }));
+    await user.click(keepResident.getByRole("button", { name: "Off" }));
     await waitFor(() => {
-      expect(keepResident.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
+      expect(keepResident.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
     });
     expect(screen.queryByText(/64GB or more of memory recommended/)).not.toBeInTheDocument();
   });
@@ -680,26 +680,26 @@ describe("SettingsPanel", () => {
     const keepResident = within(screen.getByRole("group", { name: KEEP_RESIDENT_GROUP }));
     const prefetch = within(screen.getByRole("group", { name: "Block-swap prefetch" }));
 
-    await user.click(keepResident.getByRole("button", { name: "ON" }));
+    await user.click(keepResident.getByRole("button", { name: "On" }));
     await waitFor(() => {
-      expect(keepResident.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
+      expect(keepResident.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
     });
 
-    await user.click(prefetch.getByRole("button", { name: "OFF" }));
+    await user.click(prefetch.getByRole("button", { name: "Off" }));
 
     await waitFor(() => {
-      expect(keepResident.getByRole("button", { name: "ON" })).toBeDisabled();
+      expect(keepResident.getByRole("button", { name: "On" })).toBeDisabled();
     });
-    expect(keepResident.getByRole("button", { name: "OFF" })).toBeDisabled();
+    expect(keepResident.getByRole("button", { name: "Off" })).toBeDisabled();
     // Off is what the row SHOWS, matching what the request now carries.
-    expect(keepResident.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
-    expect(keepResident.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "false");
+    expect(keepResident.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
+    expect(keepResident.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByText(/64GB or more of memory recommended/)).not.toBeInTheDocument();
-    expect(keepResident.getByRole("button", { name: "ON" })).toHaveAttribute(
+    expect(keepResident.getByRole("button", { name: "On" })).toHaveAttribute(
       "title",
       KEEP_RESIDENT_PREFETCH_TOOLTIP,
     );
-    expect(keepResident.getByRole("button", { name: "OFF" })).toHaveAttribute(
+    expect(keepResident.getByRole("button", { name: "Off" })).toHaveAttribute(
       "title",
       KEEP_RESIDENT_PREFETCH_TOOLTIP,
     );
@@ -709,13 +709,13 @@ describe("SettingsPanel", () => {
       expect(readStoredAcceleration().keepResident).toBe(true);
     });
 
-    await user.click(prefetch.getByRole("button", { name: "ON" }));
+    await user.click(prefetch.getByRole("button", { name: "On" }));
     await waitFor(() => {
-      expect(keepResident.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
+      expect(keepResident.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
     });
-    expect(keepResident.getByRole("button", { name: "ON" })).toBeEnabled();
-    expect(keepResident.getByRole("button", { name: "OFF" })).toBeEnabled();
-    expect(keepResident.getByRole("button", { name: "ON" })).not.toHaveAttribute("title");
+    expect(keepResident.getByRole("button", { name: "On" })).toBeEnabled();
+    expect(keepResident.getByRole("button", { name: "Off" })).toBeEnabled();
+    expect(keepResident.getByRole("button", { name: "On" })).not.toHaveAttribute("title");
     expect(screen.getByText(/64GB or more of memory recommended/)).toBeInTheDocument();
   });
 
@@ -727,10 +727,10 @@ describe("SettingsPanel", () => {
 
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     const keepResident = within(screen.getByRole("group", { name: KEEP_RESIDENT_GROUP }));
-    expect(keepResident.getByRole("button", { name: "ON" })).toBeDisabled();
-    expect(keepResident.getByRole("button", { name: "OFF" })).toBeDisabled();
-    expect(keepResident.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
-    expect(keepResident.getByRole("button", { name: "ON" })).toHaveAttribute(
+    expect(keepResident.getByRole("button", { name: "On" })).toBeDisabled();
+    expect(keepResident.getByRole("button", { name: "Off" })).toBeDisabled();
+    expect(keepResident.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
+    expect(keepResident.getByRole("button", { name: "On" })).toHaveAttribute(
       "title",
       KEEP_RESIDENT_PREFETCH_TOOLTIP,
     );
@@ -742,9 +742,9 @@ describe("SettingsPanel", () => {
 
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     const keepResident = within(screen.getByRole("group", { name: KEEP_RESIDENT_GROUP }));
-    expect(keepResident.getByRole("button", { name: "ON" })).toBeEnabled();
-    expect(keepResident.getByRole("button", { name: "OFF" })).toBeEnabled();
-    expect(keepResident.getByRole("button", { name: "ON" })).not.toHaveAttribute("title");
+    expect(keepResident.getByRole("button", { name: "On" })).toBeEnabled();
+    expect(keepResident.getByRole("button", { name: "Off" })).toBeEnabled();
+    expect(keepResident.getByRole("button", { name: "On" })).not.toHaveAttribute("title");
   });
 
   // §1-11 (2026-08-04): the fused GGUF dequantization kernel row. Unlike
@@ -757,12 +757,12 @@ describe("SettingsPanel", () => {
 
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     const fused = within(screen.getByRole("group", { name: FUSED_KERNEL_GROUP }));
-    await user.click(fused.getByRole("button", { name: "OFF" }));
+    await user.click(fused.getByRole("button", { name: "Off" }));
 
     await waitFor(() => {
-      expect(fused.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
+      expect(fused.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
     });
-    expect(fused.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "false");
+    expect(fused.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByText(/how the model's compressed weights are unpacked/)).not.toBeInTheDocument();
 
     await waitFor(() => {
@@ -788,9 +788,9 @@ describe("SettingsPanel", () => {
     expect(readStoredAcceleration().fusedGgufDequantKernel).toBe(false);
 
     // Clicking On again restores the note and flips aria-pressed back.
-    await user.click(fused.getByRole("button", { name: "ON" }));
+    await user.click(fused.getByRole("button", { name: "On" }));
     await waitFor(() => {
-      expect(fused.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
+      expect(fused.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
     });
     expect(screen.getByText(/how the model's compressed weights are unpacked/)).toBeInTheDocument();
   });
@@ -804,13 +804,13 @@ describe("SettingsPanel", () => {
 
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     const vram16 = within(screen.getByRole("group", { name: "VRAM 16GB mode" }));
-    expect(vram16.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
-    expect(vram16.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "false");
+    expect(vram16.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
+    expect(vram16.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByText(/Splits the denoising computation so the job fits in 16GB of VRAM/)).toBeInTheDocument();
 
-    await user.click(vram16.getByRole("button", { name: "OFF" }));
+    await user.click(vram16.getByRole("button", { name: "Off" }));
     await waitFor(() => {
-      expect(vram16.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
+      expect(vram16.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
     });
     expect(screen.queryByText(/Splits the denoising computation so the job fits in 16GB of VRAM/)).not.toBeInTheDocument();
     await waitFor(() => {
@@ -845,13 +845,13 @@ describe("SettingsPanel", () => {
 
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     const row = within(screen.getByRole("group", { name: KEEP_REFERENCE_LATENTS_LABEL }));
-    expect(row.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
-    expect(row.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "false");
+    expect(row.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
+    expect(row.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByText(KEEP_REFERENCE_LATENTS_NOTE_EN)).not.toBeInTheDocument();
 
-    await user.click(row.getByRole("button", { name: "ON" }));
+    await user.click(row.getByRole("button", { name: "On" }));
     await waitFor(() => {
-      expect(row.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
+      expect(row.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
     });
     const note = screen.getByText(KEEP_REFERENCE_LATENTS_NOTE_EN);
     expect(note).toHaveClass("field-hint");
@@ -876,9 +876,9 @@ describe("SettingsPanel", () => {
       });
     });
 
-    await user.click(row.getByRole("button", { name: "OFF" }));
+    await user.click(row.getByRole("button", { name: "Off" }));
     await waitFor(() => {
-      expect(row.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
+      expect(row.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
     });
     expect(screen.queryByText(KEEP_REFERENCE_LATENTS_NOTE_EN)).not.toBeInTheDocument();
     expect(readStoredAcceleration().keepReferenceLatents).toBe(false);
@@ -892,7 +892,7 @@ describe("SettingsPanel", () => {
 
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     const row = within(screen.getByRole("group", { name: "参照素材の潜在の常駐（MiniMax H3）" }));
-    expect(row.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
+    expect(row.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
     expect(
       screen.getByText(
         "メインメモリ64GB以上を推奨。参照画像・参照動画・参照音声を符号化した結果をメインメモリに保持し、同じ参照素材を使う次の生成と、Chainedの後続クリップで符号化を省きます。生成結果は変わりません。",
@@ -909,13 +909,13 @@ describe("SettingsPanel", () => {
 
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     const row = within(screen.getByRole("group", { name: KEEP_TEXT_CONDITIONING_LABEL }));
-    expect(row.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
-    expect(row.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "false");
+    expect(row.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
+    expect(row.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByText(KEEP_TEXT_CONDITIONING_NOTE_EN)).not.toBeInTheDocument();
 
-    await user.click(row.getByRole("button", { name: "ON" }));
+    await user.click(row.getByRole("button", { name: "On" }));
     await waitFor(() => {
-      expect(row.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
+      expect(row.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
     });
     expect(screen.getByText(KEEP_TEXT_CONDITIONING_NOTE_EN)).toHaveClass("field-hint");
     await waitFor(() => {
@@ -924,9 +924,9 @@ describe("SettingsPanel", () => {
     // The reference-latents row is untouched by this one.
     expect(readStoredAcceleration().keepReferenceLatents).toBe(false);
 
-    await user.click(row.getByRole("button", { name: "OFF" }));
+    await user.click(row.getByRole("button", { name: "Off" }));
     await waitFor(() => {
-      expect(row.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
+      expect(row.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
     });
     expect(screen.queryByText(KEEP_TEXT_CONDITIONING_NOTE_EN)).not.toBeInTheDocument();
     expect(readStoredAcceleration().keepTextConditioning).toBe(false);
@@ -940,7 +940,7 @@ describe("SettingsPanel", () => {
 
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     const row = within(screen.getByRole("group", { name: "テキストエンコーダーの条件付けのキャッシュ" }));
-    expect(row.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
+    expect(row.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
     expect(
       screen.getByText(
         "テキストエンコーダーの出力する条件付けをキャッシュして使い回すことで、生成を高速化します。メモリ64GB以上推奨（※キャッシュをメインメモリに置くため。LTX は 1 件 約 13MB。MiniMax H3 はプロンプトだけなら 1 件 1MB 未満、参照素材が多いと 1 件で数百 MB。Chained ではクリップごとに持ちます）",
@@ -957,22 +957,22 @@ describe("SettingsPanel", () => {
     const latents = within(screen.getByRole("group", { name: KEEP_REFERENCE_LATENTS_LABEL }));
     const conditioning = within(screen.getByRole("group", { name: KEEP_TEXT_CONDITIONING_LABEL }));
 
-    await user.click(latents.getByRole("button", { name: "ON" }));
+    await user.click(latents.getByRole("button", { name: "On" }));
     await waitFor(() => expect(readStoredAcceleration().keepReferenceLatents).toBe(true));
     expect(readStoredAcceleration().keepTextConditioning).toBe(false);
-    expect(conditioning.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
+    expect(conditioning.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByText(KEEP_TEXT_CONDITIONING_NOTE_EN)).not.toBeInTheDocument();
 
-    await user.click(conditioning.getByRole("button", { name: "ON" }));
+    await user.click(conditioning.getByRole("button", { name: "On" }));
     await waitFor(() => expect(readStoredAcceleration().keepTextConditioning).toBe(true));
     expect(readStoredAcceleration().keepReferenceLatents).toBe(true);
     expect(screen.getByText(KEEP_REFERENCE_LATENTS_NOTE_EN)).toBeInTheDocument();
     expect(screen.getByText(KEEP_TEXT_CONDITIONING_NOTE_EN)).toBeInTheDocument();
 
-    await user.click(latents.getByRole("button", { name: "OFF" }));
+    await user.click(latents.getByRole("button", { name: "Off" }));
     await waitFor(() => expect(readStoredAcceleration().keepReferenceLatents).toBe(false));
     expect(readStoredAcceleration().keepTextConditioning).toBe(true);
-    expect(conditioning.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
+    expect(conditioning.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByText(KEEP_REFERENCE_LATENTS_NOTE_EN)).not.toBeInTheDocument();
     expect(screen.getByText(KEEP_TEXT_CONDITIONING_NOTE_EN)).toBeInTheDocument();
   });
@@ -1031,14 +1031,14 @@ describe("SettingsPanel", () => {
     const groups = screen.getAllByRole("group").map((g) => g.getAttribute("aria-label"));
     expect(groups.indexOf(TE_COMBINED_READ_LABEL)).toBe(groups.indexOf(KEEP_TEXT_CONDITIONING_LABEL) + 1);
     const row = within(screen.getByRole("group", { name: TE_COMBINED_READ_LABEL }));
-    expect(row.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
-    expect(row.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "false");
+    expect(row.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
+    expect(row.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByText(TE_COMBINED_READ_NOTE_EN, { exact: false })).not.toBeInTheDocument();
     expect(screen.queryByText(TE_COMBINED_READ_EXPERIMENTAL_EN, { exact: false })).not.toBeInTheDocument();
 
-    await user.click(row.getByRole("button", { name: "ON" }));
+    await user.click(row.getByRole("button", { name: "On" }));
     await waitFor(() => {
-      expect(row.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
+      expect(row.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
     });
     expectTeCombinedReadParagraph({
       note: TE_COMBINED_READ_NOTE_EN,
@@ -1053,9 +1053,9 @@ describe("SettingsPanel", () => {
     // The conditioning-cache row is untouched by this one.
     expect(readStoredAcceleration().keepTextConditioning).toBe(false);
 
-    await user.click(row.getByRole("button", { name: "OFF" }));
+    await user.click(row.getByRole("button", { name: "Off" }));
     await waitFor(() => {
-      expect(row.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
+      expect(row.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
     });
     expect(screen.queryByText(TE_COMBINED_READ_NOTE_EN, { exact: false })).not.toBeInTheDocument();
     expect(screen.queryByText(TE_COMBINED_READ_NEGATIVE_EN, { exact: false })).not.toBeInTheDocument();
@@ -1072,7 +1072,7 @@ describe("SettingsPanel", () => {
 
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     const row = within(screen.getByRole("group", { name: "テキストエンコーダーのまとめ読み" }));
-    expect(row.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
+    expect(row.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
     expectTeCombinedReadParagraph({
       note: "Chainedのテキストエンコーダーの処理を、全クリップまとめて1回で処理します。",
       negative: "※Singleでもネガティブプロンプトがある場合、通常は2回あるテキストエンコーダーの処理を1回にまとめます。",
@@ -1223,12 +1223,12 @@ describe("SettingsPanel", () => {
     const embed = within(
       screen.getByRole("group", { name: "Write generation conditions into the generated mp4 as metadata" }),
     );
-    expect(embed.getByRole("button", { name: "ON" })).toHaveAttribute("aria-pressed", "true");
+    expect(embed.getByRole("button", { name: "On" })).toHaveAttribute("aria-pressed", "true");
 
-    await user.click(embed.getByRole("button", { name: "OFF" }));
+    await user.click(embed.getByRole("button", { name: "Off" }));
 
     await waitFor(() => {
-      expect(embed.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
+      expect(embed.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
     });
     await waitFor(() => {
       expect(readStoredAcceleration().embedMp4Metadata).toBe(false);
@@ -1243,17 +1243,17 @@ describe("SettingsPanel", () => {
 
     await screen.findByDisplayValue("http://127.0.0.1:18620");
     expect(
-      within(screen.getByRole("group", { name: KEEP_RESIDENT_GROUP })).getByRole("button", { name: "ON" }),
+      within(screen.getByRole("group", { name: KEEP_RESIDENT_GROUP })).getByRole("button", { name: "On" }),
     ).toBeDisabled();
 
     const fused = within(screen.getByRole("group", { name: FUSED_KERNEL_GROUP }));
-    expect(fused.getByRole("button", { name: "OFF" })).toBeEnabled();
-    expect(fused.getByRole("button", { name: "OFF" })).not.toHaveAttribute("title");
+    expect(fused.getByRole("button", { name: "Off" })).toBeEnabled();
+    expect(fused.getByRole("button", { name: "Off" })).not.toHaveAttribute("title");
     // Click the button that actually MOVES the row (the default is On), so a
     // silently-frozen control cannot pass this test.
-    await user.click(fused.getByRole("button", { name: "OFF" }));
+    await user.click(fused.getByRole("button", { name: "Off" }));
     await waitFor(() => {
-      expect(fused.getByRole("button", { name: "OFF" })).toHaveAttribute("aria-pressed", "true");
+      expect(fused.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
     });
   });
 
@@ -1381,9 +1381,81 @@ describe("SettingsPanel", () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    {
+      lang: "en" as const,
+      expectedSpecialGroups: new Map<string, readonly string[]>([
+        ["Language", ["English", "日本語"]],
+        ["Theme", ["Dark", "Light"]],
+        ["Match Gen video size to the...", ["panel", "project", "materials"]],
+        ["Match Gen video FPS to the...", ["panel", "project", "materials"]],
+        ["Attention", ["sdpa", "sage attention"]],
+        ["VAE (video decode)", ["Default", "PrunaVAED"]],
+        ["Fast VAE", ["Off", "pi-H3_4s", "pi-H3_2s", "Sol"]],
+        ["Spark-H3", ["Off", "Spark-H3"]],
+      ]),
+    },
+    {
+      lang: "ja" as const,
+      expectedSpecialGroups: new Map<string, readonly string[]>([
+        ["言語", ["English", "日本語"]],
+        ["テーマ", ["ダーク", "ライト"]],
+        ["サイズはどれに合わせる？", ["操作パネル", "プロジェクト", "素材"]],
+        ["fpsはどれに合わせる？", ["操作パネル", "プロジェクト", "素材"]],
+        ["Attention機構の実装", ["sdpa", "sage attention"]],
+        ["VAE（映像の復元処理）", ["標準", "PrunaVAED"]],
+        ["Fast VAE", ["Off", "pi-H3_4s", "pi-H3_2s", "Sol"]],
+        ["Spark-H3", ["Off", "Spark-H3"]],
+      ]),
+    },
+  ])(
+    "keeps every 2-option toggle in Off/On order and avoids legacy ON/OFF/off labels ($lang)",
+    async ({ lang, expectedSpecialGroups }) => {
+      if (lang === "ja") {
+        window.localStorage.setItem(LANG_STORAGE_KEY, "ja");
+      }
+      const bridge = createMockBridge({ delayMs: 0, baseUrl: "http://127.0.0.1:18620" });
+      renderPanel(bridge);
+
+      await screen.findByDisplayValue("http://127.0.0.1:18620");
+
+      const groups = screen.getAllByRole("group");
+      const seenSpecialLabels = new Set<string>();
+      const onOffGroupLabels: string[] = [];
+
+      for (const group of groups) {
+        const label = group.getAttribute("aria-label");
+        expect(label).toBeTruthy();
+        if (label === null) continue;
+
+        const buttonLabels = within(group)
+          .getAllByRole("button")
+          .map((button) => button.textContent);
+
+        const expectedSpecial = expectedSpecialGroups.get(label);
+        if (expectedSpecial !== undefined) {
+          expect(seenSpecialLabels.has(label)).toBe(false);
+          expect({ label, buttons: buttonLabels }).toEqual({ label, buttons: expectedSpecial });
+          seenSpecialLabels.add(label);
+        } else {
+          expect({ label, buttons: buttonLabels }).toEqual({ label, buttons: ["Off", "On"] });
+          onOffGroupLabels.push(label);
+        }
+      }
+
+      expect(groups).toHaveLength(17);
+      expect(seenSpecialLabels.size).toBe(expectedSpecialGroups.size);
+      expect(onOffGroupLabels).toHaveLength(9);
+
+      const forbiddenLabels = new Set(["ON", "OFF", "off"]);
+      const allButtonLabels = screen.getAllByRole("button").map((button) => button.textContent?.trim() ?? "");
+      expect(allButtonLabels.filter((text) => forbiddenLabels.has(text))).toEqual([]);
+    },
+  );
 });
 
-/** 裁定 113: the "off / Spark-H3" row under the Attention row and its two
+/** 裁定 113: the "Off / Spark-H3" row under the Attention row and its two
  * sliders (MINIMAX_H3_DESIGN §6.11). */
 describe("SettingsPanel — Spark-H3", () => {
   beforeEach(() => {
@@ -1417,7 +1489,7 @@ describe("SettingsPanel — Spark-H3", () => {
   it("shows the row with off selected and no sliders by default", async () => {
     await open();
     const row = within(screen.getByRole("group", { name: "Spark-H3" }));
-    expect(row.getByRole("button", { name: "off" })).toHaveAttribute("aria-pressed", "true");
+    expect(row.getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
     expect(row.getByRole("button", { name: "Spark-H3" })).toHaveAttribute("aria-pressed", "false");
     expect(row.getByRole("button", { name: "Spark-H3" })).toBeEnabled();
     expect(screen.queryByRole("slider", { name: /^Full-attention ratio/ })).not.toBeInTheDocument();
@@ -1456,7 +1528,7 @@ describe("SettingsPanel — Spark-H3", () => {
     const spark = row.getByRole("button", { name: "Spark-H3" });
     expect(spark).toBeDisabled();
     expect(spark).toHaveAttribute("title", "Spark-H3 is not available in this environment.");
-    expect(row.getByRole("button", { name: "off" })).toBeEnabled();
+    expect(row.getByRole("button", { name: "Off" })).toBeEnabled();
   });
 
   it("leaves the Spark-H3 button usable while there is no status yet", async () => {
@@ -1512,7 +1584,7 @@ describe("SettingsPanel — Spark-H3", () => {
     await open();
     expect(screen.getByRole("slider", { name: /^Full-attention ratio/ })).toHaveValue("13");
     expect(screen.getByRole("slider", { name: /^Full-attention steps/ })).toHaveValue("4");
-    await user.click(within(screen.getByRole("group", { name: "Spark-H3" })).getByRole("button", { name: "off" }));
+    await user.click(within(screen.getByRole("group", { name: "Spark-H3" })).getByRole("button", { name: "Off" }));
     expect(screen.queryByRole("slider", { name: /^Full-attention ratio/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("slider", { name: /^Full-attention steps/ })).not.toBeInTheDocument();
     expect(screen.queryByText(NOTE_EN)).not.toBeInTheDocument();

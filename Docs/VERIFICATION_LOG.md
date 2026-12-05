@@ -28950,3 +28950,48 @@ LTX 2.3 の記録には段の秒数が無いので、ワーカーのログの、
 
 - **結果**: `dev` `4b9afa79` の `AviUtl2-Plugin/NzVideomni.aux2` を使い、LTX 2.3・LTX 2.5・MiniMax H3 のいずれでも Settings 画面の表示更新を確認し、合格しました。
 - **台帳の扱い**: [`PENDING_TASKS.md`](PENDING_TASKS.md) に未起票の単独改修のため、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) への転記はありません。
+
+## 247. 操作パネル: プロンプト入力欄 3 箇所の自動伸縮・上限超過時手動リサイズ対応（2026-12-05）
+
+### 247.1 結論
+
+- **結論を先に**: 操作パネル（WebUI）のプロンプト入力欄 3 箇所（共通プロンプト `shell/PromptBar.tsx`・ネガティブプロンプト `shell/NagAccordion.tsx`〔下限 3 行・自動上限 12 行〕、Chained 個別プロンプト `modes/chained/ClipCard.tsx`〔下限 2 行・自動上限 6 行〕）へ自動伸縮および上限超過時の手動リサイズハンドル同時表示を実装し、型検査・Lint・単体テスト・Release ビルド・オーナー実機確認（チェック 1〜6）のすべてに合格しました。
+- 設計・実装の詳細はフロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §192 に譲り、本節は機械の門・配布物・計画の敵対的レビュー・実機確認の一次正本とします。
+
+### 247.2 機械の門と配布用 aux2
+
+| 項目 | 物差し（コマンド・条件） | 結果 |
+|---|---|---|
+| WebUI 型検査 | `npm.cmd run typecheck`（`tsc -b --noEmit`） | 合格（エラー 0） |
+| WebUI Lint | `npm.cmd run lint`（`oxlint`、412 files / 103 rules） | 合格（エラー 0、今回の変更ファイル新規警告 0、無関係な既存警告 40 件のみ） |
+| WebUI 対象スイート | `npx.cmd vitest run src/shell/useAutoResizeTextarea.test.ts src/shell/promptTokenFields.test.tsx src/shell/NagAccordion.test.tsx src/modes/batch-v2v-ref-long/RowClipCards.test.tsx src/modes/toolbox/Mp4InfoSection.test.tsx` | 5 ファイル・47 passed / 0 failed / 0 skipped |
+| WebUI 全単体テスト | `npx.cmd vitest run --exclude "**/backend.integration.test.ts"`（実バックエンド統合テスト除外） | 214 ファイル・4,249 件通過（初回並列実行時に無関係な 2 件が負荷フレーク→単独再実行で 4/4 passed・17/17 passed を確認、最終 0 failed / 0 skipped、下記参照） |
+| プラグイン Release ビルド・C++ 単体テスト | `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Config Release -RunTests`（C++ doctest は `integration` スイート除外） | 成功（`dist-single/index.html` 906.16 kB、doctest 402 passed / 0 failed / 7 skipped、assertions 2,090 passed） |
+| 配布用 aux2 | `AviUtl2-Plugin/NzVideomni.aux2` | 1,678,848 バイト（更新前 1,675,776 バイト）、SHA-256 `285960A0E6F6158F672F03545422C16C6FE5E8FC8C1F60781F1EF691676BF9D0`（更新前 `40FB82030D821C675552FE642A9A300D926098C01EF096339AB31EBE8E18C823`） |
+
+- **全単体テストの初回負荷フレーク 2 件の切り分け**: 並列実行時に無関係な 2 件（`SingleScreen.prefill.test.tsx` のタイムアウト・`SingleScreen.reference.test.tsx` の非同期アップロード待ち）が発生しましたが、単独再実行でそれぞれ 4/4 passed（0 failed / 0 skipped）・17/17 passed（0 failed / 0 skipped）を確認し、再現なし・今回の変更とは無関係と切り分けました。
+- **注記**: テスト件数は検証担当サブエージェントの報告によるものです（出力ログは保管なし）。
+
+### 247.3 計画の敵対的レビュー（要点）
+
+実装前に敵対的計画レビュー（`pro` モデル）を実施し、Critical 2 件・High 3 件・Medium 3 件・Low 1 件を精査反映しました。
+
+- **Critical（2 件・採用）**:
+  - ドラッグ直後〜`ResizeObserver` 発火前の値更新レースを解消するため、`captureManualResizeIfChanged` を `syncHeight` 冒頭にも配置。
+  - Windows 150% DPI 等のサブピクセル `borderY` による二重丸めズレを解消するため、計測中は `minHeight="0px"` とし padding-box で直接比較。
+- **High（3 件・採用）**:
+  - 閉じた `<details>` の `content-visibility: hidden` ガード（`closest("details:not([open])")`）と `<details onToggle>` の開封限定化。
+  - `options` プリミティブ展開・初回二重計測抑止・`manualChanged` フレームでの幅同期スキップ。
+  - `ResizeObserver` 幅変化処理の `requestAnimationFrame` 経由化によるループ ErrorEvent 回避。
+- **Medium（3 件）・Low（1 件）**: 精査のうえ設計へ反映。
+- **不採用（仕様裏取りによる簡潔解）**: ドラッグ中保護の `pointerdown` / `pointerup` 案は、Chromium ネイティブリサイズハンドルが `pointerup` を消費する仕様を裏取りして不採用とし、`manualChanged` フレームでの幅同期スキップを採用しました。
+
+### 247.4 オーナーの実機確認（2026-12-05）
+
+- **結果**: 更新後の `AviUtl2-Plugin/NzVideomni.aux2` を配置した AviUtl2 操作パネルで、以下のチェック 1〜6 をすべて合格しました。
+  1. 初期高さ（共通プロンプト・ネガティブプロンプトの 3 行統一、Chained 個別プロンプトの 2 行）。
+  2. 手入力・貼付・プログラマティックな値更新に応じた自動伸縮。
+  3. 上限超過時のスクロールバー＋手動リサイズハンドルの同時表示と上限超え拡張（および下限までの縮小）。
+  4. 手動拡張後の長文編集での高さ維持、および内容削除・幅拡大で上限以下に収まった際の手動解除・自動縮小・ハンドル非表示への復帰。
+  5. ネガティブプロンプト開封時リサイズ（`disabled` 時含む）・Chained タブ切替・パネル幅変更への追従。
+  6. スコープ外（バッチ系 4 箇所・`Toolbox > mp4 info`・共有 CSS）への非波及。

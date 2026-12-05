@@ -7527,3 +7527,41 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 
 - 機械の門の数値と物差し・`NzVideomni.aux2` のサイズと SHA-256・計画の敵対的レビュー要点は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §246 に記載しています。
 - オーナーの実機確認（2026-12-03）: LTX 2.3・LTX 2.5・MiniMax H3 のすべてで Settings 画面の表示更新を確認し、合格しました。
+
+## 192. 操作パネルのプロンプト入力欄 3 箇所を自動伸縮化 — 上限超過時のみ手動リサイズハンドルを同時表示・useAutoResizeTextarea 導入（2026-12-05）
+
+### 192.1 結論
+
+- 操作パネル（WebUI）のプロンプト入力欄 3 箇所に、内容量とパネル幅に応じた自動伸縮および上限超過時の手動リサイズハンドル同時表示を導入しました。
+  - **共通プロンプト（`shell/PromptBar.tsx`）・ネガティブプロンプト（`shell/NagAccordion.tsx`）**: デフォルト／下限 3 行（`NagAccordion` も `rows={3}` に統一、約 81px）、自動上限 12 行（約 270px）。
+  - **Chained 個別プロンプト（`modes/chained/ClipCard.tsx`）**: デフォルト／下限 2 行（`rows={2}`、約 56px）、自動上限 6 行（約 140px）。
+- **自動伸縮**: 手入力・貼付・プログラマティックな値更新（LoRA チップ・Reference タグ挿入・タイムライン右クリック追記・制御 LoRA 自動除去・`localStorage` 復元等）・パネル幅変更（2 カラム ↔ 1 カラム切替含む）に応じて下限〜自動上限の範囲で自動伸縮します。
+- **上限超過時の挙動と手動リサイズ**: 内容の必要高さが自動上限以内は `overflow-y: hidden; resize: none;` とし、上限超過時のみ `data-auto-resize-overflow="true"` を付与して `overflow-y: auto; resize: vertical;`（スクロールバー＋右下手動リサイズハンドル同時表示）へ切り替えます。CSS `max-height` は掛けず、手動ドラッグで上限超えの拡張および下限までの縮小が可能です。上限超過中に手動変更した高さは長文編集を続けても維持され（スクロールバーが一時的に消えても内容が上限超えの間はハンドルを維持）、内容削除や幅拡大で上限以下に収まると手動状態を自動解除して自動縮小・ハンドル非表示へ復帰します。
+- 本節は設計・実装の形と採った選択の正本です。
+
+### 192.2 変えたファイル
+
+置き場所は `webui/src/`。
+
+| ファイル | 要旨 |
+|---|---|
+| `styles/autoResizeTextarea.css`（新規） | 自動伸縮対象 textarea の共通スタイル。通常時は `overflow-y: hidden; resize: none;`、`data-auto-resize-overflow="true"` 付与時のみ `overflow-y: auto; resize: vertical;`（CSS `max-height` なし） |
+| `shell/useAutoResizeTextarea.ts`（新規） | 下限〜自動上限の自動伸縮、上限超過判定と `data-auto-resize-overflow` 切替、`captureManualResizeIfChanged` による手動リサイズ維持・上限以下復帰、`ResizeObserver`＋`requestAnimationFrame` 経由の幅変化追従、閉じた `<details>` ガード（`closest("details:not([open])")`）を担う共通フック |
+| `shell/useAutoResizeTextarea.test.ts`（新規） | 自動伸縮・上限超過時属性切替・手動リサイズ維持と自動解除・幅変化・閉じた `<details>` ガード等の単体テスト |
+| `shell/PromptBar.tsx` | 共通プロンプト入力欄へ `useAutoResizeTextarea` と専用スタイルを適用（下限 3 行・自動上限 12 行） |
+| `shell/NagAccordion.tsx` | ネガティブプロンプト入力欄を `rows={3}` に統一し `useAutoResizeTextarea` を適用（下限 3 行・自動上限 12 行）。`<details onToggle>` の開封限定＋`ResizeObserver` で開封時自動リサイズ（`disabled` 時含む） |
+| `modes/chained/ClipCard.tsx` | Chained 個別プロンプト入力欄へ `useAutoResizeTextarea` を適用（下限 2 行・自動上限 6 行）。非アクティブタブ切替からの可視化も `ResizeObserver` で統一処理 |
+| `shell/promptTokenFields.test.tsx` | プロンプト入力欄の自動伸縮・`NagAccordion` の `rows={3}` 統一に合わせたテスト更新・追加 |
+
+- **配布物**: `AviUtl2-Plugin/NzVideomni.aux2`（Release リビルドで上書き更新）。
+
+### 192.3 採った選択と変えなかったもの
+
+- **可視化時リサイズの統一**: ネガティブプロンプトの `<details>` は閉じた状態で高さを裏側保持せず、開封時（`<details onToggle>` の開封限定＋`ResizeObserver`）に `disabled` 時を含めて自動リサイズします。Chained の非アクティブタブ切替も同様に `ResizeObserver` で統一処理し、閉じた `<details>` の `content-visibility: hidden` 下での誤計測は `closest("details:not([open])")` でガードしました。
+- **手動リサイズ維持のレース・DPI・Chromium 仕様対策**: ドラッグ直後〜`ResizeObserver` 発火前の値更新レースを防ぐため `captureManualResizeIfChanged` を `syncHeight` 冒頭にも配置しました。Windows 150% DPI 等のサブピクセル `borderY` による二重丸めズレを避けるため、計測中は `minHeight="0px"` とし padding-box で直接比較しています。ドラッグ中保護の `pointerdown` / `pointerup` 監視案は Chromium ネイティブリサイズハンドルが `pointerup` を消費する仕様を裏取りして不採用とし、`manualChanged` フレームでの幅同期スキップを採用しました。あわせて `ResizeObserver` 幅変化の `requestAnimationFrame` 経由化（ループ ErrorEvent 回避）、`options` プリミティブ展開、初回二重計測の抑止を入れています。
+- **変えなかったもの（スコープ外非変更・非波及）**: バッチ系 4 箇所（`modes/batch/BatchTable.tsx`・`modes/batch-i2v-long/BatchI2vLongTable.tsx`・`modes/batch-v2v-ref-long/V2vRefLongTable.tsx`・`modes/batch-v2v-ref-long/RowClipCards.tsx`）、`Toolbox > mp4 info`（`modes/toolbox/Mp4InfoSection.tsx`）、共有 CSS（`modes/single/SingleScreen.css`・`modes/chained/ChainedScreen.css`）、状態管理・API 契約・バックエンド・ネイティブ C++。
+
+### 192.4 テスト・機械の門・実機確認
+
+- 機械の門の数値と物差し・`NzVideomni.aux2` のサイズと SHA-256・計画の敵対的レビュー要点は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §247 に記載しています。
+- オーナーの実機確認（2026-12-05、AviUtl2 操作パネル）: チェック 1〜6（初期高さ 3 行統一・2 行、自動伸縮、上限超過時スクロールバー＋手動リサイズハンドル同時表示と上限超え拡張、手動拡張後の長文編集維持・上限以下復帰、ネガティブプロンプト開封・`disabled`・Chained タブ切替・幅変更追従、スコープ外非波及）すべて合格しました。

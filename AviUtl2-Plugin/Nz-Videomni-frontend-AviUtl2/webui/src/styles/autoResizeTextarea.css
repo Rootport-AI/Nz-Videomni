@@ -1,0 +1,21 @@
+/* Auto-resizing prompt textarea (`shell/useAutoResizeTextarea.ts`).
+ *
+ * Specificity `(0,1,1)` / `(0,2,1)` intentionally beats `.prompt-input`
+ * (`SingleScreen.css`) and `.clip-prompt-input` (`ChainedScreen.css`), both
+ * `(0,1,0)`, regardless of CSS import order. Only the three prompt fields
+ * carrying `.auto-resize-textarea` are affected — Batch tables and Toolbox's
+ * mp4 info textarea keep their existing rules untouched.
+ *
+ * No `max-height` is set here so that once content exceeds the automatic row
+ * ceiling (`data-auto-resize-overflow="true"`), the user can drag the vertical
+ * resize handle past the ceiling (or down to the floor enforced via inline
+ * `min-height`). */
+textarea.auto-resize-textarea {
+  overflow-y: hidden;
+  resize: none;
+}
+
+textarea.auto-resize-textarea[data-auto-resize-overflow="true"] {
+  overflow-y: auto;
+  resize: vertical;
+}

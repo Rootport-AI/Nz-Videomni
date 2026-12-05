@@ -1,6 +1,8 @@
+import { useRef } from "react";
 import { useStrings } from "../i18n/LanguageContext";
 import { LoraChips } from "../lora/LoraChips";
 import { isOverTokenLimit, TokenCounter } from "./TokenCounter";
+import { useAutoResizeTextarea } from "./useAutoResizeTextarea";
 
 export interface PromptBarProps {
   value: string;
@@ -39,6 +41,8 @@ export interface PromptBarProps {
  * all, so the `mode` prop is gone too. */
 export function PromptBar({ value, onChange, hiddenNames, audioStrengthHidden, onCompositionStart, onCompositionEnd, tokenCount, tokenLimit }: PromptBarProps) {
   const strings = useStrings();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  useAutoResizeTextarea(textareaRef, value, { minRows: 3, maxRows: 12 });
 
   return (
     <div className="prompt-bar">
@@ -48,7 +52,8 @@ export function PromptBar({ value, onChange, hiddenNames, audioStrengthHidden, o
           <TokenCounter count={tokenCount} limit={tokenLimit} />
         </span>
         <textarea
-          className={`prompt-input${isOverTokenLimit(tokenCount, tokenLimit) ? " input-warning" : ""}`}
+          ref={textareaRef}
+          className={`prompt-input auto-resize-textarea${isOverTokenLimit(tokenCount, tokenLimit) ? " input-warning" : ""}`}
           value={value}
           placeholder={strings.promptBar.placeholder}
           rows={3}

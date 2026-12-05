@@ -1,7 +1,11 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { createMockBridge } from "../bridge/mockBridge";
 import { LanguageProvider } from "../i18n/LanguageContext";
+import { RowClipCards } from "../modes/batch-v2v-ref-long/RowClipCards";
+import { makeForm } from "../modes/batch-v2v-ref-long/fakeForm.testSupport";
 import { ClipCard } from "../modes/chained/ClipCard";
+import { Mp4InfoSection } from "../modes/toolbox/Mp4InfoSection";
 import { NagAccordion } from "./NagAccordion";
 import { NAG_OFF } from "./nagSettings";
 import { PromptBar } from "./PromptBar";
@@ -91,5 +95,77 @@ describe("ClipCard", () => {
     );
     expect(container.querySelector(".token-counter")?.textContent).toBe("1100 / 1024 tokens");
     expect(container.querySelector("textarea.clip-prompt-input.input-warning")).not.toBeNull();
+  });
+});
+
+describe("auto-resize textarea opt-in and non-leakage", () => {
+  it("applies auto-resize-textarea and expected row floors to PromptBar, NagAccordion, and ClipCard", () => {
+    const promptView = render(
+      <LanguageProvider>
+        <PromptBar value="" onChange={noop} />
+      </LanguageProvider>,
+    );
+    const promptTextarea = promptView.container.querySelector("textarea");
+    expect(promptTextarea).toHaveClass("prompt-input", "auto-resize-textarea");
+    expect(promptTextarea).toHaveAttribute("rows", "3");
+    promptView.unmount();
+
+    const nagView = render(
+      <LanguageProvider>
+        <NagAccordion nag={NAG_OFF} controls={controls} />
+      </LanguageProvider>,
+    );
+    const nagTextarea = nagView.container.querySelector("textarea");
+    expect(nagTextarea).toHaveClass("prompt-input", "auto-resize-textarea");
+    expect(nagTextarea).toHaveAttribute("rows", "3");
+    nagView.unmount();
+
+    const clipView = render(
+      <LanguageProvider>
+        <ul>
+          <ClipCard
+            clip={{ id: "c1", prompt: "", numFrames: 97 }}
+            index={0}
+            frameRate={24}
+            disabled={false}
+            canRemove={false}
+            onPromptChange={noop}
+            onNumFramesChange={noop}
+            onRemove={noop}
+          />
+        </ul>
+      </LanguageProvider>,
+    );
+    const clipTextarea = clipView.container.querySelector("textarea");
+    expect(clipTextarea).toHaveClass("clip-prompt-input", "auto-resize-textarea");
+    expect(clipTextarea).toHaveAttribute("rows", "2");
+    clipView.unmount();
+  });
+
+  it("does not leak auto-resize-textarea onto out-of-scope RowClipCards or Mp4InfoSection textareas", () => {
+    const mockBridge = createMockBridge({ delayMs: 0 });
+
+    const batchView = render(
+      <LanguageProvider>
+        <RowClipCards form={makeForm({ clipCount: 2 })} rowIndex={0} nativeBridge={mockBridge} />
+      </LanguageProvider>,
+    );
+    const batchTextareas = batchView.container.querySelectorAll("textarea");
+    expect(batchTextareas).toHaveLength(2);
+    for (const ta of batchTextareas) {
+      expect(ta).toHaveClass("clip-prompt-input");
+      expect(ta).not.toHaveClass("auto-resize-textarea");
+    }
+    batchView.unmount();
+
+    const mp4View = render(
+      <LanguageProvider>
+        <Mp4InfoSection nativeBridge={mockBridge} />
+      </LanguageProvider>,
+    );
+    const mp4Textarea = mp4View.container.querySelector("textarea");
+    expect(mp4Textarea).toHaveClass("prompt-input", "mp4info-textarea");
+    expect(mp4Textarea).not.toHaveClass("auto-resize-textarea");
+    mp4View.unmount();
   });
 });

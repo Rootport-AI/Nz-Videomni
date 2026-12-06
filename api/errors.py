@@ -8,6 +8,8 @@ error envelope by an exception handler registered in ``main.py``::
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 
 class APIError(Exception):
     """A domain error carrying an HTTP status and a stable error ``code``."""
@@ -958,3 +960,28 @@ def media_unreadable(detail: str | None = None) -> APIError:
     """ffprobe could not read the file, or the path is a UNC network path
     (refused before any filesystem access). 422."""
     return APIError("MEDIA_UNREADABLE", "The media file could not be read", 422, detail=detail)
+
+
+# --- Dynamic Prompts -----------------------------------------------------
+
+
+def dynamic_prompt_cycle(cycle: Sequence[str]) -> APIError:
+    """Circular wildcard reference detected during Dynamic Prompts expansion. 422."""
+    chain = " -> ".join(cycle)
+    return APIError(
+        "DYNAMIC_PROMPT_CYCLE",
+        f"Circular wildcard reference detected: {chain}",
+        422,
+        detail=f"wildcard cycle: {chain}",
+    )
+
+
+def dynamic_prompt_empty(field: str) -> APIError:
+    """Dynamic Prompts expansion produced an empty prompt where non-empty text
+    is required. 422."""
+    return APIError(
+        "DYNAMIC_PROMPT_EMPTY",
+        f"Dynamic prompt expanded to empty text for '{field}'",
+        422,
+        detail=f"field '{field}' became empty after dynamic prompt expansion",
+    )

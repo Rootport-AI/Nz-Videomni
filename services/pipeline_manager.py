@@ -757,7 +757,13 @@ class PipelineManager:
         # Resolve the seed HERE (single source of truth) so the console shows the
         # value actually used even for a -1 (random) request; the same value is
         # handed to the runner below so the log and the render never disagree.
-        seed = resolve_seed(job.request.seed)
+        # When Dynamic Prompts pre-resolved the seed at the endpoint, reuse it
+        # without mutating request.seed (keeps request.seed == -1 in metadata).
+        seed = (
+            job.resolved_seed
+            if job.resolved_seed is not None
+            else resolve_seed(job.request.seed)
+        )
 
         logger.info(
             "Job %s start mode=%s %dx%d frames=%d steps=%d fps=%g seed=%d",
@@ -1685,7 +1691,11 @@ class PipelineManager:
 
         # Single seed resolution point (see run_job) — logged and handed to the
         # runner so the console value matches the render even for a -1 request.
-        seed = resolve_seed(chain.seed)
+        seed = (
+            job.resolved_seed
+            if job.resolved_seed is not None
+            else resolve_seed(chain.seed)
+        )
 
         # The overlap the engine will actually use. A family whose chain has a
         # fixed overlap publishes it (constraints["chain"], MiniMax H3: 22
@@ -2324,6 +2334,8 @@ class PipelineManager:
             if reference_provenance:
                 ic_lora_block.update(reference_provenance)
             metadata["ic_lora"] = ic_lora_block
+        if job.dynamic_prompts_meta is not None:
+            metadata["dynamic_prompts"] = job.dynamic_prompts_meta
         # Store-relative paths (no absolute local path in the recipe). Applied
         # here, after every optional block has been added.
         metadata = relativize_recipe_paths(
@@ -2603,6 +2615,8 @@ class PipelineManager:
         # conditioning images); ``alpha_gen.mode`` is the authoritative mode.
         if alpha_provenance is not None:
             metadata["alpha_gen"] = alpha_provenance
+        if job.dynamic_prompts_meta is not None:
+            metadata["dynamic_prompts"] = job.dynamic_prompts_meta
         # Store-relative paths (no absolute local path in the recipe). Applied
         # here, after every optional block has been added.
         metadata = relativize_recipe_paths(

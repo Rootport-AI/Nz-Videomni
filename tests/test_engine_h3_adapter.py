@@ -106,7 +106,12 @@ def test_every_governor_is_itself_refused():
 
 def test_honoured_fields_are_read_by_generate():
     source = inspect.getsource(h3._RealBackendH3.generate)
-    for field in h3.HONOURED_FIELDS - {"embed_mp4_metadata"}:
+    for field in h3.HONOURED_FIELDS - {
+        "embed_mp4_metadata",
+        "dynamic_prompts_enabled",
+        "dynamic_prompts_link_seed",
+        "dynamic_prompts_write_template",
+    }:
         assert f"request.{field}" in source, f"{field} is declared honoured but never read"
 
 
@@ -1634,7 +1639,13 @@ def test_every_chain_governor_is_itself_refused():
 def test_chain_honoured_fields_are_read_by_generate_chain():
     source = inspect.getsource(h3._RealBackendH3.generate_chain)
     # ``prompt`` is read through shared_prompt() / clip_prompt(i).
-    for field in h3.CHAIN_HONOURED_FIELDS - {"embed_mp4_metadata", "prompt"}:
+    for field in h3.CHAIN_HONOURED_FIELDS - {
+        "embed_mp4_metadata",
+        "prompt",
+        "dynamic_prompts_enabled",
+        "dynamic_prompts_link_seed",
+        "dynamic_prompts_write_template",
+    }:
         assert f"chain.{field}" in source, f"{field} is declared honoured but never read"
     assert "chain.shared_prompt()" in source and "chain.clip_prompt(i)" in source
 

@@ -426,15 +426,75 @@ def _merge_loras(loras: list[dict]) -> list[dict]:
     return list(merged.values())
 
 
+def _remove_lora_spans_local_minimal(text: str, spans: list[tuple[int, int]]) -> str:
+    """Algorithm β local-minimal tag removal (mirrors services/lora_tags.py
+    without importing services/ so gradio_ui stays HTTP-only).
+
+    Removes each ``[start, end)`` span from right to left while recomputing
+    line boundaries from the latest string ``s``: standalone tag lines drop
+    their line plus one adjacent newline (CRLF-safe), and inline tags adjust
+    at most one adjacent ASCII space so unrelated spaces, tabs, blank lines
+    and indentation remain byte-for-byte intact.
+    """
+    if not spans:
+        return text
+    s = text
+    for start, end in reversed(spans):
+        prev_nl = s.rfind("\n", 0, start)
+        line_start = 0 if prev_nl == -1 else prev_nl + 1
+        next_cr = s.find("\r", end)
+        next_lf = s.find("\n", end)
+        if next_cr == -1 and next_lf == -1:
+            line_end = len(s)
+        elif next_cr == -1:
+            line_end = next_lf
+        elif next_lf == -1:
+            line_end = next_cr
+        else:
+            line_end = min(next_cr, next_lf)
+
+        before_is_indent_only = all(ch in " \t" for ch in s[line_start:start])
+        after_is_ws_only = all(ch in " \t" for ch in s[end:line_end])
+
+        if before_is_indent_only and after_is_ws_only:
+            if s[line_end : line_end + 2] == "\r\n":
+                s = s[:line_start] + s[line_end + 2 :]
+            elif line_end < len(s) and s[line_end] == "\n":
+                s = s[:line_start] + s[line_end + 1 :]
+            elif line_start > 0:
+                prev_nl_start = (
+                    line_start - 2
+                    if line_start >= 2 and s[line_start - 2 : line_start] == "\r\n"
+                    else line_start - 1
+                )
+                s = s[:prev_nl_start] + s[line_end:]
+            else:
+                s = s[line_end:]
+            continue
+
+        before_char = s[start - 1] if start > 0 else ""
+        after_char = s[end] if end < len(s) else ""
+
+        if before_char == " " and after_char == " ":
+            s = s[:start] + s[end + 1 :]
+        elif after_char == " " and before_is_indent_only:
+            s = s[:start] + s[end + 1 :]
+        elif before_char == " " and not before_is_indent_only:
+            s = s[: start - 1] + s[end:]
+        else:
+            s = s[:start] + s[end:]
+    return s
+
+
 def parse_prompt_loras(prompt, known_names, lang: str = _DEFAULT_LANG):
     """Extract ``<lora:name:weight:audio_weight>`` tokens from ``prompt``.
 
     Returns ``(cleaned_prompt, loras, error)``:
 
-    * ``cleaned_prompt`` — the prompt with every matched token removed and the
-      whitespace runs left behind collapsed to single spaces (applied ONLY when
-      a token was actually removed, so a token-free prompt is returned byte-for-
-      byte unchanged — the caller only invokes this when a token is present);
+    * ``cleaned_prompt`` — the prompt with every matched token removed via
+      local-minimal boundary cleanup (Algorithm β: unrelated spaces, tabs,
+      blank lines and indentation are preserved; a token-free prompt is
+      returned byte-for-byte unchanged);
     * ``loras`` — ``[{"name", "strength"}]`` in first-seen order, deduped
       last-wins by resolved name. When the token carries a third (audio)
       numeric group the dict also gets an ``"audio_strength"`` key; when the
@@ -464,6 +524,7 @@ def parse_prompt_loras(prompt, known_names, lang: str = _DEFAULT_LANG):
 
     collected: list[dict] = []
     unknown: list[str] = []
+    spans: list[tuple[int, int]] = []
     for m in _LORA_TOKEN_RE.finditer(prompt or ""):
         raw_name = m.group(1).strip()
         resolved = _resolve(raw_name)
@@ -489,6 +550,7 @@ def parse_prompt_loras(prompt, known_names, lang: str = _DEFAULT_LANG):
                 audio_weight = audio_clamped
             entry["audio_strength"] = audio_weight
         collected.append(entry)
+        spans.append((m.start(), m.end()))
 
     # Unknown name(s) -> abort (mirrors the "reject before any API call" flow).
     if unknown:
@@ -497,8 +559,7 @@ def parse_prompt_loras(prompt, known_names, lang: str = _DEFAULT_LANG):
     if not collected:
         return prompt, [], None
 
-    cleaned = _LORA_TOKEN_RE.sub("", prompt)
-    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    cleaned = _remove_lora_spans_local_minimal(prompt, spans)
     return cleaned, _merge_loras(collected), None
 
 

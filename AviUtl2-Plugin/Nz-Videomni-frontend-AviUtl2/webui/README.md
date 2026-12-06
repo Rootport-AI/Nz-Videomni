@@ -5,8 +5,11 @@ single-page app with five tabs (left to right: Toolbox, Single, Chained,
 Edit, Inventory) — **Single** (T2V/I2V generation, including
 IC-LoRA reference-video conditioning and an audio attach section for
 single-shot audio-to-video, plus keyframes and style/control LoRA selection),
-**Chained** (multi-clip chains with presets, per-clip LoRAs, and optional
-chunked upsampling), **Edit** (video-editing tools, with its own sub-tab row —
+**Chained** (multi-clip chains with presets, shared prompt-level LoRAs — LoRA
+`<lora:...>` tags cannot be specified in per-clip "Unique prompt" fields or the
+negative prompt; tags there are not applied and are stripped via local-minimal
+removal that preserves surrounding whitespace, blank lines, and indentation —
+and optional chunked upsampling), **Edit** (video-editing tools, with its own sub-tab row —
 **Retake** (regenerates a selected span of an existing video; shipped
 2026-08-10, see `../../../Docs/PENDING_TASKS_CLOSED.md` §3-73), **Outpainting**
 (shipped 2026-08-09, `../../../Docs/PENDING_TASKS_CLOSED.md` §3-70) and
@@ -42,10 +45,13 @@ run, and each repeat is submitted only after the previous job completes — stil
 no queue). The
 fifth, leftmost tab is the live **Toolbox** tab with its own sub-tab row — **Tracking**
 (object tracking: it makes a timeline partial filter's box follow a moving
-subject — see `../../../Docs/OBJECT_TRACKING_DESIGN.md`) and **mp4 info** (drop
+subject — see `../../../Docs/OBJECT_TRACKING_DESIGN.md`), **mp4 info** (drop
 or pick a video and it shows the generation conditions the backend embedded in
 the mp4's `comment` tag, read through `POST /utils/mp4-info` — see
-`../Docs/API_REFERENCE.md` §3.23). It
+`../Docs/API_REFERENCE.md` §3.23) and **Prompts** (Dynamic Prompts controls:
+Off/On toggle, "Link to generation seed", and "Also record the original prompt
+in metadata", persisted in `localStorage`; shows a blue bold `Dynamic` badge on
+the shared prompt bar while enabled). It
 runs inside AviUtl2's WebView2 control and
 talks to the AviUtl2 host and the Nz-Videomni backend entirely through the
 native JSON-RPC bridge described below (no direct network calls from the page).
@@ -121,10 +127,11 @@ webui/
       strings.test.ts  # Enforces en/ja key parity
       LanguageContext.tsx
     jobs/              # Job ledger: polling, JobsContext, JobLedger/JobCard, join, Alpha Gen exits, insert
-    lora/              # LoRA selection helpers shared by Single/Chained
+    lora/              # LoRA tag parsing (local-minimal removal) & selection helpers
     modes/
       single/          # Single screen: T2V/I2V, keyframes, audio attach, LoRAs
-      chained/          # Chained screen: multi-clip chains, presets, per-clip LoRAs
+      chained/          # Chained screen: multi-clip chains, presets, per-clip prompts/references
+                        #   (LoRAs apply from the shared prompt only, not Unique prompt)
       batch/            # Batch panel (Single screen): folder scan, in-memory row list
                         #   (stateless), batch runner
       batch-i2v-long/   # Batch i2v-long panel (Chained screen): one long clip chain per image
@@ -135,10 +142,12 @@ webui/
                         #   Inpainting and Alpha Gen panels
       inventory/        # Inventory screen: job history, LoRA browser
                         #   (model management lives in shell/ModelsPanel, not here)
-      toolbox/          # Toolbox screen: ToolboxSubTabs + Tracking (ObjectTrackingSection)
-                        #   and mp4 info (Mp4InfoSection)
+      toolbox/          # Toolbox screen: ToolboxSubTabs + 3 sub-tabs: Tracking
+                        #   (ObjectTrackingSection), mp4 info (Mp4InfoSection), and
+                        #   Prompts (PromptsSection)
     shell/             # AppShell, mode tabs, prompt bar, settings, models panel,
-                        #   BaseModelSelect (shared by the header and the settings panel)
+                        #   BaseModelSelect (shared by the header and the settings panel),
+                        #   OnOffToggle, dynamicPromptsSettings, useDynamicPromptsSettings
     styles/            # CSS shared across modes
     timeline/          # Right-click-from-timeline routing and prefill logic
     test/

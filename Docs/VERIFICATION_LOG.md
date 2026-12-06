@@ -28995,3 +28995,51 @@ LTX 2.3 の記録には段の秒数が無いので、ワーカーのログの、
   4. 手動拡張後の長文編集での高さ維持、および内容削除・幅拡大で上限以下に収まった際の手動解除・自動縮小・ハンドル非表示への復帰。
   5. ネガティブプロンプト開封時リサイズ（`disabled` 時含む）・Chained タブ切替・パネル幅変更への追従。
   6. スコープ外（バッチ系 4 箇所・`Toolbox > mp4 info`・共有 CSS）への非波及。
+
+## 248. Dynamic Prompts（軽量自前実装・Toolbox > Prompts）＋ <lora:...> 局所最小除去（方針 β）（2026-12-06〜2026-12-07）
+
+### 248.1 結論
+
+- **結論を先に**: 全ベースモデル共通（LTX 2.3・LTX 2.5・MiniMax H3）・外部依存ゼロの軽量自前実装として Dynamic Prompts（インライン選択・重み・複数選択・ワイルドカード参照・`<lora:...>` 抽出統合・シード連動・テンプレート記録）と `<lora:...>` 局所最小除去（方針 β：空白・改行・インデント保持による構造化プロンプト保護）を実装し、`wildcards/put_Wildcards_here.txt` と `.gitignore` 除外規則を整備しました。
+- バックエンド・WebUI・C++ の全機械ゲート、配布用 `AviUtl2-Plugin/NzVideomni.aux2` の Release ビルド、およびオーナーの実機確認（チェック 1〜8）のすべてに合格しました。
+- 操作パネル（WebUI）実装の詳細はフロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §193、使用頻度の低い残り 3 観点（Batch・ネガティブプロンプト・シード連動 ON/OFF）の追認は [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 `1-307` を参照してください。本節は機械の門・配布物・計画の敵対的レビューおよび実装中エスカレーション・実機確認の一次正本とします。
+
+### 248.2 機械の門と配布用 aux2
+
+| 項目 | 物差し（コマンド・条件） | 結果 |
+|---|---|---|
+| バックエンド関連 pytest | 対象 11 ファイル（`tests/test_lora_tags.py`・`tests/test_dynamic_prompts.py`・`tests/test_dynamic_prompts_api.py`・`tests/test_gradio_lora_parse.py`・`tests/test_ltx_adapter_audit.py`・`tests/test_ltx25_adapter.py`・`tests/test_engine_h3_adapter.py`・`tests/test_validation.py`・`tests/test_chain.py`・`tests/test_mp4_metadata.py`・`tests/test_mcp_tools_generate.py`、隔離 `.venv` ＋ `tools/ffmpeg/bin`） | `870 passed / 0 failed / 0 skipped`（142.61s） |
+| バックエンド全件 pytest | 全 176 ファイル（隔離 `.venv` ＋ `tools/ffmpeg/bin`） | `4,526 passed / 93 skipped / 7 failed`（774.19s、失敗 7 件は今回の変更と無関係な既知・環境要因と切り分け、下記参照） |
+| `wildcards/put_Wildcards_here.txt` 確認 | `git check-ignore -v` および `WildcardStore(Path("wildcards")).collections` | プレースホルダーのみ追跡・他ファイルおよびサブフォルダを除外確認、`collections == {}`（グロブ混入なし） |
+| WebUI 型検査 | `npm.cmd run typecheck`（`tsc -b --noEmit`） | 合格（エラー 0） |
+| WebUI Lint | `npm.cmd run lint`（`oxlint`、418 files / 103 rules） | 合格（エラー 0、今回の変更ファイル新規警告 0、無関係な既存警告 40 件のみ） |
+| WebUI 全単体テスト | `npx.cmd vitest run --exclude "**/backend.integration.test.ts"`（実バックエンド統合テスト除外） | 216 ファイル・`4,293 passed / 0 failed / 0 skipped`（初回失敗した新規テスト `loraTags.test.ts` 1 件の期待値を方針 β 仕様へ修正後、`loraTags.test.ts` 66/66 通過） |
+| プラグイン Release ビルド・C++ 単体テスト | `scripts\build.ps1 -Config Release -RunTests`（C++ doctest は `integration` スイート除外） | 成功（`dist-single/index.html` 916.02 kB、doctest `402 passed / 0 failed / 7 skipped`、assertions `2,090 passed`） |
+| 配布用 aux2 | `AviUtl2-Plugin/NzVideomni.aux2` | `1,688,576` バイト（更新前 `1,678,848` バイト）、SHA-256 `E55BE761E267B11D60F87F174331046A7FACB06E70C67585BF604CFA16BAE99D`（更新前 `285960A0E6F6158F672F03545422C16C6FE5E8FC8C1F60781F1EF691676BF9D0`） |
+
+- **バックエンド全件 pytest の失敗 7 件の切り分け**: いずれも今回の変更とは無関係な既知・環境要因です。(1) `tests/test_mcp_registration.py` 1 件＝実バックエンド稼働中のため `reachable is False` 前提が失敗、(2) `tests/test_video_io.py` 6 件＝同梱 FFmpeg 9.0.1 における未編集 `services/video_io.py` の `-vsync` オプション廃止に起因。
+- **注記**: テスト件数は検証担当サブエージェントの報告によるものです（出力ログは保管なし）。
+
+### 248.3 計画の敵対的レビューと実装エスカレーション（要点）
+
+実装前に `pro` モデルによる敵対的計画レビュー（Critical 4 件・High 5 件・Medium 5 件・Low 4 件）を実施し、別サブエージェントの実コード裏取りと簡潔性基準に基づいて採否を判定しました。
+
+- **採用**:
+  - **C1**: 動的 Control LoRA＋参照動画の Pydantic・WebUI 検証を猶予し、展開後のエンドポイント層（`validate_post_expansion_lora_deps`）で検査。
+  - **C2**: `inpaint` での空プロンプト許容および Dynamic Prompts ON/OFF 共通での NAG 空ネガティブプロンプト 422 化。
+  - **C3**: `WildcardStore` のシンボリックリンク越境防止および PyYAML 型ガード。
+  - **C4**: `<lora:__w__:0.8>`（展開対象）と `<lora:foo__bar:1>`（LoRA 名中 `__`）の境界統一。
+  - **H1**: 重み 0 の扱い・JSON 構造内 `|`／`#` の保護・`{N$$__w__}` 形式の循環検出。
+  - **H2**: 方針 β におけるタブ・CRLF の扱い、および `gradio_ui/handlers.py` と `services/` の非結合維持。
+  - **M5**: `LazyWildcardStore` によるオンデマンド走査の簡素化。
+- **不採用・現行維持**:
+  - **H3**: Dynamic Prompts OFF 時のサーバー側 `<lora:...>` 再パースは不採用。
+  - **M2**: `OPT_WS` トリム挙動は一次ソース準拠で維持。
+- **実装中エスカレーション（解消済み）**:
+  - `GenerateChainRequest.to_clip_request` において、共通 `prompt` が `<lora:...>` のみで構成され展開後に空文字列となった場合、`GenerateRequest.prompt` の `min_length=1` 制約と衝突して HTTP 500 となる事象を検出し、`prompt=self.prompt or " "`（案 A）＋回帰テスト追加で解消しました。
+
+### 248.4 オーナーの実機確認（2026-12-06〜2026-12-07）
+
+- **結果**: チェック 1〜8 すべてに合格しました。
+- **項目 4（`<lora:...>` 選択構文）の偏り裏取りと追認**: `{ realistic live-action video. | <lora:lineless-chibi-pastel-style-h3:1.0:1.0> }` の初回 8 連投で右側が連続した事象について、全 8 ジョブの `metadata.json` リプレイ検証（8/8 一致）および 10 万回統計検証（49.98% / 50.02%）を実施し、`(1/2)^8` の確率的偏りであり実装上の不具合が無いことを裏取りしました。続くオーナーの追加 5 回実機生成でも写実・アニメがほぼ半々に出現し、合格が確定しました。
+- **残り 3 観点の扱い**: 使用頻度の低い残り 3 観点（Batch での展開・ネガティブプロンプトでの展開・シード連動 ON/OFF の再現性切替）は実用の中で追認する方針とし、[`PENDING_TASKS.md`](PENDING_TASKS.md) §2 `1-307` へ起票しました。

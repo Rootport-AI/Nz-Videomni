@@ -34,11 +34,15 @@ cannot run is greyed out. One line per screen here — the details are in
 [`webui/README.md`](webui/README.md), and the backend README's tab overview is
 [`../../README.md`](../../README.md) §3 ("AviUtl2 操作パネルのタブ").
 
-- **Toolbox** — tools that do not generate video, in two sub-tabs: **Tracking**
-  (makes a timeline partial filter's box follow a moving subject; design canon
-  [`../../Docs/OBJECT_TRACKING_DESIGN.md`](../../Docs/OBJECT_TRACKING_DESIGN.md))
-  and **mp4 info** (shows the generation conditions embedded in a generated
-  mp4; [`Docs/API_REFERENCE.md`](Docs/API_REFERENCE.md) §3.23).
+- **Toolbox** — tools that do not generate video, in three sub-tabs:
+  **Tracking** (makes a timeline partial filter's box follow a moving subject;
+  design canon
+  [`../../Docs/OBJECT_TRACKING_DESIGN.md`](../../Docs/OBJECT_TRACKING_DESIGN.md)),
+  **mp4 info** (shows the generation conditions embedded in a generated mp4;
+  [`Docs/API_REFERENCE.md`](Docs/API_REFERENCE.md) §3.23) and **Prompts**
+  (Dynamic Prompts controls: Off/On toggle, "Link to generation seed", and
+  "Also record the original prompt in metadata", persisted across sessions in
+  `localStorage` under `nzvideomni.dynamicPrompts`).
 - **Single** — one video at a time: T2V / I2V with keyframes, the IC-LoRA
   reference video, single-shot A2V (on MiniMax H3, a Reference accordion for
   Ref2VA inputs replaces the A2V accordion and sends them as `references`;
@@ -86,6 +90,22 @@ cannot run is greyed out. One line per screen here — the details are in
   submitted only after the previous job completes — still no queue.) A
   completion toast can
   be clicked to scroll to its job (switching from Inventory to Single if needed).
+- **Dynamic Prompts & `<lora:...>` tags**: enabling **Dynamic prompts** in
+  **Toolbox → Prompts** displays a blue bold **`Dynamic`** badge on the right
+  side of the shared prompt header (immediately to the left of the token
+  counter) and forwards the setting to every generation path across all base
+  models. Place `.txt` / `.yaml` / `.yml` wildcard files under `wildcards/` in
+  the backend repository root (subfolders supported; saved edits apply
+  immediately without reloading) to expand inline variants (`{a|b|c}`, weights,
+  multi-pick) and wildcards (`__name__`, `__folder/name__`) synchronously on the
+  backend before generation (including `<lora:...>` tags resolved from variants
+  or wildcards). **LoRAs (`<lora:...>` tags) cannot be specified in Chained
+  per-clip prompts ("Unique prompt") or in the negative prompt** — specify LoRAs
+  in the shared prompt instead; any `<lora:...>` tags inside a Chained Unique
+  prompt or negative prompt are not applied and are stripped from the text.
+  Whenever `<lora:...>` tags are stripped, local-minimal boundary removal is
+  used so unrelated spaces, blank lines, and indentation (such as structured or
+  JSON prompts) remain intact.
 - **NAG (Negative Prompt) accordion**: a single collapsible "Negative Prompt"
   section directly under the prompt bar, outside the mode tabs — Single,
   Chained, and the batch panels all read the same shared state (`AppShell`-owned,

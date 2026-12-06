@@ -8,6 +8,8 @@ import { ACCELERATION_DEFAULTS, accelerationRequestFields } from "../../shell/ac
 import { RUN_LOCK_OWNER_BATCH_A2V, getRunLockOwner, subscribeRunLock } from "../../shell/runLock";
 import type { NagSettings } from "../../shell/nagSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import { DYNAMIC_PROMPTS_DEFAULTS } from "../../shell/dynamicPromptsSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import { compareByName, normalizeImageExtensions } from "../batch-i2v-long/imageRows";
 import { isCropOutputValid, rawFramesForAudio, suggestFramesForAudio } from "../chained/chainUtils";
 import { MIN_HEIGHT, MIN_NUM_FRAMES, MIN_WIDTH } from "../single/defaultConfig";
@@ -90,6 +92,9 @@ export interface UseBatchFormDeps {
    * inherits it silently, exactly like `nag` above. Defaults to the frozen
    * `ACCELERATION_DEFAULTS` sentinel when omitted. */
   acceleration?: AccelerationSettings | undefined;
+  /** Dynamic Prompts settings owned by `AppShell`. Defaults to
+   * `DYNAMIC_PROMPTS_DEFAULTS` when omitted. */
+  dynamicPrompts?: DynamicPromptsSettings | undefined;
   /** §1-7 相互ロック 第2段（2026-07-31 オーナー実機報告）: `JobsContext.serverBusy`
    * — the backend is occupied, either by a generation (a single Generate, or
    * ANOTHER batch's row) holding its single job slot or by a model load this
@@ -409,6 +414,7 @@ export function useBatchForm(
   const nag = deps.nag ?? NAG_OFF;
   // Acceleration (2026-07-31): same optional-dep shape as `nag`.
   const acceleration = deps.acceleration ?? ACCELERATION_DEFAULTS;
+  const dynamicPrompts = deps.dynamicPrompts ?? DYNAMIC_PROMPTS_DEFAULTS;
   // §1-7 相互ロック 第2段: the server-side "is the backend occupied right now?"
   // gate (see `UseBatchFormDeps.serverBusy`). Same default-off shape as `nag`.
   const serverBusy = deps.serverBusy ?? false;
@@ -913,6 +919,7 @@ export function useBatchForm(
       // `embedMp4Metadata`.) The settings it freezes are also what drops the
       // three sampling values while pi-H3 is on (`samplingRequestFields`).
       ...(Object.keys(accelerationRequestFields(acceleration)).length > 0 ? { acceleration } : {}),
+      ...(dynamicPrompts.enabled ? { dynamicPrompts: { ...dynamicPrompts } } : {}),
       // §1-126 (MiniMax H3): the single-route A2V and Create's own omissions
       // and sampling values, frozen with the rest. Absent on LTX, so an LTX
       // run's settings (and every body built from them) are unchanged.
@@ -988,6 +995,7 @@ export function useBatchForm(
     batchRunner,
     nag,
     acceleration,
+    dynamicPrompts,
     serverBusy,
     // backend `Docs/PENDING_TASKS_CLOSED.md` §3-47-02: the scan-derived state frozen into the run's snapshot — same
     // stale-closure reasoning as `nag`/`serverBusy` above.
@@ -1090,9 +1098,14 @@ export function useBatchForm(
   const promptEmptyQueues = useMemo(
     () =>
       runnableRows
-        .filter((r) => parseLoraPrompt(composeRowPrompt(prompt, r.prompt, own.promptMode)).strippedPrompt.trim().length === 0)
+        .filter(
+          (r) =>
+            parseLoraPrompt(composeRowPrompt(prompt, r.prompt, own.promptMode), {
+              skipDynamicVariants: dynamicPrompts.enabled,
+            }).strippedPrompt.trim().length === 0,
+        )
         .map((r) => r.queue),
-    [runnableRows, prompt, own.promptMode],
+    [runnableRows, prompt, own.promptMode, dynamicPrompts.enabled],
   );
 
   const canStart =

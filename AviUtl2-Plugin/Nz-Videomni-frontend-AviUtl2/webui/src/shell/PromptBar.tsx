@@ -1,6 +1,8 @@
+import { useRef } from "react";
 import { useStrings } from "../i18n/LanguageContext";
 import { LoraChips } from "../lora/LoraChips";
 import { isOverTokenLimit, TokenCounter } from "./TokenCounter";
+import { useAutoResizeTextarea } from "./useAutoResizeTextarea";
 
 export interface PromptBarProps {
   value: string;
@@ -23,6 +25,9 @@ export interface PromptBarProps {
    * engine's limit; see `TokenCounter`. Omitted/`null` count = no counter. */
   tokenCount?: number | null | undefined;
   tokenLimit?: number | null | undefined;
+  /** Dynamic Prompts enabled flag: displays the blue bold `Dynamic` badge next
+   * to the token counter and forwards `skipDynamicVariants` to `LoraChips`. */
+  dynamicPromptsEnabled?: boolean | undefined;
 }
 
 /** The prompt input, shared across Create and Chain (Mock/AVIUTL2_DESIGN_BRIEF.md
@@ -37,18 +42,36 @@ export interface PromptBarProps {
  * apply in Chain mode", §3-3) was removed together with its `promptBar.chainNote`
  * string — with it gone this component no longer depends on the current mode at
  * all, so the `mode` prop is gone too. */
-export function PromptBar({ value, onChange, hiddenNames, audioStrengthHidden, onCompositionStart, onCompositionEnd, tokenCount, tokenLimit }: PromptBarProps) {
+export function PromptBar({
+  value,
+  onChange,
+  hiddenNames,
+  audioStrengthHidden,
+  onCompositionStart,
+  onCompositionEnd,
+  tokenCount,
+  tokenLimit,
+  dynamicPromptsEnabled,
+}: PromptBarProps) {
   const strings = useStrings();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  useAutoResizeTextarea(textareaRef, value, { minRows: 3, maxRows: 12 });
 
   return (
     <div className="prompt-bar">
       <label className="field prompt-bar-field">
         <span className="prompt-field-head">
           <span className="field-label">{strings.promptBar.label}</span>
-          <TokenCounter count={tokenCount} limit={tokenLimit} />
+          <span className="prompt-field-head-right">
+            {dynamicPromptsEnabled && (
+              <span className="prompt-dynamic-badge">{strings.promptBar.dynamicBadge}</span>
+            )}
+            <TokenCounter count={tokenCount} limit={tokenLimit} />
+          </span>
         </span>
         <textarea
-          className={`prompt-input${isOverTokenLimit(tokenCount, tokenLimit) ? " input-warning" : ""}`}
+          ref={textareaRef}
+          className={`prompt-input auto-resize-textarea${isOverTokenLimit(tokenCount, tokenLimit) ? " input-warning" : ""}`}
           value={value}
           placeholder={strings.promptBar.placeholder}
           rows={3}
@@ -57,7 +80,13 @@ export function PromptBar({ value, onChange, hiddenNames, audioStrengthHidden, o
           onCompositionEnd={onCompositionEnd}
         />
       </label>
-      <LoraChips prompt={value} onChange={onChange} hiddenNames={hiddenNames} audioStrengthHidden={audioStrengthHidden} />
+      <LoraChips
+        prompt={value}
+        onChange={onChange}
+        hiddenNames={hiddenNames}
+        audioStrengthHidden={audioStrengthHidden}
+        skipDynamicVariants={dynamicPromptsEnabled}
+      />
     </div>
   );
 }

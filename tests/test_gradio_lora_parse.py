@@ -123,9 +123,40 @@ def test_unknown_name_returns_error_and_leaves_prompt():
 
 
 def test_token_removal_collapses_whitespace():
+    # Algorithm β removes only one adjacent ASCII space at the tag boundary,
+    # preserving unrelated runs of spaces.
     cleaned, _loras, err = parse_prompt_loras("a  <lora:neon-city>  b", KNOWN)
     assert err is None
-    assert cleaned == "a b"
+    assert cleaned == "a   b"
+
+
+def test_token_removal_preserves_newlines_blank_lines_and_indentation():
+    prompt = "scene:\n  <lora:neon-city:0.8> hero walks\n\n\t<lora:portrait:1.0> close-up"
+    cleaned, loras, err = parse_prompt_loras(prompt, KNOWN)
+    assert err is None
+    assert cleaned == "scene:\n  hero walks\n\n\tclose-up"
+    assert loras == [
+        {"name": "neon-city", "strength": 0.8},
+        {"name": "portrait", "strength": 1.0},
+    ]
+
+
+def test_standalone_tag_line_and_crlf_removal():
+    prompt_mid = "line1\r\n  <lora:neon-city>  \r\nline2"
+    cleaned, _loras, err = parse_prompt_loras(prompt_mid, KNOWN)
+    assert err is None
+    assert cleaned == "line1\r\nline2"
+
+    prompt_last = "line1\r\n<lora:neon-city>"
+    cleaned_last, _loras, err = parse_prompt_loras(prompt_last, KNOWN)
+    assert err is None
+    assert cleaned_last == "line1"
+    assert "\r" not in cleaned_last
+
+    prompt_only = "  <lora:neon-city>  "
+    cleaned_only, _loras, err = parse_prompt_loras(prompt_only, KNOWN)
+    assert err is None
+    assert cleaned_only == ""
 
 
 def test_no_token_prompt_returned_unchanged():

@@ -34,6 +34,8 @@ import { nagRequestFields } from "../../shell/nagSettings";
 import type { NagSettings } from "../../shell/nagSettings";
 import { accelerationRequestFields } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import { dynamicPromptsRequestFields } from "../../shell/dynamicPromptsSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import { samplingRequestFields } from "../single/samplingValues";
 import type { SamplingValues } from "../single/samplingValues";
 
@@ -58,6 +60,8 @@ export interface BuildI2vGeneratePayloadParams {
   /** The Settings panel's shared acceleration choice — adds only the fields
    * the user has moved off their server defaults. */
   acceleration?: AccelerationSettings;
+  /** Dynamic Prompts settings — adds `dynamic_prompts_*` only while enabled. */
+  dynamicPrompts?: DynamicPromptsSettings;
   loras?: LoraSpec[];
   /** Already resolved (see `resolveConditioningImages` in
    * `./buildA2vChainPayload`) — omitted or empty omits the key entirely, which
@@ -99,6 +103,7 @@ export function buildI2vGeneratePayload(params: BuildI2vGeneratePayloadParams): 
     ...samplingRequestFields(params.sampling ?? null, params.acceleration),
     ...nagRequestFields(params.nag),
     ...accelerationRequestFields(params.acceleration),
+    ...dynamicPromptsRequestFields(params.dynamicPrompts),
     ...(params.loras && params.loras.length > 0 ? { loras: params.loras } : {}),
     ...(params.conditioningImages && params.conditioningImages.length > 0
       ? { conditioning_images: params.conditioningImages }

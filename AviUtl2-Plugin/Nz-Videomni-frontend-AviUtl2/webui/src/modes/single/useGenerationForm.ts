@@ -4,7 +4,7 @@ import type { NativeBridge } from "../../bridge";
 import type { AppConfig, ConditioningImage, CropOutput, GenerateRequest, TransformerQuantClass } from "../../api/types";
 import { combineLoras } from "../../lora/controlLoras";
 import type { ControlLoraSelection } from "../../lora/controlLoras";
-import { clampLoraStrength, parseLoraPrompt } from "../../lora/loraTags";
+import { clampLoraStrength, hasDynamicPromptSyntax, parseLoraPrompt } from "../../lora/loraTags";
 import { buildA2vChainPayload } from "../batch/buildA2vChainPayload";
 import type { A2vChainPayload } from "../batch/buildA2vChainPayload";
 import {
@@ -22,6 +22,8 @@ import { isNagNegativeEmpty, NAG_OFF, nagRequestFields } from "../../shell/nagSe
 import type { NagSettings } from "../../shell/nagSettings";
 import { accelerationRequestFields, ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import { DYNAMIC_PROMPTS_DEFAULTS, dynamicPromptsRequestFields } from "../../shell/dynamicPromptsSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import {
   comfortFramesForBudget,
   resolveComfortRow,
@@ -153,6 +155,9 @@ export interface UseGenerationFormDeps {
    * test), which keeps `accelerationRequestFields` returning `{}` — every
    * existing request stays byte-identical to before this feature existed. */
   acceleration?: AccelerationSettings | undefined;
+  /** Dynamic Prompts settings owned by `AppShell`. Defaults to
+   * `DYNAMIC_PROMPTS_DEFAULTS` (disabled) when omitted. */
+  dynamicPrompts?: DynamicPromptsSettings | undefined;
   /** Smart comfort marker (2026-08-18): whether the server reports
    * SageAttention as installed (`shell/accelerationSettings.sageAvailability`),
    * owned by `shell/AppShell.tsx` off the same `/status` poll it already reads
@@ -493,6 +498,8 @@ export function useGenerationForm(
   // (`AppShell`) owns the state; omitting it yields the all-defaults sentinel,
   // and therefore no request fields at all.
   const acceleration = deps.acceleration ?? ACCELERATION_DEFAULTS;
+  const dynamicPrompts = deps.dynamicPrompts ?? DYNAMIC_PROMPTS_DEFAULTS;
+  const dynamicPromptsEnabled = dynamicPrompts.enabled;
   // Smart comfort marker (2026-08-18): same optional-dep shape again —
   // `null` ("unknown") is the correct default, not just a filler value, since
   // `effectiveAccelerationFields` treats `null` as effectively on (see its own
@@ -1121,7 +1128,18 @@ export function useGenerationForm(
   // below can evaluate live, before the user ever clicks Generate. Mirrors
   // Chain's `useChainForm.parsedPrompt`; reused by `toGenerateRequest`/
   // `buildA2vRequest` instead of re-running `parseLoraPrompt`.
-  const parsedPrompt = useMemo(() => parseLoraPrompt(prompt), [prompt]);
+  const parsedPrompt = useMemo(
+    () => parseLoraPrompt(prompt, { skipDynamicVariants: dynamicPromptsEnabled }),
+    [prompt, dynamicPromptsEnabled],
+  );
+  // C1: when Dynamic Prompts is enabled and the prompt contains dynamic syntax
+  // (`{...|...}` / `__wildcard__`), a control LoRA may be produced on backend
+  // expansion — relax the client-side `loras.length === 0` gate and still send
+  // `reference_video_id` so the backend validates after expansion.
+  const hasDynamicLoraPotential = useMemo(
+    () => dynamicPromptsEnabled && hasDynamicPromptSyntax(prompt),
+    [dynamicPromptsEnabled, prompt],
+  );
 
   // IC-LoRA UI redesign (第5波): the final `loras[]` the request would carry —
   // the panel's `controlLora` selection first, the prompt's STYLE tags after,
@@ -1139,7 +1157,8 @@ export function useGenerationForm(
   // `referenceVideoNeedsLoras` checks the MERGED array (not just the
   // prompt's own tags) so a control-LoRA-only selection already satisfies the
   // "needs at least one loRA" rule without also requiring a STYLE tag.
-  const referenceVideoNeedsLoras = referenceVideoId !== null && mergedLoras.length === 0;
+  const referenceVideoNeedsLoras =
+    referenceVideoId !== null && mergedLoras.length === 0 && !hasDynamicLoraPotential;
   const controlLoraNeedsReferenceVideo = controlLora !== null && referenceVideoId === null;
   const isReferenceValid = !referenceVideoNeedsLoras && !controlLoraNeedsReferenceVideo;
 
@@ -1204,7 +1223,7 @@ export function useGenerationForm(
     // `isReferenceValid`, which blocks Generate in this state before
     // submission is even possible — this omission is the belt to that
     // suspenders).
-    const sendReference = referenceVideoId !== null && loras.length > 0;
+    const sendReference = referenceVideoId !== null && (loras.length > 0 || hasDynamicLoraPotential);
     return {
       prompt: strippedPrompt,
       width: values.width,
@@ -1232,6 +1251,7 @@ export function useGenerationForm(
       // has moved off the server default — `{}` otherwise, same additive rule
       // as NAG above (see `accelerationRequestFields`).
       ...accelerationRequestFields(acceleration),
+      ...dynamicPromptsRequestFields(dynamicPrompts),
       ...(loras.length > 0 ? { loras } : {}),
       ...(sendReference ? { reference_video_id: referenceVideoId } : {}),
       // `!= null` (not truthiness): `0.0` is a valid, distinct strength value
@@ -1241,7 +1261,19 @@ export function useGenerationForm(
         : {}),
       ...(sendReference && referenceVideoStrength != null ? { reference_video_strength: referenceVideoStrength } : {}),
     };
-  }, [parsedPrompt, mergedLoras, values, cropOutput, referenceVideoId, conditioningAttentionStrength, referenceVideoStrength, nag, acceleration]);
+  }, [
+    parsedPrompt,
+    mergedLoras,
+    hasDynamicLoraPotential,
+    values,
+    cropOutput,
+    referenceVideoId,
+    conditioningAttentionStrength,
+    referenceVideoStrength,
+    nag,
+    acceleration,
+    dynamicPrompts,
+  ]);
 
   const buildA2vRequest = useCallback(
     (conditioningImages: ConditioningImage[]): A2vChainPayload => {
@@ -1255,9 +1287,9 @@ export function useGenerationForm(
       const loras = mergedLoras;
       // N3 gate, same rule as `toGenerateRequest`'s `sendReference`: the
       // reference-video fields are only ever carried alongside a ready
-      // reference video AND at least one loRA. Without a loRA the adapter
-      // fields are omitted entirely (a plain audio-driven chain).
-      const sendReference = referenceVideoId !== null && loras.length > 0;
+      // reference video AND at least one loRA (or dynamic syntax under Dynamic
+      // Prompts — C1). Without one the adapter fields are omitted entirely.
+      const sendReference = referenceVideoId !== null && (loras.length > 0 || hasDynamicLoraPotential);
       return buildA2vChainPayload({
         audioId: sourceAudio.state.id!,
         numFrames: values.numFrames,
@@ -1280,6 +1312,7 @@ export function useGenerationForm(
         // the same `accelerationRequestFields` contract — nothing is added to
         // the payload while the server default is selected.
         acceleration,
+        dynamicPrompts,
         ...(conditioningImages.length > 0 ? { conditioningImages } : {}),
         ...(loras.length > 0 ? { loras } : {}),
         // Reference-controlled A2V: when a reference video and a loRA are both
@@ -1301,6 +1334,7 @@ export function useGenerationForm(
     [
       parsedPrompt,
       mergedLoras,
+      hasDynamicLoraPotential,
       values,
       cropOutput,
       sourceAudio.state.id,
@@ -1309,6 +1343,7 @@ export function useGenerationForm(
       referenceVideoStrength,
       nag,
       acceleration,
+      dynamicPrompts,
     ],
   );
 

@@ -268,3 +268,8 @@ output:
   dir: "./outputs"
   save_metadata_json: true
   keep_raw_frames: false
+
+dynamic_prompts:
+  # Dynamic Prompts のワイルドカード（.txt / .yaml / .yml）置き場。
+  # プロジェクトルート基準の相対パス（既定 "./wildcards"）。
+  wildcards_dir: "./wildcards"

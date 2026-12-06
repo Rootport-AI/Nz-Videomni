@@ -37,6 +37,9 @@ models/**
 !models/**/
 !models/**/put_*_here.txt
 !models/.gitkeep
+# Dynamic Prompts 用ワイルドカード置き場。案内ファイルのみ追跡し、ユーザー配置ファイルは無視する。
+wildcards/*
+!wildcards/put_Wildcards_here.txt
 
 # ---------------------------------------------------------------------------
 # Heavy LTX data — MUST NEVER reach the GitHub repo.

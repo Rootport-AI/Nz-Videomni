@@ -3369,7 +3369,14 @@ def test_the_nested_chain_clip_fields_are_all_accounted_for():
 #: ``PipelineManager._embed_recipe`` as engine-independent post-processing of the
 #: finished mp4, so it is HONOURED — but no adapter source reads it, so the
 #: source-needle check does not apply to it.
-_APP_SIDE_HONOURED_FIELDS = frozenset({"embed_mp4_metadata"})
+_APP_SIDE_HONOURED_FIELDS = frozenset(
+    {
+        "embed_mp4_metadata",
+        "dynamic_prompts_enabled",
+        "dynamic_prompts_link_seed",
+        "dynamic_prompts_write_template",
+    }
+)
 
 
 #: ``field -> the text that proves it is read``. Three fields need an entry,

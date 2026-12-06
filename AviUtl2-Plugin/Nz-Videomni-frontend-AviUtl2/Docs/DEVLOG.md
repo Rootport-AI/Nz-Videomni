@@ -7527,3 +7527,105 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 
 - 機械の門の数値と物差し・`NzVideomni.aux2` のサイズと SHA-256・計画の敵対的レビュー要点は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §246 に記載しています。
 - オーナーの実機確認（2026-12-03）: LTX 2.3・LTX 2.5・MiniMax H3 のすべてで Settings 画面の表示更新を確認し、合格しました。
+
+## 192. 操作パネルのプロンプト入力欄 3 箇所を自動伸縮化 — 上限超過時のみ手動リサイズハンドルを同時表示・useAutoResizeTextarea 導入（2026-12-05）
+
+### 192.1 結論
+
+- 操作パネル（WebUI）のプロンプト入力欄 3 箇所に、内容量とパネル幅に応じた自動伸縮および上限超過時の手動リサイズハンドル同時表示を導入しました。
+  - **共通プロンプト（`shell/PromptBar.tsx`）・ネガティブプロンプト（`shell/NagAccordion.tsx`）**: デフォルト／下限 3 行（`NagAccordion` も `rows={3}` に統一、約 81px）、自動上限 12 行（約 270px）。
+  - **Chained 個別プロンプト（`modes/chained/ClipCard.tsx`）**: デフォルト／下限 2 行（`rows={2}`、約 56px）、自動上限 6 行（約 140px）。
+- **自動伸縮**: 手入力・貼付・プログラマティックな値更新（LoRA チップ・Reference タグ挿入・タイムライン右クリック追記・制御 LoRA 自動除去・`localStorage` 復元等）・パネル幅変更（2 カラム ↔ 1 カラム切替含む）に応じて下限〜自動上限の範囲で自動伸縮します。
+- **上限超過時の挙動と手動リサイズ**: 内容の必要高さが自動上限以内は `overflow-y: hidden; resize: none;` とし、上限超過時のみ `data-auto-resize-overflow="true"` を付与して `overflow-y: auto; resize: vertical;`（スクロールバー＋右下手動リサイズハンドル同時表示）へ切り替えます。CSS `max-height` は掛けず、手動ドラッグで上限超えの拡張および下限までの縮小が可能です。上限超過中に手動変更した高さは長文編集を続けても維持され（スクロールバーが一時的に消えても内容が上限超えの間はハンドルを維持）、内容削除や幅拡大で上限以下に収まると手動状態を自動解除して自動縮小・ハンドル非表示へ復帰します。
+- 本節は設計・実装の形と採った選択の正本です。
+
+### 192.2 変えたファイル
+
+置き場所は `webui/src/`。
+
+| ファイル | 要旨 |
+|---|---|
+| `styles/autoResizeTextarea.css`（新規） | 自動伸縮対象 textarea の共通スタイル。通常時は `overflow-y: hidden; resize: none;`、`data-auto-resize-overflow="true"` 付与時のみ `overflow-y: auto; resize: vertical;`（CSS `max-height` なし） |
+| `shell/useAutoResizeTextarea.ts`（新規） | 下限〜自動上限の自動伸縮、上限超過判定と `data-auto-resize-overflow` 切替、`captureManualResizeIfChanged` による手動リサイズ維持・上限以下復帰、`ResizeObserver`＋`requestAnimationFrame` 経由の幅変化追従、閉じた `<details>` ガード（`closest("details:not([open])")`）を担う共通フック |
+| `shell/useAutoResizeTextarea.test.ts`（新規） | 自動伸縮・上限超過時属性切替・手動リサイズ維持と自動解除・幅変化・閉じた `<details>` ガード等の単体テスト |
+| `shell/PromptBar.tsx` | 共通プロンプト入力欄へ `useAutoResizeTextarea` と専用スタイルを適用（下限 3 行・自動上限 12 行） |
+| `shell/NagAccordion.tsx` | ネガティブプロンプト入力欄を `rows={3}` に統一し `useAutoResizeTextarea` を適用（下限 3 行・自動上限 12 行）。`<details onToggle>` の開封限定＋`ResizeObserver` で開封時自動リサイズ（`disabled` 時含む） |
+| `modes/chained/ClipCard.tsx` | Chained 個別プロンプト入力欄へ `useAutoResizeTextarea` を適用（下限 2 行・自動上限 6 行）。非アクティブタブ切替からの可視化も `ResizeObserver` で統一処理 |
+| `shell/promptTokenFields.test.tsx` | プロンプト入力欄の自動伸縮・`NagAccordion` の `rows={3}` 統一に合わせたテスト更新・追加 |
+
+- **配布物**: `AviUtl2-Plugin/NzVideomni.aux2`（Release リビルドで上書き更新）。
+
+### 192.3 採った選択と変えなかったもの
+
+- **可視化時リサイズの統一**: ネガティブプロンプトの `<details>` は閉じた状態で高さを裏側保持せず、開封時（`<details onToggle>` の開封限定＋`ResizeObserver`）に `disabled` 時を含めて自動リサイズします。Chained の非アクティブタブ切替も同様に `ResizeObserver` で統一処理し、閉じた `<details>` の `content-visibility: hidden` 下での誤計測は `closest("details:not([open])")` でガードしました。
+- **手動リサイズ維持のレース・DPI・Chromium 仕様対策**: ドラッグ直後〜`ResizeObserver` 発火前の値更新レースを防ぐため `captureManualResizeIfChanged` を `syncHeight` 冒頭にも配置しました。Windows 150% DPI 等のサブピクセル `borderY` による二重丸めズレを避けるため、計測中は `minHeight="0px"` とし padding-box で直接比較しています。ドラッグ中保護の `pointerdown` / `pointerup` 監視案は Chromium ネイティブリサイズハンドルが `pointerup` を消費する仕様を裏取りして不採用とし、`manualChanged` フレームでの幅同期スキップを採用しました。あわせて `ResizeObserver` 幅変化の `requestAnimationFrame` 経由化（ループ ErrorEvent 回避）、`options` プリミティブ展開、初回二重計測の抑止を入れています。
+- **変えなかったもの（スコープ外非変更・非波及）**: バッチ系 4 箇所（`modes/batch/BatchTable.tsx`・`modes/batch-i2v-long/BatchI2vLongTable.tsx`・`modes/batch-v2v-ref-long/V2vRefLongTable.tsx`・`modes/batch-v2v-ref-long/RowClipCards.tsx`）、`Toolbox > mp4 info`（`modes/toolbox/Mp4InfoSection.tsx`）、共有 CSS（`modes/single/SingleScreen.css`・`modes/chained/ChainedScreen.css`）、状態管理・API 契約・バックエンド・ネイティブ C++。
+
+### 192.4 テスト・機械の門・実機確認
+
+- 機械の門の数値と物差し・`NzVideomni.aux2` のサイズと SHA-256・計画の敵対的レビュー要点は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §247 に記載しています。
+- オーナーの実機確認（2026-12-05、AviUtl2 操作パネル）: チェック 1〜6（初期高さ 3 行統一・2 行、自動伸縮、上限超過時スクロールバー＋手動リサイズハンドル同時表示と上限超え拡張、手動拡張後の長文編集維持・上限以下復帰、ネガティブプロンプト開封・`disabled`・Chained タブ切替・幅変更追従、スコープ外非波及）すべて合格しました。
+
+## 193. Dynamic Prompts（Toolbox > Prompts・PromptBar Dynamic バッジ・軽量自前実装）＋ <lora:...> 局所最小除去（方針 β）（2026-12-06〜2026-12-07）
+
+### 193.1 結論
+
+- **全ベースモデル（LTX 2.3・LTX 2.5・MiniMax H3）共通の Dynamic Prompts** を、追加依存ゼロのバックエンド軽量自前実装（`services/dynamic_prompts.py`・`wildcards/`・`wildcards/put_Wildcards_here.txt`・`.gitignore`）と操作パネル UI で導入しました。インライン選択 `{a|b|c}`・重み `w::`・複数選択 `{N$$sep$$...}`・ワイルドカード `__name__` / `__folder/name__`（`.txt` / `.yaml` / `.yml`・サブフォルダ・グロブ・ネスト展開）・`#` コメント・エスケープを同期展開し、展開前の元テンプレートを `metadata.json` および mp4 メタデータの `dynamic_prompts` ブロックへ併記できます。
+- 操作パネルでは、`Toolbox` タブに 3 つ目のサブタブ **`Prompts`**（`modes/toolbox/PromptsSection.tsx`）を新設し、共通部品へ切り出した `shell/OnOffToggle.tsx` による **Dynamic prompts** の `Off` / `On` 切替・`シード連動`（`Link to generation seed`）・`メタデータに元のプロンプトも記録`（`Also record the original prompt in metadata`）とワイルドカード／基本記法ガイドを配置しました。設定は `localStorage`（`nzvideomni.dynamicPrompts`）で前回設定を引き継ぎます。
+- Dynamic Prompts 有効時は、共通プロンプト欄（`shell/PromptBar.tsx`）右肩のトークンカウンタ左に青字ボールドの **`Dynamic`** バッジを表示し、`shell/dynamicPromptsSettings.ts` の `dynamicPromptsRequestFields()` 経由で全 10 生成経路（Single 通常・Single A2V〔LTX〕・Chained・Batch A2V〔LTX／MiniMax H3〕・Batch I2V・Batch i2v-long・Batch v2v-ref-long・Edit > Retake・Outpainting・Inpainting）へ加算フィールドを伝播します（OFF 時は `{}` で既存ペイロードとバイト等価）。
+- あわせて、WebUI（`lora/loraTags.ts`）・バックエンド（`services/lora_tags.py`）・Gradio（`gradio_ui/handlers.py`）の 3 箇所共通で `<lora:...>` の **局所最小除去（方針 β）** を導入し、タグ除去時にプロンプト全体の空白・空行・改行・インデントを撹乱しない挙動へ統一しました。
+- **Chained の個別プロンプト（`Unique prompt`）およびネガティブプロンプトでは LoRA（`<lora:...>`）を指定不可**とし、含まれていた（または展開された）タグは適用せず局所最小除去のみ行います。
+- 本節は設計・実装の形と採った選択の正本です。
+
+### 193.2 変えたファイル
+
+#### WebUI（`webui/src/`）
+
+| ファイル | 要旨 |
+|---|---|
+| `shell/OnOffToggle.tsx`・`shell/OnOffToggle.css`（新規） | `SettingsPanel.tsx` のローカル `OnOffToggle` を共通部品として切り出し（左 `Off`・右 `On` 固定、`role="group"` / `aria-pressed`） |
+| `shell/dynamicPromptsSettings.ts`・`shell/useDynamicPromptsSettings.ts`（新規） | Dynamic Prompts 設定型・既定値・`localStorage` 永続化・加算リクエスト契約 `dynamicPromptsRequestFields()`・`AppShell` 単一所有フック |
+| `modes/toolbox/PromptsSection.tsx`（新規） | `Toolbox > Prompts` パネル（`OnOffToggle`・シード連動・メタデータ元テンプレート記録・ワイルドカード／基本記法ガイド） |
+| `modes/toolbox/ToolboxSubTabs.tsx`・`modes/toolbox/ToolboxScreen.tsx` | 3 つ目のサブタブ `Prompts`（`"prompts"`）と `PromptsSection` パネルを追加（初期 `subMode="tracking"`・`role="tabpanel"` 非付与規約を維持） |
+| `shell/PromptBar.tsx`・`shell/AppShell.css`・`shell/AppShell.tsx` | 有効時の青字ボールド `Dynamic` バッジ（トークンカウンタ左）、`useDynamicPromptsSettings` 所有・全画面伝播、`LoraChips` への `skipDynamicVariants` 伝播 |
+| `shell/SettingsPanel.tsx` | ローカル `OnOffToggle` 定義を共通 `shell/OnOffToggle` の import へ置換（既存 DOM・17 グループ構成は無変更） |
+| `lora/loraTags.ts`・`lora/LoraChips.tsx` | 方針 β 局所最小除去（`removeRangesLocally`）、非 `[A-Za-z0-9_]` ワイルドカード境界・JSON 外枠保護を含む `hasDynamicPromptSyntax` と `skipDynamicVariants` による動的 `<lora:...>` 保護 |
+| `api/types.ts` | `GenerateRequest`・`GenerateChainRequest` へ `dynamic_prompts_enabled`・`dynamic_prompts_link_seed`・`dynamic_prompts_write_template` を追加 |
+| `i18n/strings.ts` | `promptBar.dynamicBadge`・`toolbox.subTabs.prompts`・`toolbox.prompts.*` の日英辞書を追加 |
+| `modes/single/useGenerationForm.ts`・`SingleScreen.tsx`・`modes/chained/chainUtils.ts`・`useChainForm.ts`・`ChainedScreen.tsx`・`modes/batch/buildA2vChainPayload.ts`・`buildI2vGeneratePayload.ts`・`batchRunner.ts`・`useBatchForm.ts`・`BatchSection.tsx`・`modes/edit/EditScreen.tsx`・`useRetakeForm.ts`・`useOutpaintForm.ts`・`useInpaintForm.ts` | 全 10 生成経路へ `dynamicPromptsRequestFields()` を伝播（Batch i2v-long・Batch v2v-ref-long は Chained のテンプレート経由で継承）。動的構文時の参照動画 LoRA ゲート緩和、Edit 3 フォームの不要な `.trim()` 除去 |
+| WebUI 関連テスト群 | `dynamicPromptsSettings`・`PromptsSection`・`ToolboxSubTabs`・`PromptBar`・`loraTags`（方針 β・動的保護）・全生成経路の単体／統合テストを追加・更新 |
+
+#### バックエンド・Gradio（リポジトリルート相対）
+
+| ファイル | 要旨 |
+|---|---|
+| `services/dynamic_prompts.py`（新規） | 標準ライブラリ＋既存 `pyyaml` のみの軽量パーサ＆評価器（`WildcardStore` オンデマンド走査・シンボリックリンク／ジャンクション越境拒否、JSON 外枠保護、先祖スタック循環検知 `WildcardCycleError`） |
+| `services/lora_tags.py`（新規） | 方針 β 局所最小除去（`remove_spans_local_minimal`）、`parse_lora_prompt`、`strip_lora_tags_only`、`merge_and_dedupe_loras` |
+| `api/errors.py` | `DYNAMIC_PROMPT_CYCLE`（422）・`DYNAMIC_PROMPT_EMPTY`（422）を追加 |
+| `api/models.py` | `GenerateRequest`・`GenerateChainRequest` へ `dynamic_prompts_*` 3 欄を追加、`dynamic_prompts_enabled=True` 時の遅延 LoRA 依存検証へ対応 |
+| `api/generate.py`・`api/generate_chain.py` | 同期 Dynamic Prompts 展開（共通 `prompt` は全体 1 回・個別クリップ別展開）、展開後 `<lora:...>` 抽出＆マージ、個別・ネガティブの `<lora:...>` 除去のみ、`validate_post_expansion_lora_deps` / `validate_post_strip_nag`、`dynamic_prompts_meta` 生成 |
+| `services/job_store.py`・`services/pipeline_manager.py` | `JobRecord.resolved_seed`（シード連動時の `-1` 事前解決シード引継ぎ）と `JobRecord.dynamic_prompts_meta` の `metadata.json`（`dynamic_prompts` ブロック）および mp4 `comment` タグ出力 |
+| `config.py`・`config.yaml.example` | `DynamicPromptsConfig`（`dynamic_prompts.wildcards_dir = "./wildcards"`）を追加 |
+| `wildcards/put_Wildcards_here.txt`（新規）・`.gitignore` | ワイルドカード置き場の案内ファイル配置、および `wildcards/*`（案内ファイル除外）の追跡除外 |
+| `gradio_ui/handlers.py` | `parse_prompt_loras` へ方針 β 局所最小除去（`_remove_lora_spans_local_minimal`）を適用 |
+| バックエンド・Gradio テスト群 | Dynamic Prompts パーサ・ワイルドカード・`lora_tags`・API 統合・Gradio ハンドラの自動テストを追加・更新 |
+
+#### 配布物・生きた文書・台帳
+
+- **配布物**: `AviUtl2-Plugin/NzVideomni.aux2`（Release リビルドで上書き更新）。
+- **生きた文書・台帳・記録簿**: ルート側 `README.md`・`Videomni_Backend_Specification.md`・`Docs/VERIFICATION_LOG.md` §248・`Docs/PENDING_TASKS.md` §2 `1-307`、フロントエンド側 `README.md`・`webui/README.md`・`Docs/API_REFERENCE.md`・本節（`Docs/DEVLOG.md` §193）。
+
+### 193.3 採った選択と変えなかったもの
+
+- **追加依存ゼロの軽量自前実装＋オンデマンド走査**: 外部パッケージを増やさず Python 標準ライブラリ＋既存 `pyyaml` のみで実装し、`__` 出現時にリクエスト単位で `wildcards/` をオンデマンド走査する方式を採りました（VS Code 等での編集保存がリロード不要で即反映され、キャッシュやロック状態も不要）。走査時はシンボリックリンク・ジャンクションおよびルート外への越境を拒否します。
+- **循環参照は先祖スタック 422 停止（最大深さキャップなし）**: 深い正常ネストを誤って止めないよう人工的な最大深さ上限は設けず、先祖スタック上の循環のみを検出してジョブ作成前に `422 DYNAMIC_PROMPT_CYCLE` で停止します。
+- **JSON 外枠保護とワイルドカード境界の WebUI／バックエンド統一**: トップレベルに `|` や有効な `$$` を含まない `{...}` は外枠の波括弧を保持したまま内部だけを再帰展開し、JSON 形式プロンプトを壊しません。ワイルドカード `__pattern__` は非 `[A-Za-z0-9_]` 境界規則を WebUI（`lora/loraTags.ts`）とバックエンド（`services/dynamic_prompts.py`）で統一し、`<lora:foo__bar:1>` のような識別子内 `__` を保護しつつ、`<lora:__w__:0.8>` や `{<lora:A>|<lora:B>}` は WebUI 側で温存してバックエンド展開後に抽出・マージします。
+- **方針 β 局所最小除去と Edit 3 フォームの `.trim()` 除去**: `<lora:...>` 除去時にプロンプト全体の空白圧縮やトリムを行わず、タグ直近の境界（独立行なら 1 行＋隣接改行 1 つ、同行なら隣接半角スペース最大 1 つ）のみを整える方針 β を WebUI・バックエンド・Gradio へ共通適用しました。これにより MiniMax H3 の構造化プロンプトや将来の JSON インデントが保持されます。あわせて Edit 3 フォーム（Retake・Outpainting・Inpainting）の不要な `.trim()` も除去しました。
+- **Chained 個別プロンプト・ネガティブプロンプトの `<lora:...>` は無視＆除去**: クリップごとに別 LoRA が効く誤解や共通プロンプトとの混乱を防ぐため、個別プロンプト（`Unique prompt`）やネガティブプロンプト内の `<lora:...>` は共通 `loras` へ引き上げず、適用せずノイズ除去（局所最小除去）のみを行います。
+- **変えなかったもの**: Combinatorial generation・Wildcards Manager・Prompt Magic・Jinja2 テンプレート（スコープ外）、`ChainClip` スキーマ・`JobResponse`・MCP 生成ツール、`SettingsPanel` の既存 17 グループ構成、`ToolboxSubTabs` の `role="tabpanel"` 非付与規約および初期 `subMode="tracking"`、ネイティブ C++。
+
+### 193.4 テスト・機械の門・実機確認
+
+- 機械の門の数値と物差し（WebUI 型検査・Lint・単体テスト、バックエンド／Gradio 自動テスト、配布用 `AviUtl2-Plugin/NzVideomni.aux2` のサイズと SHA-256、計画の敵対的レビュー要点）は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §248 に記載しています。
+- 実機確認チェックリストと追跡記録はバックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 `1-307` を参照してください。
+- オーナーの実機確認（2026-12-06〜2026-12-07、AviUtl2 操作パネル）: チェック項目 1〜8（`Toolbox > Prompts` の UI と `localStorage` 永続化、`PromptBar` 右肩の青字ボールド `Dynamic` バッジ、インライン選択・ワイルドカード展開・シード連動および独立展開、メタデータ `dynamic_prompts` 記録、循環参照 422、動的 `<lora:...>` 展開後適用・個別／ネガティブの `<lora:...>` 無視＆除去、方針 β 局所最小除去、項目 4 の追加 5 回確認を含む）のすべてに合格しました。

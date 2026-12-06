@@ -110,7 +110,12 @@ _HONOURED_READS = {
     "loras": "lora_paths",
     "reference_video_id": "reference_video_path",
 }
-_APP_SIDE_HONOURED_FIELDS = {"embed_mp4_metadata"}
+_APP_SIDE_HONOURED_FIELDS = {
+    "embed_mp4_metadata",
+    "dynamic_prompts_enabled",
+    "dynamic_prompts_link_seed",
+    "dynamic_prompts_write_template",
+}
 
 
 def test_honoured_fields_are_read_by_generate():

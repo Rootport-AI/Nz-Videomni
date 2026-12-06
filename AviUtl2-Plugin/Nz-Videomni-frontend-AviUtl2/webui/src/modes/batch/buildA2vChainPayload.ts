@@ -31,6 +31,8 @@ import { nagRequestFields } from "../../shell/nagSettings";
 import type { NagSettings } from "../../shell/nagSettings";
 import { accelerationRequestFields } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import { dynamicPromptsRequestFields } from "../../shell/dynamicPromptsSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import { IMAGE_SHARED } from "./manifestMerge";
 
 export type PromptMode = "add" | "replace";
@@ -140,6 +142,7 @@ export interface BuildA2vChainPayloadParams {
    * — so an unaffected payload stays byte-identical (`JSON.stringify` key
    * order included) to before this feature existed. */
   acceleration?: AccelerationSettings;
+  dynamicPrompts?: DynamicPromptsSettings;
   width: number;
   height: number;
   cropOutput?: CropOutput | null;
@@ -215,6 +218,9 @@ export interface A2vChainPayload {
   fused_gguf_dequant_kernel?: boolean;
   vae_mode?: "default" | "prune_vaed";
   keep_resident_embeddings?: boolean;
+  dynamic_prompts_enabled?: boolean;
+  dynamic_prompts_link_seed?: boolean;
+  dynamic_prompts_write_template?: boolean;
 }
 
 /**
@@ -267,6 +273,7 @@ export function buildA2vChainPayload(params: BuildA2vChainPayloadParams): A2vCha
     // choice spreads `{}` and leaves this payload exactly as it was before
     // the feature existed, key order included.
     ...accelerationRequestFields(params.acceleration),
+    ...dynamicPromptsRequestFields(params.dynamicPrompts),
   };
 
   if (params.loras && params.loras.length > 0) {

@@ -230,6 +230,10 @@ HONOURED_FIELDS: frozenset[str] = frozenset(
         "conditioning_images",
         "crop_output",
         "embed_mp4_metadata",
+        # Dynamic Prompts: app-side preprocessing before validation / runner dispatch.
+        "dynamic_prompts_enabled",
+        "dynamic_prompts_link_seed",
+        "dynamic_prompts_write_template",
         "loras",
         "reference_video_id",
         "conditioning_attention_strength",

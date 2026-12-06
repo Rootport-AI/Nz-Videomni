@@ -197,6 +197,12 @@ EMBED_MP4_METADATA_DEFAULT = True
 # VRAM16_MODE_SERVER_DEFAULT）があり、あわせて動かす。
 VRAM16_MODE_DEFAULT_H3 = True
 
+# Dynamic Prompts（全ベースモデル共通・アプリ層前処理）の既定値。
+# クライアント（WebUI）はこの定数と違う値のときだけキーを送る。
+DYNAMIC_PROMPTS_ENABLED_DEFAULT = False
+DYNAMIC_PROMPTS_LINK_SEED_DEFAULT = False
+DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT = True
+
 
 class CropOutput(BaseModel):
     width: int = Field(..., ge=32)
@@ -714,6 +720,14 @@ class GenerateRequest(BaseModel):
     # false のときは何も刻まない（結合でも元動画のタグを引き継がない）。
     embed_mp4_metadata: bool = EMBED_MP4_METADATA_DEFAULT
 
+    # Dynamic Prompts（全ベースモデル共通、アプリ層同期ハンドラで展開）。
+    # enabled=True のときワイルドカード __name__ や {a|b} を展開し、本文から
+    # <lora:...> を抽出して loras へマージする。link_seed=True なら生成シードに
+    # 連動、write_template=True なら元テンプレートを metadata["dynamic_prompts"] に記録。
+    dynamic_prompts_enabled: bool = DYNAMIC_PROMPTS_ENABLED_DEFAULT
+    dynamic_prompts_link_seed: bool = DYNAMIC_PROMPTS_LINK_SEED_DEFAULT
+    dynamic_prompts_write_template: bool = DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT
+
     # vram16_mode: MiniMax H3 の「VRAM 16GB mode」。ノイズ除去の予約と割り当てを
     # 物理 VRAM 16GB に収める経路へ切り替える（同じワーカーの中の切り替えで、
     # off は従来の経路に一切触れない。設計正本は Docs/MINIMAX_H3_DESIGN.md）。
@@ -944,23 +958,26 @@ class GenerateRequest(BaseModel):
         # STYLE/character adapter does not — so "loras require reference_video_id"
         # cannot be decided from the request shape alone (it needs the registry's
         # per-adapter kind). The reverse still holds unconditionally: a reference
-        # video only ever conditions a lora.
-        if self.reference_video_id and not self.loras:
-            raise ValueError(
-                "reference_video_id requires at least one lora (the reference "
-                "video only conditions an IC-LoRA)"
-            )
-        # IC-LoRA control-adjustability fields only apply to a lora job.
-        if self.conditioning_attention_strength is not None and not self.loras:
-            raise ValueError(
-                "conditioning_attention_strength requires at least one lora "
-                "(it only adjusts an IC-LoRA control signal)"
-            )
-        if self.reference_video_strength is not None and not self.loras:
-            raise ValueError(
-                "reference_video_strength requires at least one lora "
-                "(it only adjusts an IC-LoRA reference conditioning)"
-            )
+        # video only ever conditions a lora. When dynamic_prompts_enabled is True,
+        # control LoRAs may arrive inside the prompt template and are extracted
+        # after expansion, so these three checks are deferred to api/generate.py.
+        if not self.dynamic_prompts_enabled:
+            if self.reference_video_id and not self.loras:
+                raise ValueError(
+                    "reference_video_id requires at least one lora (the reference "
+                    "video only conditions an IC-LoRA)"
+                )
+            # IC-LoRA control-adjustability fields only apply to a lora job.
+            if self.conditioning_attention_strength is not None and not self.loras:
+                raise ValueError(
+                    "conditioning_attention_strength requires at least one lora "
+                    "(it only adjusts an IC-LoRA control signal)"
+                )
+            if self.reference_video_strength is not None and not self.loras:
+                raise ValueError(
+                    "reference_video_strength requires at least one lora "
+                    "(it only adjusts an IC-LoRA reference conditioning)"
+                )
         if self.nag_enabled and not self.negative_prompt.strip():
             raise ValueError("nag_enabled requires a non-empty negative_prompt")
 
@@ -1533,6 +1550,14 @@ class GenerateChainRequest(BaseModel):
     # 既定は EMBED_MP4_METADATA_DEFAULT。チェーンでは完成した連結動画
     # （output.mp4）に刻む。
     embed_mp4_metadata: bool = EMBED_MP4_METADATA_DEFAULT
+
+    # Dynamic Prompts（全ベースモデル共通、アプリ層同期ハンドラで展開）。
+    # enabled=True のときワイルドカード __name__ や {a|b} を展開し、本文から
+    # <lora:...> を抽出して loras へマージする。link_seed=True なら生成シードに
+    # 連動、write_template=True なら元テンプレートを metadata["dynamic_prompts"] に記録。
+    dynamic_prompts_enabled: bool = DYNAMIC_PROMPTS_ENABLED_DEFAULT
+    dynamic_prompts_link_seed: bool = DYNAMIC_PROMPTS_LINK_SEED_DEFAULT
+    dynamic_prompts_write_template: bool = DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT
     # vram16_mode: 詳細は GenerateRequest の同名フィールドを参照。
     # H3 の validate_chain が既定値を書き戻す。
     vram16_mode: bool | None = Field(None)
@@ -1952,33 +1977,36 @@ class GenerateChainRequest(BaseModel):
         # Reference-video CONTROL IC-LoRA: mirrors the same check in
         # GenerateRequest.validate_ltx_constraints plus the V2V exclusivity below.
         # The reverse still holds unconditionally: a reference video only ever
-        # conditions a lora.
-        if self.reference_video_id and not self.loras:
-            raise ValueError(
-                "reference_video_id requires at least one lora (the reference "
-                "video only conditions an IC-LoRA)"
-            )
+        # conditions a lora. When dynamic_prompts_enabled is True, control LoRAs
+        # may arrive inside the prompt template and are extracted after expansion,
+        # so these three checks are deferred to api/generate_chain.py.
+        if not self.dynamic_prompts_enabled:
+            if self.reference_video_id and not self.loras:
+                raise ValueError(
+                    "reference_video_id requires at least one lora (the reference "
+                    "video only conditions an IC-LoRA)"
+                )
 
-        # A reference video accepts any clip count the ``clips`` field allows
-        # (owner decision). A long reference video is ONE upload spanning the
-        # whole assembled timeline; chain_math.video_segment_windows hands each
-        # stage-1 segment its own pixel-frame window on that reference (segments
-        # past the end of a too-short reference just generate without one — no
-        # error). A depth-preprocess control adapter is refused on >1 clip, at
-        # the endpoint (api/generate_chain.py) where the adapter's registry entry
-        # is resolved, not here.
+            # A reference video accepts any clip count the ``clips`` field allows
+            # (owner decision). A long reference video is ONE upload spanning the
+            # whole assembled timeline; chain_math.video_segment_windows hands each
+            # stage-1 segment its own pixel-frame window on that reference (segments
+            # past the end of a too-short reference just generate without one — no
+            # error). A depth-preprocess control adapter is refused on >1 clip, at
+            # the endpoint (api/generate_chain.py) where the adapter's registry entry
+            # is resolved, not here.
 
-        # IC-LoRA control-adjustability fields only apply to a lora job.
-        if self.conditioning_attention_strength is not None and not self.loras:
-            raise ValueError(
-                "conditioning_attention_strength requires at least one lora "
-                "(it only adjusts an IC-LoRA control signal)"
-            )
-        if self.reference_video_strength is not None and not self.loras:
-            raise ValueError(
-                "reference_video_strength requires at least one lora "
-                "(it only adjusts an IC-LoRA reference conditioning)"
-            )
+            # IC-LoRA control-adjustability fields only apply to a lora job.
+            if self.conditioning_attention_strength is not None and not self.loras:
+                raise ValueError(
+                    "conditioning_attention_strength requires at least one lora "
+                    "(it only adjusts an IC-LoRA control signal)"
+                )
+            if self.reference_video_strength is not None and not self.loras:
+                raise ValueError(
+                    "reference_video_strength requires at least one lora "
+                    "(it only adjusts an IC-LoRA reference conditioning)"
+                )
         # V2V continuation freezes clip 0's head from the source tail; a
         # reference-conditioned control adapter also drives conditioning at clip 0.
         # Disallow combining them (mirrors the source_audio/source_video
@@ -2069,7 +2097,7 @@ class GenerateChainRequest(BaseModel):
         """
         clip = self.clips[index]
         return GenerateRequest(
-            prompt=self.prompt,
+            prompt=self.prompt or " ",
             negative_prompt=self.negative_prompt,
             nag_enabled=self.nag_enabled,
             nag_scale=self.nag_scale,
@@ -2084,6 +2112,9 @@ class GenerateChainRequest(BaseModel):
             fused_gguf_dequant_kernel=self.fused_gguf_dequant_kernel,
             vae_mode=self.vae_mode,
             embed_mp4_metadata=self.embed_mp4_metadata,
+            dynamic_prompts_enabled=self.dynamic_prompts_enabled,
+            dynamic_prompts_link_seed=self.dynamic_prompts_link_seed,
+            dynamic_prompts_write_template=self.dynamic_prompts_write_template,
             vram16_mode=self.vram16_mode,
             pi_h3=self.pi_h3,
             sol_vae=self.sol_vae,

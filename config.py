@@ -519,6 +519,12 @@ class TrackingConfig(BaseModel):
     checkpoint: str = "uetrack_base.safetensors"
 
 
+class DynamicPromptsConfig(BaseModel):
+    """Dynamic Prompts wildcard directory settings."""
+
+    wildcards_dir: str = "./wildcards"
+
+
 class AppConfig(BaseModel):
     server: ServerConfig = Field(default_factory=ServerConfig)
     model: ModelConfig = Field(default_factory=ModelConfig)
@@ -529,6 +535,7 @@ class AppConfig(BaseModel):
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
     output: OutputConfig = Field(default_factory=OutputConfig)
     tracking: TrackingConfig = Field(default_factory=TrackingConfig)
+    dynamic_prompts: DynamicPromptsConfig = Field(default_factory=DynamicPromptsConfig)
 
     # Server RUNTIME STATE file (services/runtime_state.py): the last
     # active base model + per-base category selection, so a restart resumes the
@@ -569,6 +576,11 @@ class AppConfig(BaseModel):
     def state_path(self) -> Path:
         """Absolute path of the runtime-state file (see :attr:`state_file`)."""
         return self._abs(self.state_file)
+
+    @property
+    def wildcards_dir(self) -> Path:
+        """Directory holding Dynamic Prompts wildcard files (``.txt`` / ``.yaml`` / ``.yml``)."""
+        return self._abs(self.dynamic_prompts.wildcards_dir)
 
 
 def load_config(path: str | Path | None = None) -> AppConfig:

@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useStrings } from "../i18n/LanguageContext";
 import { FloatSliderField } from "../modes/single/FloatSliderField";
 import {
@@ -17,6 +18,7 @@ import {
 } from "./nagSettings";
 import type { NagSettings } from "./nagSettings";
 import { isOverTokenLimit, TokenCounter } from "./TokenCounter";
+import { useAutoResizeTextarea } from "./useAutoResizeTextarea";
 import "../styles/formAccordion.css";
 
 export interface NagAccordionControls {
@@ -67,9 +69,16 @@ export function NagAccordion({
   const strings = useStrings();
   const t = strings.nag;
   const off = !nag.enabled;
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const syncHeight = useAutoResizeTextarea(textareaRef, nag.text, { minRows: 3, maxRows: 12 });
 
   return (
-    <details className="form-accordion nag-accordion">
+    <details
+      className="form-accordion nag-accordion"
+      onToggle={(e) => {
+        if (e.currentTarget.open) syncHeight();
+      }}
+    >
       <summary className="form-accordion-summary">
         {t.heading}
         {nag.enabled && <span className="nag-on-badge">{t.onBadge}</span>}
@@ -86,8 +95,9 @@ export function NagAccordion({
           <TokenCounter count={tokenCount} limit={tokenLimit} />
         </div>
         <textarea
-          className={`prompt-input${isOverTokenLimit(tokenCount, tokenLimit) ? " input-warning" : ""}`}
-          rows={2}
+          ref={textareaRef}
+          className={`prompt-input auto-resize-textarea${isOverTokenLimit(tokenCount, tokenLimit) ? " input-warning" : ""}`}
+          rows={3}
           placeholder={DEFAULT_NEGATIVE_PROMPT}
           value={nag.text}
           disabled={off}

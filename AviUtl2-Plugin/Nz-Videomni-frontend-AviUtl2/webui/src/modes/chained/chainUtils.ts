@@ -20,6 +20,8 @@ import { nagRequestFields } from "../../shell/nagSettings";
 import type { NagSettings } from "../../shell/nagSettings";
 import { accelerationRequestFields } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import { dynamicPromptsRequestFields } from "../../shell/dynamicPromptsSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import { STAGE2_WINDOW_DEFAULT } from "../../shell/tokenBudget";
 import type { Stage2Window } from "../../shell/tokenBudget";
 import { omitStrength } from "../single/keyframeUtils";
@@ -999,6 +1001,8 @@ export interface BuildChainRequestParams {
    * field entirely — see `accelerationRequestFields`'s own doc comment
    * (the one place this additive contract is built). */
   acceleration?: AccelerationSettings;
+  /** Dynamic Prompts settings — adds `dynamic_prompts_*` only while enabled. */
+  dynamicPrompts?: DynamicPromptsSettings;
 }
 
 /** Assembles a `GenerateChainRequest` body from the Chain form's current
@@ -1055,6 +1059,7 @@ export function buildChainRequest(params: BuildChainRequestParams): GenerateChai
     // Acceleration (2026-07-31): `{}` (no keys) unless the user moved off the
     // server default, keeping this request byte-identical to before.
     ...accelerationRequestFields(params.acceleration),
+    ...dynamicPromptsRequestFields(params.dynamicPrompts),
   };
 
   // Omitted at the default, like every other optional field below — see

@@ -87,6 +87,7 @@ import type { ChainPanelsDisabled, EditSubTabsDisabled } from "./featureScope";
 import { frameLimitsFor } from "./generationConstraints";
 import { snapNumFrames } from "../modes/single/paramUtils";
 import { useAccelerationSettings } from "./useAccelerationSettings";
+import { useDynamicPromptsSettings } from "./useDynamicPromptsSettings";
 import { baseModelInstaller, useBaseModels } from "./useBaseModels";
 import { BaseModelSelect } from "./BaseModelSelect";
 import { useControlLoraNames, useDepthLoraNames, useReferenceDownscaleFactors } from "./useControlLoraNames";
@@ -404,6 +405,11 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
   // would reset a screen-local copy and send the RPC out with defaults the user
   // never chose.
   const objectTracking = useObjectTrackingSettings();
+  // Dynamic Prompts: single-owner state alongside `nagControls`/`objectTracking`,
+  // persisted to `localStorage` and shared across Toolbox, PromptBar, and every
+  // generation mode screen.
+  const dynamicPromptsControls = useDynamicPromptsSettings();
+  const dynamicPromptsEnabled = dynamicPromptsControls.dynamicPrompts.enabled;
   // Whether the Toolbox panel's tracking run is in flight (owner gate
   // 2026-09-11). A REF, written by the panel through `onRunningChange` and read
   // only inside `handleRoute` — the route callback must see the current value
@@ -550,7 +556,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     if (mode !== "single") return;
     if (isComposingRef.current) return;
     if (controlLoraNames.size === 0) return;
-    const { tags } = parseLoraPrompt(prompt);
+    const { tags } = parseLoraPrompt(prompt, { skipDynamicVariants: dynamicPromptsEnabled });
     const matched = tags.filter((tag) => tag.valid && controlLoraNames.has(tag.name));
     if (matched.length === 0) return;
     const chosen = matched[matched.length - 1]!;
@@ -559,7 +565,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     // whatever the LATEST prompt is at commit time, not the `prompt` this
     // effect closed over — otherwise a keystroke landing between this
     // effect's schedule and its commit would be silently discarded.
-    setPrompt((prev) => stripLoraTagsByName(prev, controlLoraNames));
+    setPrompt((prev) => stripLoraTagsByName(prev, controlLoraNames, { skipDynamicVariants: dynamicPromptsEnabled }));
     toasts.push({
       kind: "success",
       message:
@@ -567,7 +573,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
           ? strings.single.referenceVideo.controlLoraMigratedMultiple(chosen.name)
           : strings.single.referenceVideo.controlLoraMigratedToast(chosen.name),
     });
-  }, [prompt, mode, controlLoraNames, toasts, strings]);
+  }, [prompt, mode, controlLoraNames, dynamicPromptsEnabled, toasts, strings]);
 
   // Toast click: highlight the job in the ledger. Create, Chain AND Edit each
   // mount one (Edit gained its own on 2026-08-09), so the only mode left with
@@ -1724,7 +1730,10 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
   // sent (`<lora:>` tags stripped); Chained gets the same stripped string and
   // counts its own clips. The model key re-counts after a base-model switch or
   // a pipeline (re)load, which is where a text-encoder swap lands.
-  const parsedPrompt = useMemo(() => parseLoraPrompt(prompt), [prompt]);
+  const parsedPrompt = useMemo(
+    () => parseLoraPrompt(prompt, { skipDynamicVariants: dynamicPromptsEnabled }),
+    [prompt, dynamicPromptsEnabled],
+  );
   const strippedPrompt = parsedPrompt.strippedPrompt;
   // 台帳 §1-104: a LoRA in the prompt that the server's list marks
   // `supported === false` gets a non-blocking note under Create's Generate
@@ -1792,6 +1801,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
         onCompositionEnd={handlePromptCompositionEnd}
         tokenCount={promptTokens?.prompt}
         tokenLimit={promptTokenLimit}
+        dynamicPromptsEnabled={dynamicPromptsEnabled}
       />
 
       {/* NAG (2026-07-28): one shared accordion, outside every mode tab —
@@ -1849,6 +1859,10 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
               onKeyframeStrideChange={objectTracking.setKeyframeStride}
               onRunningChange={handleTrackingRunningChange}
               onStartTracking={startTrackingFromSelection}
+              dynamicPrompts={dynamicPromptsControls.dynamicPrompts}
+              onDynamicPromptsEnabledChange={dynamicPromptsControls.setEnabled}
+              onDynamicPromptsLinkSeedChange={dynamicPromptsControls.setLinkSeed}
+              onDynamicPromptsWriteTemplateChange={dynamicPromptsControls.setWriteTemplateToMetadata}
             />
           </div>
           <div role="tabpanel" hidden={mode !== "single"}>
@@ -1864,6 +1878,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
               controlLoraNames={controlLoraNames}
               nag={nagControls.nag}
               acceleration={accelerationControls.acceleration}
+              dynamicPrompts={dynamicPromptsControls.dynamicPrompts}
               sageAvailable={sageAvail}
               /* 2026-08-31: the loaded engine keys the served comfort-budget
                  table, so Create's comfort marker follows the base model. */
@@ -1911,6 +1926,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
               referenceDownscaleFactors={referenceDownscaleFactors}
               nag={nagControls.nag}
               acceleration={accelerationControls.acceleration}
+              dynamicPrompts={dynamicPromptsControls.dynamicPrompts}
               /* 2026-08-31: same served comfort-budget table Create reads —
                  Chained takes the row's CHAIN budget (the stage-2 window
                  guide line), which currently differs from Create's only on
@@ -1971,6 +1987,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
                  acceleration onto their requests — Edit was missing this
                  wire, so its jobs always ran the server default config. */
               acceleration={accelerationControls.acceleration}
+              dynamicPrompts={dynamicPromptsControls.dynamicPrompts}
               /* §3-134 (2026-09-04): the loaded engine picks the Edit
                  sub-tabs' 快適上限 lines (Outpainting's warning threshold among
                  them), the same way it keys Create's and Chained's comfort

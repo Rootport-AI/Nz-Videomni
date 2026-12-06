@@ -13,6 +13,7 @@ import { bridge as defaultBridge } from "../../bridge";
 import type { NativeBridge } from "../../bridge";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
 import { sparkH3StepsTooFew, sparkH3VideoTooShort } from "../../shell/accelerationSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import { SparkH3Notes } from "../../shell/SparkH3Notes";
 import type { GenerationConstraints } from "../../shell/generationConstraints";
 import { useToasts } from "../../shell/ToastContext";
@@ -77,6 +78,8 @@ export interface EditScreenProps {
    * `AppShell` — same "caller owns the state" shape Create/Chain take it in.
    * Threaded to every sub-tab's form hook. */
   acceleration?: AccelerationSettings | undefined;
+  /** Dynamic Prompts settings owned by `AppShell`. */
+  dynamicPrompts?: DynamicPromptsSettings | undefined;
   /** §3-165: whether the server reports SageAttention as installed — with
    * {@link engineFamily} and {@link acceleration} it picks the served comfort
    * row whose CHAIN budget sizes the Retake stage-2 window labels (the same
@@ -196,6 +199,7 @@ export function EditScreen({
   subTabsDisabled = { retake: false, outpainting: false, inpainting: false, alphaGen: false },
   engineFamily,
   acceleration,
+  dynamicPrompts,
   sageAvailable,
   weightClass,
   transformerQuantClass,
@@ -266,6 +270,7 @@ export function EditScreen({
     engineFamily,
     quantClass: transformerQuantClass,
     acceleration,
+    dynamicPrompts,
     loraRefreshKey,
     // §1-125: Retake と同じ 2 つ。`constraints.outpaint` の有無で H3 の形に切り替わる。
     constraints,
@@ -298,6 +303,7 @@ export function EditScreen({
     nativeBridge,
     initialIntent,
     acceleration,
+    dynamicPrompts,
     engineFamily,
     sageAvailable,
     weightClass,
@@ -438,6 +444,7 @@ export function EditScreen({
     engineFamily,
     quantClass: transformerQuantClass,
     acceleration,
+    dynamicPrompts,
     submitting: inpaintSubmitting,
     onMaskError: onInpaintMaskError,
     // §1-124 弾 2: Outpainting と同じ 2 つ。`constraints.inpaint` の有無で H3 の形に

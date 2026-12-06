@@ -17,6 +17,7 @@ import type { ControlLoraSelection } from "../../lora/controlLoras";
 import type { NagSettings } from "../../shell/nagSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
 import { sparkH3StepsTooFew, sparkH3VideoTooShort } from "../../shell/accelerationSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import { useToasts } from "../../shell/ToastContext";
 import { usePrefillPolicy } from "../../shell/PrefillPolicyContext";
 import { BatchSection } from "../batch/BatchSection";
@@ -275,6 +276,8 @@ export interface SingleScreenProps {
    * `useGenerationForm` defaults it to the frozen `ACCELERATION_DEFAULTS`
    * sentinel, which sends nothing at all. */
   acceleration?: AccelerationSettings | undefined;
+  /** Dynamic Prompts settings owned by `AppShell`. */
+  dynamicPrompts?: DynamicPromptsSettings | undefined;
   /** Smart comfort marker (2026-08-18): whether the server reports
    * SageAttention as installed (`shell/accelerationSettings.sageAvailability`,
    * off the same `/status` poll `AppShell` already threads
@@ -365,6 +368,7 @@ export function SingleScreen({
   controlLoraNames,
   nag,
   acceleration,
+  dynamicPrompts,
   sageAvailable,
   engineFamily,
   weightClass,
@@ -399,6 +403,7 @@ export function SingleScreen({
       controlLoraNames={controlLoraNames}
       nag={nag}
       acceleration={acceleration}
+      dynamicPrompts={dynamicPrompts}
       sageAvailable={sageAvailable}
       engineFamily={engineFamily}
       weightClass={weightClass}
@@ -428,6 +433,7 @@ interface SingleScreenBodyProps {
   controlLoraNames: ReadonlySet<string>;
   nag?: NagSettings | undefined;
   acceleration?: AccelerationSettings | undefined;
+  dynamicPrompts?: DynamicPromptsSettings | undefined;
   sageAvailable?: boolean | null | undefined;
   engineFamily?: string | undefined;
   weightClass?: string | undefined;
@@ -455,6 +461,7 @@ function SingleScreenBody({
   controlLoraNames,
   nag,
   acceleration,
+  dynamicPrompts,
   sageAvailable,
   engineFamily,
   weightClass,
@@ -568,6 +575,7 @@ function SingleScreenBody({
     controlLoraNames,
     nag,
     acceleration,
+    dynamicPrompts,
     sageAvailable,
     engineFamily,
     weightClass,
@@ -1510,6 +1518,7 @@ function SingleScreenBody({
         nativeBridge={nativeBridge}
         nag={nag}
         acceleration={acceleration}
+        dynamicPrompts={dynamicPrompts}
         /* §1-7 相互ロック 第2段 (2026-07-31): the same job-slot gate the Chain
            screen already hands to Batch i2v-long. */
         serverBusy={serverBusy}

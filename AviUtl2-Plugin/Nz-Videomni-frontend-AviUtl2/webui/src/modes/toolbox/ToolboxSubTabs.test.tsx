@@ -41,15 +41,18 @@ function subpanelOf(el: HTMLElement): HTMLElement {
 }
 
 describe("ToolboxSubTabs", () => {
-  it("renders Tracking and mp4 info, with Tracking selected by default", () => {
+  it("renders Tracking, mp4 info, and Prompts, with Tracking selected by default", () => {
     renderScreen();
     const tracking = screen.getByRole("tab", { name: en.toolbox.subTabs.tracking });
     const mp4info = screen.getByRole("tab", { name: en.toolbox.subTabs.mp4info });
+    const prompts = screen.getByRole("tab", { name: en.toolbox.subTabs.prompts });
     expect(tracking).toHaveAttribute("aria-selected", "true");
     expect(mp4info).toHaveAttribute("aria-selected", "false");
+    expect(prompts).toHaveAttribute("aria-selected", "false");
 
     expect(subpanelOf(screen.getByText(en.toolbox.tracking.heading))).not.toHaveAttribute("hidden");
     expect(subpanelOf(screen.getByText(en.toolbox.mp4info.dropHint))).toHaveAttribute("hidden");
+    expect(subpanelOf(screen.getByText(en.toolbox.prompts.heading))).toHaveAttribute("hidden");
   });
 
   it("switching to mp4 info hides the tracking panel without unmounting it, and back again", async () => {
@@ -67,6 +70,25 @@ describe("ToolboxSubTabs", () => {
 
     // Same DOM node: the panel was hidden, never unmounted.
     expect(screen.getByText(en.toolbox.tracking.heading)).toBe(trackingHeading);
+    expect(subpanelOf(trackingHeading)).not.toHaveAttribute("hidden");
+  });
+
+  it("switching to Prompts shows PromptsSection without unmounting Tracking, and back again", async () => {
+    renderScreen();
+    const user = userEvent.setup();
+    const trackingHeading = screen.getByText(en.toolbox.tracking.heading);
+    const promptsHeading = screen.getByText(en.toolbox.prompts.heading);
+
+    await user.click(screen.getByRole("tab", { name: en.toolbox.subTabs.prompts }));
+
+    expect(screen.getByRole("tab", { name: en.toolbox.subTabs.prompts })).toHaveAttribute("aria-selected", "true");
+    expect(subpanelOf(trackingHeading)).toHaveAttribute("hidden");
+    expect(subpanelOf(promptsHeading)).not.toHaveAttribute("hidden");
+
+    await user.click(screen.getByRole("tab", { name: en.toolbox.subTabs.tracking }));
+
+    expect(screen.getByText(en.toolbox.tracking.heading)).toBe(trackingHeading);
+    expect(subpanelOf(promptsHeading)).toHaveAttribute("hidden");
     expect(subpanelOf(trackingHeading)).not.toHaveAttribute("hidden");
   });
 

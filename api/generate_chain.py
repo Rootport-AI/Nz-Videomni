@@ -8,12 +8,18 @@ single-job guard (busy -> 409).
 
 from __future__ import annotations
 
+import random
+import secrets
+from typing import Any
+
 from fastapi import APIRouter, BackgroundTasks, Depends
 
 from api.context import AppContext
 from api.deps import get_context, require_auth
 from api.errors import (
     APIError,
+    dynamic_prompt_cycle,
+    dynamic_prompt_empty,
     end_source_not_found,
     job_busy,
     lora_depth_chain_unsupported,
@@ -25,9 +31,26 @@ from api.errors import (
     source_audio_not_found,
     source_video_not_found,
 )
-from api.generate import check_references_exist, preflight_engine_files, spawn_job_thread
-from api.models import GenerateChainRequest, GenerateChainResponse
+from api.generate import (
+    check_references_exist,
+    preflight_engine_files,
+    spawn_job_thread,
+    validate_post_expansion_lora_deps,
+    validate_post_strip_nag,
+)
+from api.models import GenerateChainRequest, GenerateChainResponse, compose_clip_prompt
 from services import engines
+from services.dynamic_prompts import (
+    LazyWildcardStore,
+    WildcardCycleError,
+    expand_dynamic_prompt,
+)
+from services.lora_tags import (
+    merge_and_dedupe_loras,
+    parse_lora_prompt,
+    strip_lora_tags_only,
+)
+from services.ltx_runner import resolve_seed
 
 router = APIRouter()
 
@@ -57,6 +80,89 @@ def generate_chain(
     # that is not the problem.
     family = context.pipeline_manager.active_engine_family
     engines.reject_chain(family, request)
+
+    # ── Dynamic Prompts & <lora:...> preprocessing ──────────────────────────
+    # Runs AFTER reject_chain and BEFORE validate_chain_for_family (mirroring
+    # api/generate.py). Shared ``prompt`` is expanded once for the whole chain
+    # (keeping Stage-2 alignment) and its ``<lora:...>`` tags merge into
+    # ``request.loras``; per-clip prompts and ``negative_prompt`` expand
+    # independently and only strip ``<lora:...>`` tags (not applied as LoRAs).
+    resolved_seed: int | None = None
+    dynamic_prompts_meta: dict[str, Any] | None = None
+    if request.dynamic_prompts_enabled:
+        resolved_seed = resolve_seed(request.seed)
+        prompt_seed = (
+            resolved_seed
+            if request.dynamic_prompts_link_seed
+            else secrets.randbelow(2**31)
+        )
+        rng = random.Random(prompt_seed)
+        lazy_store = LazyWildcardStore(context.config.wildcards_dir)
+
+        original_prompt = request.prompt
+        original_negative = request.negative_prompt
+        original_clip_prompts = [c.prompt for c in request.clips]
+
+        try:
+            expanded_prompt = expand_dynamic_prompt(
+                original_prompt, lazy_store=lazy_store, rng=rng
+            )
+            expanded_clips = [
+                expand_dynamic_prompt(cp, lazy_store=lazy_store, rng=rng)
+                if cp
+                else cp
+                for cp in original_clip_prompts
+            ]
+            expanded_negative = (
+                expand_dynamic_prompt(original_negative, lazy_store=lazy_store, rng=rng)
+                if original_negative
+                else original_negative
+            )
+        except WildcardCycleError as exc:
+            raise dynamic_prompt_cycle(exc.cycle) from exc
+
+        parsed = parse_lora_prompt(expanded_prompt)
+        request.prompt = parsed.stripped_prompt
+        request.loras = merge_and_dedupe_loras(request.loras, parsed.loras)
+        for clip, expanded_clip in zip(request.clips, expanded_clips):
+            if expanded_clip:
+                clip.prompt = strip_lora_tags_only(expanded_clip)
+            else:
+                clip.prompt = expanded_clip
+        if expanded_negative:
+            request.negative_prompt = strip_lora_tags_only(expanded_negative)
+        else:
+            request.negative_prompt = expanded_negative
+
+        if (
+            request.retake is None
+            and any(compose_clip_prompt(original_prompt, cp) for cp in original_clip_prompts)
+            and not any(compose_clip_prompt(request.prompt, c.prompt) for c in request.clips)
+        ):
+            raise dynamic_prompt_empty("prompt")
+
+        validate_post_expansion_lora_deps(request)
+
+        if request.dynamic_prompts_write_template:
+            dynamic_prompts_meta = {
+                "enabled": True,
+                "seed_linked": request.dynamic_prompts_link_seed,
+                "prompt_seed": prompt_seed,
+                "prompt_template": original_prompt,
+                "clip_prompt_templates": original_clip_prompts,
+            }
+            if original_negative:
+                dynamic_prompts_meta["negative_prompt_template"] = original_negative
+    else:
+        for clip in request.clips:
+            if clip.prompt:
+                clip.prompt = strip_lora_tags_only(clip.prompt)
+        if request.negative_prompt:
+            request.negative_prompt = strip_lora_tags_only(request.negative_prompt)
+        if request.loras:
+            request.loras = merge_and_dedupe_loras(request.loras, [])
+
+    validate_post_strip_nag(request)
     # The family's numeric rules (LTX: services/engines/ltx/chain_rules.py), in
     # a 422 of the pydantic shape. AFTER the feature scope (what the engine
     # cannot do comes first) and BEFORE the upload lookups (a malformed request
@@ -227,7 +333,11 @@ def generate_chain(
     context.pipeline_manager.reject_if_loading()
 
     # Single-job guard: atomically reserve, else 409 JOB_BUSY.
-    job = context.job_store.create_chain_if_idle(request)
+    job = context.job_store.create_chain_if_idle(
+        request,
+        resolved_seed=resolved_seed,
+        dynamic_prompts_meta=dynamic_prompts_meta,
+    )
     if job is None:
         raise job_busy()
 

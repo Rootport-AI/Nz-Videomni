@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import random
+import secrets
 import threading
+from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends
 
@@ -11,6 +14,8 @@ from api.deps import get_context, require_auth
 from api.errors import (
     APIError,
     alpha_gen_invalid,
+    dynamic_prompt_cycle,
+    dynamic_prompt_empty,
     inpaint_lora_invalid,
     inpaint_mask_frame_mismatch,
     inpaint_mask_not_found,
@@ -33,10 +38,12 @@ from api.errors import (
     reference_not_found,
     reference_requires_control_lora,
     reference_resolution_invalid,
+    request_validation_failed,
     source_audio_not_found,
 )
 from api.models import (
     INPAINT_MIN_SOURCE_SIDE,
+    GenerateChainRequest,
     GenerateRequest,
     GenerateResponse,
     JobStatus,
@@ -44,7 +51,18 @@ from api.models import (
     round_up_128,
 )
 from services import engines, video_io
+from services.dynamic_prompts import (
+    LazyWildcardStore,
+    WildcardCycleError,
+    expand_dynamic_prompt,
+)
 from services.job_store import JobRecord, now_iso
+from services.lora_tags import (
+    merge_and_dedupe_loras,
+    parse_lora_prompt,
+    strip_lora_tags_only,
+)
+from services.ltx_runner import resolve_seed
 from services.weight_identity import transformer_path
 
 router = APIRouter()
@@ -204,6 +222,43 @@ def check_references_exist(context: AppContext, refs, *, clip_index: int | None 
                 raise reference_audio_silent(index, ref.id, clip_index=clip_index)
 
 
+def validate_post_expansion_lora_deps(
+    request: GenerateRequest | GenerateChainRequest,
+) -> None:
+    """Deferred C1 validation when ``dynamic_prompts_enabled=True``: after
+    dynamic prompt expansion & LoRA tag merging, ``reference_video_id`` and
+    the two IC-LoRA control-adjustability strengths still require at least one
+    LoRA."""
+    if request.loras:
+        return
+    if request.reference_video_id:
+        raise request_validation_failed(
+            "reference_video_id requires at least one lora (the reference "
+            "video only conditions an IC-LoRA)"
+        )
+    if request.conditioning_attention_strength is not None:
+        raise request_validation_failed(
+            "conditioning_attention_strength requires at least one lora "
+            "(it only adjusts an IC-LoRA control signal)"
+        )
+    if request.reference_video_strength is not None:
+        raise request_validation_failed(
+            "reference_video_strength requires at least one lora "
+            "(it only adjusts an IC-LoRA reference conditioning)"
+        )
+
+
+def validate_post_strip_nag(
+    request: GenerateRequest | GenerateChainRequest,
+) -> None:
+    """Reject a NAG/VSF request whose ``negative_prompt`` became empty after
+    Dynamic Prompts expansion or ``<lora:...>`` stripping (shared ON/OFF)."""
+    if request.nag_enabled and not request.negative_prompt.strip():
+        if request.dynamic_prompts_enabled:
+            raise dynamic_prompt_empty("negative_prompt")
+        raise request_validation_failed("nag_enabled requires a non-empty negative_prompt")
+
+
 @router.post(
     "/generate",
     response_model=GenerateResponse,
@@ -226,6 +281,73 @@ def generate(
     # engines. A DEFAULT request passes on both: every predicate in those
     # tables tests "differs from the default" — deliberately, not by luck.
     engines.reject_unsupported(context.pipeline_manager.active_engine_family, request)
+
+    # ── Dynamic Prompts & <lora:...> preprocessing ──────────────────────────
+    # Runs AFTER engine feature scope (so refused features still answer
+    # FEATURE_UNSUPPORTED first) and BEFORE validate_for_family (so dynamically
+    # extracted LoRAs pass through family normalization like H3 audio_strength
+    # clearing and LoRA preflight).
+    resolved_seed: int | None = None
+    dynamic_prompts_meta: dict[str, Any] | None = None
+    if request.dynamic_prompts_enabled:
+        resolved_seed = resolve_seed(request.seed)
+        prompt_seed = (
+            resolved_seed
+            if request.dynamic_prompts_link_seed
+            else secrets.randbelow(2**31)
+        )
+        rng = random.Random(prompt_seed)
+        lazy_store = LazyWildcardStore(context.config.wildcards_dir)
+
+        original_prompt = request.prompt
+        original_negative = request.negative_prompt
+
+        try:
+            expanded_prompt = expand_dynamic_prompt(
+                original_prompt, lazy_store=lazy_store, rng=rng
+            )
+            expanded_negative = (
+                expand_dynamic_prompt(original_negative, lazy_store=lazy_store, rng=rng)
+                if original_negative
+                else original_negative
+            )
+        except WildcardCycleError as exc:
+            raise dynamic_prompt_cycle(exc.cycle) from exc
+
+        parsed = parse_lora_prompt(expanded_prompt)
+        request.prompt = parsed.stripped_prompt
+        request.loras = merge_and_dedupe_loras(request.loras, parsed.loras)
+        if expanded_negative:
+            request.negative_prompt = strip_lora_tags_only(expanded_negative)
+        else:
+            request.negative_prompt = expanded_negative
+
+        if (
+            request.inpaint is None
+            and request.alpha_gen is None
+            and original_prompt.strip() != ""
+            and request.prompt.strip() == ""
+        ):
+            raise dynamic_prompt_empty("prompt")
+
+        validate_post_expansion_lora_deps(request)
+
+        if request.dynamic_prompts_write_template:
+            dynamic_prompts_meta = {
+                "enabled": True,
+                "seed_linked": request.dynamic_prompts_link_seed,
+                "prompt_seed": prompt_seed,
+                "prompt_template": original_prompt,
+            }
+            if original_negative:
+                dynamic_prompts_meta["negative_prompt_template"] = original_negative
+    else:
+        if request.negative_prompt:
+            request.negative_prompt = strip_lora_tags_only(request.negative_prompt)
+        if request.loras:
+            request.loras = merge_and_dedupe_loras(request.loras, [])
+
+    validate_post_strip_nag(request)
 
     # ── Engine numeric rules ────────────────────────────────────────────────
     # Right AFTER the feature scope, so a refused feature is named before a
@@ -460,7 +582,11 @@ def generate(
     context.pipeline_manager.reject_if_loading()
 
     # Single-job guard: atomically reserve, else 409 JOB_BUSY.
-    job = context.job_store.create_if_idle(request)
+    job = context.job_store.create_if_idle(
+        request,
+        resolved_seed=resolved_seed,
+        dynamic_prompts_meta=dynamic_prompts_meta,
+    )
     if job is None:
         raise job_busy()
 

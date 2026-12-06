@@ -5,6 +5,8 @@ import { dedupeLoraSpecs } from "../../lora/controlLoras";
 import { parseLoraPrompt } from "../../lora/loraTags";
 import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import { DYNAMIC_PROMPTS_DEFAULTS } from "../../shell/dynamicPromptsSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import type { NagSettings } from "../../shell/nagSettings";
 import { FALLBACK_APP_CONFIG } from "../single/defaultConfig";
 import { useGenerationForm } from "../single/useGenerationForm";
@@ -173,7 +175,7 @@ describe("buildI2vGeneratePayload", () => {
   describe("Single（toGenerateRequest）とのバイト等価", () => {
     function singleRequest(
       prompt: string,
-      deps: { nag?: NagSettings; acceleration?: AccelerationSettings } = {},
+      deps: { nag?: NagSettings; acceleration?: AccelerationSettings; dynamicPrompts?: DynamicPromptsSettings } = {},
       conditioningImages: ConditioningImage[] = [],
       cropOutput: CropOutput | null = null,
     ): string {
@@ -266,6 +268,19 @@ describe("buildI2vGeneratePayload", () => {
       const prompt = "a cat <lora:Pixar_Toon:1.5> riding a skateboard";
       const deps = { nag: ENABLED_NAG, acceleration: SAGE };
       expect(batchRequest(prompt, deps, [KEYFRAME])).toBe(singleRequest(prompt, deps, [KEYFRAME]));
+    });
+
+    it("Dynamic Prompts on/off stays byte-identical to Single toGenerateRequest()", () => {
+      const prompt = "a cat <lora:Pixar_Toon:1.5> riding a skateboard";
+      expect(batchRequest(prompt, { dynamicPrompts: DYNAMIC_PROMPTS_DEFAULTS })).toBe(
+        singleRequest(prompt, { dynamicPrompts: DYNAMIC_PROMPTS_DEFAULTS }),
+      );
+      const enabled: DynamicPromptsSettings = {
+        enabled: true,
+        linkSeed: true,
+        writeTemplateToMetadata: false,
+      };
+      expect(batchRequest(prompt, { dynamicPrompts: enabled })).toBe(singleRequest(prompt, { dynamicPrompts: enabled }));
     });
   });
 });

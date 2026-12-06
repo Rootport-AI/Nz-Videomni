@@ -14,6 +14,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from api.models import (
     AlphaOutputsInfo,
@@ -49,6 +50,9 @@ class JobRecord:
         job_id: str,
         request: GenerateRequest,
         chain_request: GenerateChainRequest | None = None,
+        *,
+        resolved_seed: int | None = None,
+        dynamic_prompts_meta: dict[str, Any] | None = None,
     ):
         self.job_id = job_id
         # ``request`` is always a GenerateRequest because JobResponse.request is
@@ -58,6 +62,11 @@ class JobRecord:
         # orchestrator.
         self.request = request
         self.chain_request = chain_request
+        # Pre-resolved seed (Dynamic Prompts seed-linking keeps request.seed==-1
+        # untouched while ensuring generation uses the exact seed that drove
+        # prompt expansion) and optional original template metadata block.
+        self.resolved_seed: int | None = resolved_seed
+        self.dynamic_prompts_meta: dict[str, Any] | None = dynamic_prompts_meta
         self.status: JobStatus = JobStatus.queued
         self.progress: float = 0.0
         self.current_step: int | None = None
@@ -142,7 +151,13 @@ class JobStore:
             self._jobs[record.job_id] = record
         return record
 
-    def create_if_idle(self, request: GenerateRequest) -> JobRecord | None:
+    def create_if_idle(
+        self,
+        request: GenerateRequest,
+        *,
+        resolved_seed: int | None = None,
+        dynamic_prompts_meta: dict[str, Any] | None = None,
+    ) -> JobRecord | None:
         """Atomically create a job only if none is active (single-job guard).
 
         Returns the new record, or ``None`` if a job is already queued/running
@@ -151,12 +166,21 @@ class JobStore:
         with self._lock:
             if any(r.is_active for r in self._jobs.values()):
                 return None
-            record = JobRecord(str(uuid.uuid4()), request)
+            record = JobRecord(
+                str(uuid.uuid4()),
+                request,
+                resolved_seed=resolved_seed,
+                dynamic_prompts_meta=dynamic_prompts_meta,
+            )
             self._jobs[record.job_id] = record
             return record
 
     def create_chain_if_idle(
-        self, chain_request: GenerateChainRequest
+        self,
+        chain_request: GenerateChainRequest,
+        *,
+        resolved_seed: int | None = None,
+        dynamic_prompts_meta: dict[str, Any] | None = None,
     ) -> JobRecord | None:
         """Atomically create a chain job only if none is active (single-job guard).
 
@@ -173,6 +197,8 @@ class JobStore:
                 str(uuid.uuid4()),
                 chain_request.to_clip_request(0),
                 chain_request=chain_request,
+                resolved_seed=resolved_seed,
+                dynamic_prompts_meta=dynamic_prompts_meta,
             )
             self._jobs[record.job_id] = record
             return record

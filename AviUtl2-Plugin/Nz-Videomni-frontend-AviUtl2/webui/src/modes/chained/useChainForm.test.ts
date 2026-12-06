@@ -8,6 +8,7 @@ import type { BridgeMethod, NativeBridge, ParamsOf, ResultOf } from "../../bridg
 import type { NagSettings } from "../../shell/nagSettings";
 import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import { en, ja } from "../../i18n/strings";
 import { FALLBACK_APP_CONFIG } from "../single/defaultConfig";
 import { DEFAULT_OVERLAP_FRAMES } from "./chainUtils";
@@ -3719,6 +3720,40 @@ describe("useChainForm", () => {
       // the largest roughly-16:9 pair that fits it — a wider budget means a
       // larger recommended point than the 40,000-budget default).
       expect(result.current.chainWindowMarkers.comfortWidth).toBeGreaterThan(0);
+    });
+  });
+
+  describe("Dynamic Prompts propagation & C1 reference-video relaxation", () => {
+    it("C1: relaxes referenceNeedsLoras and sends reference_video_id + dynamic_prompts_* when dynamic syntax is present", async () => {
+      const mockBridge = createMockBridge({ delayMs: 0 });
+      const enabled: DynamicPromptsSettings = {
+        enabled: true,
+        linkSeed: true,
+        writeTemplateToMetadata: false,
+      };
+      const { result } = renderHook(() =>
+        useChainForm(FALLBACK_APP_CONFIG, "a cat {<lora:canny-control:1.0>|<lora:pose-control:1.0>}", {
+          nativeBridge: mockBridge,
+          dynamicPrompts: enabled,
+        }),
+      );
+
+      await act(async () => {
+        await result.current.attachReferenceByPath("C:\\v\\ref.mp4", "ref.mp4");
+      });
+      await waitFor(() => expect(result.current.referenceVideo.state.status).toBe("ready"));
+
+      expect(result.current.referenceNeedsLoras).toBe(false);
+      expect(result.current.validityReasons).not.toContain("referenceNeedsLoras");
+      const req = result.current.buildRequest();
+      expect(req.prompt).toBe("a cat {<lora:canny-control:1.0>|<lora:pose-control:1.0>}");
+      expect(req.reference_video_id).toBe(result.current.referenceVideo.state.id);
+      expect(req).toMatchObject({
+        dynamic_prompts_enabled: true,
+        dynamic_prompts_link_seed: true,
+        dynamic_prompts_write_template: false,
+      });
+      expect(req).not.toHaveProperty("loras");
     });
   });
 });

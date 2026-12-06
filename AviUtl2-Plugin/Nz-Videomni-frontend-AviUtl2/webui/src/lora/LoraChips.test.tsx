@@ -211,4 +211,21 @@ describe("LoraChips", () => {
       }
     });
   });
+
+  describe("skipDynamicVariants (Dynamic Prompts)", () => {
+    it("does not render chips for tags inside dynamic variants or with dynamic syntax while enabled", () => {
+      renderWithLanguage(
+        <LoraChips
+          prompt="{<lora:DynA:0.8>|<lora:DynB:0.6>} <lora:__w__:0.8> <lora:Static:1.0> <lora:foo__bar:1.0>"
+          onChange={vi.fn()}
+          skipDynamicVariants
+        />,
+      );
+      expect(screen.queryByText("DynA")).not.toBeInTheDocument();
+      expect(screen.queryByText("DynB")).not.toBeInTheDocument();
+      expect(screen.queryByText("__w__")).not.toBeInTheDocument();
+      expect(screen.getByText("Static")).toBeInTheDocument();
+      expect(screen.getByText("foo__bar")).toBeInTheDocument();
+    });
+  });
 });

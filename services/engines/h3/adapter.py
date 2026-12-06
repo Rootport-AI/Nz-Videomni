@@ -413,6 +413,10 @@ HONOURED_FIELDS: frozenset[str] = frozenset(
         "te_combined_read",
         "crop_output",
         "embed_mp4_metadata",
+        # Dynamic Prompts: app-side preprocessing before validation / runner dispatch.
+        "dynamic_prompts_enabled",
+        "dynamic_prompts_link_seed",
+        "dynamic_prompts_write_template",
     }
 )
 
@@ -542,6 +546,10 @@ CHAIN_HONOURED_FIELDS: frozenset[str] = frozenset(
         "te_combined_read",
         "crop_output",
         "embed_mp4_metadata",
+        # Dynamic Prompts: app-side preprocessing before validation / runner dispatch.
+        "dynamic_prompts_enabled",
+        "dynamic_prompts_link_seed",
+        "dynamic_prompts_write_template",
     }
 )
 

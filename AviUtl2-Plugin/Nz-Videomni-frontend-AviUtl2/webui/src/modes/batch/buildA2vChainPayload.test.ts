@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ConditioningImage, LoraSpec } from "../../api/types";
 import type { NagSettings } from "../../shell/nagSettings";
 import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
+import { DYNAMIC_PROMPTS_DEFAULTS } from "../../shell/dynamicPromptsSettings";
 import { buildA2vChainPayload, composeRowPrompt, resolveConditioningImages, type BuildA2vChainPayloadParams } from "./buildA2vChainPayload";
 import { IMAGE_SHARED } from "./manifestMerge";
 
@@ -371,6 +372,22 @@ describe("buildA2vChainPayload", () => {
       const keys = Object.keys(payload);
       const idx = keys.indexOf("chunked_upsample");
       expect(keys[idx + 1]).toBe("stage2_window");
+    });
+
+    it("adds dynamic_prompts_* fields only when Dynamic Prompts is enabled", () => {
+      const baseline = buildA2vChainPayload(base);
+      expect(JSON.stringify(buildA2vChainPayload({ ...base, dynamicPrompts: DYNAMIC_PROMPTS_DEFAULTS }))).toBe(
+        JSON.stringify(baseline),
+      );
+      const enabled = buildA2vChainPayload({
+        ...base,
+        dynamicPrompts: { enabled: true, linkSeed: true, writeTemplateToMetadata: false },
+      });
+      expect(enabled).toMatchObject({
+        dynamic_prompts_enabled: true,
+        dynamic_prompts_link_seed: true,
+        dynamic_prompts_write_template: false,
+      });
     });
   });
 });

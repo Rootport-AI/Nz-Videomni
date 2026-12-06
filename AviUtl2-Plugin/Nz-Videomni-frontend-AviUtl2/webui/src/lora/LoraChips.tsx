@@ -31,6 +31,11 @@ export interface LoraChipsProps {
    * strength only (`featureScope.loraAudioStrengthHiddenFor`). The tag text
    * itself is left alone. */
   audioStrengthHidden?: boolean | undefined;
+  /** When `true` (Dynamic Prompts enabled), tags inside `{...|...}` variants
+   * or containing dynamic syntax (`<lora:__w__:0.8>`, `<lora:A:{0.5|0.8}>`)
+   * are skipped so they are not rendered as chips or stripped before backend
+   * expansion. */
+  skipDynamicVariants?: boolean | undefined;
 }
 
 /** Renders the shared prompt's `<lora:name:strength>` tags as chips right
@@ -40,9 +45,15 @@ export interface LoraChipsProps {
  * the next render re-derives the chip list from the (now-updated) prompt
  * (task brief §1: "プロンプト手編集とチップは双方向同期"). Renders nothing
  * when the prompt has no valid, un-hidden LoRA tags. */
-export function LoraChips({ prompt, onChange, hiddenNames, audioStrengthHidden = false }: LoraChipsProps) {
+export function LoraChips({
+  prompt,
+  onChange,
+  hiddenNames,
+  audioStrengthHidden = false,
+  skipDynamicVariants = false,
+}: LoraChipsProps) {
   const strings = useStrings();
-  const { tags } = parseLoraPrompt(prompt);
+  const { tags } = parseLoraPrompt(prompt, { skipDynamicVariants });
   const chips = tags.filter((tag) => tag.valid && !hiddenNames?.has(tag.name));
   if (chips.length === 0) return null;
 

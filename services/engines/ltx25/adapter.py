@@ -272,6 +272,10 @@ HONOURED_FIELDS: frozenset[str] = frozenset(
         # (``PipelineManager._embed_recipe``), engine-independent post-processing
         # like ``crop_output``.
         "embed_mp4_metadata",
+        # Dynamic Prompts: app-side preprocessing before validation / runner dispatch.
+        "dynamic_prompts_enabled",
+        "dynamic_prompts_link_seed",
+        "dynamic_prompts_write_template",
         "loras",
         "reference_video_id",
         "conditioning_attention_strength",
@@ -473,6 +477,10 @@ CHAIN_HONOURED_FIELDS: frozenset[str] = frozenset(
         "crop_output",
         # See the same entry in :data:`HONOURED_FIELDS`.
         "embed_mp4_metadata",
+        # Dynamic Prompts: app-side preprocessing before validation / runner dispatch.
+        "dynamic_prompts_enabled",
+        "dynamic_prompts_link_seed",
+        "dynamic_prompts_write_template",
         "frame_rate",
         "seed",
         "overlap_frames",

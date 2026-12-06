@@ -1,6 +1,8 @@
+import { useRef } from "react";
 import type { ReactNode } from "react";
 import { useStrings } from "../../i18n/LanguageContext";
 import { TokenCounter, isOverTokenLimit } from "../../shell/TokenCounter";
+import { useAutoResizeTextarea } from "../../shell/useAutoResizeTextarea";
 import { DurationField } from "../single/CommonGenerationFields";
 import { formatDurationHint, LTX_FRAME_GRID } from "../single/paramUtils";
 import { MAX_CLIP_NUM_FRAMES, MIN_CLIP_NUM_FRAMES } from "./chainUtils";
@@ -74,6 +76,8 @@ export function ClipCard({
 }: ClipCardProps) {
   const strings = useStrings();
   const overComfort = comfortThresholdFrames !== null && clip.numFrames > comfortThresholdFrames;
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  useAutoResizeTextarea(textareaRef, clip.prompt, { minRows: 2, maxRows: 6 });
   return (
     <li className="clip-card">
       <div className="clip-card-head">
@@ -106,7 +110,8 @@ export function ClipCard({
           <TokenCounter count={tokenCount} limit={tokenLimit} />
         </span>
         <textarea
-          className={`clip-prompt-input${isOverTokenLimit(tokenCount, tokenLimit) ? " input-warning" : ""}`}
+          ref={textareaRef}
+          className={`clip-prompt-input auto-resize-textarea${isOverTokenLimit(tokenCount, tokenLimit) ? " input-warning" : ""}`}
           rows={2}
           value={clip.prompt}
           placeholder={strings.chained.clipPromptPlaceholder}

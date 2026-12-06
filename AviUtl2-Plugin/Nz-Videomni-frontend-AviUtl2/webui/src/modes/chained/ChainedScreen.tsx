@@ -17,6 +17,7 @@ import { useToasts } from "../../shell/ToastContext";
 import type { NagSettings } from "../../shell/nagSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
 import { sparkH3StepsTooFew, sparkH3VideoTooShort } from "../../shell/accelerationSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import { usePrefillPolicy } from "../../shell/PrefillPolicyContext";
 import { usePromptTokenCounts } from "../../shell/usePromptTokenCounts";
 import { resolveSequenceRowsBudget } from "../../shell/comfortTable";
@@ -179,6 +180,8 @@ export interface ChainedScreenProps {
    * `nag` above — `useChainForm` defaults it to the frozen
    * `ACCELERATION_DEFAULTS` sentinel, which sends nothing. */
   acceleration?: AccelerationSettings | undefined;
+  /** Dynamic Prompts settings owned by `AppShell`. */
+  dynamicPrompts?: DynamicPromptsSettings | undefined;
   /** Smart comfort marker (2026-08-31): whether the server reports
    * SageAttention as installed (`shell/accelerationSettings.sageAvailability`,
    * resolved once by `AppShell` off the `/status` poll). Together with
@@ -288,6 +291,7 @@ export function ChainedScreen({
   referenceDownscaleFactors,
   nag,
   acceleration,
+  dynamicPrompts,
   sageAvailable,
   engineFamily,
   weightClass,
@@ -333,6 +337,7 @@ export function ChainedScreen({
       referenceDownscaleFactors={referenceDownscaleFactors}
       nag={nag}
       acceleration={acceleration}
+      dynamicPrompts={dynamicPrompts}
       sageAvailable={sageAvailable}
       engineFamily={engineFamily}
       weightClass={weightClass}
@@ -373,6 +378,7 @@ interface ChainedScreenBodyProps {
   referenceDownscaleFactors?: ReadonlyMap<string, number> | undefined;
   nag?: NagSettings | undefined;
   acceleration?: AccelerationSettings | undefined;
+  dynamicPrompts?: DynamicPromptsSettings | undefined;
   sageAvailable?: boolean | null | undefined;
   engineFamily?: string | undefined;
   weightClass?: string | undefined;
@@ -411,6 +417,7 @@ function ChainedScreenBody({
   referenceDownscaleFactors,
   nag,
   acceleration,
+  dynamicPrompts,
   sageAvailable,
   engineFamily,
   weightClass,
@@ -598,6 +605,7 @@ function ChainedScreenBody({
       depthLoraNames,
       nag,
       acceleration,
+      dynamicPrompts,
       sageAvailable,
       engineFamily,
       weightClass,

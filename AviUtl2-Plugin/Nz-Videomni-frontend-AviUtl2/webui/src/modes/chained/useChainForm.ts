@@ -4,11 +4,13 @@ import type { NativeBridge } from "../../bridge";
 import type { AppConfig, CropOutput, GenerateChainRequest } from "../../api/types";
 import { combineLoras } from "../../lora/controlLoras";
 import type { ControlLoraSelection } from "../../lora/controlLoras";
-import { clampLoraStrength, parseLoraPrompt } from "../../lora/loraTags";
+import { clampLoraStrength, hasDynamicPromptSyntax, parseLoraPrompt } from "../../lora/loraTags";
 import { isNagNegativeEmpty, NAG_OFF } from "../../shell/nagSettings";
 import type { NagSettings } from "../../shell/nagSettings";
 import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import { DYNAMIC_PROMPTS_DEFAULTS } from "../../shell/dynamicPromptsSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import {
   STAGE2_WINDOW_DEFAULT,
   STAGE2_WINDOW_PRESETS,
@@ -151,6 +153,9 @@ export interface UseChainFormDeps {
    * omitted, which keeps `buildRequest`'s `accelerationRequestFields` call
    * at `{}`. */
   acceleration?: AccelerationSettings | undefined;
+  /** Dynamic Prompts settings owned by `AppShell`. Defaults to
+   * `DYNAMIC_PROMPTS_DEFAULTS` (disabled) when omitted. */
+  dynamicPrompts?: DynamicPromptsSettings | undefined;
   /** Smart comfort marker (2026-08-31): whether the server reports
    * SageAttention as installed (`shell/accelerationSettings.sageAvailability`),
    * owned by `shell/AppShell.tsx` — same optional-dep shape as `acceleration`
@@ -1258,6 +1263,8 @@ export function useChainForm(
   const nag = deps.nag ?? NAG_OFF;
   // Acceleration (2026-07-31): same optional-dep shape as `nag` above.
   const acceleration = deps.acceleration ?? ACCELERATION_DEFAULTS;
+  const dynamicPrompts = deps.dynamicPrompts ?? DYNAMIC_PROMPTS_DEFAULTS;
+  const dynamicPromptsEnabled = dynamicPrompts.enabled;
   // Smart comfort marker (2026-08-31): the two inputs that, with `acceleration`
   // above, pick the served comfort row whose CHAIN budget draws the stage-2
   // window guide. Both default to "unknown", which yields the compatibility
@@ -2653,7 +2660,18 @@ export function useChainForm(
 
   // `<lora:name:strength>` tags found in the shared prompt — parsed once here
   // and reused by `buildRequest` below instead of re-running `parseLoraPrompt`.
-  const parsedPrompt = useMemo(() => parseLoraPrompt(prompt), [prompt]);
+  const parsedPrompt = useMemo(
+    () => parseLoraPrompt(prompt, { skipDynamicVariants: dynamicPromptsEnabled }),
+    [prompt, dynamicPromptsEnabled],
+  );
+  // C1: when Dynamic Prompts is enabled and the prompt contains dynamic syntax,
+  // a control LoRA may be expanded server-side; relax the client-side empty
+  // `loras[]` gate and still send `reference_video_id` for post-expansion
+  // validation on the server.
+  const hasDynamicLoraPotential = useMemo(
+    () => dynamicPromptsEnabled && hasDynamicPromptSyntax(prompt),
+    [dynamicPromptsEnabled, prompt],
+  );
 
   /** 窓内モード: how much of the output's tail is the frozen anchor, `0` when
    * there is no usable material. A SLICE of the output, never an addition to it
@@ -2898,8 +2916,9 @@ export function useChainForm(
   const mergedLoras = useMemo(() => combineLoras(controlLora, parsedPrompt.loras), [controlLora, parsedPrompt]);
 
   // N3's rule, unchanged from Create: `reference_video_id` requires a non-empty
-  // `loras[]` server-side...
-  const referenceNeedsLoras = referenceVideoId !== null && mergedLoras.length === 0;
+  // `loras[]` server-side (relaxed under C1 when dynamic syntax is enabled)...
+  const referenceNeedsLoras =
+    referenceVideoId !== null && mergedLoras.length === 0 && !hasDynamicLoraPotential;
   // ...and its converse. Judged on the MERGED array's NAMES rather than on
   // `controlLora !== null` deliberately (レビューS4): Chain does not
   // auto-migrate a hand-typed control tag into the panel the way Create does,
@@ -3157,7 +3176,8 @@ export function useChainForm(
     // alongside a V2V source video — `referenceConflictsWithSourceVideo`
     // already blocks Generate on that pair, this is the defensive second line,
     // exactly like `sourceAudio` below.
-    const sendReference = referenceVideoId !== null && !hasSourceVideo && loras.length > 0;
+    const sendReference =
+      referenceVideoId !== null && !hasSourceVideo && (loras.length > 0 || hasDynamicLoraPotential);
     // 素材（末尾）: the defensive second line for this slot's two exclusions —
     // Generate is already blocked on each (`endSourceConflictsWithAudio`/
     // `endSourceConflictsWithReference`), so a request built anyway drops the
@@ -3237,10 +3257,12 @@ export function useChainForm(
       stage2Window,
       nag,
       acceleration,
+      dynamicPrompts,
     });
   }, [
     parsedPrompt,
     mergedLoras,
+    hasDynamicLoraPotential,
     referenceVideoId,
     conditioningAttentionStrength,
     referenceVideoStrength,
@@ -3267,6 +3289,7 @@ export function useChainForm(
     stage2Window,
     nag,
     acceleration,
+    dynamicPrompts,
     fixedOverlapFrames,
     sampling,
     omitStartImageStrength,

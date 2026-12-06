@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LoraSpec } from "../../api/types";
 import type { NagSettings } from "../../shell/nagSettings";
 import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
+import { DYNAMIC_PROMPTS_DEFAULTS } from "../../shell/dynamicPromptsSettings";
 import {
   audioLatentsAvailable,
   audioLatentsRequired,
@@ -1260,6 +1261,22 @@ describe("chainUtils — fixed-overlap geometry (§1-106)", () => {
         "clips",
         "chunked_upsample",
       ]);
+    });
+
+    it("emits dynamic_prompts_* only while Dynamic Prompts is enabled", () => {
+      const baseline = buildChainRequest(base);
+      expect(JSON.stringify(buildChainRequest({ ...base, dynamicPrompts: DYNAMIC_PROMPTS_DEFAULTS }))).toBe(
+        JSON.stringify(baseline),
+      );
+      const enabled = buildChainRequest({
+        ...base,
+        dynamicPrompts: { enabled: true, linkSeed: true, writeTemplateToMetadata: false },
+      });
+      expect(enabled).toMatchObject({
+        dynamic_prompts_enabled: true,
+        dynamic_prompts_link_seed: true,
+        dynamic_prompts_write_template: false,
+      });
     });
   });
 });

@@ -407,6 +407,12 @@ export interface GenerateRequest {
    * `comment` tag. Server default `true`, so `accelerationRequestFields` sends
    * this key only as `false`. */
   embed_mp4_metadata?: boolean;
+  /** Dynamic Prompts: additive contract built exclusively by
+   * `shell/dynamicPromptsSettings.ts`'s `dynamicPromptsRequestFields` and
+   * spread in — omitted entirely while disabled. */
+  dynamic_prompts_enabled?: boolean;
+  dynamic_prompts_link_seed?: boolean;
+  dynamic_prompts_write_template?: boolean;
   /** Outpainting (2026-08-09, 台帳 `Docs/PENDING_TASKS_CLOSED.md` §3-70, filed
    * as §1-13 at the time): the canvas-extension spec. Built
    * exclusively by `modes/edit/useOutpaintForm.ts` and omitted entirely by
@@ -794,6 +800,11 @@ export interface GenerateChainRequest {
   /** Output (§3-164): mirrors `GenerateRequest.embed_mp4_metadata` — same
    * single builder, same "sent only as `false`" rule. */
   embed_mp4_metadata?: boolean;
+  /** Dynamic Prompts: mirrors `GenerateRequest.dynamic_prompts_*` — same
+   * single builder (`dynamicPromptsRequestFields`), omitted while disabled. */
+  dynamic_prompts_enabled?: boolean;
+  dynamic_prompts_link_seed?: boolean;
+  dynamic_prompts_write_template?: boolean;
   /** §1-17 Retake（選択範囲の撮り直し）。指定すると `clips` はちょうど 1 本
    * （その `num_frames` が窓の長さ＝窓長の単一ソース）でなければならず、
    * `source_video`/`source_audio`/`reference_video_id` とは排他。

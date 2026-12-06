@@ -13,6 +13,8 @@ import type { NativeBridge } from "../../bridge";
 import { omitLoraAudioStrength, parseLoraPrompt } from "../../lora/loraTags";
 import { ACCELERATION_DEFAULTS, accelerationRequestFields } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import { dynamicPromptsRequestFields } from "../../shell/dynamicPromptsSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import { resolveSequenceRowsBudget } from "../../shell/comfortTable";
 import {
   fixedFrameRate as fixedFrameRateOf,
@@ -140,6 +142,8 @@ export interface UseOutpaintFormDeps {
    * `AppShell` — same "caller owns the state" shape Create/Chain take it in.
    * Omitted keeps `accelerationRequestFields` sending nothing at all. */
   acceleration?: AccelerationSettings | undefined;
+  /** Dynamic Prompts settings owned by `AppShell`. */
+  dynamicPrompts?: DynamicPromptsSettings | undefined;
   /** 台帳 §1-104: the LOADED base model's id, used only as `useLoras`'s
    * `refreshKey` (the server's LoRA list follows the base model). Omitted ⇒
    * fetched once on mount, as before. */
@@ -300,7 +304,8 @@ export interface UseOutpaintFormResult {
  *    source can't leave a stale clamp behind.
  */
 export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintFormResult {
-  const { nativeBridge, initialIntent, config, engineFamily, quantClass, acceleration, loraRefreshKey } = deps;
+  const { nativeBridge, initialIntent, config, engineFamily, quantClass, acceleration, dynamicPrompts, loraRefreshKey } =
+    deps;
   // §1-125: 読み込み中のベースモデルの規則。分岐は `h3`（`constraints.outpaint` の有無）の
   // 1 つに集める（手本 `useRetakeForm`）。フレームの格子・固定 fps・サンプリングは
   // 分岐せずに読む —— ただしキャンバスの格子だけは LTX では `dimensionMultiple`（64）
@@ -634,10 +639,12 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
       // LoRA タグから取る。`blend_dilation_stage1` は**常に送る** —— 「既定なら省く」を
       // 残すと、利用者が 5 を選んでもサーバーが配信の既定を書き戻してしまう。
       // `blend_dilation_stage2` と `freeze_source_audio` は送らない（後者は明示すると 422）。
-      const { strippedPrompt, loras: parsedLoras } = parseLoraPrompt(prompt);
+      const { strippedPrompt, loras: parsedLoras } = parseLoraPrompt(prompt, {
+        skipDynamicVariants: Boolean(dynamicPrompts?.enabled),
+      });
       const loras = loraAudioHidden ? omitLoraAudioStrength(parsedLoras) : parsedLoras;
       return {
-        prompt: strippedPrompt.trim(),
+        prompt: strippedPrompt,
         // タグが 1 つも無ければキーごと省く（Retake の `buildRequest` と同じ作法）。
         ...(loras.length > 0 ? { loras } : {}),
         width: canvas.width,
@@ -657,6 +664,7 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
           blend_dilation_stage1: blendDilation,
         },
         ...accelerationRequestFields(acceleration),
+        ...dynamicPromptsRequestFields(dynamicPrompts),
       };
     }
     // 既定（5 / 2）のときは両キーごと省略する —— 送っても意味は同じだが、
@@ -666,7 +674,7 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
         ? {}
         : { blend_dilation_stage1: blendDilation, blend_dilation_stage2: stage2FromStage1(blendDilation) };
     return {
-      prompt: prompt.trim(),
+      prompt,
       // The EXTENDED canvas — the server cross-checks
       // `width - pad_left - pad_right` against the reference video's own width.
       width: canvas.width,
@@ -689,6 +697,7 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
       // §1-27 (2026-09-05): `{}` (no keys) unless the user moved off the
       // server default, keeping this request byte-identical to before.
       ...accelerationRequestFields(acceleration),
+      ...dynamicPromptsRequestFields(dynamicPrompts),
     };
   }, [
     h3,
@@ -706,6 +715,7 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
     pads,
     blendDilation,
     acceleration,
+    dynamicPrompts,
   ]);
 
   return {

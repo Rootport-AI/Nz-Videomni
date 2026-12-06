@@ -55,6 +55,62 @@ describe("PromptBar", () => {
     // §1-112: no character cap on the textarea.
     expect(container.querySelector("textarea")).not.toHaveAttribute("maxlength");
   });
+
+  it("shows the Dynamic badge to the left of TokenCounter inside a <span> wrapper when dynamicPromptsEnabled is true", () => {
+    const { container, rerender } = render(
+      <LanguageProvider>
+        <PromptBar value="hello" onChange={noop} tokenCount={12} tokenLimit={1024} dynamicPromptsEnabled={false} />
+      </LanguageProvider>,
+    );
+    expect(container.querySelector(".prompt-dynamic-badge")).toBeNull();
+
+    rerender(
+      <LanguageProvider>
+        <PromptBar value="hello" onChange={noop} tokenCount={12} tokenLimit={1024} dynamicPromptsEnabled />
+      </LanguageProvider>,
+    );
+    const rightGroup = container.querySelector(".prompt-field-head-right");
+    expect(rightGroup?.tagName).toBe("SPAN");
+    // Must never place a <div> inside <label>.
+    expect(container.querySelector("label div")).toBeNull();
+    const children = Array.from(rightGroup?.children ?? []);
+    expect(children.map((el) => el.className)).toEqual(["prompt-dynamic-badge", "token-counter"]);
+    expect(children[0]?.textContent).toBe("Dynamic");
+    expect(children[1]?.textContent).toBe("12 / 1024 tokens");
+
+    // Still renders cleanly when TokenCounter is null/omitted.
+    rerender(
+      <LanguageProvider>
+        <PromptBar value="hello" onChange={noop} tokenCount={null} tokenLimit={null} dynamicPromptsEnabled />
+      </LanguageProvider>,
+    );
+    const badgeOnly = container.querySelector(".prompt-dynamic-badge");
+    expect(badgeOnly?.textContent).toBe("Dynamic");
+    expect(container.querySelector(".token-counter")).toBeNull();
+  });
+
+  it("skips dynamic LoRA variants in LoraChips while dynamicPromptsEnabled is true", () => {
+    const { rerender } = render(
+      <LanguageProvider>
+        <PromptBar value="{<lora:DynA:0.8>|<lora:DynB:0.6>} <lora:Static:1.0>" onChange={noop} dynamicPromptsEnabled />
+      </LanguageProvider>,
+    );
+    expect(screen.queryByText("DynA")).not.toBeInTheDocument();
+    expect(screen.queryByText("DynB")).not.toBeInTheDocument();
+    expect(screen.getByText("Static")).toBeInTheDocument();
+
+    rerender(
+      <LanguageProvider>
+        <PromptBar
+          value="{<lora:DynA:0.8>|<lora:DynB:0.6>} <lora:Static:1.0>"
+          onChange={noop}
+          dynamicPromptsEnabled={false}
+        />
+      </LanguageProvider>,
+    );
+    expect(screen.getByText("DynA")).toBeInTheDocument();
+    expect(screen.getByText("DynB")).toBeInTheDocument();
+  });
 });
 
 describe("NagAccordion", () => {

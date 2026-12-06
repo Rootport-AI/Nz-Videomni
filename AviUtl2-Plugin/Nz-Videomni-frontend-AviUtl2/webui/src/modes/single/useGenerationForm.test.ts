@@ -9,6 +9,8 @@ import type { ControlLoraSelection } from "../../lora/controlLoras";
 import type { NagSettings } from "../../shell/nagSettings";
 import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import { DYNAMIC_PROMPTS_DEFAULTS } from "../../shell/dynamicPromptsSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import { suggestFramesForAudio } from "../chained/chainUtils";
 import { FALLBACK_APP_CONFIG } from "./defaultConfig";
 import { estimateGenerationSeconds } from "./estimateUtils";
@@ -1647,6 +1649,93 @@ describe("useGenerationForm — validityReasons (W7)", () => {
     expect(result.current.validityReasons).toEqual(expect.arrayContaining(["promptEmpty", "numFramesOffGrid"]));
     expect(result.current.isValid).toBe(result.current.validityReasons.length === 0);
     expect(result.current.isValid).toBe(false);
+  });
+
+  describe("Dynamic Prompts propagation & C1 reference-video relaxation", () => {
+    it("omits dynamic_prompts_* when disabled and sends them while preserving dynamic LoRA tags when enabled", () => {
+      const off = renderHook(() =>
+        useGenerationForm(FALLBACK_APP_CONFIG, "a cat {<lora:A:0.8>|<lora:B:0.6>} <lora:Static:1.0>", {
+          dynamicPrompts: DYNAMIC_PROMPTS_DEFAULTS,
+        }),
+      );
+      const offReq = off.result.current.toGenerateRequest();
+      expect(offReq).not.toHaveProperty("dynamic_prompts_enabled");
+      expect(offReq.loras).toEqual([
+        { name: "A", strength: 0.8 },
+        { name: "B", strength: 0.6 },
+        { name: "Static", strength: 1.0 },
+      ]);
+
+      const enabled: DynamicPromptsSettings = {
+        enabled: true,
+        linkSeed: true,
+        writeTemplateToMetadata: false,
+      };
+      const on = renderHook(() =>
+        useGenerationForm(FALLBACK_APP_CONFIG, "a cat {<lora:A:0.8>|<lora:B:0.6>} <lora:Static:1.0>", {
+          dynamicPrompts: enabled,
+        }),
+      );
+      const onReq = on.result.current.toGenerateRequest();
+      expect(onReq.prompt).toBe("a cat {<lora:A:0.8>|<lora:B:0.6>}");
+      expect(onReq.loras).toEqual([{ name: "Static", strength: 1.0 }]);
+      expect(onReq).toMatchObject({
+        dynamic_prompts_enabled: true,
+        dynamic_prompts_link_seed: true,
+        dynamic_prompts_write_template: false,
+      });
+    });
+
+    it("C1: relaxes referenceVideoNeedsLoras and still sends reference_video_id when Dynamic Prompts is enabled with dynamic syntax", async () => {
+      const mockBridge = createMockBridge({ delayMs: 0 });
+      const enabled: DynamicPromptsSettings = {
+        enabled: true,
+        linkSeed: false,
+        writeTemplateToMetadata: true,
+      };
+      const { result } = renderHook(() =>
+        useGenerationForm(FALLBACK_APP_CONFIG, "a cat {<lora:canny-control:1.0>|<lora:depth-control:1.0>}", {
+          nativeBridge: mockBridge,
+          dynamicPrompts: enabled,
+        }),
+      );
+
+      await act(async () => {
+        await result.current.referenceVideo.uploadPath("C:\\v\\ref.mp4", "ref.mp4");
+      });
+      await waitFor(() => expect(result.current.referenceVideo.state.status).toBe("ready"));
+
+      expect(result.current.referenceVideoNeedsLoras).toBe(false);
+      expect(result.current.validityReasons).not.toContain("referenceNeedsLoras");
+      const req = result.current.toGenerateRequest();
+      expect(req.reference_video_id).toBe(result.current.referenceVideo.state.id);
+      expect(req.dynamic_prompts_enabled).toBe(true);
+      expect(req).not.toHaveProperty("loras");
+    });
+
+    it("C1: still blocks referenceVideoNeedsLoras when Dynamic Prompts is enabled but prompt has no dynamic syntax", async () => {
+      const mockBridge = createMockBridge({ delayMs: 0 });
+      const enabled: DynamicPromptsSettings = {
+        enabled: true,
+        linkSeed: false,
+        writeTemplateToMetadata: true,
+      };
+      const { result } = renderHook(() =>
+        useGenerationForm(FALLBACK_APP_CONFIG, "a plain prompt without dynamic syntax", {
+          nativeBridge: mockBridge,
+          dynamicPrompts: enabled,
+        }),
+      );
+
+      await act(async () => {
+        await result.current.referenceVideo.uploadPath("C:\\v\\ref.mp4", "ref.mp4");
+      });
+      await waitFor(() => expect(result.current.referenceVideo.state.status).toBe("ready"));
+
+      expect(result.current.referenceVideoNeedsLoras).toBe(true);
+      expect(result.current.validityReasons).toContain("referenceNeedsLoras");
+      expect(result.current.toGenerateRequest()).not.toHaveProperty("reference_video_id");
+    });
   });
 });
 

@@ -4,6 +4,7 @@ import type { NativeBridge } from "../../bridge";
 import { useStrings } from "../../i18n/LanguageContext";
 import type { NagSettings } from "../../shell/nagSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import type { UseKeyframesResult } from "../single/useKeyframes";
 import { BatchTable } from "./BatchTable";
 import { useBatchForm } from "./useBatchForm";
@@ -43,6 +44,8 @@ export interface BatchSectionProps {
    * value to the frozen `ACCELERATION_DEFAULTS` sentinel) — Batch has no
    * acceleration UI of its own, same as `nag` above. */
   acceleration?: AccelerationSettings | undefined;
+  /** Dynamic Prompts settings owned by `AppShell`. */
+  dynamicPrompts?: DynamicPromptsSettings | undefined;
   /** §1-7 相互ロック 第2段 (2026-07-31): `JobsContext.serverBusy` — the backend
    * is occupied by a generation (single or from another batch) or by a model
    * load, so this batch may not start. The exact counterpart of
@@ -100,6 +103,7 @@ export function BatchSection({
   nativeBridge,
   nag,
   acceleration,
+  dynamicPrompts,
   serverBusy = false,
   unavailable = false,
   engine,
@@ -110,6 +114,7 @@ export function BatchSection({
     ...(nativeBridge !== undefined ? { nativeBridge } : {}),
     ...(nag !== undefined ? { nag } : {}),
     ...(acceleration !== undefined ? { acceleration } : {}),
+    ...(dynamicPrompts !== undefined ? { dynamicPrompts } : {}),
     serverBusy,
     ...(engine !== undefined ? { engine } : {}),
   });

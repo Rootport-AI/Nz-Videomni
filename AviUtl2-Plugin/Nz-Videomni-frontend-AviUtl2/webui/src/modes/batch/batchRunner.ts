@@ -54,6 +54,7 @@ import { dedupeLoraSpecs } from "../../lora/controlLoras";
 import { omitLoraAudioStrength, parseLoraPrompt } from "../../lora/loraTags";
 import type { NagSettings } from "../../shell/nagSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import { DEFAULT_STRENGTH, omitStrength } from "../single/keyframeUtils";
 import type { SamplingValues } from "../single/samplingValues";
 import { buildA2vChainPayload, composeRowPrompt, resolveConditioningImages } from "./buildA2vChainPayload";
@@ -141,6 +142,8 @@ export interface BatchRunnerCommonSettings {
    * server-default backend, adds nothing to any row's payload (via
    * `buildA2vChainPayload`'s own `accelerationRequestFields` call). */
   acceleration?: AccelerationSettings;
+  /** Dynamic Prompts settings frozen at `start()` time. */
+  dynamicPrompts?: DynamicPromptsSettings;
   /** §1-126: leave `strength` out of every conditioning image (the engine has
    * no keyframe strength — Create's `strengthOmitted`). Both modes. */
   omitImageStrength?: boolean;
@@ -388,7 +391,9 @@ export class BatchRunner {
       // `dedupeLoraSpecs`（位置＝先勝ち・強度＝後勝ち）を重ねる。タグを1つでも
       // 剥がしたときの空白畳み込みは、カード側だけでなく合成後の文字列全体に及ぶ。
       const composed = composeRowPrompt(settings.promptCommon, row.prompt, settings.promptMode);
-      const parsed = parseLoraPrompt(composed);
+      const parsed = parseLoraPrompt(composed, {
+        skipDynamicVariants: Boolean(settings.dynamicPrompts?.enabled),
+      });
       const loras = dedupeLoraSpecs(parsed.loras);
       // §1-126 (MiniMax H3): the two omissions Create's own `/generate` submit
       // applies, for the `/generate` rows only (i2v, and a2v on the
@@ -406,6 +411,7 @@ export class BatchRunner {
         ...(settings.sampling ? { sampling: settings.sampling } : {}),
         ...(settings.nag ? { nag: settings.nag } : {}),
         ...(settings.acceleration ? { acceleration: settings.acceleration } : {}),
+        ...(settings.dynamicPrompts ? { dynamicPrompts: settings.dynamicPrompts } : {}),
         ...(generateLoras.length > 0 ? { loras: generateLoras } : {}),
         conditioningImages: generateImages,
       };
@@ -437,6 +443,7 @@ export class BatchRunner {
                 ...(settings.nag ? { nag: settings.nag } : {}),
                 // Acceleration (2026-07-31): same omit-while-unset shape as `nag`.
                 ...(settings.acceleration ? { acceleration: settings.acceleration } : {}),
+                ...(settings.dynamicPrompts ? { dynamicPrompts: settings.dynamicPrompts } : {}),
               }) as unknown as object,
               path: "/api/v1/generate/chain",
             }

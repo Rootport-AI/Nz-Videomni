@@ -43,16 +43,24 @@ export interface ParsedLoraTag extends LoraSpec {
 }
 
 export interface ParsedLoraPrompt {
-  /** `prompt` with every *valid* tag removed and the whitespace it leaves
-   * behind collapsed. Strictly `=== prompt` (same string) when no valid tag
-   * was found, so round-tripping a tag-free prompt through this function
-   * never perturbs it (byte-for-byte, not just "equal"). */
+  /** `prompt` with every *valid* tag removed via local minimal whitespace
+   * cleanup (Policy β: only the boundary around each removed tag is tidied,
+   * leaving unrelated spaces, tabs, blank lines, and indentation intact).
+   * Strictly `=== prompt` (same string) when no valid tag was removed. */
   strippedPrompt: string;
   /** Valid tags only, ready to hand to `GenerateRequest.loras`. */
   loras: LoraSpec[];
   /** Every tag found, valid or not — `LoraChips` renders only the valid
    * ones (`tags.filter(t => t.valid)`). */
   tags: ParsedLoraTag[];
+}
+
+export interface ParseLoraOptions {
+  /** When `true` (Dynamic Prompts enabled), skip `<lora:...>` tags inside a
+   * dynamic variant `{...}` block or whose raw text contains dynamic variant
+   * `{...}` or wildcard `__pattern__` syntax so they stay intact for backend
+   * expansion. */
+  skipDynamicVariants?: boolean | undefined;
 }
 
 export const LORA_STRENGTH_MIN = 0.05;
@@ -128,54 +136,292 @@ function normalizeAudioStrength(raw: string | undefined): number | undefined {
   return clampLoraAudioStrength(parsed);
 }
 
-/** Collapses runs of spaces/tabs left behind by a removed tag, and trims the
- * ends — but never touches newlines beyond trimming surrounding
- * spaces/tabs, since the prompt textarea allows multi-line input. */
-function collapseWhitespace(value: string): string {
-  return value
-    .replace(/[ \t]+/g, " ")
-    .replace(/[ \t]*\n[ \t]*/g, "\n")
-    .trim();
+interface TextRange {
+  start: number;
+  end: number;
+}
+
+const DYNAMIC_ESCAPE_TARGETS = new Set(["{", "}", "|", "\\", "#", "_"]);
+const WILDCARD_BOUNDARY_CHAR_RE = /[A-Za-z0-9_]/;
+const WILDCARD_FORBIDDEN_CHAR_RE = /[\r\n{}|]/;
+
+function isEscaped(text: string, index: number): boolean {
+  let backslashes = 0;
+  for (let i = index - 1; i >= 0 && text[i] === "\\"; i -= 1) {
+    backslashes += 1;
+  }
+  return backslashes % 2 === 1;
+}
+
+/** Checks whether a matched `{...}` span `[start, end)` has at least one `|`
+ * or `$$` at its own top level (outside nested `{...}` and outside JSON-like
+ * `"..."` string literals), matching backend `services/dynamic_prompts.py`. */
+function isVariantBraceBlock(text: string, start: number, end: number): boolean {
+  let depth = 0;
+  let i = start + 1;
+  const limit = end - 1;
+
+  while (i < limit) {
+    const ch = text[i]!;
+    if (ch === "\\" && i + 1 < limit) {
+      const next = text[i + 1]!;
+      if (DYNAMIC_ESCAPE_TARGETS.has(next)) {
+        i += 2;
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+
+    if (depth === 0 && ch === '"') {
+      // Skip JSON-like string literal if closed on the same line before `limit`.
+      let j = i + 1;
+      let closedAt = -1;
+      while (j < limit) {
+        const inner = text[j]!;
+        if (inner === "\r" || inner === "\n") break;
+        if (inner === "\\" && j + 1 < limit) {
+          j += 2;
+          continue;
+        }
+        if (inner === '"') {
+          closedAt = j;
+          break;
+        }
+        j += 1;
+      }
+      if (closedAt !== -1) {
+        i = closedAt + 1;
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+
+    if (ch === "{") {
+      depth += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === "}") {
+      if (depth > 0) depth -= 1;
+      i += 1;
+      continue;
+    }
+
+    if (depth === 0) {
+      if (ch === "|") return true;
+      if (ch === "$" && i + 1 < limit && text[i + 1] === "$") return true;
+    }
+
+    i += 1;
+  }
+
+  return false;
+}
+
+/** Finds every matched `{...}` span that represents a dynamic variant
+ * (top-level `|` or `$$` outside nested `{...}` and `"..."`). Unclosed `{` and
+ * pure JSON object wrappers are ignored. */
+function findDynamicVariantSpans(text: string): TextRange[] {
+  const openStack: number[] = [];
+  const variantSpans: TextRange[] = [];
+
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i]!;
+    if (ch === "\\" && i + 1 < text.length) {
+      const next = text[i + 1]!;
+      if (DYNAMIC_ESCAPE_TARGETS.has(next)) {
+        i += 2;
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+    if (ch === "{") {
+      openStack.push(i);
+    } else if (ch === "}" && openStack.length > 0) {
+      const start = openStack.pop()!;
+      const end = i + 1;
+      if (isVariantBraceBlock(text, start, end)) {
+        variantSpans.push({ start, end });
+      }
+    }
+    i += 1;
+  }
+
+  return variantSpans;
+}
+
+/** Checks whether `text` contains at least one wildcard `__pattern__` under the
+ * backend-shared non-`[A-Za-z0-9_]` boundary rule:
+ * - char before opening `__` (if any) is not `[A-Za-z0-9_]`
+ * - char after closing `__` (if any) is not `[A-Za-z0-9_]`
+ * - `pattern` is non-empty, does not start/end with whitespace or `_`, and does
+ *   not contain `\r`, `\n`, `{`, `}`, `|`, or `__`. */
+function hasWildcardToken(text: string): boolean {
+  let i = 0;
+  while (i < text.length - 3) {
+    if (text[i] === "_" && text[i + 1] === "_" && !isEscaped(text, i)) {
+      const prevChar = i > 0 ? text[i - 1]! : "";
+      if (prevChar !== "" && WILDCARD_BOUNDARY_CHAR_RE.test(prevChar)) {
+        i += 1;
+        continue;
+      }
+
+      let j = i + 2;
+      let closedAt = -1;
+      while (j < text.length - 1) {
+        const ch = text[j]!;
+        if (WILDCARD_FORBIDDEN_CHAR_RE.test(ch)) {
+          break;
+        }
+        if (ch === "_" && text[j + 1] === "_" && !isEscaped(text, j)) {
+          const pattern = text.slice(i + 2, j);
+          const nextChar = j + 2 < text.length ? text[j + 2]! : "";
+          const validAfter = nextChar === "" || !WILDCARD_BOUNDARY_CHAR_RE.test(nextChar);
+          if (
+            validAfter &&
+            pattern.length > 0 &&
+            !/^[\s_]|[\s_]$/.test(pattern) &&
+            !pattern.includes("__")
+          ) {
+            return true;
+          }
+          closedAt = j;
+          break;
+        }
+        j += 1;
+      }
+
+      i = closedAt !== -1 ? closedAt : i + 2;
+      continue;
+    }
+    i += 1;
+  }
+  return false;
+}
+
+/** Returns `true` when `prompt` contains at least one dynamic variant `{...}`
+ * block or valid wildcard `__pattern__` token (shared with C1 reference-video
+ * gate relaxation and `skipDynamicVariants` LoRA tag protection). */
+export function hasDynamicPromptSyntax(prompt: string): boolean {
+  return findDynamicVariantSpans(prompt).length > 0 || hasWildcardToken(prompt);
+}
+
+function isDynamicLoraOccurrence(
+  raw: string,
+  start: number,
+  end: number,
+  variantSpans: readonly TextRange[],
+): boolean {
+  for (const span of variantSpans) {
+    if (span.start < end && start < span.end) return true;
+  }
+  return hasDynamicPromptSyntax(raw);
+}
+
+/** Policy β local minimal removal: removes `ranges` in descending order while
+ * recomputing line boundaries from the latest updated string `s` at each step.
+ * - Standalone tag line (`[ \t]*<lora:...>[ \t]*`): removes the line plus one
+ *   adjacent newline (`\r\n` / `\n`), leaving surrounding blank lines intact.
+ * - Inline tag: adjusts at most one adjacent ASCII space while preserving
+ *   leading space/tab indentation and unrelated whitespace elsewhere. */
+function removeRangesLocally(prompt: string, ranges: readonly TextRange[]): string {
+  if (ranges.length === 0) return prompt;
+  const sorted = [...ranges].sort((a, b) => b.start - a.start);
+  let s = prompt;
+
+  for (const { start, end } of sorted) {
+    const prevLf = start > 0 ? s.lastIndexOf("\n", start - 1) : -1;
+    const lineStart = prevLf === -1 ? 0 : prevLf + 1;
+
+    let lineEnd = end;
+    while (lineEnd < s.length && s[lineEnd] !== "\r" && s[lineEnd] !== "\n") {
+      lineEnd += 1;
+    }
+
+    const beforeOnLine = s.slice(lineStart, start);
+    const afterOnLine = s.slice(end, lineEnd);
+    const beforeIsIndentOnly = /^[ \t]*$/.test(beforeOnLine);
+    const afterIsSpaceOnly = /^[ \t]*$/.test(afterOnLine);
+
+    if (beforeIsIndentOnly && afterIsSpaceOnly) {
+      if (lineEnd < s.length) {
+        const newlineEnd =
+          s[lineEnd] === "\r" && s[lineEnd + 1] === "\n" ? lineEnd + 2 : lineEnd + 1;
+        s = s.slice(0, lineStart) + s.slice(newlineEnd);
+      } else if (lineStart > 0) {
+        const prevNewlineStart =
+          lineStart >= 2 && s[lineStart - 2] === "\r" && s[lineStart - 1] === "\n"
+            ? lineStart - 2
+            : lineStart - 1;
+        s = s.slice(0, prevNewlineStart);
+      } else {
+        s = "";
+      }
+      continue;
+    }
+
+    const beforeChar = start > 0 ? s[start - 1]! : "";
+    const afterChar = end < s.length ? s[end]! : "";
+
+    if (beforeChar === " " && afterChar === " ") {
+      s = s.slice(0, start) + s.slice(end + 1);
+    } else if (afterChar === " " && beforeIsIndentOnly) {
+      s = s.slice(0, start) + s.slice(end + 1);
+    } else if (beforeChar === " " && !beforeIsIndentOnly) {
+      s = s.slice(0, start - 1) + s.slice(end);
+    } else {
+      s = s.slice(0, start) + s.slice(end);
+    }
+  }
+
+  return s;
 }
 
 /** Parses every `<lora:...>` occurrence out of `prompt`. See
  * `ParsedLoraPrompt` for the three views this returns. */
-export function parseLoraPrompt(prompt: string): ParsedLoraPrompt {
+export function parseLoraPrompt(prompt: string, options?: ParseLoraOptions): ParsedLoraPrompt {
+  const skipDynamic = Boolean(options?.skipDynamicVariants);
+  const variantSpans = skipDynamic ? findDynamicVariantSpans(prompt) : [];
   const loras: LoraSpec[] = [];
   const tags: ParsedLoraTag[] = [];
-  let anyStripped = false;
+  const rangesToRemove: TextRange[] = [];
 
-  const strippedRaw = prompt.replace(
-    LORA_TAG_RE,
-    // BLOCKER fix: the regex now has 3 capture groups (name/strength/audio),
-    // so `offset` — the position `full` starts at, which `tag.index` (and
-    // therefore every chip ±/× button's edit target) is built from — is now
-    // the REPLACE CALLBACK'S 5TH ARGUMENT, not its 4th. Getting this wrong
-    // silently shifts every `tag.index` by one capture group's worth of
-    // params, which makes `setLoraTagStrength`/`removeLoraTag` edit the wrong
-    // tag (see `loraTags.test.ts`'s multi-tag `tag.index` coverage).
-    (full: string, rawName: string, rawStrength: string | undefined, rawAudio: string | undefined, offset: number) => {
-      const name = rawName.trim();
-      const strength = normalizeStrength(rawStrength);
-      const audioStrength = normalizeAudioStrength(rawAudio);
-      const valid = isValidLoraName(name);
-      tags.push({
-        name,
-        strength,
-        ...(audioStrength !== undefined ? { audio_strength: audioStrength } : {}),
-        raw: full,
-        index: offset,
-        valid,
-      });
-      if (!valid) return full;
-      anyStripped = true;
-      loras.push({ name, strength, ...(audioStrength !== undefined ? { audio_strength: audioStrength } : {}) });
-      return "";
-    },
-  );
+  LORA_TAG_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = LORA_TAG_RE.exec(prompt)) !== null) {
+    const full = match[0];
+    const offset = match.index;
+    const end = offset + full.length;
+    if (skipDynamic && isDynamicLoraOccurrence(full, offset, end, variantSpans)) {
+      continue;
+    }
+
+    const rawName = match[1] ?? "";
+    const rawStrength = match[2];
+    const rawAudio = match[3];
+    const name = rawName.trim();
+    const strength = normalizeStrength(rawStrength);
+    const audioStrength = normalizeAudioStrength(rawAudio);
+    const valid = isValidLoraName(name);
+    tags.push({
+      name,
+      strength,
+      ...(audioStrength !== undefined ? { audio_strength: audioStrength } : {}),
+      raw: full,
+      index: offset,
+      valid,
+    });
+    if (!valid) continue;
+    rangesToRemove.push({ start: offset, end });
+    loras.push({ name, strength, ...(audioStrength !== undefined ? { audio_strength: audioStrength } : {}) });
+  }
 
   return {
-    strippedPrompt: anyStripped ? collapseWhitespace(strippedRaw) : prompt,
+    strippedPrompt: rangesToRemove.length > 0 ? removeRangesLocally(prompt, rangesToRemove) : prompt,
     loras,
     tags,
   };
@@ -238,32 +484,46 @@ export function setLoraTagAudioStrength(prompt: string, tag: ParsedLoraTag, valu
   return prompt.slice(0, tag.index) + replacement + prompt.slice(tag.index + tag.raw.length);
 }
 
-/** Removes one specific tag occurrence entirely (a chip's × button), then
- * collapses the whitespace left behind. */
+/** Removes one specific tag occurrence entirely (a chip's × button), cleaning
+ * only its local whitespace boundary (Policy β). */
 export function removeLoraTag(prompt: string, tag: ParsedLoraTag): string {
-  const removed = prompt.slice(0, tag.index) + prompt.slice(tag.index + tag.raw.length);
-  return collapseWhitespace(removed);
+  return removeRangesLocally(prompt, [{ start: tag.index, end: tag.index + tag.raw.length }]);
 }
 
 /** Removes every *valid* `<lora:name:strength>` tag whose `name` is in
- * `names`, collapsing the whitespace each removal leaves behind — the IC-LoRA
- * UI redesign's auto-migration effect (`shell/AppShell.tsx`) calls this with
- * the control-LoRA name set right after moving a hand-typed control tag into
- * the panel's own state, so the tag doesn't linger in the prompt body
+ * `names`, cleaning only each tag's local whitespace boundary (Policy β) — the
+ * IC-LoRA UI redesign's auto-migration effect (`shell/AppShell.tsx`) calls this
+ * with the control-LoRA name set right after moving a hand-typed control tag
+ * into the panel's own state, so the tag doesn't linger in the prompt body
  * alongside its new home. Strictly `=== prompt` (same string, no-op) when
  * nothing matched, mirroring {@link parseLoraPrompt}'s own "untouched when
  * there's nothing to strip" contract — callers rely on this to skip a
  * redundant `setPrompt` call. */
-export function stripLoraTagsByName(prompt: string, names: ReadonlySet<string>): string {
+export function stripLoraTagsByName(
+  prompt: string,
+  names: ReadonlySet<string>,
+  options?: ParseLoraOptions,
+): string {
   if (names.size === 0) return prompt;
-  let anyStripped = false;
-  const stripped = prompt.replace(LORA_TAG_RE, (full: string, rawName: string) => {
-    const name = rawName.trim();
-    if (!isValidLoraName(name) || !names.has(name)) return full;
-    anyStripped = true;
-    return "";
-  });
-  return anyStripped ? collapseWhitespace(stripped) : prompt;
+  const skipDynamic = Boolean(options?.skipDynamicVariants);
+  const variantSpans = skipDynamic ? findDynamicVariantSpans(prompt) : [];
+  const rangesToRemove: TextRange[] = [];
+
+  LORA_TAG_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = LORA_TAG_RE.exec(prompt)) !== null) {
+    const full = match[0];
+    const offset = match.index;
+    const end = offset + full.length;
+    if (skipDynamic && isDynamicLoraOccurrence(full, offset, end, variantSpans)) {
+      continue;
+    }
+    const name = (match[1] ?? "").trim();
+    if (!isValidLoraName(name) || !names.has(name)) continue;
+    rangesToRemove.push({ start: offset, end });
+  }
+
+  return rangesToRemove.length > 0 ? removeRangesLocally(prompt, rangesToRemove) : prompt;
 }
 
 /** 台帳 §1-104: `specs` with every `audio_strength` dropped (the rest of each

@@ -6,6 +6,8 @@ import type { NativeBridge } from "../../bridge";
 import { omitLoraAudioStrength, parseLoraPrompt } from "../../lora/loraTags";
 import { ACCELERATION_DEFAULTS, accelerationRequestFields } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import { dynamicPromptsRequestFields } from "../../shell/dynamicPromptsSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import { fixedFrameRate as fixedFrameRateOf, LTX_GENERATION_CONSTRAINTS } from "../../shell/generationConstraints";
 import type { GenerationConstraints } from "../../shell/generationConstraints";
 import { deriveGenerationParams } from "../../timeline/deriveGenerationParams";
@@ -138,6 +140,8 @@ export interface UseRetakeFormDeps {
    * `AppShell` — same "caller owns the state" shape Create/Chain take it in.
    * Omitted keeps `accelerationRequestFields` sending nothing at all. */
   acceleration?: AccelerationSettings | undefined;
+  /** Dynamic Prompts settings owned by `AppShell`. */
+  dynamicPrompts?: DynamicPromptsSettings | undefined;
   /** §3-165: 読み込み中のベースモデルの engine family と SageAttention の可否
    * （`AppShell` 所有。`useChainForm` と同じ入力）。Stage-2 のクリップ長の
    * ドロップダウンのラベルに出す目安解像度の予算を、Chain と同じ配信テーブルから
@@ -328,7 +332,7 @@ export interface UseRetakeFormResult {
  *    そのまま持ち越される導線で、「素材の差し替え」ではない。
  */
 export function useRetakeForm(deps: UseRetakeFormDeps = {}): UseRetakeFormResult {
-  const { nativeBridge, initialIntent, acceleration, engineFamily, weightClass } = deps;
+  const { nativeBridge, initialIntent, acceleration, dynamicPrompts, engineFamily, weightClass } = deps;
   // §1-123: 読み込み中のベースモデルの規則。分岐は `h3`（`constraints.retake` の有無）の
   // 1 つに集める。格子・縦横の倍数・固定 fps・サンプリングは分岐せずに読む
   // （LTX の配信値も 8n+1・64・自由・null なので、読むだけで LTX の挙動のまま）。
@@ -750,11 +754,13 @@ export function useRetakeForm(deps: UseRetakeFormDeps = {}): UseRetakeFormResult
     // 手打ちされた場合もクライアントでは止めず、バックエンドの既存 422
     // （`LORA_REQUIRES_REFERENCE`）に委ねる —— ここにだけ別のゲートを増やすと、
     // 「どのタブで何が弾かれるか」の規則が増える。
-    const { strippedPrompt, loras: parsedLoras } = parseLoraPrompt(prompt);
+    const { strippedPrompt, loras: parsedLoras } = parseLoraPrompt(prompt, {
+      skipDynamicVariants: Boolean(dynamicPrompts?.enabled),
+    });
     // §1-123: LoRA の強度が 1 本だけのエンジンでは音声の強度を落とす（Chained と同じ）。
     const loras = loraAudioHidden ? omitLoraAudioStrength(parsedLoras) : parsedLoras;
     return {
-      prompt: strippedPrompt.trim(),
+      prompt: strippedPrompt,
       // タグが 1 つも無ければキーごと省く（Chain の `buildRequest` と同じ作法）。
       ...(loras.length > 0 ? { loras } : {}),
       width,
@@ -792,6 +798,7 @@ export function useRetakeForm(deps: UseRetakeFormDeps = {}): UseRetakeFormResult
       // §1-27 (2026-09-05): `{}` (no keys) unless the user moved off the
       // server default, keeping this request byte-identical to before.
       ...accelerationRequestFields(acceleration),
+      ...dynamicPromptsRequestFields(dynamicPrompts),
     };
   }, [
     prompt,
@@ -806,6 +813,7 @@ export function useRetakeForm(deps: UseRetakeFormDeps = {}): UseRetakeFormResult
     source.state.id,
     regenerateAudio,
     acceleration,
+    dynamicPrompts,
     h3,
     loraAudioHidden,
     sampling,

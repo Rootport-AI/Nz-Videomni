@@ -12,6 +12,8 @@ import { OUTPAINT_LORA_NAME } from "../../lora/controlLoras";
 import { omitLoraAudioStrength, parseLoraPrompt } from "../../lora/loraTags";
 import { ACCELERATION_DEFAULTS, accelerationRequestFields } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import { dynamicPromptsRequestFields } from "../../shell/dynamicPromptsSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import { comfortFramesForBudget, resolveSequenceRowsBudget } from "../../shell/comfortTable";
 import type { GenerationConstraints } from "../../shell/generationConstraints";
 import { H3_NO_CONDITIONING, h3ComfortFrames, h3SequenceRows } from "../../shell/h3SequenceRows";
@@ -125,6 +127,8 @@ export interface UseInpaintFormDeps {
   quantClass?: TransformerQuantClass | null | undefined;
   /** Settings の共有加速設定。Create/Chain/Retake と同じ「呼び手が状態を持つ」形。 */
   acceleration?: AccelerationSettings | undefined;
+  /** Dynamic Prompts settings owned by `AppShell`. */
+  dynamicPrompts?: DynamicPromptsSettings | undefined;
   /**
    * 生成要求を送っている最中か（`EditScreen` の `useGenerationSubmit`）。
    *
@@ -299,7 +303,7 @@ export interface UseInpaintFormResult {
  *    描画→アップロード→送信を一続きで行う。マスク動画は利用者に見せない（D7）。
  */
 export function useInpaintForm(deps: UseInpaintFormDeps = {}): UseInpaintFormResult {
-  const { nativeBridge, engineFamily, quantClass, acceleration } = deps;
+  const { nativeBridge, engineFamily, quantClass, acceleration, dynamicPrompts } = deps;
   const submitting = deps.submitting ?? false;
   const config = deps.config ?? FALLBACK_APP_CONFIG;
   const prompt = deps.prompt ?? "";
@@ -715,7 +719,9 @@ export function useInpaintForm(deps: UseInpaintFormDeps = {}): UseInpaintFormRes
       // プロンプトの `<lora:…>` タグは他タブとまったく同じ扱い: 同じパーサで
       // 指示文と `loras[]` に分け、両方を送る。空欄は正当な使い方なので、
       // ここでは何も足さない。
-      const { strippedPrompt, loras } = parseLoraPrompt(prompt);
+      const { strippedPrompt, loras } = parseLoraPrompt(prompt, {
+        skipDynamicVariants: Boolean(dynamicPrompts?.enabled),
+      });
       if (h3) {
         // 台帳 §1-124: H3 の形（`useOutpaintForm` の H3 と同じ系統）。元動画は
         // `inpaint.source_video_id` で送り、`reference_video_id` と `in-outpainting` の
@@ -724,7 +730,7 @@ export function useInpaintForm(deps: UseInpaintFormDeps = {}): UseInpaintFormRes
         // `window_start_sec` は LTX と同じく送る（アプリが元動画をそこから切り出す）。
         const h3Loras = loraAudioHidden ? omitLoraAudioStrength(loras) : loras;
         return {
-          prompt: strippedPrompt.trim(),
+          prompt: strippedPrompt,
           ...(h3Loras.length > 0 ? { loras: h3Loras } : {}),
           // 元の実寸を 32 の倍数へ切り上げたキャンバス。
           width: canvasWidth,
@@ -743,10 +749,11 @@ export function useInpaintForm(deps: UseInpaintFormDeps = {}): UseInpaintFormRes
             blend_dilation_stage1: blendStage1,
           },
           ...accelerationRequestFields(acceleration),
+          ...dynamicPromptsRequestFields(dynamicPrompts),
         };
       }
       return {
-        prompt: strippedPrompt.trim(),
+        prompt: strippedPrompt,
         // 送るのは**キャンバス**（素材寸を 128 の倍数へ切り上げたもの）。余白は
         // サーバーが素材の実寸から導出する（正本＝素材ファイルの実寸 1 つ）。
         width: canvasWidth,
@@ -768,6 +775,7 @@ export function useInpaintForm(deps: UseInpaintFormDeps = {}): UseInpaintFormRes
         },
         // 既定から動かしていなければキーごと出ない（リクエストは従来と同形）。
         ...accelerationRequestFields(acceleration),
+        ...dynamicPromptsRequestFields(dynamicPrompts),
       };
     },
     [
@@ -782,6 +790,7 @@ export function useInpaintForm(deps: UseInpaintFormDeps = {}): UseInpaintFormRes
       blendStage2,
       targetVideoId,
       acceleration,
+      dynamicPrompts,
       h3,
       loraAudioHidden,
       sampling,

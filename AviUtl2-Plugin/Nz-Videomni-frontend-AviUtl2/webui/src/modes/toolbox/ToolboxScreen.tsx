@@ -1,13 +1,18 @@
 import type { NativeBridge } from "../../bridge";
+import { DYNAMIC_PROMPTS_DEFAULTS } from "../../shell/dynamicPromptsSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import type { LostBehavior, ObjectTrackingSettings } from "../../shell/objectTrackingSettings";
 import type { TimelineSelection } from "../../timeline/menuSelection";
 import { useState } from "react";
 import { ObjectTrackingSection } from "./ObjectTrackingSection";
 import { Mp4InfoSection } from "./Mp4InfoSection";
+import { PromptsSection } from "./PromptsSection";
 import { ToolboxSubTabs } from "./ToolboxSubTabs";
 import type { ToolboxSubMode } from "./ToolboxSubTabs";
 import type { ObjectTrackRequest } from "./useObjectTracking";
 import "./ToolboxScreen.css";
+
+const noopBool = () => {};
 
 /**
  * The Toolbox mode screen (§3-54, 2026-09-11). Until this day the Toolbox tab
@@ -63,6 +68,12 @@ export interface ToolboxScreenProps {
    * through: this screen decides nothing about it, and the section below calls
    * it only after it has read the selection and found a single 部分フィルタ. */
   onStartTracking: (selection: TimelineSelection) => void;
+  /** Dynamic Prompts settings owned by `AppShell`. Optional so existing tests
+   * that mount `ToolboxScreen` directly keep working without extra boilerplate. */
+  dynamicPrompts?: DynamicPromptsSettings | undefined;
+  onDynamicPromptsEnabledChange?: ((value: boolean) => void) | undefined;
+  onDynamicPromptsLinkSeedChange?: ((value: boolean) => void) | undefined;
+  onDynamicPromptsWriteTemplateChange?: ((value: boolean) => void) | undefined;
 }
 
 export function ToolboxScreen({
@@ -79,6 +90,10 @@ export function ToolboxScreen({
   onKeyframeStrideChange,
   onRunningChange,
   onStartTracking,
+  dynamicPrompts = DYNAMIC_PROMPTS_DEFAULTS,
+  onDynamicPromptsEnabledChange = noopBool,
+  onDynamicPromptsLinkSeedChange = noopBool,
+  onDynamicPromptsWriteTemplateChange = noopBool,
 }: ToolboxScreenProps) {
   const [subMode, setSubMode] = useState<ToolboxSubMode>("tracking");
   return (
@@ -103,6 +118,14 @@ export function ToolboxScreen({
       </div>
       <div className="toolbox-subpanel" hidden={subMode !== "mp4info"}>
         <Mp4InfoSection nativeBridge={nativeBridge} />
+      </div>
+      <div className="toolbox-subpanel" hidden={subMode !== "prompts"}>
+        <PromptsSection
+          settings={dynamicPrompts}
+          onEnabledChange={onDynamicPromptsEnabledChange}
+          onLinkSeedChange={onDynamicPromptsLinkSeedChange}
+          onWriteTemplateToMetadataChange={onDynamicPromptsWriteTemplateChange}
+        />
       </div>
     </div>
   );

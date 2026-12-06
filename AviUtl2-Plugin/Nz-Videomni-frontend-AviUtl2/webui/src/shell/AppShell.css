@@ -106,6 +106,23 @@
   color: var(--danger);
 }
 
+.prompt-field-head-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.prompt-field-head-right > .token-counter {
+  margin-left: 0;
+}
+
+.prompt-dynamic-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
 /* NAG (2026-07-28): the shared Negative Prompt accordion — a plain flex
  * sibling in `.app-shell`'s column (not a `.prompt-bar` descendant), so it
  * needs its own horizontal margin to line up with `.prompt-bar`'s own

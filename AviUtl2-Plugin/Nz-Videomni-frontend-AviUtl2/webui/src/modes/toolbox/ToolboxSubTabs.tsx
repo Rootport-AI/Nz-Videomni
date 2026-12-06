@@ -2,7 +2,7 @@ import { useStrings } from "../../i18n/LanguageContext";
 
 /** The Toolbox tab's sub-modes (§3-164, 2026-09-24). Exported because
  * `ToolboxScreen` owns the selection state. */
-export type ToolboxSubMode = "tracking" | "mp4info";
+export type ToolboxSubMode = "tracking" | "mp4info" | "prompts";
 
 export interface ToolboxSubTabsProps {
   mode: ToolboxSubMode;
@@ -22,6 +22,7 @@ export function ToolboxSubTabs({ mode, onChange }: ToolboxSubTabsProps) {
   const tabs: ReadonlyArray<{ id: ToolboxSubMode; label: string }> = [
     { id: "tracking", label: strings.toolbox.subTabs.tracking },
     { id: "mp4info", label: strings.toolbox.subTabs.mp4info },
+    { id: "prompts", label: strings.toolbox.subTabs.prompts },
   ];
 
   return (

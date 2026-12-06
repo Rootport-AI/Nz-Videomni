@@ -603,6 +603,7 @@ export const en = {
   promptBar: {
     label: "Prompt",
     placeholder: "Describe the video you want to generate…",
+    dynamicBadge: "Dynamic",
   },
   /** NAG (Normalized Attention Guidance, 2026-07-28): the shared negative-
    * prompt accordion rendered once below the prompt bar, outside any tab —
@@ -2201,6 +2202,26 @@ export const en = {
       ariaLabel: "Toolbox tools",
       tracking: "Tracking",
       mp4info: "mp4 info",
+      prompts: "Prompts",
+    },
+    prompts: {
+      heading: "Dynamic prompts",
+      toggleAriaLabel: "Dynamic prompts",
+      off: "Off",
+      on: "On",
+      linkSeedLabel: "Link to generation seed",
+      linkSeedHint:
+        "When on, the same generation seed reproduces the same prompt expansion. When off, each run expands independently even with a fixed seed.",
+      writeTemplateLabel: "Also record the original prompt in metadata",
+      writeTemplateHint:
+        "Records the pre-expansion template alongside the expanded prompt in metadata.json and mp4 metadata.",
+      guideHeading: "Wildcards & basic syntax",
+      wildcardsNote:
+        "Place .txt or .yaml files under the wildcards/ folder in the backend repository root (subfolders supported; saved edits apply immediately without reloading).",
+      syntaxNote:
+        "Syntax: {a|b|c} inline choice, {2::red|0.5::blue} weights, {2$$ and $$a|b|c} multi-pick, __name__ or __folder/name__ wildcards, # comments, \\{ \\} \\| \\\\ \\# \\_ escapes.",
+      tokenCounterNote:
+        "Note: the prompt token counter counts the pre-expansion text before wildcards and choices are resolved.",
     },
     /** §3-164 (2026-09-24): the "mp4 info" sub-tab — reads the generation
      * conditions a generated mp4 carries in its `comment` tag (the same JSON
@@ -3152,6 +3173,7 @@ export const ja: Strings = {
   promptBar: {
     label: "プロンプト",
     placeholder: "生成したい映像を文章で説明してください…",
+    dynamicBadge: "Dynamic",
   },
   nag: {
     heading: "ネガティブプロンプト",
@@ -4060,6 +4082,26 @@ export const ja: Strings = {
       ariaLabel: "Toolboxの道具",
       tracking: "Tracking",
       mp4info: "mp4 info",
+      prompts: "Prompts",
+    },
+    prompts: {
+      heading: "Dynamic prompts",
+      toggleAriaLabel: "Dynamic prompts",
+      off: "Off",
+      on: "On",
+      linkSeedLabel: "シード連動",
+      linkSeedHint:
+        "オンにすると同じシードで同じ展開結果を再現します。オフのときはシード固定でも生成ごとに別の展開になります。",
+      writeTemplateLabel: "メタデータに元のプロンプトも記録",
+      writeTemplateHint:
+        "展開後のプロンプトとあわせて、展開前のテンプレートも metadata.json と mp4 メタデータに記録します。",
+      guideHeading: "ワイルドカードと基本記法",
+      wildcardsNote:
+        "バックエンド直下の wildcards/ フォルダに .txt / .yaml ファイルを配置します（サブフォルダ対応・保存するだけでリロード不要で即反映されます）。",
+      syntaxNote:
+        "基本記法: {a|b|c} 選択、{2::red|0.5::blue} 重み、{2$$ and $$a|b|c} 複数選択、__name__ / __folder/name__ ワイルドカード、# コメント、\\{ \\} \\| \\\\ \\# \\_ エスケープ。",
+      tokenCounterNote:
+        "※プロンプト欄のトークン数は展開前の文字を基準にカウントされます（ワイルドカードや選択肢を展開した後のトークン数とは異なります）。",
     },
     mp4info: {
       heading: "mp4 info",

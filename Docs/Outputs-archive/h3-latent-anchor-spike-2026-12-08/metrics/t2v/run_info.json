@@ -1,0 +1,157 @@
+{
+ "name": "t2v",
+ "clip_frames": [
+  243,
+  243,
+  243,
+  243,
+  243,
+  243
+ ],
+ "regions": [
+  [
+   0,
+   243
+  ],
+  [
+   243,
+   464
+  ],
+  [
+   464,
+   685
+  ],
+  [
+   685,
+   906
+  ],
+  [
+   906,
+   1127
+  ],
+  [
+   1127,
+   1348
+  ]
+ ],
+ "seams_px": [
+  242,
+  463,
+  684,
+  905,
+  1126
+ ],
+ "new_starts": [
+  243,
+  464,
+  685,
+  906,
+  1127
+ ],
+ "videos": {
+  "t2v_k0": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\runs\\t2v_k0\\output.mp4",
+   "width": 896,
+   "height": 1152,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 200.6,
+   "seconds_audio": 0.7
+  },
+  "t2v_k1": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\runs\\t2v_k1\\output.mp4",
+   "width": 896,
+   "height": 1152,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 195.2,
+   "seconds_audio": 0.5
+  }
+ },
+ "latents": [
+  "t2v_k0=outputs\\h3-latent-anchor-spike-2026-12-08/runs/t2v_k0",
+  "t2v_k1=outputs\\h3-latent-anchor-spike-2026-12-08/runs/t2v_k1"
+ ],
+ "seconds": 400.9,
+ "peak_rss_mib": 683.8,
+ "written_at": "2026-12-09T20:26:36+0900",
+ "max_frames": null,
+ "runs": [
+  {
+   "label": "t2v_k0",
+   "dir": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\Docs\\Outputs-archive\\h3-latent-anchor-spike-2026-12-08\\runs\\t2v_k0",
+   "mode": "none",
+   "k": 0.0,
+   "seed": 831197871,
+   "error": null,
+   "clip0_latents_sha256": {
+    "video": "aa0c90cdc295c23f6e2fe2f1b0e822925ff1fbb7be875be2de8d67ed538491c9",
+    "audio": "0347f4edb418edf08461649c831416e5943bf61a051381510b4eea5c559112df"
+   },
+   "clip0_conditioning_sha256": {
+    "positive": "2afaf1d2e8aa573761d78c5b20b96c7d1968242fbb0aba89acd40f20de487f81",
+    "tags": "1ba3f0cd46e5a90512e901ce94c0e58ddd0c5e8b2d5e1269abca28c7d975c2ef"
+   },
+   "clamp_hits": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "label": "t2v_k1",
+   "dir": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\Docs\\Outputs-archive\\h3-latent-anchor-spike-2026-12-08\\runs\\t2v_k1",
+   "mode": "a",
+   "k": 1.0,
+   "seed": 831197871,
+   "error": null,
+   "clip0_latents_sha256": {
+    "video": "aa0c90cdc295c23f6e2fe2f1b0e822925ff1fbb7be875be2de8d67ed538491c9",
+    "audio": "0347f4edb418edf08461649c831416e5943bf61a051381510b4eea5c559112df"
+   },
+   "clip0_conditioning_sha256": {
+    "positive": "2afaf1d2e8aa573761d78c5b20b96c7d1968242fbb0aba89acd40f20de487f81",
+    "tags": "1ba3f0cd46e5a90512e901ce94c0e58ddd0c5e8b2d5e1269abca28c7d975c2ef"
+   },
+   "clamp_hits": [
+    null,
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     3,
+     0
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     0,
+     1
+    ]
+   ]
+  }
+ ],
+ "runs_clip0_compare": [
+  {
+   "a": "t2v_k0",
+   "b": "t2v_k1",
+   "latents_video": true,
+   "latents_audio": true,
+   "conditioning_positive": true,
+   "conditioning_tags": true,
+   "all_match": true
+  }
+ ]
+}

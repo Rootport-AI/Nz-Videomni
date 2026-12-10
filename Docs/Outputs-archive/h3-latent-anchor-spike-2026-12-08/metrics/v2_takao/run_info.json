@@ -1,0 +1,199 @@
+{
+ "name": "v2_takao",
+ "clip_frames": [
+  243,
+  243,
+  243,
+  243,
+  243,
+  243
+ ],
+ "regions": [
+  [
+   0,
+   243
+  ],
+  [
+   243,
+   464
+  ],
+  [
+   464,
+   685
+  ],
+  [
+   685,
+   906
+  ],
+  [
+   906,
+   1127
+  ],
+  [
+   1127,
+   1348
+  ]
+ ],
+ "seams_px": [
+  242,
+  463,
+  684,
+  905,
+  1126
+ ],
+ "new_starts": [
+  243,
+  464,
+  685,
+  906,
+  1127
+ ],
+ "videos": {
+  "v2_takao_k0": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\runs\\v2_takao_k0\\output.mp4",
+   "width": 896,
+   "height": 1152,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 194.7,
+   "seconds_audio": 0.6
+  },
+  "v2_takao_k1": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\runs\\v2_takao_k1\\output.mp4",
+   "width": 896,
+   "height": 1152,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 195.3,
+   "seconds_audio": 0.5
+  }
+ },
+ "latents": [
+  "v2_takao_k0=outputs\\h3-latent-anchor-spike-2026-12-08/runs/v2_takao_k0",
+  "v2_takao_k1=outputs\\h3-latent-anchor-spike-2026-12-08/runs/v2_takao_k1"
+ ],
+ "seconds": 394.5,
+ "peak_rss_mib": 683.4,
+ "written_at": "2026-12-09T20:40:01+0900",
+ "max_frames": null,
+ "runs": [
+  {
+   "label": "hr_s200_k0",
+   "dir": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\Docs\\Outputs-archive\\h3-latent-anchor-spike-2026-12-08\\runs\\hr_s200_k0",
+   "mode": "none",
+   "k": 0.0,
+   "seed": 831198071,
+   "error": null,
+   "clip0_latents_sha256": {
+    "video": "d3d67d837cac0efef1e4ffd0add9e2252291d92f1979a1ed0a337554684d3ec9",
+    "audio": "0d8fb4b3e9127e2c1f4f226a9a0703949d22f79d8d1c44c5fb703e3fe353bd73"
+   },
+   "clip0_conditioning_sha256": {
+    "positive": "59b695f5dc7911a4d78ab92eb23cd1c67e8fc15b1d2bd6d9a68ad540248b80e9",
+    "tags": "55d039488519f68d22dcce0f1fd2c2a205d4712bd84019b9cfbd4637331f2a30"
+   },
+   "clamp_hits": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "label": "v2_takao_k0",
+   "dir": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\Docs\\Outputs-archive\\h3-latent-anchor-spike-2026-12-08\\runs\\v2_takao_k0",
+   "mode": "none",
+   "k": 0.0,
+   "seed": 831198071,
+   "error": null,
+   "clip0_latents_sha256": {
+    "video": "d3d67d837cac0efef1e4ffd0add9e2252291d92f1979a1ed0a337554684d3ec9",
+    "audio": "0d8fb4b3e9127e2c1f4f226a9a0703949d22f79d8d1c44c5fb703e3fe353bd73"
+   },
+   "clip0_conditioning_sha256": {
+    "positive": "59b695f5dc7911a4d78ab92eb23cd1c67e8fc15b1d2bd6d9a68ad540248b80e9",
+    "tags": "55d039488519f68d22dcce0f1fd2c2a205d4712bd84019b9cfbd4637331f2a30"
+   },
+   "clamp_hits": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "label": "v2_takao_k1",
+   "dir": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\Docs\\Outputs-archive\\h3-latent-anchor-spike-2026-12-08\\runs\\v2_takao_k1",
+   "mode": "a",
+   "k": 1.0,
+   "seed": 831198071,
+   "error": null,
+   "clip0_latents_sha256": {
+    "video": "d3d67d837cac0efef1e4ffd0add9e2252291d92f1979a1ed0a337554684d3ec9",
+    "audio": "0d8fb4b3e9127e2c1f4f226a9a0703949d22f79d8d1c44c5fb703e3fe353bd73"
+   },
+   "clip0_conditioning_sha256": {
+    "positive": "59b695f5dc7911a4d78ab92eb23cd1c67e8fc15b1d2bd6d9a68ad540248b80e9",
+    "tags": "55d039488519f68d22dcce0f1fd2c2a205d4712bd84019b9cfbd4637331f2a30"
+   },
+   "clamp_hits": [
+    null,
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  }
+ ],
+ "runs_clip0_compare": [
+  {
+   "a": "hr_s200_k0",
+   "b": "v2_takao_k0",
+   "latents_video": true,
+   "latents_audio": true,
+   "conditioning_positive": true,
+   "conditioning_tags": true,
+   "all_match": true
+  },
+  {
+   "a": "hr_s200_k0",
+   "b": "v2_takao_k1",
+   "latents_video": true,
+   "latents_audio": true,
+   "conditioning_positive": true,
+   "conditioning_tags": true,
+   "all_match": true
+  },
+  {
+   "a": "v2_takao_k0",
+   "b": "v2_takao_k1",
+   "latents_video": true,
+   "latents_audio": true,
+   "conditioning_positive": true,
+   "conditioning_tags": true,
+   "all_match": true
+  }
+ ]
+}

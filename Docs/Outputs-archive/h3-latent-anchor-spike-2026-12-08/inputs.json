@@ -1,0 +1,77 @@
+{
+ "baseline_job": "5778d4e9-f350-47f7-8bcf-5c601b5bf932",
+ "references": [
+  {
+   "clip": 0,
+   "slot": 1,
+   "id": "6cfa0c92-4746-431b-80ef-03e970042a4b",
+   "source": "uploads\\6cfa0c92-4746-431b-80ef-03e970042a4b\\input.png",
+   "copy": "outputs\\h3-latent-anchor-spike-2026-12-08\\inputs\\6cfa0c92-4746-431b-80ef-03e970042a4b\\input.png",
+   "sha256_source": "088dc5b258c26199d13e3af93b80d215fc6987776dee92a1218ad813e47a61e4",
+   "sha256_copy": "088dc5b258c26199d13e3af93b80d215fc6987776dee92a1218ad813e47a61e4",
+   "bytes": 2550895
+  },
+  {
+   "clip": 1,
+   "slot": 1,
+   "id": "0cf12df6-59f4-417b-a340-c125ad3e73aa",
+   "source": "uploads\\0cf12df6-59f4-417b-a340-c125ad3e73aa\\input.png",
+   "copy": "outputs\\h3-latent-anchor-spike-2026-12-08\\inputs\\0cf12df6-59f4-417b-a340-c125ad3e73aa\\input.png",
+   "sha256_source": "088dc5b258c26199d13e3af93b80d215fc6987776dee92a1218ad813e47a61e4",
+   "sha256_copy": "088dc5b258c26199d13e3af93b80d215fc6987776dee92a1218ad813e47a61e4",
+   "bytes": 2550895
+  },
+  {
+   "clip": 2,
+   "slot": 1,
+   "id": "987d0b33-989c-427a-9d47-0fd0eea0bd47",
+   "source": "uploads\\987d0b33-989c-427a-9d47-0fd0eea0bd47\\input.png",
+   "copy": "outputs\\h3-latent-anchor-spike-2026-12-08\\inputs\\987d0b33-989c-427a-9d47-0fd0eea0bd47\\input.png",
+   "sha256_source": "088dc5b258c26199d13e3af93b80d215fc6987776dee92a1218ad813e47a61e4",
+   "sha256_copy": "088dc5b258c26199d13e3af93b80d215fc6987776dee92a1218ad813e47a61e4",
+   "bytes": 2550895
+  },
+  {
+   "clip": 3,
+   "slot": 1,
+   "id": "eb4e68e5-b978-49cb-97b6-17ac75eca19c",
+   "source": "uploads\\eb4e68e5-b978-49cb-97b6-17ac75eca19c\\input.png",
+   "copy": "outputs\\h3-latent-anchor-spike-2026-12-08\\inputs\\eb4e68e5-b978-49cb-97b6-17ac75eca19c\\input.png",
+   "sha256_source": "088dc5b258c26199d13e3af93b80d215fc6987776dee92a1218ad813e47a61e4",
+   "sha256_copy": "088dc5b258c26199d13e3af93b80d215fc6987776dee92a1218ad813e47a61e4",
+   "bytes": 2550895
+  },
+  {
+   "clip": 4,
+   "slot": 1,
+   "id": "6607516f-701d-4533-a5a6-1c377e7a94bd",
+   "source": "uploads\\6607516f-701d-4533-a5a6-1c377e7a94bd\\input.png",
+   "copy": "outputs\\h3-latent-anchor-spike-2026-12-08\\inputs\\6607516f-701d-4533-a5a6-1c377e7a94bd\\input.png",
+   "sha256_source": "088dc5b258c26199d13e3af93b80d215fc6987776dee92a1218ad813e47a61e4",
+   "sha256_copy": "088dc5b258c26199d13e3af93b80d215fc6987776dee92a1218ad813e47a61e4",
+   "bytes": 2550895
+  },
+  {
+   "clip": 5,
+   "slot": 1,
+   "id": "757ace04-1b1f-468e-9508-29bfc35f0a9f",
+   "source": "uploads\\757ace04-1b1f-468e-9508-29bfc35f0a9f\\input.png",
+   "copy": "outputs\\h3-latent-anchor-spike-2026-12-08\\inputs\\757ace04-1b1f-468e-9508-29bfc35f0a9f\\input.png",
+   "sha256_source": "088dc5b258c26199d13e3af93b80d215fc6987776dee92a1218ad813e47a61e4",
+   "sha256_copy": "088dc5b258c26199d13e3af93b80d215fc6987776dee92a1218ad813e47a61e4",
+   "bytes": 2550895
+  }
+ ],
+ "distinct_sha256": [
+  "088dc5b258c26199d13e3af93b80d215fc6987776dee92a1218ad813e47a61e4"
+ ],
+ "all_copies_equal_sources": true,
+ "original_png": {
+  "path": "uploads\\H3-latent-anchor-spike\\11-高雄軍服_(00002-5020647.png",
+  "exists": true,
+  "sha256": "e3b059802df04e911b9e8fe35ad43c3750e5d8182614414e659419d409da217d",
+  "bytes": 2875637,
+  "equals_upload": false
+ },
+ "written_at": "2026-12-08T01:04:19+0900"
+}

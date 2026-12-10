@@ -1,0 +1,11 @@
+{
+ "shared": "integrated_multimodal_description: [Shot 1] Live-action, cinematic, a full-body shot from a stationary camera, with her centered in the frame. The camera holds a static shot throughout. A young Japanese woman in her early twenties (S1) stands in the center of a plain, calm room, gazing quietly at the unseen viewer. She has very long, straight, glossy black hair, with blunt bangs and a high ponytail tied with a large white ribbon bow. She has golden-brown eyes, fair skin and soft pink lips. She wears a white double-breasted military-style jacket with a stand-up collar, gold buttons, gold shoulder epaulettes, gold braid and gold-striped cuffs, a short white pleated skirt, white gloves, sheer black pantyhose and black leather loafers. The room has smooth pale sage-green walls and a plain light-gray floor, with soft, even, diffuse daylight and no visible lamps or windows. She is silent and quiet. At 00:02.000, maintaining her standing posture, she shifts her center of gravity slightly while remaining in the same spot. She is silent and quiet.",
+ "clips": [
+  "At 00:04.000, she moves her arm. She (S1) says: <d>[Japanese]こんにちは。</d>\n\noverall_soundscape: The only sounds to be heard are the girl's breathing and voice.\n\nnon_diegetic_music: N/A",
+  "At 00:04.000, she moves her arm. She (S1) says: <d>[Japanese]見えてますか？</d>\n\noverall_soundscape: The only sounds to be heard are the girl's breathing and voice.\n\nnon_diegetic_music: N/A",
+  "At 00:04.000, she moves her arm. She (S1) says: <d>[Japanese]嫌いです。</d>\n\noverall_soundscape: The only sounds to be heard are the girl's breathing and voice.\n\nnon_diegetic_music: N/A",
+  "At 00:04.000, she moves her arm. She (S1) says: <d>[Japanese]でも、本当は…。</d>\n\noverall_soundscape: The only sounds to be heard are the girl's breathing and voice.\n\nnon_diegetic_music: N/A",
+  "At 00:04.000, she moves her arm. She (S1) says: <d>[Japanese]大好きです。</d>\n\noverall_soundscape: The only sounds to be heard are the girl's breathing and voice.\n\nnon_diegetic_music: N/A",
+  "At 00:04.000, she moves her arm. She (S1) says: <d>[Japanese]よろしくお願いします。</d>\n\noverall_soundscape: The only sounds to be heard are the girl's breathing and voice.\n\nnon_diegetic_music: N/A"
+ ]
+}

@@ -1,0 +1,138 @@
+{
+ "name": "hr_s100",
+ "clip_frames": [
+  243,
+  243,
+  243,
+  243,
+  243,
+  243
+ ],
+ "regions": [
+  [
+   0,
+   243
+  ],
+  [
+   243,
+   464
+  ],
+  [
+   464,
+   685
+  ],
+  [
+   685,
+   906
+  ],
+  [
+   906,
+   1127
+  ],
+  [
+   1127,
+   1348
+  ]
+ ],
+ "seams_px": [
+  242,
+  463,
+  684,
+  905,
+  1126
+ ],
+ "new_starts": [
+  243,
+  464,
+  685,
+  906,
+  1127
+ ],
+ "videos": {
+  "hr_s100_k0": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\runs\\hr_s100_k0\\output.mp4",
+   "width": 896,
+   "height": 1152,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 204.4,
+   "seconds_audio": 0.6
+  },
+  "hr_s100_k1": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\runs\\hr_s100_k1\\output.mp4",
+   "width": 896,
+   "height": 1152,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 203.8,
+   "seconds_audio": 0.5
+  }
+ },
+ "latents": [
+  "hr_s100_k0=outputs\\h3-latent-anchor-spike-2026-12-08/runs/hr_s100_k0",
+  "hr_s100_k1=outputs\\h3-latent-anchor-spike-2026-12-08/runs/hr_s100_k1"
+ ],
+ "seconds": 412.6,
+ "peak_rss_mib": 683.7,
+ "written_at": "2026-12-08T19:45:12+0900",
+ "max_frames": null,
+ "runs": [
+  {
+   "label": "hr_s100_k0",
+   "dir": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\Docs\\Outputs-archive\\h3-latent-anchor-spike-2026-12-08\\runs\\hr_s100_k0",
+   "mode": "none",
+   "k": 0.0,
+   "seed": 831197971,
+   "error": null,
+   "clip0_latents_sha256": {
+    "video": "b054d167ada4e3c5d1f887aaa277960b60592a06e65d16b5df480d85a1074e7a",
+    "audio": "933a4fec41e1a336787a3f7dff388c9c05cba99f54718f793e9167c544196aff"
+   },
+   "clamp_hits": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "label": "hr_s100_k1",
+   "dir": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\Docs\\Outputs-archive\\h3-latent-anchor-spike-2026-12-08\\runs\\hr_s100_k1",
+   "mode": "a",
+   "k": 1.0,
+   "seed": 831197971,
+   "error": null,
+   "clip0_latents_sha256": {
+    "video": "b054d167ada4e3c5d1f887aaa277960b60592a06e65d16b5df480d85a1074e7a",
+    "audio": "933a4fec41e1a336787a3f7dff388c9c05cba99f54718f793e9167c544196aff"
+   },
+   "clamp_hits": [
+    null,
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  }
+ ]
+}

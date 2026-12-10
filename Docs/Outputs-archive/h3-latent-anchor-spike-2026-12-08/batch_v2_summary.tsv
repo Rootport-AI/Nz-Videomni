@@ -1,0 +1,16 @@
+﻿tag	start	end	exit	note
+t2v_k0	2026-12-09T13:06:26+09:00	2026-12-09T13:52:06+09:00	0	--prompts-json Docs/Outputs-archive/h3-latent-anchor-spike-2026-12-08/prompts_t2v.json --no-reference
+v2_marine_k0	2026-12-09T13:52:06+09:00	2026-12-09T14:41:24+09:00	0	reference=16-宝鍾マリン_00379-2097674512.png; --begins-only-clip0
+t2v_k1	2026-12-09T14:41:24+09:00	2026-12-09T15:26:41+09:00	0	--prompts-json Docs/Outputs-archive/h3-latent-anchor-spike-2026-12-08/prompts_t2v.json --no-reference
+v2_marine_k1	2026-12-09T15:26:42+09:00	2026-12-09T16:15:33+09:00	0	reference=16-宝鍾マリン_00379-2097674512.png; --begins-only-clip0
+v2_takao_k0	2026-12-09T16:15:33+09:00	2026-12-09T17:04:29+09:00	0	--begins-only-clip0
+v2_takao_k1	2026-12-09T17:04:29+09:00	2026-12-09T17:53:23+09:00	0	--begins-only-clip0
+v2_atago_k0	2026-12-09T17:53:23+09:00	2026-12-09T18:42:08+09:00	0	reference=00-愛宕制服_00012-1531648481.png; --begins-only-clip0
+v2_atago_k1	2026-12-09T18:42:08+09:00	2026-12-09T19:30:54+09:00	0	reference=00-愛宕制服_00012-1531648481.png; --begins-only-clip0
+v2_marine_nophrase_k0	2026-12-09T19:30:54+09:00	2026-12-09T20:19:55+09:00	0	reference=16-宝鍾マリン_00379-2097674512.png; --drop-begins-all
+metrics_t2v	2026-12-09T20:19:55+09:00	2026-12-09T20:26:37+09:00	0	metrics\t2v\summary.md (clip0 sha all match)
+metrics_v2_marine	2026-12-09T20:26:37+09:00	2026-12-09T20:33:26+09:00	0	metrics\v2_marine\summary.md (clip0 sha all match)
+metrics_v2_takao	2026-12-09T20:33:26+09:00	2026-12-09T20:40:01+09:00	0	metrics\v2_takao\summary.md (clip0 sha all match)
+metrics_v2_atago	2026-12-09T20:40:01+09:00	2026-12-09T20:46:38+09:00	0	metrics\v2_atago\summary.md (clip0 sha all match)
+headstats	2026-12-09T20:46:38+09:00	2026-12-09T20:46:41+09:00	0	metrics\headstats\summary.md
+ALL DONE	2026-12-09T20:46:41+09:00			

@@ -1,0 +1,137 @@
+[h3_worker] load: transformer_path OK (20970414464 bytes) S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\Weights\h3ErosMax_beta5_3178732_int8_TURBO_Hybrid.safetensors
+[h3_worker] load: text_encoder_path OK (27141342152 bytes) S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\TextEncoder\qwen3vl_32b_minimax_h3_int8_convrot.safetensors
+[h3_worker] load: video_vae_path OK (5207808496 bytes) S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\minimax_h3_video_vae_fp16.safetensors
+[h3_worker] load: audio_vae_path OK (605254808 bytes) S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\minimax_h3_audio_vae_fp32.safetensors
+[h3_worker] load: tokenizer_dir OK S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\TextEncoder\qwen3vl_tokenizer
+[h3_worker] WARNING the DiT file has 2 tensor(s) this engine does not know; they will be dropped: adaln_basis, adaln_mean
+[h3_worker] int8: qkv quantization shared across head groups (comfy-kitchen internals found)
+[h3_worker] LOAD_OK {"dit": {"prefix": "", "num_layers": 50, "hidden_size": 5376, "heads": 56, "adaln_grid": 1025, "adaln_rank": 8, "quant_layers": 200, "quant_layers_by_format": {"int8_tensorwise": 200}, "fp8_mode": null, "quant_specs": ["int8_tensorwise/convrot=True/g256"], "unknown": ["adaln_basis", "adaln_mean"]}, "text_encoder": {"num_layers": 50, "int8_layers": 350, "has_visual": true, "metadata": {"minimax_h3_te": {"num_hidden_layers": 50, "output": "unnormalized_hidden_after_layer_50"}}}, "video_vae_tensors": 562, "audio_vae_tensors": 917, "options": {"blocks_on_gpu": 8, "attention_backend": "sdpa", "block_swap_prefetch": true, "deterministic": true}, "quant_backends": {"triton": {"available": true, "disabled": true, "int8_linear": true, "w4a8_int8_linear": true, "quantize_per_tensor_fp8": true}, "eager": {"available": true, "disabled": true, "int8_linear": true, "w4a8_int8_linear": true, "quantize_per_tensor_fp8": true}, "cuda": {"available": true, "disabled": false, "int8_linear": true, "w4a8_int8_linear": true, "quantize_per_tensor_fp8": true}, "hip": {"available": false, "disabled": false, "int8_linear": false, "w4a8_int8_linear": false, "quantize_per_tensor_fp8": false}, "ascend": {"available": false, "disabled": false, "int8_linear": false, "w4a8_int8_linear": false, "quantize_per_tensor_fp8": false}}, "device": "cuda"}
+[h3_worker] spark_h3_available=True
+[h3_worker] generate_chain: seed=831197871 576x800 clips=[243, 243, 243, 243, 243, 243] steps=4 shift=12.0/3.0 attention=sage keep_resident=True keep_reference_latents=True keep_text_conditioning=True te_combined_read=True prefetch=True vram16=True loras=[] sol_vae=minimax_h3_sol_vae_int8_convrot.safetensors spark_h3=(topk_ratio=0.2, full_steps=1) neg=off -> S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\outputs\h3-latent-anchor-spike-2026-12-08\runs\s2_a_k1\output.mp4
+[h3_worker] chain: clip 1/6 seed=831197871 frames=243 no fixed head
+[h3_worker] progress encode 0/4 clip 1/6
+[h3_worker] engine_h3.text_encoder: H3 TE config: {'rope_type': 'default', 'rope_theta': 5000000.0, 'mrope_section': [24, 20, 20], 'mrope_interleaved': True, 'head_dim': 128, 'num_attention_heads': 64, 'num_key_value_heads': 8, 'num_hidden_layers': 50, 'attn_implementation': 'nz_h3_blocked_math'}
+[h3_worker] engine_h3.text_encoder: H3 TE built (weights are read during encode): {'num_layers_file': 50, 'num_layers_built': 50, 'int8_linears': 350, 'tensors_planned': 901, 'vision_tensors_in_file': 351, 'rope': {'rope_type': 'default', 'rope_theta': 5000000.0, 'mrope_section': [24, 20, 20], 'mrope_interleaved': True, 'head_dim': 128, 'num_attention_heads': 64, 'num_key_value_heads': 8, 'num_hidden_layers': 50, 'attn_implementation': 'nz_h3_blocked_math'}, 'extra_special_tokens': {'ids': {'<d>': 151669, '</d>': 151670, '<|cutoff|>': 151671, '<|lyrics_start|>': 151672, '<|lyrics_end|>': 151673, '<|caption_start|>': 151674, '<|caption_end|>': 151675}, 'added_here': False}, 'unbuffered_read': 'on', 'te_prefetch': 'on', 'seconds': 0.45}
+[h3_worker] progress encode 1/4 clip 1/6
+[h3_worker] engine_h3.text_encoder: H3 TE encode_many (direct read): {'items': 6, 'read_gib': 25.28, 'read_seconds': 4.21, 'layers_read': 50, 'prefetch_layers': 50, 'prefetch_wait_seconds': 1.31, 'prefetch_bg_read_seconds': 4.63, 'encode_seconds': 10.37, 'shared': [{'reference_rows': 464, 'items': [0, 1, 2, 3, 4, 5]}], 'not_shared': []}
+[h3_worker] progress encode 2/4 clip 1/6
+[h3_worker] progress encode 3/4 clip 1/6
+[h3_worker] encode: 711 text tokens (with 1 reference(s)) (conditioning cache: {'positive': 'miss'}) (combined read: 6 prompts)
+[h3_worker] engine_h3.sft_load: sft_load: skipped 444 tensor(s) of S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\minimax_h3_video_vae_fp16.safetensors (markers / unused)
+[h3_worker] engine_h3.sft_load: sft_load: 118 tensors, 0.34 GiB from S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\minimax_h3_video_vae_fp16.safetensors in 0.2s
+[h3_worker] progress encode 4/4 clip 1/6
+[h3_worker] engine_h3.sft_load: sft_load: skipped 2 tensor(s) of S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\Weights\h3ErosMax_beta5_3178732_int8_TURBO_Hybrid.safetensors (markers / unused)
+[h3_worker] engine_h3.sft_load: sft_load: 732 tensors, 19.53 GiB from S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\Weights\h3ErosMax_beta5_3178732_int8_TURBO_Hybrid.safetensors in 12.9s
+[h3_worker] denoise: 32 non-block tensors to cuda; 50 blocks stay on CPU
+[h3_worker] engine.transformer.block_swap_service: BlockSwap: installing on 50 blocks, keeping 4/50 on cuda
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch: pinned staging pool = 2 x 371.1 MB
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch ready: 50 blocks, 18554 MB of CPU masters, largest block 371.1 MB, window 4, arenas ring of 6 x 371.1 MB (held)
+[h3_worker] denoise: Spark-H3 topk_ratio=0.2 full_steps=1 sequence=34377 (min 12288) steps=4
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 1: 50 issued, 1 sync miss(es), 856.5 ms waiting on pinned slots
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 2: 50 issued, 1 sync miss(es), 12.8 ms waiting on pinned slots
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 3: 50 issued, 1 sync miss(es), 13.8 ms waiting on pinned slots
+[h3_worker] progress stage1_denoise 4/4 clip 1/6
+[h3_worker] denoise: Spark-H3 sparse evaluations 3/4 kernel calls 1050 reason=None
+[h3_worker] chain: clip 2/6 seed=831197872 frames=243 fixed head k=7 ka=37
+[h3_worker] progress encode 0/4 clip 2/6
+[h3_worker] progress encode 1/4 clip 2/6
+[h3_worker] progress encode 2/4 clip 2/6
+[h3_worker] progress encode 3/4 clip 2/6
+[h3_worker] encode: 714 text tokens (with 1 reference(s)) (conditioning cache: {'positive': 'miss'})
+[h3_worker] engine_h3.sft_load: sft_load: skipped 444 tensor(s) of S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\minimax_h3_video_vae_fp16.safetensors (markers / unused)
+[h3_worker] engine_h3.sft_load: sft_load: 118 tensors, 0.34 GiB from S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\minimax_h3_video_vae_fp16.safetensors in 0.6s
+[h3_worker] progress encode 4/4 clip 2/6
+[h3_worker] denoise: 32 non-block tensors to cuda; 50 blocks stay on CPU
+[h3_worker] engine.transformer.block_swap_service: BlockSwap: installing on 50 blocks, keeping 4/50 on cuda
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch ready: 50 blocks, 18554 MB of CPU masters, largest block 371.1 MB, window 4, arenas ring of 6 x 371.1 MB (held)
+[h3_worker] denoise: Spark-H3 topk_ratio=0.2 full_steps=1 sequence=34380 (min 12288) steps=4
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 1: 50 issued, 1 sync miss(es), 869.9 ms waiting on pinned slots
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 2: 50 issued, 1 sync miss(es), 11.2 ms waiting on pinned slots
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 3: 50 issued, 1 sync miss(es), 14.9 ms waiting on pinned slots
+[h3_worker] progress stage1_denoise 4/4 clip 2/6
+[h3_worker] denoise: Spark-H3 sparse evaluations 3/4 kernel calls 1050 reason=None
+[h3_worker] anchor: clip 1 frozen=7 mode=a gain_raw[min,max]=[0.9726, 1.0776] clamp_hits=0+0
+[h3_worker] chain: clip 3/6 seed=831197873 frames=243 fixed head k=7 ka=36
+[h3_worker] progress encode 0/4 clip 3/6
+[h3_worker] progress encode 1/4 clip 3/6
+[h3_worker] progress encode 2/4 clip 3/6
+[h3_worker] progress encode 3/4 clip 3/6
+[h3_worker] encode: 713 text tokens (with 1 reference(s)) (conditioning cache: {'positive': 'miss'})
+[h3_worker] engine_h3.sft_load: sft_load: skipped 444 tensor(s) of S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\minimax_h3_video_vae_fp16.safetensors (markers / unused)
+[h3_worker] engine_h3.sft_load: sft_load: 118 tensors, 0.34 GiB from S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\minimax_h3_video_vae_fp16.safetensors in 0.2s
+[h3_worker] progress encode 4/4 clip 3/6
+[h3_worker] denoise: 32 non-block tensors to cuda; 50 blocks stay on CPU
+[h3_worker] engine.transformer.block_swap_service: BlockSwap: installing on 50 blocks, keeping 4/50 on cuda
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch ready: 50 blocks, 18554 MB of CPU masters, largest block 371.1 MB, window 4, arenas ring of 6 x 371.1 MB (held)
+[h3_worker] denoise: Spark-H3 topk_ratio=0.2 full_steps=1 sequence=34379 (min 12288) steps=4
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 1: 50 issued, 1 sync miss(es), 863.7 ms waiting on pinned slots
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 2: 50 issued, 1 sync miss(es), 13.8 ms waiting on pinned slots
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 3: 50 issued, 1 sync miss(es), 13.2 ms waiting on pinned slots
+[h3_worker] progress stage1_denoise 4/4 clip 3/6
+[h3_worker] denoise: Spark-H3 sparse evaluations 3/4 kernel calls 1050 reason=None
+[h3_worker] anchor: clip 2 frozen=7 mode=a gain_raw[min,max]=[0.9512, 1.0629] clamp_hits=0+0
+[h3_worker] chain: clip 4/6 seed=831197874 frames=243 fixed head k=7 ka=37
+[h3_worker] progress encode 0/4 clip 4/6
+[h3_worker] progress encode 1/4 clip 4/6
+[h3_worker] progress encode 2/4 clip 4/6
+[h3_worker] progress encode 3/4 clip 4/6
+[h3_worker] encode: 715 text tokens (with 1 reference(s)) (conditioning cache: {'positive': 'miss'})
+[h3_worker] engine_h3.sft_load: sft_load: skipped 444 tensor(s) of S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\minimax_h3_video_vae_fp16.safetensors (markers / unused)
+[h3_worker] engine_h3.sft_load: sft_load: 118 tensors, 0.34 GiB from S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\minimax_h3_video_vae_fp16.safetensors in 0.1s
+[h3_worker] progress encode 4/4 clip 4/6
+[h3_worker] denoise: 32 non-block tensors to cuda; 50 blocks stay on CPU
+[h3_worker] engine.transformer.block_swap_service: BlockSwap: installing on 50 blocks, keeping 4/50 on cuda
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch ready: 50 blocks, 18554 MB of CPU masters, largest block 371.1 MB, window 4, arenas ring of 6 x 371.1 MB (held)
+[h3_worker] denoise: Spark-H3 topk_ratio=0.2 full_steps=1 sequence=34381 (min 12288) steps=4
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 1: 50 issued, 1 sync miss(es), 870.4 ms waiting on pinned slots
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 2: 50 issued, 1 sync miss(es), 10.5 ms waiting on pinned slots
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 3: 50 issued, 1 sync miss(es), 12.1 ms waiting on pinned slots
+[h3_worker] progress stage1_denoise 4/4 clip 4/6
+[h3_worker] denoise: Spark-H3 sparse evaluations 3/4 kernel calls 1050 reason=None
+[h3_worker] anchor: clip 3 frozen=7 mode=a gain_raw[min,max]=[0.9417, 1.0513] clamp_hits=0+0
+[h3_worker] chain: clip 5/6 seed=831197875 frames=243 fixed head k=7 ka=37
+[h3_worker] progress encode 0/4 clip 5/6
+[h3_worker] progress encode 1/4 clip 5/6
+[h3_worker] progress encode 2/4 clip 5/6
+[h3_worker] progress encode 3/4 clip 5/6
+[h3_worker] encode: 713 text tokens (with 1 reference(s)) (conditioning cache: {'positive': 'miss'})
+[h3_worker] engine_h3.sft_load: sft_load: skipped 444 tensor(s) of S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\minimax_h3_video_vae_fp16.safetensors (markers / unused)
+[h3_worker] engine_h3.sft_load: sft_load: 118 tensors, 0.34 GiB from S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\minimax_h3_video_vae_fp16.safetensors in 0.2s
+[h3_worker] progress encode 4/4 clip 5/6
+[h3_worker] denoise: 32 non-block tensors to cuda; 50 blocks stay on CPU
+[h3_worker] engine.transformer.block_swap_service: BlockSwap: installing on 50 blocks, keeping 4/50 on cuda
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch ready: 50 blocks, 18554 MB of CPU masters, largest block 371.1 MB, window 4, arenas ring of 6 x 371.1 MB (held)
+[h3_worker] denoise: Spark-H3 topk_ratio=0.2 full_steps=1 sequence=34379 (min 12288) steps=4
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 1: 50 issued, 1 sync miss(es), 869.7 ms waiting on pinned slots
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 2: 50 issued, 1 sync miss(es), 13.4 ms waiting on pinned slots
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 3: 50 issued, 1 sync miss(es), 13.5 ms waiting on pinned slots
+[h3_worker] progress stage1_denoise 4/4 clip 5/6
+[h3_worker] denoise: Spark-H3 sparse evaluations 3/4 kernel calls 1050 reason=None
+[h3_worker] anchor: clip 4 frozen=7 mode=a gain_raw[min,max]=[0.8714, 1.0558] clamp_hits=0+0
+[h3_worker] chain: clip 6/6 seed=831197876 frames=243 fixed head k=7 ka=36
+[h3_worker] progress encode 0/4 clip 6/6
+[h3_worker] progress encode 1/4 clip 6/6
+[h3_worker] progress encode 2/4 clip 6/6
+[h3_worker] progress encode 3/4 clip 6/6
+[h3_worker] encode: 715 text tokens (with 1 reference(s)) (conditioning cache: {'positive': 'miss'})
+[h3_worker] engine_h3.sft_load: sft_load: skipped 444 tensor(s) of S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\minimax_h3_video_vae_fp16.safetensors (markers / unused)
+[h3_worker] engine_h3.sft_load: sft_load: 118 tensors, 0.34 GiB from S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\minimax_h3_video_vae_fp16.safetensors in 0.2s
+[h3_worker] progress encode 4/4 clip 6/6
+[h3_worker] denoise: 32 non-block tensors to cuda; 50 blocks stay on CPU
+[h3_worker] engine.transformer.block_swap_service: BlockSwap: installing on 50 blocks, keeping 4/50 on cuda
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch ready: 50 blocks, 18554 MB of CPU masters, largest block 371.1 MB, window 4, arenas ring of 6 x 371.1 MB (held)
+[h3_worker] denoise: Spark-H3 topk_ratio=0.2 full_steps=1 sequence=34381 (min 12288) steps=4
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 1: 50 issued, 1 sync miss(es), 880.8 ms waiting on pinned slots
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 2: 50 issued, 1 sync miss(es), 13.4 ms waiting on pinned slots
+[h3_worker] engine.transformer.block_swap_prefetch: BlockSwap prefetch pass 3: 50 issued, 1 sync miss(es), 14.2 ms waiting on pinned slots
+[h3_worker] progress stage1_denoise 4/4 clip 6/6
+[h3_worker] denoise: Spark-H3 sparse evaluations 3/4 kernel calls 1050 reason=None
+[h3_worker] anchor: clip 5 frozen=7 mode=a gain_raw[min,max]=[0.9243, 1.0493] clamp_hits=0+0
+[h3_worker] progress decode 0/3
+[h3_worker] engine_h3.sft_load: sft_load: skipped 216 tensor(s) of S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\Sol\minimax_h3_sol_vae_int8_convrot.safetensors (markers / unused)
+[h3_worker] engine_h3.sft_load: sft_load: 393 tensors, 1.52 GiB from S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\Sol\minimax_h3_sol_vae_int8_convrot.safetensors in 1.1s
+[h3_worker] progress decode 1/3
+[h3_worker] engine_h3.sft_load: sft_load: skipped 138 tensor(s) of S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\minimax_h3_audio_vae_fp32.safetensors (markers / unused)
+[h3_worker] engine_h3.sft_load: sft_load: 779 tensors, 0.24 GiB from S:\30_OriginalApps\12_Nz-Videomni\Nz-Videomni\models\MiniMaxH3\VAE\minimax_h3_audio_vae_fp32.safetensors in 0.3s
+[h3_worker] progress decode 2/3
+[h3_worker] progress decode 3/3

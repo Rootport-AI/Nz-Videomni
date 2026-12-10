@@ -1,0 +1,20 @@
+﻿tag	start	end	exit	note
+t2v_k0	2026-12-09T13:02:25+09:00	2026-12-09T13:02:28+09:00	0	--prompts-json Docs/Outputs-archive/h3-latent-anchor-spike-2026-12-08/prompts_t2v.json --no-reference
+v2_marine_k0	2026-12-09T13:02:28+09:00	2026-12-09T13:02:31+09:00	0	reference=16-宝鍾マリン_00379-2097674512.png; --begins-only-clip0
+t2v_k1	2026-12-09T13:02:31+09:00	2026-12-09T13:02:34+09:00	0	--prompts-json Docs/Outputs-archive/h3-latent-anchor-spike-2026-12-08/prompts_t2v.json --no-reference
+v2_marine_k1	2026-12-09T13:02:34+09:00	2026-12-09T13:02:37+09:00	0	reference=16-宝鍾マリン_00379-2097674512.png; --begins-only-clip0
+v2_takao_k0	2026-12-09T13:02:37+09:00	2026-12-09T13:02:40+09:00	0	--begins-only-clip0
+v2_takao_k1	2026-12-09T13:02:40+09:00	2026-12-09T13:02:43+09:00	0	--begins-only-clip0
+v2_atago_k0	2026-12-09T13:02:43+09:00	2026-12-09T13:02:46+09:00	0	reference=00-愛宕制服_00012-1531648481.png; --begins-only-clip0
+v2_atago_k1	2026-12-09T13:02:46+09:00	2026-12-09T13:02:49+09:00	0	reference=00-愛宕制服_00012-1531648481.png; --begins-only-clip0
+v2_marine_nophrase_k0	2026-12-09T13:02:49+09:00	2026-12-09T13:02:52+09:00	0	reference=16-宝鍾マリン_00379-2097674512.png; --drop-begins-all
+ALL DONE	2026-12-09T13:02:52+09:00			
+t2v_k0	2026-12-09T13:03:30+09:00	2026-12-09T13:03:33+09:00	0	--prompts-json Docs/Outputs-archive/h3-latent-anchor-spike-2026-12-08/prompts_t2v.json --no-reference
+v2_marine_k0	2026-12-09T13:03:33+09:00	2026-12-09T13:03:36+09:00	0	reference=16-宝鍾マリン_00379-2097674512.png; --begins-only-clip0
+t2v_k1	2026-12-09T13:03:36+09:00	2026-12-09T13:03:39+09:00	0	--prompts-json Docs/Outputs-archive/h3-latent-anchor-spike-2026-12-08/prompts_t2v.json --no-reference
+v2_marine_k1	2026-12-09T13:03:39+09:00	2026-12-09T13:03:42+09:00	0	reference=16-宝鍾マリン_00379-2097674512.png; --begins-only-clip0
+v2_takao_k0	2026-12-09T13:03:42+09:00	2026-12-09T13:03:46+09:00	0	--begins-only-clip0
+v2_takao_k1	2026-12-09T13:03:46+09:00	2026-12-09T13:03:49+09:00	0	--begins-only-clip0
+v2_atago_k0	2026-12-09T13:03:49+09:00	2026-12-09T13:03:52+09:00	0	reference=00-愛宕制服_00012-1531648481.png; --begins-only-clip0
+v2_atago_k1	2026-12-09T13:03:52+09:00	2026-12-09T13:03:55+09:00	0	reference=00-愛宕制服_00012-1531648481.png; --begins-only-clip0
+ALL DONE	2026-12-09T13:03:55+09:00			

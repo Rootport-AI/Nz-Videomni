@@ -1,0 +1,120 @@
+{
+ "name": "ramp_marine",
+ "clip_frames": [
+  243,
+  243,
+  243,
+  243,
+  243,
+  243
+ ],
+ "regions": [
+  [
+   0,
+   243
+  ],
+  [
+   243,
+   464
+  ],
+  [
+   464,
+   685
+  ],
+  [
+   685,
+   906
+  ],
+  [
+   906,
+   1127
+  ],
+  [
+   1127,
+   1348
+  ]
+ ],
+ "seams_px": [
+  242,
+  463,
+  684,
+  905,
+  1126
+ ],
+ "new_starts": [
+  243,
+  464,
+  685,
+  906,
+  1127
+ ],
+ "videos": {
+  "U": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\runs\\v2_marine_k1\\output.mp4",
+   "width": 896,
+   "height": 1152,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 192.2,
+   "seconds_audio": 0.0
+  },
+  "R7": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\ramp\\marine_R7\\output.mp4",
+   "width": 896,
+   "height": 1152,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 194.2,
+   "seconds_audio": 0.0
+  },
+  "R14": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\ramp\\marine_R14\\output.mp4",
+   "width": 896,
+   "height": 1152,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 194.3,
+   "seconds_audio": 0.0
+  },
+  "Z14": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\ramp\\marine_Z14\\output.mp4",
+   "width": 896,
+   "height": 1152,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 192.5,
+   "seconds_audio": 0.0
+  },
+  "C14": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\ramp\\marine_C14\\output.mp4",
+   "width": 896,
+   "height": 1152,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 193.1,
+   "seconds_audio": 0.0
+  },
+  "k0": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\runs\\v2_marine_k0\\output.mp4",
+   "width": 896,
+   "height": 1152,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 193.3,
+   "seconds_audio": 0.0
+  }
+ },
+ "latents": [],
+ "seconds": 1161.2,
+ "peak_rss_mib": 113.5,
+ "written_at": "2026-12-10T13:30:07+0900",
+ "max_frames": null,
+ "runs": [],
+ "runs_clip0_compare": []
+}

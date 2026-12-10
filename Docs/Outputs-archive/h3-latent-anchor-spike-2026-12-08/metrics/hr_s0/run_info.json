@@ -1,0 +1,138 @@
+{
+ "name": "hr_s0",
+ "clip_frames": [
+  243,
+  243,
+  243,
+  243,
+  243,
+  243
+ ],
+ "regions": [
+  [
+   0,
+   243
+  ],
+  [
+   243,
+   464
+  ],
+  [
+   464,
+   685
+  ],
+  [
+   685,
+   906
+  ],
+  [
+   906,
+   1127
+  ],
+  [
+   1127,
+   1348
+  ]
+ ],
+ "seams_px": [
+  242,
+  463,
+  684,
+  905,
+  1126
+ ],
+ "new_starts": [
+  243,
+  464,
+  685,
+  906,
+  1127
+ ],
+ "videos": {
+  "hr_s0_k0": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\runs\\hr_s0_k0\\output.mp4",
+   "width": 896,
+   "height": 1152,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 210.7,
+   "seconds_audio": 0.6
+  },
+  "hr_s0_k1": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\runs\\hr_s0_k1\\output.mp4",
+   "width": 896,
+   "height": 1152,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 205.6,
+   "seconds_audio": 0.4
+  }
+ },
+ "latents": [
+  "hr_s0_k0=outputs\\h3-latent-anchor-spike-2026-12-08/runs/hr_s0_k0",
+  "hr_s0_k1=outputs\\h3-latent-anchor-spike-2026-12-08/runs/hr_s0_k1"
+ ],
+ "seconds": 421.7,
+ "peak_rss_mib": 684.2,
+ "written_at": "2026-12-08T19:24:20+0900",
+ "max_frames": null,
+ "runs": [
+  {
+   "label": "hr_s0_k0",
+   "dir": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\Docs\\Outputs-archive\\h3-latent-anchor-spike-2026-12-08\\runs\\hr_s0_k0",
+   "mode": "none",
+   "k": 0.0,
+   "seed": 831197871,
+   "error": null,
+   "clip0_latents_sha256": {
+    "video": "4656e078b15fe7a70f143beec553348d9167e4d16e1ba4b3b744fc1ebf39fa99",
+    "audio": "96b96f5d9565c73ee500b27bc94ff29747cf947cad4ad3ee93c2cc0432047bfe"
+   },
+   "clamp_hits": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "label": "hr_s0_k1",
+   "dir": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\Docs\\Outputs-archive\\h3-latent-anchor-spike-2026-12-08\\runs\\hr_s0_k1",
+   "mode": "a",
+   "k": 1.0,
+   "seed": 831197871,
+   "error": null,
+   "clip0_latents_sha256": {
+    "video": "4656e078b15fe7a70f143beec553348d9167e4d16e1ba4b3b744fc1ebf39fa99",
+    "audio": "96b96f5d9565c73ee500b27bc94ff29747cf947cad4ad3ee93c2cc0432047bfe"
+   },
+   "clamp_hits": [
+    null,
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     1
+    ]
+   ]
+  }
+ ]
+}

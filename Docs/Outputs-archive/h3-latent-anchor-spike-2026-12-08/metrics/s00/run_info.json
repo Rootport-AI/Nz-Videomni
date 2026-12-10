@@ -1,0 +1,80 @@
+{
+ "name": "s00",
+ "clip_frames": [
+  243,
+  243,
+  243,
+  243,
+  243,
+  243
+ ],
+ "regions": [
+  [
+   0,
+   243
+  ],
+  [
+   243,
+   464
+  ],
+  [
+   464,
+   685
+  ],
+  [
+   685,
+   906
+  ],
+  [
+   906,
+   1127
+  ],
+  [
+   1127,
+   1348
+  ]
+ ],
+ "seams_px": [
+  242,
+  463,
+  684,
+  905,
+  1126
+ ],
+ "new_starts": [
+  243,
+  464,
+  685,
+  906,
+  1127
+ ],
+ "videos": {
+  "base": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\5778d4e9-f350-47f7-8bcf-5c601b5bf932\\output.mp4",
+   "width": 576,
+   "height": 800,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 88.3,
+   "seconds_audio": 0.6
+  },
+  "s00": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\runs\\s00_none\\output.mp4",
+   "width": 576,
+   "height": 800,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 86.4,
+   "seconds_audio": 0.4
+  }
+ },
+ "latents": [
+  "s00=outputs/h3-latent-anchor-spike-2026-12-08/runs/s00_none"
+ ],
+ "seconds": 179.7,
+ "peak_rss_mib": 594.9,
+ "written_at": "2026-12-08T01:42:47+0900",
+ "max_frames": null
+}

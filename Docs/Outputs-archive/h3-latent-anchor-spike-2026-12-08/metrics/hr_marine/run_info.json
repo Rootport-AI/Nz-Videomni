@@ -1,0 +1,138 @@
+{
+ "name": "hr_marine",
+ "clip_frames": [
+  243,
+  243,
+  243,
+  243,
+  243,
+  243
+ ],
+ "regions": [
+  [
+   0,
+   243
+  ],
+  [
+   243,
+   464
+  ],
+  [
+   464,
+   685
+  ],
+  [
+   685,
+   906
+  ],
+  [
+   906,
+   1127
+  ],
+  [
+   1127,
+   1348
+  ]
+ ],
+ "seams_px": [
+  242,
+  463,
+  684,
+  905,
+  1126
+ ],
+ "new_starts": [
+  243,
+  464,
+  685,
+  906,
+  1127
+ ],
+ "videos": {
+  "hr_marine_k0": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\runs\\hr_marine_k0\\output.mp4",
+   "width": 896,
+   "height": 1152,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 207.1,
+   "seconds_audio": 0.6
+  },
+  "hr_marine_k1": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\runs\\hr_marine_k1\\output.mp4",
+   "width": 896,
+   "height": 1152,
+   "nb_frames": 1348,
+   "audio_rate": 32000,
+   "frames_read": 1348,
+   "seconds_video": 206.4,
+   "seconds_audio": 0.5
+  }
+ },
+ "latents": [
+  "hr_marine_k0=outputs\\h3-latent-anchor-spike-2026-12-08/runs/hr_marine_k0",
+  "hr_marine_k1=outputs\\h3-latent-anchor-spike-2026-12-08/runs/hr_marine_k1"
+ ],
+ "seconds": 418.0,
+ "peak_rss_mib": 683.6,
+ "written_at": "2026-12-08T19:31:20+0900",
+ "max_frames": null,
+ "runs": [
+  {
+   "label": "hr_marine_k0",
+   "dir": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\Docs\\Outputs-archive\\h3-latent-anchor-spike-2026-12-08\\runs\\hr_marine_k0",
+   "mode": "none",
+   "k": 0.0,
+   "seed": 831197871,
+   "error": null,
+   "clip0_latents_sha256": {
+    "video": "b55a32abac5e1c55e1b28a231f833e10c6b179f2c3754dab84ae98766492f78d",
+    "audio": "11fad2e25dc80d4a6942e92278e71ad1ffc3d2c8ddb3d704c76238a3425dd2a5"
+   },
+   "clamp_hits": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "label": "hr_marine_k1",
+   "dir": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\Docs\\Outputs-archive\\h3-latent-anchor-spike-2026-12-08\\runs\\hr_marine_k1",
+   "mode": "a",
+   "k": 1.0,
+   "seed": 831197871,
+   "error": null,
+   "clip0_latents_sha256": {
+    "video": "b55a32abac5e1c55e1b28a231f833e10c6b179f2c3754dab84ae98766492f78d",
+    "audio": "11fad2e25dc80d4a6942e92278e71ad1ffc3d2c8ddb3d704c76238a3425dd2a5"
+   },
+   "clamp_hits": [
+    null,
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  }
+ ]
+}

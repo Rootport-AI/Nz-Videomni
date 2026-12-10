@@ -49,6 +49,15 @@ the right zero padding stays free); the layout carries the nominal end from
 window has no seam: the rest is a one-clip chain (``total_px`` = F). The layout
 then also carries the LTX chain's retake fields (``window_px`` ...
 ``free_middle_px``), and only then ``to_dict()`` appends them as ``"retake"``.
+
+Latent anchor (台帳 §1-308; the spike and the owner's design:
+Docs/Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md 「設計の決定」):
+clip i >= 1's new latents ``[7:T')`` are pulled per channel toward clip 0's
+statistics over an anchor window, ramped in from the seam. This module holds
+its frame / latent bookkeeping (``h3_latent_of_frame`` ... ``latent_anchor_geometry``),
+shared by the app's request check, the mock and the engine; the correction
+itself is ``engine_h3.latent_anchor`` (torch). The settings are 1-based pixel
+frames, inclusive; the latents are computed here.
 """
 
 from __future__ import annotations
@@ -378,3 +387,227 @@ def compute_h3_chain_layout(
         **v2v,
         **rt,
     )
+
+
+# --------------------------------------------------------------------------- #
+# Latent anchor (台帳 §1-308): frames <-> latents, the settings' ranges and defaults
+# --------------------------------------------------------------------------- #
+
+#: The correction's formula version (``h3.latent_anchor.formula_version``): mean-centred,
+#: the caps on the target before the strength, a ramp from weight 0 (the spike README's
+#: 「式の変更」). A change of the formula is a new version.
+LATENT_ANCHOR_FORMULA_VERSION = 1
+#: The settings' keys, in the request's order (1-based pixel frames, inclusive).
+LATENT_ANCHOR_FIELDS = (
+    "strength", "ramp_end_frame", "anchor_start_frame", "anchor_end_frame", "cap_contrast_pct", "cap_color_pct",
+)
+#: The owner's defaults. 70 is latent 21's first frame (N = 14, the spike's Z14),
+#: so the default ramp needs no rounding.
+LATENT_ANCHOR_DEFAULT_STRENGTH = 1.0
+LATENT_ANCHOR_DEFAULT_RAMP_END_FRAME = 70
+LATENT_ANCHOR_DEFAULT_CAP_CONTRAST_PCT = 20
+LATENT_ANCHOR_DEFAULT_CAP_COLOR_PCT = 100
+#: The caps' upper ends (integer percent from 0).
+LATENT_ANCHOR_MAX_CAP_CONTRAST_PCT = 100
+LATENT_ANCHOR_MAX_CAP_COLOR_PCT = 200
+#: The ramp's least end: a later clip's first new frame (overlap + 1 = 23), i.e. no ramp.
+LATENT_ANCHOR_RAMP_MIN_FRAME = H3_CHAIN_OVERLAP_FRAMES + 1
+#: The anchor window's grid (one latent block: 17 frames = 5 latents), its least
+#: length, and the clip 0 length below which only the whole clip is taken (the
+#: least 17n+5 count that holds 51 frames).
+LATENT_ANCHOR_WINDOW_STEP = _FRAMES_STEP
+LATENT_ANCHOR_WINDOW_MIN_FRAMES = 51
+LATENT_ANCHOR_WINDOW_FIXED_BELOW = 56
+
+#: Pixel frames per video latent in a 17-frame block past its first frame (16 / 4).
+_FRAMES_PER_LATENT = (_FRAMES_STEP - 1) // (_LATENTS_PER_STEP - 1)
+
+
+def _whole(value, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be an integer >= 0 ({value!r})")
+    return value
+
+
+def _not_int(value) -> bool:
+    return isinstance(value, bool) or not isinstance(value, int)
+
+
+def h3_latent_of_frame(frame: int) -> int:
+    """The video latent holding 0-based pixel frame ``frame``.
+
+    A 17-frame block ``b`` is 5 latents: its first frame alone, then four of 4
+    frames each. With ``pos = frame % 17``: ``5b`` at ``pos = 0``, else
+    ``5b + 1 + (pos - 1) // 4``. A 17a+5 clip's last frame is latent ``5a + 1``.
+    """
+    b, pos = divmod(_whole(frame, "frame"), _FRAMES_STEP)
+    base = _LATENTS_PER_STEP * b
+    return base if pos == 0 else base + 1 + (pos - 1) // _FRAMES_PER_LATENT
+
+
+def h3_latent_first_frame(latent: int) -> int:
+    """The first 0-based pixel frame of video latent ``latent`` (``17b`` for
+    ``latent = 5b``, else ``17b + 1 + 4 (r - 1)`` for ``latent = 5b + r``)."""
+    b, r = divmod(_whole(latent, "latent"), _LATENTS_PER_STEP)
+    base = _FRAMES_STEP * b
+    return base if r == 0 else base + 1 + _FRAMES_PER_LATENT * (r - 1)
+
+
+def _anchor_clip_frames(clip_frames) -> list[int]:
+    frames = list(clip_frames)
+    if not frames:
+        raise ValueError("latent_anchor needs at least one clip")
+    return frames
+
+
+def latent_anchor_ramp_basis(clip_frames) -> int:
+    """F: the shortest clip from ``clips[1]`` on, or ``clips[0]``'s length for one clip."""
+    frames = _anchor_clip_frames(clip_frames)
+    return min(frames[1:]) if len(frames) > 1 else frames[0]
+
+
+def latent_anchor_ramp_range(clip_frames) -> tuple[int, int]:
+    """``ramp_end_frame``'s range ``(23, max(23, F - 22))``, 1-based and inclusive.
+
+    Up to F - 22 every later clip's last 22 frames (the 7 latents the next clip
+    takes over) stay at full strength, so the ramp never changes what is handed over.
+    """
+    f = latent_anchor_ramp_basis(clip_frames)
+    return LATENT_ANCHOR_RAMP_MIN_FRAME, max(LATENT_ANCHOR_RAMP_MIN_FRAME, f - H3_CHAIN_OVERLAP_FRAMES)
+
+
+def latent_anchor_window_stops(first_frames: int) -> list[int]:
+    """The anchor window's boundaries on ``clips[0]`` (``F1`` frames): ``[0, 17, ..., 17a, F1]``.
+
+    A window ``[start, end]`` (1-based, inclusive) runs from one boundary + 1 to a
+    later one: ``start`` is 17m + 1, ``end`` a multiple of 17 or ``F1`` (the last
+    step is 5 frames), and it is at least 51 frames long. Below 56 frames only the
+    whole clip, ``[1, F1]``, is taken (:func:`latent_anchor_violation`). On the 17
+    grid a window covers whole 5-latent blocks.
+    """
+    f1 = _whole(first_frames, "first_frames")
+    if f1 < 1:
+        raise ValueError(f"first_frames must be at least 1 ({f1})")
+    return list(range(0, f1, LATENT_ANCHOR_WINDOW_STEP)) + [f1]
+
+
+def resolve_latent_anchor_defaults(
+    clip_frames, *, strength=None, ramp_end_frame=None, anchor_start_frame=None, anchor_end_frame=None,
+    cap_contrast_pct=None, cap_color_pct=None,
+) -> dict:
+    """The settings with each None replaced by its default, in ``LATENT_ANCHOR_FIELDS`` order.
+
+    Defaults: ``strength`` 1.0; ``ramp_end_frame`` ``max(23, min(70, F - 22))``
+    (inside :func:`latent_anchor_ramp_range`); the window ``clips[0]``'s whole
+    length, ``anchor_start_frame`` 1 and ``anchor_end_frame`` ``F1`` (each on its
+    own); the caps 20 / 100. A value given is returned as it is (the check is
+    :func:`latent_anchor_violation`).
+    """
+    frames = _anchor_clip_frames(clip_frames)
+    f = latent_anchor_ramp_basis(frames)
+    ramp = max(LATENT_ANCHOR_RAMP_MIN_FRAME, min(LATENT_ANCHOR_DEFAULT_RAMP_END_FRAME, f - H3_CHAIN_OVERLAP_FRAMES))
+    given = {
+        "strength": strength, "ramp_end_frame": ramp_end_frame, "anchor_start_frame": anchor_start_frame,
+        "anchor_end_frame": anchor_end_frame, "cap_contrast_pct": cap_contrast_pct, "cap_color_pct": cap_color_pct,
+    }
+    defaults = {
+        "strength": LATENT_ANCHOR_DEFAULT_STRENGTH, "ramp_end_frame": ramp, "anchor_start_frame": 1,
+        "anchor_end_frame": frames[0], "cap_contrast_pct": LATENT_ANCHOR_DEFAULT_CAP_CONTRAST_PCT,
+        "cap_color_pct": LATENT_ANCHOR_DEFAULT_CAP_COLOR_PCT,
+    }
+    return {name: defaults[name] if given[name] is None else given[name] for name in LATENT_ANCHOR_FIELDS}
+
+
+def latent_anchor_violation(clip_frames, settings, *, retake: bool = False, source_video: bool = False,
+                            pi_h3: bool = False) -> str | None:
+    """Why the latent anchor cannot run, or None. English: the 422 message.
+
+    ``settings``: the six keys, resolved (:func:`resolve_latent_anchor_defaults`).
+    The conflicts first, in this order: a retake, an input video (V2V; v1 does
+    not anchor it), pi-H3 (its decode reads the denoiser's rows, not the latents,
+    so a correction would not show) and a single clip; then the values in
+    ``LATENT_ANCHOR_FIELDS`` order. The app's ``validate_chain`` (after
+    ``compute_h3_chain_layout``) and the engine's ``_check_spec`` both use it.
+    """
+    frames = _anchor_clip_frames(clip_frames)
+    if retake:
+        return "latent_anchor cannot be combined with retake"
+    if source_video:
+        return "latent_anchor cannot be combined with an input video (source_video)"
+    if pi_h3:
+        return "latent_anchor cannot be combined with pi-H3 (its decode does not read the corrected latents)"
+    if len(frames) < 2:
+        return f"latent_anchor needs at least 2 clips (got {len(frames)})"
+    s = settings.get("strength")
+    if isinstance(s, bool) or not isinstance(s, (int, float)) or not (math.isfinite(s) and 0.0 <= s <= 1.0):
+        return f"latent_anchor.strength must be a number in 0..1 ({s!r})"
+    lo, hi = latent_anchor_ramp_range(frames)
+    r = settings.get("ramp_end_frame")
+    if _not_int(r) or not lo <= r <= hi:
+        return (
+            f"latent_anchor.ramp_end_frame must be an integer in {lo}..{hi} ({r!r}; the upper end is F - "
+            f"{H3_CHAIN_OVERLAP_FRAMES}, F = {latent_anchor_ramp_basis(frames)} frames, the shortest clip from clips[1] on)"
+        )
+    f1 = frames[0]
+    start, end = settings.get("anchor_start_frame"), settings.get("anchor_end_frame")
+    if _not_int(start) or _not_int(end):
+        return f"latent_anchor.anchor_start_frame / anchor_end_frame must be integers ({start!r}, {end!r})"
+    step, least = LATENT_ANCHOR_WINDOW_STEP, LATENT_ANCHOR_WINDOW_MIN_FRAMES
+    if f1 < LATENT_ANCHOR_WINDOW_FIXED_BELOW:
+        if (start, end) != (1, f1):
+            return (
+                f"latent_anchor: clips[0] has {f1} frames (under {LATENT_ANCHOR_WINDOW_FIXED_BELOW}), so the anchor "
+                f"window must be all of it, 1..{f1} (got {start}..{end})"
+            )
+    else:
+        if not (1 <= start <= f1 and (start - 1) % step == 0):
+            return (
+                f"latent_anchor.anchor_start_frame must be {step}m+1 (1, {step + 1}, {2 * step + 1}, ...) "
+                f"inside clips[0]'s {f1} frames ({start})"
+            )
+        if not (1 <= end <= f1 and (end % step == 0 or end == f1)):
+            return (
+                f"latent_anchor.anchor_end_frame must be a multiple of {step} or clips[0]'s last frame "
+                f"{f1} ({end})"
+            )
+        if end - start + 1 < least:
+            return (
+                f"latent_anchor: the anchor window {start}..{end} is {end - start + 1} frames, "
+                f"at least {least} are needed"
+            )
+    for name, top in (("cap_contrast_pct", LATENT_ANCHOR_MAX_CAP_CONTRAST_PCT),
+                      ("cap_color_pct", LATENT_ANCHOR_MAX_CAP_COLOR_PCT)):
+        v = settings.get(name)
+        if _not_int(v) or not 0 <= v <= top:
+            return f"latent_anchor.{name} must be an integer in 0..{top} ({v!r})"
+    return None
+
+
+def latent_anchor_applies(settings) -> bool:
+    """False when the correction is the identity: strength 0, or both caps 0 %
+    (the request is still honoured and recorded with ``applied: false``)."""
+    return float(settings["strength"]) > 0.0 and (
+        int(settings["cap_contrast_pct"]) > 0 or int(settings["cap_color_pct"]) > 0
+    )
+
+
+@dataclass(frozen=True)
+class LatentAnchorGeometry:
+    """The settings in video latents (:func:`latent_anchor_geometry`)."""
+
+    ramp_latents: int                 # N: the ramp's latents past the fixed head (0 = no ramp)
+    anchor_latents: tuple[int, int]   # clips[0]'s anchor window, inclusive
+
+
+def latent_anchor_geometry(settings) -> LatentAnchorGeometry:
+    """``N = latent(ramp_end_frame - 1) - 7`` and the window's latents
+    ``[latent(start - 1), latent(end - 1)]`` (inclusive) for valid, resolved
+    ``settings`` (23 gives N = 0, 70 gives 14; the default window of a 243-frame
+    clip 0 is ``[0, 71]``)."""
+    ramp = int(settings["ramp_end_frame"])
+    n = h3_latent_of_frame(ramp - 1) - H3_CHAIN_OVERLAP_LATENTS
+    if n < 0:
+        raise ValueError(f"latent_anchor.ramp_end_frame {ramp} is before the first new frame")
+    first = h3_latent_of_frame(int(settings["anchor_start_frame"]) - 1)
+    last = h3_latent_of_frame(int(settings["anchor_end_frame"]) - 1)
+    return LatentAnchorGeometry(ramp_latents=n, anchor_latents=(first, last))

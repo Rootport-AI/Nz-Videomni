@@ -52,9 +52,16 @@ class _Recorder:
         self.progress: list[tuple] = []
         self.released = 0
         self.negatives: list[str] = []   # the negative prompts the stubbed encode was given
+        self.videos: list = []           # each stubbed denoise's video latents, as returned
 
 
-def _stub_pipe(monkeypatch, rec: _Recorder, *, device="cpu", fail_at=None, break_head=False):
+def _drift(i: int):
+    """Clip i's per-channel (scale, offset) for the latent anchor's stub (clip 0: none)."""
+    c = torch.arange(CH_LAT, dtype=torch.float32).view(1, CH_LAT, 1, 1, 1)
+    return 1.0 + 0.08 * i * (c + 1) / CH_LAT, 0.15 * i * ((c % 5) - 2.0)
+
+
+def _stub_pipe(monkeypatch, rec: _Recorder, *, device="cpu", fail_at=None, break_head=False, drift=False):
     pipe = P.H3Pipeline(P.H3Paths("t", "te", "vv", "av", "tok"), P.H3LoadOptions(), device=device,
                         progress=lambda *a, **k: rec.progress.append(("pipe-original", a, k)), log=lambda m: None)
     pipe._dit_cfg = object()
@@ -82,6 +89,10 @@ def _stub_pipe(monkeypatch, rec: _Recorder, *, device="cpu", fail_at=None, break
         g = torch.Generator().manual_seed(int(req.seed))
         video = torch.randn(1, CH_LAT, t, LH, LW, generator=g)
         audio = torch.randn(2, CH_AUD, a, generator=g)
+        if drift:
+            # Each later clip creeps per channel (the latent anchor's stub): scaled and shifted.
+            scale, offset = _drift(index)
+            video = video * scale + offset
         # What denoise_mask.finish does: the m == 0 rows come back as their clean latents
         # (wherever they are: a retake's tail too).
         for fix, out in ((kw.get("video_fix"), video), (kw.get("audio_fix"), audio)):
@@ -90,6 +101,7 @@ def _stub_pipe(monkeypatch, rec: _Recorder, *, device="cpu", fail_at=None, break
                 out[:, :, zero] = fix[0][:, :, zero]
         if break_head and kw.get("video_fix") is not None:
             video[:, :, 0] += 1.0
+        rec.videos.append(video.clone())
         return video, audio, "on"
 
     def decode(req, video, audio, entry, keep=False, source_wave=None, **kw):
@@ -1865,3 +1877,190 @@ def test_real_denoise_in_a_chain_with_clip_audio(monkeypatch, tmp_path, s):
         assert torch.equal(audio[:, :, a_lat:], encoded[1][:, :, ka:a_lat])
     else:
         assert not torch.equal(audio[:, :, :a_lat], encoded[0][:, :, :a_lat])
+
+
+# --------------------------------------------------------------------------- #
+# latent anchor: clip 1 on corrected toward clip 0, in the output AND the hand-over (台帳 §1-308)
+# --------------------------------------------------------------------------- #
+
+#: A clip record's latent_anchor block (from clip 1 on), and the chain's h3.latent_anchor.
+GOLDEN_ANCHOR_CLIP_KEYS = [
+    "N", "ramp_end_frame", "gain_raw_min", "gain_raw_max", "gain_min", "gain_max",
+    "cap_hits_contrast", "cap_hits_color", "delta_ratio_raw_max", "delta_ratio_max",
+    "mu", "sigma", "gain", "delta",
+]
+GOLDEN_ANCHOR_KEYS = ["formula_version", "settings", "anchor_frames", "anchor_latents", "mu0", "sigma0", "applied"]
+CLIP_KEYS = ["prompt_sha256", "seconds", "latents_sha256", "head_equals_prev_tail"]
+
+
+def _with_anchor(spec, **kw):
+    spec.latent_anchor = CH.H3ChainLatentAnchor(**kw)
+    return spec
+
+
+def _with_pi(spec):
+    spec.base = dataclasses_replace(spec.base, pi_h3=P.H3PiH3Input(4, "m/pi4.safetensors"))
+    return spec
+
+
+def _anchor_run(monkeypatch, spec):
+    rec = _Recorder()
+    pipe, _original = _stub_pipe(monkeypatch, rec, drift=True)
+    logs: list[str] = []
+    done = CH.run_chain_h3(pipe, spec, _progress_into(rec), logs.append)
+    return done, rec, logs
+
+
+def _expected_clips(rec, settings, n):
+    """Each clip as the chain should hand it on: clip 0 as denoised, later clips corrected
+    from what their denoise returned (whose head is already the corrected previous tail)."""
+    from engine_h3 import latent_anchor as LA
+
+    raw = rec.videos
+    first, last = (0, int(raw[0].shape[2]) - 1) if settings is None else settings
+    mu0, sigma0 = LA.anchor_stats(raw[0], first, last)
+    corrected = [raw[0]]
+    for v in raw[1:]:
+        out, _ = LA.apply_latent_anchor(v, mu0, sigma0, strength=1.0, ramp_latents=n, cap_contrast_pct=20,
+                                        cap_color_pct=100)
+        corrected.append(out)
+    return corrected, (mu0, sigma0)
+
+
+def test_latent_anchor_output_and_hand_over_take_the_corrected_clip(monkeypatch):
+    import json
+
+    from engine_h3 import latent_anchor as LA
+
+    frames = (124, 124, 124)
+    done, rec, logs = _anchor_run(monkeypatch, _with_anchor(_spec(frames=frames, keep_resident=True)))
+    off, rec_off, _logs = _anchor_run(monkeypatch, _spec(frames=frames, keep_resident=True))
+    # Defaults: F - 22 = 102, so the ramp ends at 70 (N = 14); the window is clip 0 whole, latents [0, 36].
+    corrected, (mu0, sigma0) = _expected_clips(rec, (0, 36), 14)
+    raw = rec.videos
+    den = [c for c in rec.calls if c[0] == "denoise"]
+    k = 7
+    # The hand-over: clip 1's head is clip 0's tail (clip 0 is never corrected) ...
+    assert torch.equal(den[1][2]["video_fix"][0][:, :, :k], raw[0][:, :, -k:])
+    # ... and from clip 2 on the head is the CORRECTED previous tail, not the denoise's own.
+    for i in range(1, len(frames) - 1):
+        head = den[i + 1][2]["video_fix"][0][:, :, :k]
+        assert torch.equal(head, corrected[i][:, :, -k:])
+        assert not torch.equal(head, raw[i][:, :, -k:])
+    # The output: the decode takes the corrected clips joined.
+    dec = next(c for c in rec.calls if c[0] == "decode")
+    joined = torch.cat([corrected[0]] + [v[:, :, k:] for v in corrected[1:]], dim=2)
+    assert torch.equal(dec[2], joined)
+    off_dec = next(c for c in rec_off.calls if c[0] == "decode")
+    assert torch.equal(dec[3], off_dec[3])                       # the audio is not corrected
+    for i in range(1, len(frames)):
+        assert torch.equal(corrected[i][:, :, :k], raw[i][:, :, :k])   # the fixed head, bit for bit
+        assert not torch.equal(corrected[i], raw[i])
+    # The records.
+    clips = done["chain"]["clips"]
+    clips_off = off["chain"]["clips"]
+    assert [c["head_equals_prev_tail"] for c in clips] == [None, True, True]
+    assert [list(c) for c in clips] == [CLIP_KEYS] + [CLIP_KEYS + ["raw_latents_sha256", "latent_anchor"]] * 2
+    for i, c in enumerate(clips):
+        assert c["latents_sha256"]["video"] == CH.latents_sha256(corrected[i])
+        assert c["latents_sha256"]["audio"] == clips_off[i]["latents_sha256"]["audio"]
+        if i:
+            assert c["raw_latents_sha256"] == {"video": CH.latents_sha256(raw[i])}
+            assert c["latents_sha256"]["video"] != c["raw_latents_sha256"]["video"]
+    # Clip 0 as without the anchor; clip 1's denoise is the off run's (the same head), so its raw sha is it.
+    assert clips[0]["latents_sha256"] == clips_off[0]["latents_sha256"]
+    assert clips[1]["raw_latents_sha256"]["video"] == clips_off[1]["latents_sha256"]["video"]
+    assert clips[2]["raw_latents_sha256"]["video"] != clips_off[2]["latents_sha256"]["video"]
+    for c in clips[1:]:
+        block = c["latent_anchor"]
+        assert list(block) == GOLDEN_ANCHOR_CLIP_KEYS
+        assert (block["N"], block["ramp_end_frame"]) == (14, 70)
+        assert all(len(block[name]) == CH_LAT for name in ("mu", "sigma", "gain", "delta"))
+        assert all(1 / 1.2 - 1e-6 <= g <= 1.2 + 1e-6 for g in block["gain"])
+        assert block["gain_raw_min"] <= block["gain_min"] <= block["gain_max"] <= block["gain_raw_max"]
+        assert isinstance(block["cap_hits_contrast"], int) and isinstance(block["cap_hits_color"], int)
+    assert clips[2]["latent_anchor"]["cap_hits_contrast"] > 0     # clip 2's drift passes the 20 % cap
+    anchor = done["h3"]["latent_anchor"]
+    assert list(done["h3"]) == ["phases", "quant_backends", "latent_anchor"]
+    assert list(anchor) == GOLDEN_ANCHOR_KEYS
+    assert anchor["formula_version"] == 1 and anchor["applied"] is True
+    assert anchor["settings"] == {"strength": 1.0, "ramp_end_frame": 70, "anchor_start_frame": 1,
+                                  "anchor_end_frame": 124, "cap_contrast_pct": 20, "cap_color_pct": 100}
+    assert (anchor["anchor_frames"], anchor["anchor_latents"]) == ([1, 124], [0, 36])
+    assert anchor["mu0"] == LA.as_floats(mu0) and anchor["sigma0"] == LA.as_floats(sigma0)
+    assert json.loads(json.dumps(done["chain"], allow_nan=False)) == done["chain"]
+    assert json.loads(json.dumps(anchor, allow_nan=False)) == anchor
+    assert any(line.startswith("chain: latent anchor clip 2: gain [") for line in logs)
+    # Off: no new key anywhere.
+    assert [list(c) for c in clips_off] == [CLIP_KEYS] * 3
+    assert list(off["h3"]) == ["phases", "quant_backends"]
+    assert list(off["chain"]) == list(done["chain"])
+
+
+def test_latent_anchor_window_and_ramp_settings_reach_the_correction(monkeypatch):
+    """A window [18, 68] is latents [5, 19] of clip 0; a ramp end of 23 is N = 0 (no ramp)."""
+    spec = _with_anchor(_spec(frames=(124, 124, 124), keep_resident=True),
+                        ramp_end_frame=23, anchor_start_frame=18, anchor_end_frame=68)
+    done, rec, _logs = _anchor_run(monkeypatch, spec)
+    corrected, _stats = _expected_clips(rec, (5, 19), 0)
+    dec = next(c for c in rec.calls if c[0] == "decode")
+    assert torch.equal(dec[2], torch.cat([corrected[0]] + [v[:, :, 7:] for v in corrected[1:]], dim=2))
+    anchor = done["h3"]["latent_anchor"]
+    assert (anchor["anchor_frames"], anchor["anchor_latents"]) == ([18, 68], [5, 19])
+    assert [c["latent_anchor"]["N"] for c in done["chain"]["clips"][1:]] == [0, 0]
+    # N = 0: the first new latent is corrected too.
+    assert not torch.equal(corrected[1][:, :, 7], rec.videos[1][:, :, 7])
+
+
+@pytest.mark.parametrize("kw", [{"strength": 0.0}, {"cap_contrast_pct": 0, "cap_color_pct": 0}])
+def test_latent_anchor_identity_is_recorded_but_changes_nothing(monkeypatch, kw):
+    frames = (124, 124, 124)
+    done, rec, _logs = _anchor_run(monkeypatch, _with_anchor(_spec(frames=frames, keep_resident=True), **kw))
+    off, rec_off, _logs = _anchor_run(monkeypatch, _spec(frames=frames, keep_resident=True))
+    dec = next(c for c in rec.calls if c[0] == "decode")
+    off_dec = next(c for c in rec_off.calls if c[0] == "decode")
+    assert torch.equal(dec[2], off_dec[2]) and torch.equal(dec[3], off_dec[3])
+    clips = done["chain"]["clips"]
+    for c, c_off in zip(clips, off["chain"]["clips"]):
+        assert c["latents_sha256"] == c_off["latents_sha256"]
+    assert all(c["raw_latents_sha256"]["video"] == c["latents_sha256"]["video"] for c in clips[1:])
+    anchor = done["h3"]["latent_anchor"]
+    assert anchor["applied"] is False and anchor["settings"]["strength"] == kw.get("strength", 1.0)
+    assert [list(c) for c in clips] == [CLIP_KEYS] + [CLIP_KEYS + ["raw_latents_sha256", "latent_anchor"]] * 2
+    if "cap_color_pct" in kw:
+        assert all(c["latent_anchor"]["cap_hits_contrast"] is None and c["latent_anchor"]["cap_hits_color"] is None
+                   for c in clips[1:])
+
+
+@pytest.mark.parametrize("make, match", [
+    # the conflicts, in their order: retake, an input video (V2V), pi-H3 (a single clip is the layout's first)
+    (lambda: _with_anchor(_retake_spec()), r"^latent_anchor cannot be combined with retake$"),
+    (lambda: _with_pi(_with_anchor(_retake_spec())), r"^latent_anchor cannot be combined with retake$"),
+    (lambda: _with_anchor(_v2v_spec()), r"^latent_anchor cannot be combined with an input video \(source_video\)$"),
+    (lambda: _with_pi(_with_anchor(_v2v_spec(frames=(56,)))), r"input video \(source_video\)$"),
+    (lambda: _with_pi(_with_anchor(_spec(frames=(124, 39)))), r"^latent_anchor cannot be combined with pi-H3"),
+    (lambda: _with_anchor(_spec(frames=(124,))), r"^chain needs 2\.\.24 clips \(got 1\)$"),
+    # the ranges
+    (lambda: _with_anchor(_spec(frames=(124, 56)), ramp_end_frame=35), r"ramp_end_frame must be an integer in 23\.\.34"),
+    (lambda: _with_anchor(_spec(frames=(124, 124)), anchor_start_frame=2), r"anchor_start_frame must be 17m\+1"),
+    (lambda: _with_anchor(_spec(frames=(124, 124)), anchor_end_frame=50), r"anchor_end_frame must be a multiple of 17"),
+    (lambda: _with_anchor(_spec(frames=(39, 39)), anchor_end_frame=34), r"clips\[0\] has 39 frames \(under 56\)"),
+    (lambda: _with_anchor(_spec(frames=(124, 124)), strength=1.5), r"strength must be a number in 0\.\.1"),
+    (lambda: _with_anchor(_spec(frames=(124, 124)), cap_color_pct=201), r"cap_color_pct must be an integer in 0\.\.200"),
+    # the layout's own refusals come first, as in the app
+    (lambda: _with_anchor(_spec(frames=(124, 22)), ramp_end_frame=70), r"clips\[1\]: num_frames must be at least 39"),
+])
+def test_latent_anchor_refused_before_any_stage(monkeypatch, make, match):
+    rec = _Recorder()
+    pipe, _original = _stub_pipe(monkeypatch, rec)
+    _source_stubs(monkeypatch, pipe, rec)
+    spec = make()
+    spec.base = dataclasses_replace(spec.base, keep_resident=True)
+    with pytest.raises(ValueError, match=match):
+        CH.run_chain_h3(pipe, spec, _progress_into(rec), lambda m: None)
+    assert rec.calls == [("release",)]                   # nothing read, no stage ran
+
+
+def test_latent_anchor_off_spec_is_none():
+    assert _spec().latent_anchor is None
+    assert CH.H3ChainLatentAnchor() == CH.H3ChainLatentAnchor(None, None, None, None, None, None)

@@ -38,12 +38,20 @@ GOLDEN_CHAIN_CLIP_KEYS = ["prompt_sha256", "seconds", "latents_sha256", "head_eq
 def test_chain_fields():
     assert worker._CHAIN_FIELDS == (
         worker._GENERATE_FIELDS - {"num_frames", "images", "source_audio", "references", "outpaint", "inpaint"}
-    ) | {"clips", "source", "retake"}
+    ) | {"clips", "source", "retake", "latent_anchor"}
     assert "nag" in worker._CHAIN_FIELDS   # the VSF negative prompt, read as the single job reads it (台帳 §1-127)
     assert worker._CHAIN_CLIP_FIELDS == frozenset({"prompt", "num_frames", "images", "references", "source_audio"})
     assert worker._SOURCE_FIELDS == frozenset({"path", "context_frames"})
     assert worker._RETAKE_FIELDS == frozenset({"path", "audio_strength"})
     assert "prompt" in worker._CHAIN_FIELDS and "loras" in worker._CHAIN_FIELDS
+    # The latent anchor (台帳 §1-308) is a chain's only: a single job does not read it.
+    assert "latent_anchor" not in worker._GENERATE_FIELDS
+    assert worker._LATENT_ANCHOR_FIELDS == frozenset({
+        "strength", "ramp_end_frame", "anchor_start_frame", "anchor_end_frame", "cap_contrast_pct", "cap_color_pct",
+    })
+    from h3_chain_math import LATENT_ANCHOR_FIELDS
+
+    assert worker._LATENT_ANCHOR_FIELDS == frozenset(LATENT_ANCHOR_FIELDS)
 
 
 def test_chain_clips_images_are_each_clips_own():
@@ -364,6 +372,105 @@ def test_generate_request_ignores_retake():
     assert with_retake == plain
 
 
+def test_chain_latent_anchor():
+    from engine_h3.chain_h3 import H3ChainLatentAnchor
+
+    assert worker._chain_latent_anchor({}) == (None, [])
+    assert worker._chain_latent_anchor({"latent_anchor": None}) == (None, [])
+    # Every key absent or null: each its default (resolved by the chain from the clips' lengths).
+    assert worker._chain_latent_anchor({"latent_anchor": {}}) == (H3ChainLatentAnchor(), [])
+    assert worker._chain_latent_anchor({"latent_anchor": {"strength": None, "ramp_end_frame": None}}) == (
+        H3ChainLatentAnchor(), [])
+    anchor, ignored = worker._chain_latent_anchor({"latent_anchor": {
+        "strength": 1, "ramp_end_frame": 70, "anchor_start_frame": 18, "anchor_end_frame": 243,
+        "cap_contrast_pct": 0, "cap_color_pct": 200, "enabled": True, "mock": 1,
+    }})
+    assert anchor == H3ChainLatentAnchor(1.0, 70, 18, 243, 0, 200) and isinstance(anchor.strength, float)
+    assert ignored == ["enabled", "mock"]
+    # The ranges are the chain's: the worker only checks the shape.
+    assert worker._chain_latent_anchor({"latent_anchor": {"strength": 7, "ramp_end_frame": -3}})[0] == (
+        H3ChainLatentAnchor(strength=7.0, ramp_end_frame=-3))
+
+
+@pytest.mark.parametrize("bad, match", [
+    ("on", "オブジェクト"), ([1], "オブジェクト"), (True, "オブジェクト"),
+    ({"strength": "1"}, "strength"), ({"strength": True}, "strength"),
+    ({"ramp_end_frame": 70.0}, "ramp_end_frame"), ({"ramp_end_frame": "70"}, "ramp_end_frame"),
+    ({"anchor_start_frame": True}, "anchor_start_frame"), ({"anchor_end_frame": 243.0}, "anchor_end_frame"),
+    ({"cap_contrast_pct": 20.5}, "cap_contrast_pct"), ({"cap_color_pct": False}, "cap_color_pct"),
+])
+def test_chain_latent_anchor_malformed_is_refused(bad, match):
+    with pytest.raises(ValueError, match=f"latent_anchor.*{match}"):
+        worker._chain_latent_anchor({"latent_anchor": bad})
+
+
+def test_do_generate_chain_passes_latent_anchor(monkeypatch):
+    """``latent_anchor`` becomes ``H3ChainSpec.latent_anchor``; reaching the shared settings through
+    ``base_msg`` it changes nothing there (``_generate_request`` does not read it)."""
+    from engine_h3.chain_h3 import H3ChainLatentAnchor
+
+    seen, logs, _events = _capture(monkeypatch)
+    msg = {**BASE, "latent_anchor": {"strength": 0.5, "ramp_end_frame": 23, "cap_contrast_pct": 20,
+                                     "cap_color_pct": 100, "x": 1}}
+    worker._do_generate_chain(msg)
+    spec = seen[0][0]
+    assert spec.latent_anchor == H3ChainLatentAnchor(0.5, 23, None, None, 20, 100)
+    seen_plain, _logs, _events = _capture(monkeypatch)
+    worker._do_generate_chain(BASE)
+    assert spec.base == seen_plain[0][0].base and seen_plain[0][0].latent_anchor is None
+    line = next(line for line in logs if line.startswith("generate_chain:"))
+    assert "latent_anchor=(strength=0.5, ramp_end_frame=23, anchor_frames=[None, None], caps=20/100) " in line
+    assert "ignored keys: latent_anchor.x" in line
+
+
+def test_do_generate_chain_without_latent_anchor_logs_none(monkeypatch):
+    seen, logs, _events = _capture(monkeypatch)
+    worker._do_generate_chain({**BASE, "latent_anchor": None})
+    assert seen[0][0].latent_anchor is None
+    line = next(line for line in logs if line.startswith("generate_chain:"))
+    assert "latent_anchor" not in line
+
+
+def test_do_generate_chain_refuses_a_malformed_latent_anchor(monkeypatch):
+    seen, _logs, _events = _capture(monkeypatch)
+    with pytest.raises(ValueError, match="latent_anchor"):
+        worker._do_generate_chain({**BASE, "latent_anchor": {"ramp_end_frame": 70.5}})
+    assert seen == []
+
+
+def test_generate_request_ignores_latent_anchor():
+    base_msg = {k: v for k, v in BASE.items() if k in worker._CHAIN_FIELDS}
+    base_msg.update(prompt="a", num_frames=124)
+    plain = worker._generate_request(dict(base_msg), images=(), loras=(), source_audio=None, references=())
+    with_anchor = worker._generate_request({**base_msg, "latent_anchor": {"strength": 1.0}},
+                                           images=(), loras=(), source_audio=None, references=())
+    assert with_anchor == plain
+
+
+def test_single_job_ignores_latent_anchor(monkeypatch):
+    """A single job has no chain: its ``latent_anchor`` is an ignored key, the request unchanged."""
+    seen, logs, events = [], [], []
+
+    class FakePipe:
+        def generate(self, req):
+            seen.append(req)
+            return {"h3": {}}
+
+    monkeypatch.setattr(worker, "_PIPE", FakePipe())
+    monkeypatch.setattr(worker, "_ATTENTION", ("sdpa", False))
+    monkeypatch.setattr(worker, "_log", logs.append)
+    monkeypatch.setattr(worker, "_emit", lambda event, **f: events.append({"event": event, **f}))
+    single = {"op": "generate", "prompt": "a", "seed": 5, "width": 640, "height": 384, "num_frames": 124,
+              "frame_rate": 24, "output_path": "o.mp4"}
+    worker._do_generate(single)
+    worker._do_generate({**single, "latent_anchor": {"strength": 1.0, "ramp_end_frame": 70}})
+    assert seen[0] == seen[1]
+    lines = [line for line in logs if line.startswith("generate:")]
+    assert "ignored keys" not in lines[0]
+    assert lines[1].endswith("(ignored keys: latent_anchor)")
+    assert events[0] == events[1] == {"event": "done", "h3": {}, "attention_used": "sdpa"}
+
+
 def test_do_generate_chain_degraded_attention(monkeypatch):
     seen, _logs, events = _capture(monkeypatch)
     monkeypatch.setattr("engine.transformer.sage_attention_service.probe_sage", lambda: False)
@@ -523,6 +630,43 @@ def test_golden_retake_done_keys(monkeypatch, audio):
     import json
 
     assert json.loads(json.dumps(done["chain"])) == done["chain"]
+
+
+#: A latent anchor chain's blocks (台帳 §1-308): chain.clips[i].latent_anchor (i >= 1), h3.latent_anchor.
+GOLDEN_ANCHOR_CLIP_KEYS = [
+    "N", "ramp_end_frame", "gain_raw_min", "gain_raw_max", "gain_min", "gain_max",
+    "cap_hits_contrast", "cap_hits_color", "delta_ratio_raw_max", "delta_ratio_max",
+    "mu", "sigma", "gain", "delta",
+]
+GOLDEN_ANCHOR_KEYS = ["formula_version", "settings", "anchor_frames", "anchor_latents", "mu0", "sigma0", "applied"]
+
+
+def test_golden_latent_anchor_chain_done_keys(monkeypatch):
+    """With the latent anchor: the same top-level and chain keys; clips[i] (i >= 1) gain
+    ``raw_latents_sha256`` and ``latent_anchor``, ``h3`` gains ``latent_anchor`` (last)."""
+    import json
+
+    from test_h3_engine import GOLDEN_DONE_KEYS
+
+    done = _golden_chain_run(monkeypatch, {**BASE, "latent_anchor": {}})
+    assert list(done)[1:] == GOLDEN_DONE_KEYS + ["chain"]
+    assert list(done["chain"]) == GOLDEN_CHAIN_KEYS
+    first, second = done["chain"]["clips"]
+    assert list(first) == GOLDEN_CHAIN_CLIP_KEYS
+    assert list(second) == GOLDEN_CHAIN_CLIP_KEYS + ["raw_latents_sha256", "latent_anchor"]
+    assert list(second["raw_latents_sha256"]) == ["video"]
+    assert list(second["latent_anchor"]) == GOLDEN_ANCHOR_CLIP_KEYS
+    assert list(done["h3"]) == ["phases", "quant_backends", "latent_anchor"]
+    anchor = done["h3"]["latent_anchor"]
+    assert list(anchor) == GOLDEN_ANCHOR_KEYS
+    # The clips are 124 + 39 frames: F = 39, so the ramp is 23 (N = 0); the window is clip 0 whole.
+    assert anchor["settings"] == {"strength": 1.0, "ramp_end_frame": 23, "anchor_start_frame": 1,
+                                  "anchor_end_frame": 124, "cap_contrast_pct": 20, "cap_color_pct": 100}
+    assert (anchor["formula_version"], anchor["anchor_frames"], anchor["anchor_latents"], anchor["applied"]) == (
+        1, [1, 124], [0, 36], True)
+    assert len(anchor["mu0"]) == len(anchor["sigma0"]) == 24
+    assert (second["latent_anchor"]["N"], second["latent_anchor"]["ramp_end_frame"]) == (0, 23)
+    assert json.loads(json.dumps(done, allow_nan=False)) == done
 
 
 def test_golden_chain_with_images_counts_them(monkeypatch, tmp_path):

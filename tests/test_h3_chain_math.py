@@ -362,3 +362,305 @@ def test_retake_refusals(frames, match):
 def test_retake_with_source_video_is_refused():
     with pytest.raises(ValueError, match=r"^retake cannot be combined with an input video \(source_video\)$"):
         compute_h3_chain_layout([124], source_video=True, retake=True)
+
+
+# --------------------------------------------------------------------------- #
+# latent anchor: frames <-> latents, the settings' ranges and defaults (台帳 §1-308)
+# --------------------------------------------------------------------------- #
+
+def _latents_by_block(frames: int) -> list[int]:
+    """An independent restatement: each 17-frame block is [1 frame] + 4 x [4 frames], cut at ``frames``."""
+    seq: list[int] = []
+    latent = 0
+    while len(seq) < frames:
+        seq.append(latent)
+        latent += 1
+        for _ in range(4):
+            seq.extend([latent] * 4)
+            latent += 1
+    return seq[:frames]
+
+
+def test_latent_of_frame_brute_force():
+    for a in range(1, 31):
+        f = 17 * a + 5
+        want = _latents_by_block(f)
+        got = [M.h3_latent_of_frame(x) for x in range(f)]
+        assert got == want, a
+        assert got[-1] == 5 * a + 1 == _latent_frames(f) - 1
+        assert sorted(set(got)) == list(range(5 * a + 2))
+        for j in range(5 * a + 2):
+            first = M.h3_latent_first_frame(j)
+            assert first == want.index(j) and M.h3_latent_of_frame(first) == j
+            assert first == 0 or M.h3_latent_of_frame(first - 1) == j - 1
+
+
+@pytest.mark.parametrize("bad", [-1, 1.0, True, None, "3"])
+def test_latent_mapping_refuses_non_integers(bad):
+    with pytest.raises(ValueError, match="integer >= 0"):
+        M.h3_latent_of_frame(bad)
+    with pytest.raises(ValueError, match="integer >= 0"):
+        M.h3_latent_first_frame(bad)
+
+
+#: Spot values (0-based frame -> latent), the TS mirror's too.
+FRAME_TO_LATENT = [
+    (0, 0), (1, 1), (4, 1), (5, 2), (16, 4), (17, 5), (18, 6), (21, 6), (22, 7), (25, 7), (26, 8),
+    (34, 10), (35, 11), (68, 20), (69, 21), (220, 64), (238, 70), (242, 71), (458, 134), (480, 141),
+]
+#: Spot values (latent -> its first 0-based frame).
+LATENT_TO_FIRST_FRAME = [(0, 0), (1, 1), (2, 5), (4, 13), (5, 17), (6, 18), (7, 22), (14, 47), (21, 69), (71, 239)]
+
+
+def test_latent_mapping_spot_values():
+    assert [(f, M.h3_latent_of_frame(f)) for f, _ in FRAME_TO_LATENT] == FRAME_TO_LATENT
+    assert [(j, M.h3_latent_first_frame(j)) for j, _ in LATENT_TO_FIRST_FRAME] == LATENT_TO_FIRST_FRAME
+
+
+#: The shared table (計画「工学上の決定」3: the WebUI's TS mirror checks the same rows). For a
+#: chain whose every clip has ``frames`` frames (so ``frames`` is both F1 = clips[0] and F = the
+#: shortest later clip): T', ``ramp_end_frame``'s range, its default, N at the default and at the
+#: upper end, the anchor window's stops, whether the window is fixed to the whole clip (F1 < 56),
+#: the count of windows the check accepts, and the default window in frames and in latents.
+LATENT_ANCHOR_TABLE = [
+    {"frames": 22, "latents": 7, "ramp_range": [23, 23], "ramp_default": 23, "n_default": 0, "n_max": 0,
+     "stops": [0, 17, 22], "window_fixed": True, "windows": 1,
+     "window_default": [1, 22], "window_latents": [0, 6]},
+    {"frames": 39, "latents": 12, "ramp_range": [23, 23], "ramp_default": 23, "n_default": 0, "n_max": 0,
+     "stops": [0, 17, 34, 39], "window_fixed": True, "windows": 1,
+     "window_default": [1, 39], "window_latents": [0, 11]},
+    {"frames": 56, "latents": 17, "ramp_range": [23, 34], "ramp_default": 34, "n_default": 2, "n_max": 2,
+     "stops": [0, 17, 34, 51, 56], "window_fixed": False, "windows": 2,
+     "window_default": [1, 56], "window_latents": [0, 16]},
+    {"frames": 73, "latents": 22, "ramp_range": [23, 51], "ramp_default": 51, "n_default": 7, "n_max": 7,
+     "stops": [0, 17, 34, 51, 68, 73], "window_fixed": False, "windows": 5,
+     "window_default": [1, 73], "window_latents": [0, 21]},
+    {"frames": 243, "latents": 72, "ramp_range": [23, 221], "ramp_default": 70, "n_default": 14, "n_max": 57,
+     "stops": [0, 17, 34, 51, 68, 85, 102, 119, 136, 153, 170, 187, 204, 221, 238, 243],
+     "window_fixed": False, "windows": 90, "window_default": [1, 243], "window_latents": [0, 71]},
+    {"frames": 481, "latents": 142, "ramp_range": [23, 459], "ramp_default": 70, "n_default": 14, "n_max": 127,
+     "stops": [0, 17, 34, 51, 68, 85, 102, 119, 136, 153, 170, 187, 204, 221, 238, 255, 272, 289, 306, 323,
+               340, 357, 374, 391, 408, 425, 442, 459, 476, 481],
+     "window_fixed": False, "windows": 377, "window_default": [1, 481], "window_latents": [0, 141]},
+]
+
+
+def _accepted_windows(f1: int) -> list[tuple[int, int]]:
+    frames = [f1, f1]
+    base = M.resolve_latent_anchor_defaults(frames)
+    return [(s, e) for s in range(-1, f1 + 3) for e in range(-1, f1 + 3)
+            if M.latent_anchor_violation(frames, {**base, "anchor_start_frame": s, "anchor_end_frame": e}) is None]
+
+
+@pytest.mark.parametrize("row", LATENT_ANCHOR_TABLE, ids=lambda r: str(r["frames"]))
+def test_latent_anchor_shared_table(row):
+    f = row["frames"]
+    frames = [f, f]
+    assert _latent_frames(f) == row["latents"]
+    assert list(M.latent_anchor_ramp_range(frames)) == row["ramp_range"]
+    settings = M.resolve_latent_anchor_defaults(frames)
+    assert settings["ramp_end_frame"] == row["ramp_default"]
+    assert M.latent_anchor_geometry(settings).ramp_latents == row["n_default"]
+    top = {**settings, "ramp_end_frame": row["ramp_range"][1]}
+    assert M.latent_anchor_geometry(top).ramp_latents == row["n_max"]
+    assert M.latent_anchor_window_stops(f) == row["stops"]
+    assert (f < M.LATENT_ANCHOR_WINDOW_FIXED_BELOW) is row["window_fixed"]
+    assert [settings["anchor_start_frame"], settings["anchor_end_frame"]] == row["window_default"]
+    assert list(M.latent_anchor_geometry(settings).anchor_latents) == row["window_latents"]
+    assert row["window_latents"][1] == row["latents"] - 1
+    if f <= 243:   # 481 frames: 230,000 checks, too slow for the table's sake (its count is the stops rule's)
+        assert len(_accepted_windows(f)) == row["windows"]
+    stops = row["stops"]
+    by_stops = 1 if row["window_fixed"] else sum(
+        1 for i, s in enumerate(stops) for e in stops[i + 1:] if e - s >= M.LATENT_ANCHOR_WINDOW_MIN_FRAMES)
+    assert by_stops == row["windows"]
+    # The defaults pass the check (with 2 clips, no conflict).
+    assert M.latent_anchor_violation(frames, settings) is None
+
+
+@pytest.mark.parametrize("frames, want", [
+    ([243, 39], (23, 23)), ([243, 56], (23, 34)), ([243, 243], (23, 221)),
+    ([22, 39], (23, 23)), ([39, 243, 56, 243], (23, 34)),
+    ([22], (23, 23)), ([39], (23, 23)), ([56], (23, 34)), ([243], (23, 221)),   # one clip: clips[0] is F
+])
+def test_ramp_range_takes_the_shortest_later_clip(frames, want):
+    assert M.latent_anchor_ramp_range(frames) == want
+    lo, hi = want
+    base = M.resolve_latent_anchor_defaults(frames)
+    assert base["ramp_end_frame"] == max(23, min(70, hi))
+    if len(frames) > 1:
+        accepted = [r for r in range(0, max(frames) + 2)
+                    if M.latent_anchor_violation(frames, {**base, "ramp_end_frame": r}) is None]
+        assert accepted == list(range(lo, hi + 1))
+
+
+@pytest.mark.parametrize("f1, windows", [
+    (22, [(1, 22)]),
+    (39, [(1, 39)]),
+    (56, [(1, 51), (1, 56)]),
+])
+def test_window_stops_and_accepted_windows_at_22_39_56(f1, windows):
+    assert _accepted_windows(f1) == windows
+
+
+def test_window_stops_and_accepted_windows_at_243():
+    stops = M.latent_anchor_window_stops(243)
+    assert stops == list(range(0, 239, 17)) + [243] and stops[-2:] == [238, 243]
+    accepted = _accepted_windows(243)
+    want = [(s + 1, e) for i, s in enumerate(stops) for e in stops[i + 1:] if e - s >= 51]
+    assert sorted(accepted) == sorted(want) and len(accepted) == 90
+    assert all((s - 1) % 17 == 0 and (e % 17 == 0 or e == 243) and e - s + 1 >= 51 for s, e in accepted)
+    assert (1, 243) in accepted and (1, 51) in accepted and (188, 243) in accepted and (205, 243) not in accepted
+
+
+def test_window_latents_are_whole_blocks():
+    for f1 in (56, 73, 243, 481):
+        stops = M.latent_anchor_window_stops(f1)
+        for s in stops[:-1]:
+            for e in stops[1:]:
+                if e - s < 51:
+                    continue
+                geo = M.latent_anchor_geometry({"ramp_end_frame": 23, "anchor_start_frame": s + 1,
+                                                "anchor_end_frame": e})
+                first, last = geo.anchor_latents
+                assert first == 5 * (s // 17)
+                assert last == (_latent_frames(f1) - 1 if e == f1 else 5 * (e // 17) - 1)
+
+
+def test_geometry_examples():
+    g = M.latent_anchor_geometry
+    assert g({"ramp_end_frame": 23, "anchor_start_frame": 1, "anchor_end_frame": 243}).ramp_latents == 0
+    assert g({"ramp_end_frame": 26, "anchor_start_frame": 1, "anchor_end_frame": 243}).ramp_latents == 0
+    assert g({"ramp_end_frame": 27, "anchor_start_frame": 1, "anchor_end_frame": 243}).ramp_latents == 1
+    assert g({"ramp_end_frame": 70, "anchor_start_frame": 1, "anchor_end_frame": 243}).ramp_latents == 14
+    assert g({"ramp_end_frame": 221, "anchor_start_frame": 1, "anchor_end_frame": 243}).ramp_latents == 57
+    assert g({"ramp_end_frame": 70, "anchor_start_frame": 18, "anchor_end_frame": 68}).anchor_latents == (5, 19)
+    with pytest.raises(ValueError, match="before the first new frame"):
+        g({"ramp_end_frame": 22, "anchor_start_frame": 1, "anchor_end_frame": 243})
+
+
+def test_resolve_defaults_fills_only_what_is_none():
+    d = M.resolve_latent_anchor_defaults([243] * 6)
+    assert d == {"strength": 1.0, "ramp_end_frame": 70, "anchor_start_frame": 1, "anchor_end_frame": 243,
+                 "cap_contrast_pct": 20, "cap_color_pct": 100}
+    assert tuple(d) == M.LATENT_ANCHOR_FIELDS
+    given = M.resolve_latent_anchor_defaults([124, 56], strength=0.5, anchor_start_frame=18, cap_color_pct=0)
+    assert given == {"strength": 0.5, "ramp_end_frame": 34, "anchor_start_frame": 18, "anchor_end_frame": 124,
+                     "cap_contrast_pct": 20, "cap_color_pct": 0}
+    # A value given is kept as it is (the check is latent_anchor_violation's).
+    assert M.resolve_latent_anchor_defaults([124, 56], ramp_end_frame=999)["ramp_end_frame"] == 999
+    assert M.resolve_latent_anchor_defaults([39, 39])["ramp_end_frame"] == 23
+    assert M.resolve_latent_anchor_defaults([124, 92])["ramp_end_frame"] == 70
+
+
+def test_applies():
+    d = M.resolve_latent_anchor_defaults([124, 124])
+    assert M.latent_anchor_applies(d)
+    assert not M.latent_anchor_applies({**d, "strength": 0.0})
+    assert not M.latent_anchor_applies({**d, "cap_contrast_pct": 0, "cap_color_pct": 0})
+    assert M.latent_anchor_applies({**d, "cap_contrast_pct": 0})
+    assert M.latent_anchor_applies({**d, "cap_color_pct": 0})
+
+
+def test_latent_anchor_constants():
+    assert M.LATENT_ANCHOR_FORMULA_VERSION == 1
+    assert M.LATENT_ANCHOR_FIELDS == (
+        "strength", "ramp_end_frame", "anchor_start_frame", "anchor_end_frame", "cap_contrast_pct", "cap_color_pct")
+    assert M.LATENT_ANCHOR_RAMP_MIN_FRAME == 23 == M.H3_CHAIN_OVERLAP_FRAMES + 1
+    # 70 is latent 21's first frame: the default needs no rounding.
+    assert M.h3_latent_first_frame(21) + 1 == M.LATENT_ANCHOR_DEFAULT_RAMP_END_FRAME == 70
+    assert (M.LATENT_ANCHOR_WINDOW_STEP, M.LATENT_ANCHOR_WINDOW_MIN_FRAMES, M.LATENT_ANCHOR_WINDOW_FIXED_BELOW) == (
+        17, 51, 56)
+    # 56 is the least 17n+5 count that holds a 51-frame window.
+    assert min(f for f in GRID if f >= M.LATENT_ANCHOR_WINDOW_MIN_FRAMES) == 56
+
+
+def test_module_stays_torch_free():
+    import ast
+
+    tree = ast.parse(open(M.__file__, encoding="utf-8").read())
+    names = {a.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for a in node.names}
+    names |= {node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
+    assert names <= {"__future__", "math", "dataclasses", "fractions"}, names
+
+
+_OK = {"strength": 1.0, "ramp_end_frame": 70, "anchor_start_frame": 1, "anchor_end_frame": 243,
+       "cap_contrast_pct": 20, "cap_color_pct": 100}
+
+
+@pytest.mark.parametrize("frames, settings, flags, match", [
+    # the conflicts, in their order: retake, an input video, pi-H3, a single clip
+    ([124], {}, {"retake": True, "source_video": True, "pi_h3": True},
+     r"^latent_anchor cannot be combined with retake$"),
+    ([124], {}, {"source_video": True, "pi_h3": True},
+     r"^latent_anchor cannot be combined with an input video \(source_video\)$"),
+    ([243, 243], {}, {"source_video": True, "pi_h3": True}, r"input video"),
+    ([124], {}, {"pi_h3": True},
+     r"^latent_anchor cannot be combined with pi-H3 \(its decode does not read the corrected latents\)$"),
+    ([243], {}, {}, r"^latent_anchor needs at least 2 clips \(got 1\)$"),
+    # a conflict comes before a value out of range
+    ([243, 243], {"strength": 2.0, "ramp_end_frame": 1}, {"pi_h3": True}, r"pi-H3"),
+    # the values, in the request's order
+    ([243, 243], {"strength": 1.1}, {}, r"^latent_anchor\.strength must be a number in 0\.\.1 \(1\.1\)$"),
+    ([243, 243], {"strength": -0.1}, {}, r"strength must be a number in 0\.\.1"),
+    ([243, 243], {"strength": float("nan")}, {}, r"strength must be a number in 0\.\.1"),
+    ([243, 243], {"strength": True}, {}, r"strength must be a number in 0\.\.1"),
+    ([243, 243], {"strength": "1"}, {}, r"strength must be a number in 0\.\.1"),
+    ([243, 243], {"strength": 2.0, "ramp_end_frame": 1}, {}, r"strength"),
+    ([243, 243], {"ramp_end_frame": 22}, {},
+     r"^latent_anchor\.ramp_end_frame must be an integer in 23\.\.221 \(22; the upper end is F - 22, "
+     r"F = 243 frames, the shortest clip from clips\[1\] on\)$"),
+    ([243, 243], {"ramp_end_frame": 222}, {}, r"in 23\.\.221 \(222;"),
+    ([243, 56], {"ramp_end_frame": 35}, {}, r"in 23\.\.34 \(35; .* F = 56 frames"),
+    ([243, 39], {"ramp_end_frame": 24}, {}, r"in 23\.\.23 \(24;"),
+    ([243, 243], {"ramp_end_frame": 70.0}, {}, r"ramp_end_frame must be an integer"),
+    ([243, 243], {"anchor_start_frame": None}, {},
+     r"^latent_anchor\.anchor_start_frame / anchor_end_frame must be integers \(None, 243\)$"),
+    ([243, 243], {"anchor_start_frame": 2}, {},
+     r"^latent_anchor\.anchor_start_frame must be 17m\+1 \(1, 18, 35, \.\.\.\) inside clips\[0\]'s 243 frames \(2\)$"),
+    ([243, 243], {"anchor_start_frame": 0}, {}, r"anchor_start_frame must be 17m\+1"),
+    ([243, 243], {"anchor_start_frame": 239, "anchor_end_frame": 243}, {}, r"at least 51"),
+    ([243, 243], {"anchor_end_frame": 242}, {},
+     r"^latent_anchor\.anchor_end_frame must be a multiple of 17 or clips\[0\]'s last frame 243 \(242\)$"),
+    ([243, 243], {"anchor_end_frame": 255}, {}, r"anchor_end_frame must be a multiple of 17"),
+    ([243, 243], {"anchor_start_frame": 18, "anchor_end_frame": 51}, {},
+     r"^latent_anchor: the anchor window 18\.\.51 is 34 frames, at least 51 are needed$"),
+    ([243, 243], {"anchor_start_frame": 69, "anchor_end_frame": 68}, {}, r"is 0 frames, at least 51"),
+    ([39, 243], {"anchor_end_frame": 34}, {},
+     r"^latent_anchor: clips\[0\] has 39 frames \(under 56\), so the anchor window must be all of it, "
+     r"1\.\.39 \(got 1\.\.34\)$"),
+    ([22, 39], {"anchor_end_frame": 243}, {}, r"clips\[0\] has 22 frames \(under 56\).*1\.\.22 \(got 1\.\.243\)"),
+    ([243, 243], {"cap_contrast_pct": 101}, {},
+     r"^latent_anchor\.cap_contrast_pct must be an integer in 0\.\.100 \(101\)$"),
+    ([243, 243], {"cap_contrast_pct": -1}, {}, r"cap_contrast_pct must be an integer in 0\.\.100"),
+    ([243, 243], {"cap_contrast_pct": 20.0}, {}, r"cap_contrast_pct must be an integer"),
+    ([243, 243], {"cap_color_pct": 201}, {},
+     r"^latent_anchor\.cap_color_pct must be an integer in 0\.\.200 \(201\)$"),
+    ([243, 243], {"cap_color_pct": True}, {}, r"cap_color_pct must be an integer"),
+])
+def test_latent_anchor_violation_messages(frames, settings, flags, match):
+    full = M.resolve_latent_anchor_defaults(frames)
+    full.update(settings)
+    if "anchor_end_frame" not in settings and frames[0] == 243:
+        full["anchor_end_frame"] = 243
+    problem = M.latent_anchor_violation(frames, full, **flags)
+    assert problem is not None
+    import re
+
+    assert re.search(match, problem), problem
+
+
+@pytest.mark.parametrize("frames, settings", [
+    ([243, 243], {}),
+    ([243, 243], {"strength": 0.0, "cap_contrast_pct": 0, "cap_color_pct": 0}),   # the identity is accepted
+    ([243, 243], {"strength": 1, "cap_contrast_pct": 100, "cap_color_pct": 200}),
+    ([243, 243], {"ramp_end_frame": 23}),
+    ([243, 243], {"ramp_end_frame": 221}),
+    ([243, 243], {"anchor_start_frame": 188, "anchor_end_frame": 243}),
+    ([243, 243], {"anchor_start_frame": 18, "anchor_end_frame": 68}),
+    ([39, 39], {"anchor_start_frame": 1, "anchor_end_frame": 39}),
+    ([56, 39], {"anchor_end_frame": 51}),
+])
+def test_latent_anchor_violation_accepts(frames, settings):
+    full = {**M.resolve_latent_anchor_defaults(frames), **settings}
+    assert M.latent_anchor_violation(frames, full) is None

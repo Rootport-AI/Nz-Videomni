@@ -1,6 +1,6 @@
 # 未着手タスク台帳
 
-- 作成: 2026-07-15／最終更新: 2026-12-07
+- 作成: 2026-07-15／最終更新: 2026-12-10
 - 位置づけ: **セッション開始時に「次に何をすべきか」を確認するための台帳であり、セッションの入口は本書ただ 1 つである**（引き継ぎ専用の文書＝`NEXT_SESSION_HANDOFF.md`・`NEXT_SESSION_WORKORDER.md`のような役割の重複する文書は、新設しない）。プロジェクト全体（バックエンド `Nz-Videomni` と、フロントエンド `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2`）の課題をここへ一本化している。優先度の高い順に次の4つへ分ける（**運用規則の正本は末尾「本台帳の位置づけ（運用規則）」節**）。
   1. **近日中の改修項目** — 実装・修正の内容が具体的で、まだ着手していないもの。**全項目が片づいて空になったら、本節は見出しごと削除する**（次に着手すべき項目が出た時点で節ごと立て直す）。
   2. **実装済み・ユーザーのテスト待ち** — 実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。書式は**チェックリスト形式**である——各項目を「何を操作して確認するか → どうなれば合格か」の1〜2行にし、`- [ ]`の箇条書きを画面・機能ごとの小見出しでまとめる。テストではなく仕様の是非をオーナーが判断する項目は「オーナー判断待ち」の小見出しへ分ける。**全項目が合格して空になったら、本節は見出しごと削除する**（次に確認待ちの項目が出た時点で節ごと立て直す）。
@@ -32,6 +32,33 @@
 - [ ] **Batch での Dynamic Prompts 展開**: Batch A2V / I2V・Batch i2v-long・Batch v2v-ref-long の追加 / 置換プロンプトにワイルドカードや `{a|b}` を入れて実行 → 行ごとに独立展開され、走行中に設定変更しても凍結設定が維持されること
 - [ ] **ネガティブプロンプトでの Dynamic Prompts 展開**: NAG / VSF 有効時のネガティブプロンプト欄にワイルドカードや `{a|b}`（および無視される `<lora:...>`）を入れて実行 → 展開されたネガティブプロンプトが適用され、`<lora:...>` はノイズ除去されて LoRA 適用されないこと
 - [ ] **シード連動（On / Off）の再現性切替**: `Toolbox > Prompts` でシード連動を On にして固定シードで 2 回生成すると同一の展開結果が再現し、Off にして同じ固定シードで生成すると毎回別パターンへ展開されること
+
+### 1-308. MiniMax H3 の Chained の Latent anchor（色調のクリープ補正）の本番実装の残り（起票：2026-12-10）
+
+- **概要**: H3 の Chained で、Clip 2 以降の新しい映像の潜在を Clip 1 の色調（チャンネルごとの平均と標準偏差）へ寄せ、補正した潜在を出力にも引き継ぎにも使う機能。エンジンと worker（dev の `9079fde8`）、API・アダプタ・公開する制約・mock・LTX の拒否（`2b66f55c`）、MCP の `submit_chain`（`a42d627d`）は実装済みで、バックエンドの仕様・設計の文書も同期した。残りは操作パネル・利用者向けの文書・GPU での確認・オーナーの目視・記録。
+- **判断材料**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 117・§6.13、API の契約は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2b (o)、MCP は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D46、スパイクの記録は [`Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md`](Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md)（「設計の決定」「未了」）。
+- **出典**: オーナー承認の計画 2026-12-10（監督の計画ファイル `humble-scribbling-cupcake-of-39684354-2201-4901-9d04-ea0c0774ac82.md` の Stage C〜E）。
+
+#### 残りの実装と文書
+
+- [ ] **操作パネル（Stage C）**: Chained タブのアコーディオン「Latent anchor」・つまみ 2 個のスライダー・使えない 3 条件の灰色と復帰・モデル切り替えでの既定への復帰・バッチの i2v-long の引き継ぎを実装し、`NzVideomni.aux2` を作り直す → `webui` の `npm run typecheck && npm run lint && npm test && npm run build` と `scripts\build.ps1 -Config Release -RunTests` が通り、aux2 の sha を記録すること
+- [ ] **利用者向けの文書（Stage D1 の残り）**: `README.md` に機能の節（既存の H3 Chained の出力が変わる・細部が少し甘くなりうる・内容〔場面転換など〕が変わりうる・MCP の `submit_chain` からも使える〔既定オフ〕・Gradio には無い）と MCP の表の行、フロントエンドの `Docs/DEVLOG.md` §194 と `Docs/API_REFERENCE.md` §5.2 → 書いた内容がコードと一致すること
+
+#### GPU での確認（Stage E。E1・E2 で約 35 分、UI の経路で約 5 分）
+
+- [x] **E0（変更前の基準。dev の `183f5ddc`、API から）**: 576×800、6 クリップ × 243 フレーム、参照はスパイクと同じ、「begins as shown」は Clip 1 だけ（共通のプロンプトを分け、Clip 1 のプロンプトはスパイクの基準とバイト一致）、seed 831197871、Dynamic Prompts はオフで生成した → 完了（2026-12-10、ジョブ `55f3ec8e-ec06-47b5-8b66-90ae6145ba11`）。Clip 1 の映像の潜在の sha `0eb285f1…` はスパイクの s00 の clip 0 と一致し、[0:T′] の確認ができる。要求の本文は E1・E2 で送り直すため `outputs/`（追跡外）に保存してある
+- [ ] **E1（変更後・オフ）**: 変更前の基準 E0（576×800、6 クリップ × 243 フレーム、24fps、seed を明示、Dynamic Prompts はオフ）と同じ要求の JSON を API から送る → 6 クリップすべてで `latents_sha256`（映像・音声）が E0 と一致すること
+- [ ] **E2（変更後・オン）**: E1 の JSON に `"latent_anchor": {}` を足して API から送る（MCP の `submit_chain(latent_anchor=True)` でもよいが、そのときは API に届いた本文が同じことを記録で確かめる）→ Clip 1 の sha が E1 と一致、Clip 2 の `raw_latents_sha256.video` と音声の sha が E1 と一致、`head_equals_prev_tail` がすべて真、`N`＝14・`anchor_latents`＝`[0, 71]`・`mu0`／`sigma0` が 24 個ずつ、gain が 0.833〜1.2 に収まり上限の効いた数が記録されていること
+- [ ] **基準区間 [0:T′] の確認**（E1 の Clip 1 の sha がスパイクの s00 と一致したときだけ）: スパイクの `runs/s00_none/anchor_stats.json`（[7:T′]）と E2 の `mu0`／`sigma0`（[0:T′]）の差を、1 クリップ分のずれで割った比を出す → 0.25 未満なら問題なし、0.5 を超えたら要検討。sha が一致しなければ「確認できず」と記録すること
+- [ ] **UI の経路**: 2 クリップ × 56 フレームの短い生成を実機で流し、WebView2 で通しの確認をする → 完走し、アコーディオンが SHIFT（音声）の直下・素材（冒頭）より前にあり、見出しの文字・Space・Enter で開閉してチェックボックスでは開閉せず、つまみを離すと 22 以下が 23 に・F−22 より大きい値が F−22 に寄り、使えない 3 条件で灰色になって解けると戻り、モデルを切り替えると既定に戻ること（裁定 117 ⑥）
+
+#### オーナーの目視（約 10 分）
+
+- [ ] **E1 と E2 の 2 本**（各約 56 秒。継ぎ目は約 10.1・19.3・28.5・37.8・47.0 秒）→ 色が Clip 1 の色に保たれ、継ぎ目に新しい段差が出ていないこと（576×800 の素材は、もともと継ぎ目の段差が小さい）
+
+#### 記録（Stage D2）
+
+- [ ] [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §249（機械での確認・GPU での確認・オーナーの判定）を書き、本項の確認項目を E の結果に合わせて直し、スパイクの README の「未了」と調査ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §19 から本項を指す
 
 ## 3. 将来の研究課題
 
@@ -711,10 +738,8 @@
 
 ### 4-45. MiniMax H3 の長い連結での焼け（コントラストの累積）への対処（起票：2026-10-29）
 
-- **概要**: 長い連結でコントラストが累積する問題への対処。
-- **前提（何が塞いでいるか）**: 13 本（1,348 フレーム）でコントラストの強まりをオーナーが感じた（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §184.6）。モデルの性質で、今すぐ直す必要はない（H3 Continuum では 6 本で劣化の報告がある。課題 #13・未解決。[`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §16.3）。
-- **再訪条件**: ユーザーからの要望があったとき。
-- **出典**: [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §2 裁定 84・[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §183・[`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §16。
+- **概要**: 対処は Latent anchor（Clip 2 以降の潜在を Clip 1 の色調へ寄せる補正）として実装に入った。残りの作業と確認は本書 §2 の 1-308 にある。1-308 をクローズするとき、本項も一緒に閉じる。
+- **出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 117・§6.13。
 
 ### 4-46. MiniMax H3 の 10 連結超での音声と映像のわずかなズレへの対処（起票：2026-10-30）
 

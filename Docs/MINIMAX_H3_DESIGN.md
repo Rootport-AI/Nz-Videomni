@@ -550,6 +550,31 @@
   - **⑦ 作らないもの（監督裁定。オーナー承認の計画）**: VRAM に先に載せる形と、読み込みと転送を重ねる形（②）。2 層以上の先読みと、複数の係での並列の読み込み。利用者に見えるスイッチ・設定・API の欄。今までの読み方（OS のキャッシュを通す読み方）に戻った段での先読み。埋め込みの表と画像読み取り部の先読み（今までどおり段の最初に読む）。
   - **状態**: エンジン（`engine_h3/unbuffered_read.py`・`text_encoder.py`・`pipeline_h3.py`。`sft_load.py` は説明の文だけ）と自動テストを実装し、開発機の GPU での確認（記録簿 §245.4）とオーナーの実機での確認（同 §245.9。合格 2026-11-29）に合格して、main へ取り込みました（2026-11-29）。台帳の項はクローズ済みです（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-306、テーマ全体は同 1-303）。検証用の別の機械でも `te_prefetch` は `"on"` でした（2026-11-29。記録簿 §239.12・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-301）。
 
+- **裁定 117 【オーナー裁定・監督裁定】**: MiniMax H3 の Chained で、クリップを繋ぐほどコントラストと彩度が累積して濃くなる現象（台帳の §4-45 の「焼け」。以下クリープ）を補正する Latent anchor を、製品に入れるときの裁定です（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 1-308。2026-12-08〜10）。スパイクのあとのオーナーの裁定と、オーナーが承認した計画（監督の計画ファイル `humble-scribbling-cupcake-of-39684354-2201-4901-9d04-ea0c0774ac82.md`）の要点をまとめます。仕組みの正本は §6.13、API の契約の正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2b (o) です。スパイクの条件・数値・オーナーの目視とブラインドの判定は [`Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md`](Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md)（「結論」「設計の決定」）、潜在の時間方向の構造は調査ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §19 にだけ書きます（本書には写しません）。クリップの番号は、本書の文では Clip 1〜、コードと記録の番号では clip 0〜です（Clip n ＝ clip n−1）。
+  - **① 採用（オーナー裁定。2026-12-08）**: Latent anchor を採ります。Clip 2 以降で新しく生成した映像の潜在（固定行 7 個の後ろ `[7:T′]`）を、24 チャンネルごとに平均と標準偏差で Clip 1 の統計へ寄せ、補正した潜在を出力にも次のクリップへの引き継ぎにも使います。前提は「Chained は長いワンカットの動画のためのもの」で、カット（場面の切り替え）は対象にしません（カットは Single で作り、AviUtl2 でつなぐ）。方針は「開発側は既定値を出し、最適な値は利用者が探す」です。補正の原理は AdaIN 型のチャンネル統計合わせで、AGPL の comfy-h3md-director のコードは使いません（原理だけ）。
+  - **② 式（オーナー裁定。2026-12-10。`formula_version` 1）**: 平均を中心に置いた形にします。上限は、強さを掛ける前の目標の値に掛けます。ランプは重み 0 から始めます。開始の色を合わせる項は入れません。固定行（`[0:7]`）には触れません。強さが 0 のとき、または 2 つの上限が両方 0 のときは、入力をそのまま返します。式そのものは §6.13 です。
+  - **③ ランプ（オーナー裁定。ブラインドの判定 2026-12-10）**: 継ぎ目では強さ 0 から始め、なじませ区間の終わりで最大にします（一様な補正は継ぎ目の直後に段差を作り、重み 0 から始めるランプがそれを和らげた）。なじませ区間は、クリップの先頭から数えたフレーム番号（1 始まり）で強さが最大になる位置を表し、23 は「ランプなし」です。範囲は 23〜F−22（F は Clip 2 以降で最も短いクリップの長さ。クリップが 1 つだけなら Clip 1 の長さ）。値は潜在の刻みに丸めます（オーナーは了解済み）。F−22 までにしておけば、引き継ぎの 7 潜在はいつも強さが最大なので、なじませ区間は引き継ぎを変えません。F−22 が 23 に届かない（F＝39）ときは 23 に固定します（ランプなし。計画のお伺い 1）。
+  - **④ 既定と範囲（オーナー裁定）**:
+
+    | 項目 | 範囲 | 既定 |
+    |---|---|---|
+    | 補正の強さ | 0〜1.0（画面は 0.1 刻み） | 1.0 |
+    | なじませ区間 | 23〜F−22 のフレーム番号 | 70（スパイクの Z14 にあたり、潜在 21 の先頭のフレームなので丸めが要らない。F−22 が 70 より小さいときは、その範囲に収めた値） |
+    | 色調の基準区間 | Clip 1 の 1〜最終フレーム。17 フレーム刻み、最短 51 フレーム、終点は最終フレームも選べる | Clip 1 全体（Clip 1 が 56 フレーム未満なら Clip 1 全体に固定。計画のお伺い 2） |
+    | 補正の上限・濃さ | 0〜100%（1% 刻み） | 20% |
+    | 補正の上限・色味 | 0〜200%（1% 刻み） | 100% |
+
+    上限の 0% は、その部分を補正しないことです。両方 0% は補正しないのと同じで、そのときも、強さが 0 のときも、要求は受けて `applied: false` と設定を記録します（計画のお伺い 5）。
+  - **⑤ 使えない条件（オーナー裁定）**: 撮り直し（Retake）・素材（冒頭）が動画（V2V。v1 の対象外）・pi-H3 がオン（pi-H3 は潜在を復号しないので、補正が画に出ない）・クリップが 1 つ。H3 以外のモデルでは出しません。API はこの順に調べて 422 で断ります（§6.13）。
+  - **⑥ 操作パネル（オーナー裁定）**: Chained タブの SHIFT（音声）のスライダーの直下、警告の帯と「素材（冒頭）」のカードより前に、アコーディオン「Latent anchor」を置きます。見出しにチェックボックスを置き、既定はオンです。見出しのホバーは「連結クリップ数が増えると、色調が濃くなる場合があります。それを補正します。」です。項目のホバーは、補正の強さ「クリップ1の色調にどれだけ近づけるかを指定します。強度が上がると細部がボヤける場合があります。」、なじませ区間「補正の強さが最大になるまでのフレーム数を指定します。クリップの繋ぎ目での色調の急変を防ぎ、自然になじませます。」、色調の基準区間「クリップ1のうち、色調補正の基準にする区間を指定します。」、補正の上限・濃さ「コントラスト・彩度の補正の効きすぎを防ぎます。」、補正の上限・色味「明るさ・色合いの補正の効きすぎを防ぎます。」です（表記はオーナーの裁定のまま）。なじませ区間は、つまみを離したとき 22 以下を 23 に、F−22 より大きい値を F−22 に寄せます。使えないときは、チェックを外して灰色にし、理由をホバーで出します（「クリップが 1 つのときは使えません。」「pi-H3 がオンのときは使えません。」「素材（冒頭）が動画のときは使えません。」。計画のお伺い 4）。モデルを切り替えたら値を既定に戻します。読み取り用の表示（記録の値など）は画面に足しません。
+  - **⑦ 既定のオンとオフ（オーナー了承）**: 操作パネルの既定はオンです。API と MCP の既定はオフです（API の欄 `latent_anchor` の既定は `null` で、ワーカーへの送り物と既存の試験の基準が変わらない。操作パネルは欄を付けて送ることで既定のオンを作る）。両者が違うことは、MCP の説明に書きます（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D46）。
+  - **⑧ 承知していただいたこと（オーナー了承）**: (1) 更新の後は、既存の利用者の H3 の Chained の出力が変わります。操作パネルの既定がオンなので、同じ seed でも以前の結果は再現しません（バッチの i2v-long も同じ設定を引き継ぐ）。(2) 補正によって、内容（場面転換など）が変わることがあります（スパイクの hr_atago では、補正なしにあったクロスフェードの場面転換が消えた）。(3) 細部が少し甘くなることがあります（色と細部のボヤけはトレードオフで、強さのスライダーはそのために置く）。(4) すべての連結のジョブ（LTX を含む）の `metadata.json` の `request` と、mp4 に埋め込む条件の記録に `"latent_anchor": null` が増えます。
+  - **⑨ 入口（オーナー裁定・監督裁定）**: MCP の `submit_chain` に引数を 7 つ足します（オーナーの指示で v1 に含める。D46）。単発の `submit_generate` には足しません（単発には連結が無い）。Gradio には出しません（H3 の Chained の画面が無い。Chain タブは LTX 専用）。
+  - **⑩ 記録（オーナー裁定）**: `metadata.json` に、すべての設定・クリップごとの実際の値・上限が効いたかどうか・Clip 1 の統計（μ0・σ0）・式の版を残します（§6.13 の「記録」）。
+  - **⑪ 作りの決まり（監督裁定。オーナー承認の計画）**: 要求の単位は画素のフレーム（1 始まり、端を含む）で、潜在への変換はエンジンの側で行います。`null` の値は `validate_chain` が解決して書き戻し、`metadata.request` に実際に使った値を残します。フレームと潜在の写像・範囲・既定・違反の判定は torch を使わない `h3_chain_math.py` に置き、アプリの検査・mock・エンジンが同じ関数を使います（エンジンの `_check_spec` も同じ検査をもう一度行う）。補正は `engine_h3/latent_anchor.py` の純関数で、CPU の float32 で計算します。LTX 2.3・2.5 は連結の拒否表の 1 行で 422 `FEATURE_UNSUPPORTED` にし、`unsupported_features` には載せません（連結だけの除外の集合 `CHAIN_ONLY_CONSTRAINT_GATED`。LTX の一覧と件数を動かさない）。mock は同じ形で記録し、数値は `null`、`mock: true` を付けます（pi-H3 の前例）。`_CHAIN_FACTS_TO_H3`・`GenerationOutcome`・`pipeline_manager.py` は変えず、`latent_anchor_used` の鍵は作りません。
+  - **⑫ 作らないもの（監督裁定。オーナー承認の計画）**: スパイクのランプの式 (t+1)/N（重み 1/N から始める形）、開始の色を合わせる項、後のクリップで基準を取り直す形（Clip 1 が最もずれが少ないと見込まれるため。オーナー裁定）、Gradio の入口、V2V・Retake・pi-H3 との併用、音声の補正。理由は §6.13 の「採らなかった案」です。
+  - **状態**: エンジンと worker（dev の `9079fde8`）、API・アダプタ・公開する制約・mock・LTX の拒否（`2b66f55c`）、MCP（`a42d627d`）を実装しました（2026-12-10）。操作パネル、README とフロントエンドの文書、GPU での確認、オーナーの目視は、台帳 §2 の 1-308 に残っています。
+
 ### 裁定ではなく設計として決めたこと（裁定 17 の論点）
 
 - (a) DiffSynth は**移植**する（パッケージとしては入れない）。§8。
@@ -2715,6 +2740,112 @@ Sage と同じ扱いです（裁定 113 ⑥）。Sage の判定の流れの正�
 - **参照素材の一部だけが共通の場合の共有**（たとえば 3 枚のうち 2 枚だけ同じ）: 作りません。参照素材の部分がまるごと同じ組だけを共有します。
 - **1 本目の番で読んだ参照素材を、各クリップの番まで持ち続ける**: 動画の参照素材では、読んだフレームを持ち続けるぶんのメインメモリを、動画の長さと大きさに比例して、クリップの数だけ使います（量は測っていません）。各クリップの番で読み直します。そのため、長い動画を参照素材にした連結では、2 回目の読み込みの秒が残ります（上の「既知の限界」）。
 
+## 6.13 Latent anchor（連結の色調のクリープ補正。Clip 2 以降の潜在を Clip 1 の色調へ寄せる）
+
+**結論**: 連結の要求の欄 `latent_anchor`（オブジェクト。既定は `null`＝オフ。MiniMax H3 専用）があるジョブでは、Clip 2 以降の各クリップのノイズ除去が終わった直後に、そのクリップが新しく作った映像の潜在 `[7:T′]` を、24 チャンネルごとに平均と標準偏差で Clip 1 の基準区間の統計（μ0・σ0）へ寄せます。補正した潜在が、そのクリップの記録・全体の連結（1 本の復号）・次のクリップの固定行の元の 3 つすべてに使われるので、補正は出力にも引き継ぎにも効きます。固定行 `[0:7]` と音声には触れません。継ぎ目では強さ 0 から始め、なじませ区間の終わりで最大にします。オフのジョブは、送り物もエンジンの計算も記録も、この機能が入る前と同じです（要求の写しに `"latent_anchor": null` が入ることを除く）。裁定は裁定 117、スパイクの記録は [`Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md`](Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md)、潜在の時間方向の構造は調査ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §19、API の契約は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2b (o) です。**いま動くのは、API の連結の `POST /generate/chain` と MCP の `submit_chain` です。操作パネルは台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 1-308 の残りで、Gradio には入口がありません（裁定 117 ⑨）。**
+
+言葉の説明: **Clip n** は n 本目のクリップ（コードと記録の番号では clip n−1）。**T′** はクリップの映像の潜在フレームの数、**k** は固定行の数（7。重なり 22 フレーム）。**F** は Clip 2 以降で最も短いクリップのフレーム数（クリップが 1 つなら Clip 1 のフレーム数）、**F1** は Clip 1 のフレーム数。**N** はランプの潜在の数（0 はランプなし）。
+
+### 式（`formula_version` 1。`engine_h3/latent_anchor.py`）
+
+```text
+μ, σ    : そのクリップの、補正前の新しい潜在 [7:T′] のチャンネルごとの平均と標準偏差
+μ0, σ0  : Clip 1 の基準区間の、同じ統計（Clip 1 の潜在そのもの。Clip 1 は補正しない）
+k       : 補正の強さ（strength）
+p = cap_contrast_pct / 100,   L = cap_color_pct / 100
+g     = clamp(σ0 / σ, 1/(1+p), 1+p)          （σ ≤ 0 のチャンネルは g = 1）
+δ     = clamp(μ0 − μ, −L·σ0, +L·σ0)
+w_j   = 1（N = 0 のとき）、それ以外は min(1, (j − 7) / N)      （j ≥ 7）
+x′    = μ + (x − μ)(1 + k·w_j·(g − 1)) + k·w_j·δ
+```
+
+- 統計は次元 (0, 2, 3, 4) の上の母標準偏差（`correction=0`）で、float32 で計算する。スパイクの `anchor_core.channel_stats` と同じ演算で、等価の試験（`tests/test_h3_latent_anchor.py`）がスパイクのファイルと突き合わせる。
+- 上限は、強さとランプを掛ける前の目標（g と δ）に掛ける。g は濃さ（コントラスト・彩度）、δ は色味（明るさ・色合い）にあたる。
+- **恒等**: 強さ 0、または 2 つの上限が両方 0 のときは、入力のテンソルそのものを返す（記録の統計は、その場合も補正前の新しい潜在から取る）。
+- `[0:7]` と、重みが 0 の行（N > 0 のときのランプの最初の 1 行）は、入力とビットで一致する。計算は CPU の float32 で行い、最後に元の dtype に戻す。結果に有限でない値があれば `RuntimeError` でジョブを止める。
+
+### フレームと潜在の写像・範囲・既定（`h3_chain_math.py`）
+
+アプリの検査・mock・エンジンが同じ関数を使う（torch を使わない。§8）。要求の値は画素のフレーム（1 始まり、端を含む）で、潜在への変換はここで行う。
+
+- **写像** `h3_latent_of_frame`: 0 始まりのフレーム f について、b = f // 17、pos = f % 17。潜在の番号は、pos = 0 なら 5b、それ以外は 5b + 1 + (pos − 1) // 4（逆は `h3_latent_first_frame`）。17 フレームが潜在 5 個のブロックで、ブロックの最初の潜在は画素 1 フレーム、残りの 4 個は 4 フレームずつ（調査ノート §19.2 の `abbbb`）。
+- **ランプ**: N = latent(`ramp_end_frame` − 1) − 7。23 なら N = 0、70 なら N = 14、F = 243 の上限 221 なら N = 57。
+- **なじませ区間の範囲**（`latent_anchor_ramp_range`）: [23, max(23, F − 22)]。上限 F − 22 は、Clip 2 以降のどのクリップでも末尾 22 フレーム（次のクリップへ渡す潜在 7 個）がいつも強さ最大になる位置で、なじませ区間は引き継ぎを変えない（F = 39 なら N = 0、F = 56 なら N ≤ 2）。
+- **基準区間**: 潜在 [latent(開始 − 1), latent(終点 − 1)]（端を含む。243 フレームの Clip 1 の全体は [0, 71]、73 フレームなら [0, 21]）。開始は 17m+1、終点は 17 の倍数か F1、長さは 51 フレーム以上。17 フレーム刻みにすると、潜在のブロックの境目とそろう（調査ノート §19）。Clip 1 が 56 フレーム（51 フレームの区間がとれる最短の 17n+5）未満なら、Clip 1 全体 [1, F1] だけを受ける。境目の並びは `latent_anchor_window_stops`（[0, 17, …, 17a, F1]）。
+- **既定**（`resolve_latent_anchor_defaults`）: 強さ 1.0、なじませ区間 max(23, min(70, F − 22))（70 は潜在 21 の最初のフレームなので丸めが要らない）、基準区間 [1, F1]、上限 20 % ／ 100 %。
+- **違反の判定**（`latent_anchor_violation`）: 衝突（retake → 入力動画〔V2V〕→ pi-H3 → クリップが 1 つ）を先に、そのあと値を欄の順に調べ、英語の 1 文を返す。アプリの `validate_chain`（422 の文）とエンジンの `_check_spec` が同じ関数を使う。
+- **恒等の判定**（`latent_anchor_applies`）と、潜在への変換（`latent_anchor_geometry`。N と基準区間の潜在）。定数（`LATENT_ANCHOR_*`）は §9。
+
+### 差し込む場所（`engine_h3/chain_h3.py` の `run_chain_h3`）
+
+| 場所 | 変更 |
+|---|---|
+| `_check_spec` の最後（`_check_latent_anchor`） | `latent_anchor` があるときだけ、時間軸（`compute_h3_chain_layout`）の検査のあとに `latent_anchor_violation` を通す（アプリと同じ検査をもう一度。pi-H3 は `base.pi_h3` で見る） |
+| 時間軸を求めた直後 | 既定を埋めた設定と、潜在への変換（N・基準区間の潜在）を求め、ログに 1 行 |
+| Clip 1 の番の、潜在の形の検査の直後 | `anchor_stats` で Clip 1 の潜在の基準区間から μ0・σ0 を取る（Clip 1 は補正しない） |
+| Clip 2 以降の番の、固定行の自己検査（`head_equals_prev_tail`）と Retake の検査の後、クリップの記録を作る前 | 補正前の映像の潜在の SHA-256 を取り、`apply_latent_anchor(…, frozen=k)` で `video` を補正後のテンソルに置き換える |
+| その後（今と同じ処理） | クリップの記録（`latents_sha256` は補正後）・`video_cat` への連結（`video[:, :, k:]`）・`prev_video = video`（次のクリップの固定行の元）。どれも補正後のテンソルを受け取る |
+| 連結の終わり | `h3["latent_anchor"]` に連結の全体の記録 |
+
+- 固定行の自己検査は補正の前に行う。Clip 2 以降の先頭 7 個は前のクリップの補正後の末尾と一致し、補正は `[0:7]` に触れないので、補正の後も一致は保たれる。
+- **メモリ**: 補正は CPU の上で行う（ノイズ除去の後、潜在は CPU へ移してある）。1 クリップあたり、新しい部分の float32 の写しと補正後のテンソルを一時的に持つだけで、GPU は使わない。
+- **ほかの機能との関係**: 受付で断るのは retake・V2V・pi-H3・クリップが 1 つだけ（裁定 117 ⑤）。pi-H3 を断るのは、pi-H3 の連結の復号が潜在ではなくノイズ除去の隠れ状態を DWD で読むので（§6.7）、補正が画に出ないためである。クリップ 0 の冒頭画像・参照付きの連結・クリップごとの A2V・VSF・Sol-H3-VAE・Spark-H3・まとめ読み・参照素材の潜在の常駐・条件付けのキャッシュは断らない（補正は、ノイズ除去の後の映像の潜在だけに触れる）。
+
+### 記録
+
+| 欄 | 中身 |
+|---|---|
+| `h3.latent_anchor`（ワーカーの `done.h3.latent_anchor`。連結の全体） | `{"formula_version", "settings", "anchor_frames", "anchor_latents", "mu0", "sigma0", "applied"}`。`settings` は使った 6 つの値（`strength` は数、残りは整数）、`anchor_frames` は基準区間のフレーム `[開始, 終点]`、`anchor_latents` はその潜在 `[最初, 最後]`（どちらも端を含む）、`mu0`・`sigma0` は 24 個ずつ、`applied` は `latent_anchor_applies` の値 |
+| `h3.clips[i].latent_anchor`（i ≥ 1。ワーカーの `done.chain.clips[i].latent_anchor`） | `{"N", "ramp_end_frame", "gain_raw_min", "gain_raw_max", "gain_min", "gain_max", "cap_hits_contrast", "cap_hits_color", "delta_ratio_raw_max", "delta_ratio_max", "mu", "sigma", "gain", "delta"}`。`gain_raw_*` は上限の前の σ0/σ、`gain_*` は上限の後、`cap_hits_*` は上限が値を変えたチャンネルの数（その上限が 0 % なら `null`）、`delta_ratio_raw_max`／`delta_ratio_max` は max\|μ0 − μ\|/σ0 と max\|δ\|/σ0（σ0 が正のチャンネルだけ。無ければ `null`）、`mu`・`sigma`・`gain`・`delta` は 24 個ずつ（`gain`・`delta` は上限の後、強さとランプの前） |
+| `h3.clips[i].raw_latents_sha256`（i ≥ 1） | `{"video": 補正前の映像の潜在の SHA-256}`。音声は補正しないので映像だけ |
+| `h3.clips[i].latents_sha256`（i ≥ 1） | 今と同じ鍵。オンのジョブでは、`video` が補正後の潜在の値になる（出力と引き継ぎに使ったもの） |
+| `request.latent_anchor` | `validate_chain` が書き戻した 6 つの値（オフのジョブは `null`。連結のジョブはすべて、LTX も含めてこの鍵を持つ） |
+
+- Clip 1 の記録には、`latent_anchor` も `raw_latents_sha256` も付かない。
+- **mock** は同じ形で記録する。設定から決まる値（`settings`・`anchor_frames`・`anchor_latents`・`applied`・クリップごとの `N`・`ramp_end_frame`）は入れ、潜在からしか分からない値（`mu0`・`sigma0` と、クリップごとの統計）は `null` にし、両方に `mock: true` を足す（pi-H3 の前例）。mock のクリップの `raw_latents_sha256` は `null`（mock の `latents_sha256` と同じ）。
+- ワーカーのログ: `generate_chain:` の行に `latent_anchor=(strength=…, ramp_end_frame=…, anchor_frames=[…, …], caps=…/…)`（送られた値。`None` は既定）、連結の最初に `chain: latent anchor {設定} N=… anchor_latents=[…] applied=…`、Clip 2 以降の番に `chain: latent anchor clip n: gain [最小, 最大] (before the cap [最小, 最大]) cap hits contrast=… color=…`。
+- `metadata.json` の形の正本は仕様書 §6.6 の `h3` の行。`_CHAIN_FACTS_TO_H3`・`GenerationOutcome`・`pipeline_manager.py` は変えていない（クリップごとの記録は今の `clips` の写しに乗り、全体の記録は `done.h3` から届く）。
+
+### 要求の欄と送り物
+
+- **欄**: `GenerateChainRequest.latent_anchor`（`LatentAnchorSpec`。6 つの欄はすべて任意で、`null` はサーバーの既定）。単発の `GenerateRequest` には無く、連結をクリップごとの要求に写す `to_clip_request` も写さない。スキーマは静的な範囲（強さ 0〜1、フレームは 1 以上、上限 0〜100 と 0〜200）だけを見て、クリップの長さに依る範囲と衝突は `validate_chain`（`_validate_latent_anchor`）が見る。違反は 422 `VALIDATION_ERROR` で、通ったら解決した値を書き戻す。契約の正本は仕様書 §6.2・§6.2b (o)。
+- **ワーカーへの送り物**: オンのジョブだけ、`generate_chain` に `latent_anchor: {strength, ramp_end_frame, anchor_start_frame, anchor_end_frame, cap_contrast_pct, cap_color_pct}`（解決した値。`strength` は float、残りは int）を、`te_combined_read` の後、`keep_resident` の前に載せます。鍵が無いことが off です。
+- **ワーカー**（`engine_h3/worker.py`）: 鍵は `_CHAIN_FIELDS` にだけあり（`_GENERATE_FIELDS` には無い）、単発の `generate` は読みません。`_chain_latent_anchor` が形（オブジェクトであること、`strength` は数、残りの 5 つは整数で、どれも真偽値でないこと。鍵が無いか `null` なら既定）を確かめて `H3ChainLatentAnchor` にし、知らない中の鍵は `latent_anchor.<鍵>` としてログに出して無視します。既定・範囲・衝突は、連結の `_check_spec` が見ます。
+- **配信**: `constraints.chain.latent_anchor`（範囲・既定・なじませ区間と基準区間の規則・式の版。H3 の `REQUEST_RULES.chain_latent_anchor` が `h3_chain_math` の定数から作る。仕様書 §6.2b (e)）。
+- **LTX 2.3・2.5**: 連結の拒否表の最後の行で、`null` 以外を 422 `FEATURE_UNSUPPORTED` で断ります（文は「Latent anchor は MiniMax H3 専用です。LTX では使えません。」）。`unsupported_features` には載せません（`CHAIN_ONLY_CONSTRAINT_GATED`）。LTX の連結の `metadata.json` の `request` にも、`"latent_anchor": null` が入ります。
+
+### 操作パネル
+
+- 画面の実装は台帳 §2 の 1-308 の残りです。決めた形は裁定 117 ⑥・⑦で、作りの記録はフロントエンドの `Docs/DEVLOG.md` に書きます。
+- サーバーは、画面の出し分けの合図として `constraints.chain.latent_anchor` を配ります（H3 だけ）。既定のオンは、画面が欄を付けて送ることで作ります（API の既定はオフ）。
+
+### MCP と Gradio
+
+- **MCP**（`mcp_server/tools/generate.py`）: `submit_chain` の引数のいちばん後ろに 7 つ（`latent_anchor`〔既定 `False`〕・`latent_anchor_strength`・`latent_anchor_ramp_end_frame`・`latent_anchor_start_frame`・`latent_anchor_end_frame`・`latent_anchor_cap_contrast_pct`・`latent_anchor_cap_color_pct`）を置き、`True` のときだけ入れ子の `latent_anchor` を送ります。MCP の既定はオフで、操作パネルの既定（オン）とは違います。引数の形は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D46 です。
+- **Gradio**: 入口はありません（裁定 117 ⑨。H3 の Chained の画面が無い）。
+
+### 既知の限界・知られている性質
+
+- **出力が変わる**: 補正すれば出力は変わります。操作パネルの既定がオンなので、更新の後は、既存の利用者の H3 の Chained の出力が変わります（同じ seed でも以前の結果は再現しない。裁定 117 ⑧）。
+- **細部が甘くなることがある**: 色と細部のボヤけはトレードオフです（スパイクの追試 v2 の目視）。強さのスライダーで調整します。
+- **内容が変わることがある**: 補正した潜在が次のクリップへ引き継がれるので、後ろのクリップの中身が変わります。スパイクでは、補正なしにあったクロスフェードの場面転換が消えた例があります（hr_atago）。強さ・上限・基準区間は引き継ぎを変え、なじませ区間（F − 22 以下）は変えません。
+- **基準区間の既定 [0:T′]**: オーナーは Clip 1 全体を基準にすると決めました（2026-12-10）。スパイクの統計は Clip 1 の `[7:T′]` で取ったもので、`[0:T′]` との違いの影響は、本番の最初の生成で確かめます（台帳 1-308）。
+- **スパイクの指紋とは一致しない**: 本番は統計を CPU で計算し、スパイクのラッパーは `_denoise` の戻り値の装置の上で計算したので、スパイクの補正後の SHA-256 とはビットで一致しません（スパイクの README の「README に明記すること」）。
+- **シャープネスの比較**: 細部を潰す高速化の設定（Spark-H3・Turbo の少ないステップ・Sol-H3-VAE）では、補正による細部の変化が見えにくくなります（スパイクの教訓）。
+- **音声は補正しない**: 補正するのは映像の潜在だけです。
+- **確かめた範囲**: CPU の試験（スパイクの `anchor_core` との等価・補正が効くスタブでの出力と引き継ぎ・記録・拒否の順。`tests/test_h3_latent_anchor.py`・`tests/test_h3_chain.py`・`tests/test_h3_chain_math.py`・`tests/test_h3_worker_chain.py`・`tests/test_h3_latent_anchor_api.py`）までで、GPU での確認とオーナーの目視は台帳 1-308 に残っています。
+
+### 採らなかった案
+
+- **スパイクのランプの式 (t+1)/N**（重み 1/N から始める）: スパイクの部分復号の指標で、継ぎ目の段差を減らしませんでした。重み 0 から始めます（裁定 117 ③）。
+- **開始の色を合わせる項**（スパイクの C14）: 継ぎ目によっては、一様な補正より大きい段差を作りました（スパイクのランプ追試）。
+- **後のクリップで基準を取り直す**: Clip 1 が最もずれが少ないと見込まれるので、基準は Clip 1 の中だけで選べるようにしました（オーナー裁定）。
+- **統計を GPU で計算する**: ノイズ除去の後、潜在はすでに CPU にあり、CPU の float32 の純関数にすれば、アプリの側と同じ形で試験できます。
+- **LTX の `unsupported_features` に載せる**: 連結だけの欄で、操作パネルは H3 の `constraints.chain.latent_anchor` で出し分けるので、LTX の一覧と件数（とそれを確かめる試験）を動かしません。
+- **API の既定をオンにする**: ワーカーへの送り物と既存の試験の基準が変わります。API と MCP の既定はオフにし、操作パネルが欄を付けて送ります（裁定 117 ⑦）。
+- **`latent_anchor_used` のような鍵を足す**: 記録は `h3.latent_anchor` で足り、`GenerationOutcome` と `pipeline_manager.py` を変えずに済みます。
+- **V2V・Retake・pi-H3 との併用**: v1 の対象外です（裁定 117 ⑤）。
+
 ---
 
 ## 7. ヘッダの判定と吸収する揺れ
@@ -2768,7 +2899,8 @@ DiffSynth-Studio の H3 部品を**移植**する（Apache-2.0。移植したフ
 | `engine_h3/fp8_linear.py` | fp8 の量子化層 `H3Fp8Linear`（`scaled`／`dequant` の 2 経路・`input_scale` の無い層の倍率 1.0・bf16 に戻した重みの使い回し `dequant_cache`。§5） |
 | `engine_h3/w4a8_linear.py` | w4a8 の量子化層 `H3W4A8Linear`（`w4a8_int8_linear` を ComfyUI と同じ引数で呼ぶ。入力の共有はしない。§5） |
 | `engine_h3/dit.py` | DiT 本体・枝刈り版の AdaLN・attention（SDPA／SageAttention）・行の並べ替え。VRAM 16GB mode の分岐（`vram16`）と `tokens_box` を持つ（§6.5）。注意の入口 `attend`（Spark-H3 の分岐。§6.11） |
-| `h3_chain_math.py`（リポジトリ直下・torch 非依存。サーバー側が `engine_h3` を import しない境界のため直下に置く） | 連結の幾何（クリップ長の列から、潜在の長さ・重なり・音声の固定行の数・音声の余りと継ぎ目ごとの旗・合計の上限と最小長の検査を求める）。アプリ側の事前検査・mock・エンジンが同じ関数を import する（§3.3） |
+| `h3_chain_math.py`（リポジトリ直下・torch 非依存。サーバー側が `engine_h3` を import しない境界のため直下に置く） | 連結の幾何（クリップ長の列から、潜在の長さ・重なり・音声の固定行の数・音声の余りと継ぎ目ごとの旗・合計の上限と最小長の検査を求める）。アプリ側の事前検査・mock・エンジンが同じ関数を import する（§3.3）。Latent anchor のフレームと潜在の写像（`h3_latent_of_frame`・`h3_latent_first_frame`）・範囲と刻み（`latent_anchor_ramp_range`・`latent_anchor_window_stops`）・既定（`resolve_latent_anchor_defaults`）・違反の判定（`latent_anchor_violation`）・恒等の判定（`latent_anchor_applies`）・潜在への変換（`latent_anchor_geometry`）と定数（`LATENT_ANCHOR_*`）も持つ（§6.13） |
+| `engine_h3/latent_anchor.py` | Latent anchor の補正の純関数（torch・CPU の float32）。チャンネルの統計 `channel_stats`・Clip 1 の基準区間の統計 `anchor_stats`・ランプの重み `ramp_weights`・補正と記録 `apply_latent_anchor`（§6.13） |
 | `h3_lora_format.py`（リポジトリ直下・torch 非依存） | LoRA の鍵の写像と「対応・非対応」の判定。アプリとワーカーが同じ関数を import する（§6.6） |
 | `engine_h3/lora.py` | LoRA の読み込み・付け外し（hook と buffer）・FP32 の加算（§6.6） |
 | `h3_pih3_format.py`（リポジトリ直下・torch 非依存。アプリとエンジンの両方が読み込むため直下に置く） | pi-H3 のファイルの照合（§6.7）。アプリ側の受付の検査とエンジンが同じ関数を import する |
@@ -2787,7 +2919,7 @@ DiffSynth-Studio の H3 部品を**移植**する（Apache-2.0。移植したフ
 | `engine_h3/reference.py` | Ref2VA の参照素材（CPU だけで試験できる）。画像の `match`・動画のキャンバスと 24fps への揃え方と切り詰め・テキストエンコーダーに見せる 2 フレームの組（`qwen_pairs`）と Qwen-VL の時間パッチへの詰め方（`pair_patches`）。§3.2 |
 | `engine/ref_latent_cache.py`（torch を読まない。`engine_h3/ref_latent_cache.py` は読み込み直しだけ） | 参照素材の潜在の使い回しの管理役 `RefLatentCache`（開始・引く・入れる・終わり）と、素材の素性を作る `media_identity`（§6.9）。テキストエンコーダーの条件付けのキャッシュも、同じクラスをもう 1 個使う（§6.10） |
 | `engine_h3/image_cond.py` | キーフレームの画像の読み込みとキャンバスへの合わせ方（§3）・符号化器へ渡すテンソルへの変換 |
-| `engine_h3/chain_h3.py` | 連結の本体 `run_chain_h3`。`H3Pipeline` の符号化・ノイズ除去・復号を順に呼び、固定行の組み立て・潜在の連結・1 本の復号・クリップごとの記録を行う（§3.3）。まとめ読みのジョブでは、1 本目のクリップの番の前に後ろのクリップのテキストエンコーダーへの入力を用意し、できた条件付けを各クリップの番で渡す（§6.12） |
+| `engine_h3/chain_h3.py` | 連結の本体 `run_chain_h3`。`H3Pipeline` の符号化・ノイズ除去・復号を順に呼び、固定行の組み立て・潜在の連結・1 本の復号・クリップごとの記録を行う（§3.3）。まとめ読みのジョブでは、1 本目のクリップの番の前に後ろのクリップのテキストエンコーダーへの入力を用意し、できた条件付けを各クリップの番で渡す（§6.12）。Latent anchor のジョブでは、Clip 1 の統計を取り、Clip 2 以降の潜在を補正してから記録・連結・次のクリップへの引き継ぎに使う（`H3ChainLatentAnchor`・`H3ChainSpec.latent_anchor`・`_check_latent_anchor`。§6.13） |
 | `engine_h3/outpaint_geometry.py`（numpy だけに依存。torch を読まない） | Outpainting の幾何と貼り戻し（§3.6）。32 にそろえた外接矩形 `OutpaintGeometry`・鏡写しのすき間の埋め（`aligned_frames`）・トークンの固定／生成の値（`token_values`）・なじませの重み（`feather_weights`）・貼り戻し（`composite`）。CPU で全境界値を試験できる |
 | `engine_h3/outpaint_h3.py` | Outpainting の torch 側の部品（§3.6）。元の映像と音声の読み込み（`read_outpaint_source`。音声の分岐は Retake と同じ）・固定行の組み立て（`outpaint_fix`）・固定トークンの自己検査（`check_outpaint_fixed`）・注入係数 `OUTPAINT_INJECT_CLEAN`。流れそのものは `pipeline_h3.py` の `generate()` の短い分岐 |
 | `engine_h3/media_out.py` | mp4 の書き出し（映像 libx264、音声 AAC、色空間は BT.709 を明示して変換） |
@@ -2795,11 +2927,12 @@ DiffSynth-Studio の H3 部品を**移植**する（Apache-2.0。移植したフ
 | `scripts/run_h3_pytest.py` | エンジン用の仮想環境でテストを回す実行器 |
 | `scripts/h3_a2v_g0_roundtrip.py` | 音声の符号化器の CPU の往復試験（符号化して既存の復号器で戻し、元と比べる。門 G0。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §178） |
 | `services/engines/h3/adapter.py` | アプリ側のアダプタ。`H3Runner`（`LTXRunner` を継ぐ）・4 分類表（動作・拒否・無視・従属）・系統の規則表 `REQUEST_RULES`（§9）・`UNSUPPORTED_FEATURES`・ワーカーへのメッセージの組み立て（A2V の `source_audio` を含む）・`metadata.json` の `h3` 欄・mock の `_MockBackendH3`（A2V の記録の形だけを作る。音声は入れない） |
-| `services/engines/ltx/request_rules.py` | 系統の規則表の型 `RequestRules` と、LTX 2.3／2.5 共通の表。H3 の表も同じ型で `adapter.py` に置く。A2V の Strength の範囲と既定（`source_audio_strength`）は H3 の表だけが持ち、`constraints.source_audio` に出る |
+| `services/engines/ltx/request_rules.py` | 系統の規則表の型 `RequestRules` と、LTX 2.3／2.5 共通の表。H3 の表も同じ型で `adapter.py` に置く。A2V の Strength の範囲と既定（`source_audio_strength`）は H3 の表だけが持ち、`constraints.source_audio` に出る。Latent anchor の規則の型 `LatentAnchorLimits`（H3 の表の `chain_latent_anchor` だけが持ち、`constraints.chain.latent_anchor` に出る。§6.13） |
 | `scripts/manifests/40-minimaxh3.json` | 記述子。`engine_family: "h3"`・カテゴリは既存の 4 語・`assets.tokenizer_dir`・`comfort` は `single_rows_budget` だけ（裁定 94）・`downloads`（配布元の 4 本と tokenizer 一式、Ref2VA の DiT は独立した項目）・`known_weights`（FL2VA と Ref2VA の SHA-256。§3.2） |
 | `services/weight_identity.py` | 重みの種別の判定（ファイル全体の SHA-256 と `known_weights` の照合・`weight_identity.json` への永続キャッシュ）。`GET /models` の `transformer_role` の元（§3.2） |
 | `tests/test_h3_format.py`・`tests/test_h3_engine.py`・`tests/test_h3_media.py`・`tests/test_engine_h3_adapter.py`（A2V は別に `tests/test_h3_denoise_mask.py`〔式〕・`tests/test_h3_audio_encoder.py`〔符号化器と波形の読み込み〕・`tests/test_h3_worker_a2v.py`〔ワーカー〕・`tests/test_h3_a2v_api.py`〔API と mock〕） | ヘッダの判定（アプリ側の仮想環境）／DiT・テキストエンコーダ・ワーカーの約束事（GPU のテストは既定で飛ばす〔`H3_GPU_TESTS=1` で回す〕。件数は `-rs` の出力が正本）／映像 VAE・音声 VAE・mp4 書き出し・画像の切り抜き（CPU）／アダプタ・規則表・`GET /models`・422 の形・mock での T2V と I2V |
 | `tests/test_h3_ref_layout.py`・`tests/test_h3_reference_media.py`・`tests/test_h3_worker_ref.py`・`tests/test_h3_ref_api.py`・`tests/test_weight_identity.py` | Ref2VA の列と座標（参照 0 件で従来の写しと一致）／素材の読み方・提示・`encode_clips`／ワーカーのキーと参照ありのノイズ除去（小さな DiT・CPU）／API・422・404・記録／重みの種別の判定とキャッシュ |
+| `tests/test_h3_latent_anchor.py`・`tests/test_h3_chain_math.py`・`tests/test_h3_chain.py`・`tests/test_h3_worker_chain.py`・`tests/test_h3_latent_anchor_api.py` | Latent anchor（§6.13）。スパイクの `anchor_core` との等価・恒等・上限・ランプ・`[0:7]` のビット一致・σ＝0・有限でない値・bf16／写像の総当たり・範囲と刻み・違反の文／補正が効くスタブでの出力と引き継ぎ・記録・拒否の順／ワーカーの鍵（単発は読まない）／API の 422・書き戻し・送り物・mock の記録・配信・LTX の拒否（エンジンの試験は `.venv-engine-h3` で `scripts/run_h3_pytest.py`、API の試験はアプリの venv） |
 | `engine_h3/worker.py` | ワーカー本体。`engine25/worker.py` と同じ作法（`python -m engine_h3.worker`、stdin の JSON 行、stdout の `@@LTX@@`＋JSON、stderr のログ `[h3_worker]`）。torch はモジュール最上位で import せず、`load` の中で遅延 import する |
 
 ### 呼び出しの分担
@@ -2822,6 +2955,7 @@ DiffSynth-Studio の H3 部品を**移植**する（Apache-2.0。移植したフ
 - **進捗の段階名**: LTX の語彙を借りる。`encode`／`stage1_denoise`（単段のノイズ除去。H3 は 1 段なのでこの名前だけを使う）／`decode`。アダプタは進捗の割合計算に `_read_worker_events(one_stage=True)` を使う。`encode` の総数は、3 に、キーフレームが 1 枚以上あれば 1（画像の符号化）、参照が 1 件以上あれば 1（参照の符号化）、元の音声を符号化するなら 1（音声の符号化。Strength 0 では符号化しないので足さない）を足した数である（`pipeline_h3.py` の `encode_steps` の 1 か所で決める。進む順もこの順）。画像読み取り部に入る画像の有無では決めない（中間だけのジョブも 4 になり、3 と数えたあとに 4/4 が出ることはない）。`audio_encode` と `reference_encode` は `done` の `h3.phases` の段の名前で、進捗の段ではない。アダプタは `encode` を常に同じ割合に写すので、A2V でないジョブの進捗は変わらない。
 - **`done` のキー**: `seed_used`・`sampler`・`num_inference_steps`・`shift_video`・`shift_audio`・`peak_vram_mb`・`peak_vram_reserved_mb`・`rss_peak_gib`・`seconds`・`num_frames`・`frame_rate`・`width`・`height`・`size_bytes`・`attention_used`（ジョブごとの値）・`block_swap_prefetch_used`・`keep_resident_used`（`"on"`／`"off"`。このジョブの終わりに保持したか）・`vram16_mode_used`（`"on"`／`"off"`。VRAM 16GB mode で回したか）・`images_used`（要求のキーフレームの枚数。名前は変えない）・`commit_gib`・`commit_peak_gib`（コミット量）・`h3`（段ごとの秒数と RSS を `phases` に、使われた量子化経路を `quant_backends` に持つ。`phases.decode` には `audio_samples`〔切り揃え後〕と `audio_samples_decoded`〔復号した全量〕が入る〔`engine_h3/pipeline_h3.py` の `_decode`〕。I2V のときは `phases` に `image_encode` が入る〔`source_size` は画像ごとの元の大きさ `[w, h]` を昇順に並べたリスト、`vision_tokens` は画像読み取り部に入ったトークンの合計〕。`phases` の `denoise` には `dit_source`、`decode` には `vae_source` がいつも入る〔`"file"`／`"resident"`〕。VRAM 16GB mode のジョブは `phases.denoise.vram16` に上限・常駐数・分割の単位・割り当て器の再試行と OOM の回数の差分・`inactive_split` のピーク・退避の行き先〔`text_modules`〕が入る〔§6.5〕。A2V のジョブだけ、`phases` に `audio_encode`〔符号化した本数・サンプル数・潜在の形〕と `denoise.mask`、`decode` に `audio_output`〔`"original"`／`"decoded"`〕が入り、`h3` に `a2v`〔A2V の記録。アプリが `metadata.json` の最上位の `a2v` へ移す。キーの正本は仕様書 §6.6〕が加わる。A2V でないジョブの記録は変わらない。Ref2VA のジョブだけ、`phases` に `reference_encode`〔参照ごとに `kind`・`slot`・`rows`・`seconds`、画像は `source_size`・`size`・`vision_tokens`、動画は `source_frames`・`used_frames`・`latent_t`・`pairs`、音声は `samples`・`latent_t`〕が入り、`denoise.sequence` に `ref_video`・`ref_audio` の区間が、`h3` に `references`〔`pictures`・`videos`・`audios` の件数。アプリが `metadata.json` の最上位の `references` へ移す。キーの正本は仕様書 §6.6〕が加わる。`image_encode` の `vision_tokens` はキーフレームの分だけで、参照の分は `reference_encode` に入る。参照の無いジョブの記録は変わらない）
 - **`generate_chain`**（§3.3）: `generate` のキーから `num_frames`・`images`・`source_audio`・最上位の `references` を除き、`clips`（`[{prompt, num_frames, [references]}]`。`references` は参照のあるクリップだけ、形は `generate` と同じ）を足したもの。各クリップの種は `seed + i`。`prompt` は使わない（各クリップの `prompt` が、共通と個別を合成した全文）。`done` は `generate` のキーに `chain` を足したもの（`done.chain` の欄名は実装の `H3ChainLayout.to_dict()` が正、`metadata.json` の欄は仕様書 §6.2b (h) が正）。`progress` はクリップの `encode` と `stage1_denoise` にだけ `outer_index`・`outer_total` を付ける。知らないキーはログに出して無視する。
+  - `latent_anchor`（§6.13）: `{strength, ramp_end_frame, anchor_start_frame, anchor_end_frame, cap_contrast_pct, cap_color_pct}`。無いか `null` ならオフ（今までどおり）。中の鍵が無いか `null` なら既定。`generate_chain` だけが読み、単発の `generate` は読まない。アダプタはオンのときだけ、解決した 6 つの値を `te_combined_read` の後、`keep_resident` の前に置いて送る。オンのときだけ、`done` の `h3` に `latent_anchor`、`done.chain.clips[i]`（i ≥ 1）に `latent_anchor` と `raw_latents_sha256` が加わる。
 
 ### 映像 VAE の構成
 
@@ -2854,7 +2988,8 @@ DiffSynth-Studio の H3 部品を**移植**する（Apache-2.0。移植したフ
 - VRAM 16GB mode の定数（`VRAM16_HEAD_GROUP`・`VRAM16_ROW_CHUNK`・`VRAM16_BLOCKS_ON_GPU`・`VRAM16_CAP_MARGIN_MIB`）も `constants.py` が正本で、値と理由は §6.5 の表にある。
 - Ref2VA の定数: 参照の行の時刻 `REF_AUDIO_TIME`（1.0。映像の参照は条件行と同じ `KEYFRAME_NOISE_AUG` の 0.999）と種類の並び `REFERENCE_KINDS`（`picture`・`video`・`audio`）は `constants.py`、素材の大きさと長さの定数（`REF_CLIP_MAX_SEC`＝15 秒・`REF_VIDEO_MAX_FRAMES`＝362・`REF_VIDEO_SHORT_EDGE`＝768・`REF_VIDEO_MAX_AREA`＝768×1344・`REF_TE_FRAME_STRIDE`＝12・`REF_FPS`＝24・`MIN_VIDEO_FRAMES`＝5）は `engine_h3/reference.py` が正本である（意味は §3.2）。
 - 解像度の規約: 縦横は 32 の倍数、フレーム数は 17n+5 かつ `MIN_NUM_FRAMES = 22` 以上（F ≥ 22。F=5 は拒否する）、フレームレートは 24 固定。違反は日本語の理由つきの `ValueError` で止める。
-- **アプリ側（API）の制約の正本は、系統の規則表**（`services/engines/h3/adapter.py` の `REQUEST_RULES`）である。フレーム数の格子（17n+5・22 以上・481 以下）・縦横の倍数（32）・フレームレート（24 固定）・ステップ数と shift の既定と範囲・キーフレームを置ける位置（`keyframe_step` 1・`keyframe_offset` 0＝任意のフレーム。強度の既定は持たない）・A2V の Strength の範囲と既定（`source_audio_strength`。0〜1・刻み 0.05・既定 0.5。裁定 76）・参照の上限（`reference`。§3.2。本数と番号の範囲は検査もする）を持ち、`GET /models` の `base_models[].constraints` に機械的に出る。操作パネル・Gradio・MCP はこれを読む。形は MULTI_ENGINE_DESIGN §5.6、検査の仕組みは同 §7 を見よ。
+- Latent anchor の定数（§6.13・裁定 117 ④）: 正本は `h3_chain_math.py`（アプリとエンジンが同じ値を読むため、`constants.py` ではなくここに置く）。式の版 `LATENT_ANCHOR_FORMULA_VERSION`＝1、既定 `LATENT_ANCHOR_DEFAULT_STRENGTH`＝1.0・`LATENT_ANCHOR_DEFAULT_RAMP_END_FRAME`＝70・`LATENT_ANCHOR_DEFAULT_CAP_CONTRAST_PCT`＝20・`LATENT_ANCHOR_DEFAULT_CAP_COLOR_PCT`＝100、上限の上端 `LATENT_ANCHOR_MAX_CAP_CONTRAST_PCT`＝100・`LATENT_ANCHOR_MAX_CAP_COLOR_PCT`＝200、なじませ区間の下限 `LATENT_ANCHOR_RAMP_MIN_FRAME`＝23（重なり 22 ＋ 1。上限は F − 22）、基準区間の刻み `LATENT_ANCHOR_WINDOW_STEP`＝17・最短 `LATENT_ANCHOR_WINDOW_MIN_FRAMES`＝51・全体だけにする境 `LATENT_ANCHOR_WINDOW_FIXED_BELOW`＝56、欄の並び `LATENT_ANCHOR_FIELDS`。API の範囲（`api/models.py` の `LatentAnchorSpec` の上限の 2 つ）と配信（`REQUEST_RULES.chain_latent_anchor`）も、これらの定数から作る。強さの刻み 0.1 と上限の刻み 1 は画面のスライダーのための値で、規則表にだけあり、サーバーは刻みを検査しない。
+- **アプリ側（API）の制約の正本は、系統の規則表**（`services/engines/h3/adapter.py` の `REQUEST_RULES`）である。フレーム数の格子（17n+5・22 以上・481 以下）・縦横の倍数（32）・フレームレート（24 固定）・ステップ数と shift の既定と範囲・キーフレームを置ける位置（`keyframe_step` 1・`keyframe_offset` 0＝任意のフレーム。強度の既定は持たない）・A2V の Strength の範囲と既定（`source_audio_strength`。0〜1・刻み 0.05・既定 0.5。裁定 76）・参照の上限（`reference`。§3.2。本数と番号の範囲は検査もする）・連結の Latent anchor の規則（`chain_latent_anchor`。§6.13。検査は `validate_chain` が `h3_chain_math` の同じ規則で行う）を持ち、`GET /models` の `base_models[].constraints` に機械的に出る。操作パネル・Gradio・MCP はこれを読む。形は MULTI_ENGINE_DESIGN §5.6、検査の仕組みは同 §7 を見よ。
 
 ---
 
@@ -2915,6 +3050,7 @@ DiffSynth-Studio の H3 部品を**移植**する（Apache-2.0。移植したフ
 - NAG（画角拡張〔Outpainting〕は 2026-11-10 に開いた。裁定 99・§3.6。その残りは §3.6 の「既知の限界」）
 - 連結の限界は §3.3 の「既知の限界・範囲外」、Retake の限界は §3.4 の「既知の限界」を参照
 - A2V のうち次のもの（§3.1）: V2A（映像から音声）の API と UI・映像のマスクの公開・音声の切り出しの引数・行ごとに違う値や区間のマスク・A2V での映像のマスクのトークン単位の利用（トークン単位の値の列そのものはエンジンが受け、Outpainting が内部で使う。§3.1 の「粒度」・§3.6）・MCP の `plan_a2v_batch` の H3 対応（操作パネルのバッチ A2V は 2026-11-09 に H3 に対応した。裁定 98）。Gradio の H3 の A2V は触っていない（Gradio の H3 の整理は台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-243。Gradio は知らない機能名と知らない `constraints` のキーを捨てるので、影響は無い）
+- Latent anchor のうち次のもの（§6.13・裁定 117 ⑤・⑨・⑫）: Gradio の入口（H3 の Chained の画面が無い）・V2V（素材（冒頭）が動画）と Retake と pi-H3 との併用（受付で 422）・音声の補正・後のクリップで基準を取り直す形・開始の色を合わせる項・スパイクのランプの式 (t+1)/N。単発の `submit_generate` にも引数は無い（単発には連結が無い）
 
 VSA の追加テンソル・PDD ヘッドは、警告して捨てるか拒否する（§7）。
 
@@ -2933,4 +3069,5 @@ VSA の追加テンソル・PDD ヘッドは、警告して捨てるか拒否す
 - **ヘッダの揺れのうち後回しにしたもの**: コミュニティ版の読み込み、非枝刈り版、groupsize の混在への対応範囲。
 - **Outpainting の残り（§3.6）**: 門はすべて合格し、完結した（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-125。実機の門 G7 は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §205.25）。残るのは §3.6 の「既知の限界」である。
 - **連結の残り**: §3.3 の「既知の限界・範囲外」を参照。焼けは、13 本（1,348 フレーム）でコントラストの強まりをオーナーが感じた（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §184.6）。対処は台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-45。
+  > **更新（2026-12-10）**: 焼け（クリープ）への対処は Latent anchor（裁定 117・§6.13）として実装した（エンジン・API・MCP。操作パネルは作業中）。残るのは次の 3 点である。(1) GPU での確認（オフのジョブが変更前とビットで一致すること、オンのジョブの記録と引き継ぎの一致）とオーナーの目視。(2) 基準区間の既定 [0:T′]（Clip 1 全体）と、スパイクが統計を取った [7:T′] との違いの大きさ（本番の最初の生成で確かめる）。(1)・(2) は台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 1-308 にある。(3) 補正による細部の変化の評価には、細部を潰さない設定での試験が要る（別件。スパイクの README の「未了」）。
 - **A2V の残り（§3.1）**: (1) 0 < m < 1 の品質には一次資料の評価が無く、目視でしか決められない（既定 0.5 はオーナーの目視で決めた。裁定 76）。(2)（決着。裁定 84）。(3) 1 本の A2V ジョブで ffprobe が数回呼ばれる（前の検査・実行・mock。実装差分のレビュー R5 の M9。実害が小さいので後回し。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §178）。(4) キーフレームの条件行はノイズ増しが 0.999（`KEYFRAME_NOISE_AUG`。§3）に固定で、強度を変えられない（裁定 57）。これが先頭画像ありの A2V に硬さが残る一因かもしれない（推測。確かめていない）。

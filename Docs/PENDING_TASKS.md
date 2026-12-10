@@ -1,6 +1,6 @@
 # 未着手タスク台帳
 
-- 作成: 2026-07-15／最終更新: 2026-12-10
+- 作成: 2026-07-15／最終更新: 2026-12-11
 - 位置づけ: **セッション開始時に「次に何をすべきか」を確認するための台帳であり、セッションの入口は本書ただ 1 つである**（引き継ぎ専用の文書＝`NEXT_SESSION_HANDOFF.md`・`NEXT_SESSION_WORKORDER.md`のような役割の重複する文書は、新設しない）。プロジェクト全体（バックエンド `Nz-Videomni` と、フロントエンド `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2`）の課題をここへ一本化している。優先度の高い順に次の4つへ分ける（**運用規則の正本は末尾「本台帳の位置づけ（運用規則）」節**）。
   1. **近日中の改修項目** — 実装・修正の内容が具体的で、まだ着手していないもの。**全項目が片づいて空になったら、本節は見出しごと削除する**（次に着手すべき項目が出た時点で節ごと立て直す）。
   2. **実装済み・ユーザーのテスト待ち** — 実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。書式は**チェックリスト形式**である——各項目を「何を操作して確認するか → どうなれば合格か」の1〜2行にし、`- [ ]`の箇条書きを画面・機能ごとの小見出しでまとめる。テストではなく仕様の是非をオーナーが判断する項目は「オーナー判断待ち」の小見出しへ分ける。**全項目が合格して空になったら、本節は見出しごと削除する**（次に確認待ちの項目が出た時点で節ごと立て直す）。
@@ -35,14 +35,14 @@
 
 ### 1-308. MiniMax H3 の Chained の Latent anchor（色調のクリープ補正）の本番実装の残り（起票：2026-12-10）
 
-- **概要**: H3 の Chained で、Clip 2 以降の新しい映像の潜在を Clip 1 の色調（チャンネルごとの平均と標準偏差）へ寄せ、補正した潜在を出力にも引き継ぎにも使う機能。エンジンと worker（dev の `9079fde8`）、API・アダプタ・公開する制約・mock・LTX の拒否（`2b66f55c`）、MCP の `submit_chain`（`a42d627d`）は実装済みで、バックエンドの仕様・設計の文書も同期した。残りは操作パネル・利用者向けの文書・GPU での確認・オーナーの目視・記録。
+- **概要**: H3 の Chained で、Clip 2 以降の新しい映像の潜在を Clip 1 の色調（チャンネルごとの平均と標準偏差）へ寄せ、補正した潜在を出力にも引き継ぎにも使う機能。エンジンと worker（dev の `9079fde8`）、API・アダプタ・公開する制約・mock・LTX の拒否（`2b66f55c`）、MCP の `submit_chain`（`a42d627d`）、操作パネル（`3293b1f0`）は実装済みで、バックエンドの仕様・設計の文書、README、フロントエンドの文書も同期した。残りは GPU での確認・実機の UI の通しの確認・オーナーの目視・記録。
 - **判断材料**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 117・§6.13、API の契約は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2b (o)、MCP は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D46、スパイクの記録は [`Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md`](Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md)（「設計の決定」「未了」）。
 - **出典**: オーナー承認の計画 2026-12-10（監督の計画ファイル `humble-scribbling-cupcake-of-39684354-2201-4901-9d04-ea0c0774ac82.md` の Stage C〜E）。
 
 #### 残りの実装と文書
 
-- [ ] **操作パネル（Stage C）**: Chained タブのアコーディオン「Latent anchor」・つまみ 2 個のスライダー・使えない 3 条件の灰色と復帰・モデル切り替えでの既定への復帰・バッチの i2v-long の引き継ぎを実装し、`NzVideomni.aux2` を作り直す → `webui` の `npm run typecheck && npm run lint && npm test && npm run build` と `scripts\build.ps1 -Config Release -RunTests` が通り、aux2 の sha を記録すること
-- [ ] **利用者向けの文書（Stage D1 の残り）**: `README.md` に機能の節（既存の H3 Chained の出力が変わる・細部が少し甘くなりうる・内容〔場面転換など〕が変わりうる・MCP の `submit_chain` からも使える〔既定オフ〕・Gradio には無い）と MCP の表の行、フロントエンドの `Docs/DEVLOG.md` §194 と `Docs/API_REFERENCE.md` §5.2 → 書いた内容がコードと一致すること
+- [x] **操作パネル（Stage C）**: Chained タブのアコーディオン「Latent anchor」・つまみ 2 個のスライダー・使えない 3 条件の灰色と復帰・モデル切り替えでの既定への復帰・バッチの i2v-long の引き継ぎを実装し、`NzVideomni.aux2` を作り直す → `webui` の `npm run typecheck && npm run lint && npm test && npm run build` と `scripts\build.ps1 -Config Release -RunTests` が通り、aux2 の sha を記録すること → 完了（2026-12-11、dev の `3293b1f0`）。型検査と lint はエラー 0、操作パネルの試験は 222 ファイル・4,345 件が合格（全件の実行で `App.chained.test.tsx` の 1 件が時間切れ、単独では合格）、doctest は 402 件合格・7 件スキップ。aux2 は 1,701,888 バイト・SHA-256 `EDEA3441461F8C53E31FCE43F8D0A51E302F35335B2D08B484E15B2EEF26DF4D`（更新前 1,688,576 バイト・`E55BE761…`）。バッチ v2v-ref-long は冒頭の動画のある行で `latent_anchor` を外す（オーナー裁定 2026-12-11、案 A。設計正本の裁定 117 ⑬）。作りと試験の記録はフロントエンドの `Docs/DEVLOG.md` §194
+- [x] **利用者向けの文書（Stage D1 の残り）**: `README.md` に機能の節（既存の H3 Chained の出力が変わる・細部が少し甘くなりうる・内容〔場面転換など〕が変わりうる・MCP の `submit_chain` からも使える〔既定オフ〕・Gradio には無い）と MCP の表の行、フロントエンドの `Docs/DEVLOG.md` §194 と `Docs/API_REFERENCE.md` §5.2 → 書いた内容がコードと一致すること → 完了（2026-12-11）。README は §5 の「Latent anchor」の節・§7.6 の連結の項目・§8 のツール一覧の `submit_chain` の行と注意事項、API_REFERENCE は §5.2 の `latent_anchor` の行と LatentAnchorSpec（§3.5 にも 1 文）
 
 #### GPU での確認（Stage E。E1・E2 で約 35 分、UI の経路で約 5 分）
 

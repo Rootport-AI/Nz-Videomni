@@ -7629,3 +7629,104 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - 機械の門の数値と物差し（WebUI 型検査・Lint・単体テスト、バックエンド／Gradio 自動テスト、配布用 `AviUtl2-Plugin/NzVideomni.aux2` のサイズと SHA-256、計画の敵対的レビュー要点）は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §248 に記載しています。
 - 実機確認チェックリストと追跡記録はバックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 `1-307` を参照してください。
 - オーナーの実機確認（2026-12-06〜2026-12-07、AviUtl2 操作パネル）: チェック項目 1〜8（`Toolbox > Prompts` の UI と `localStorage` 永続化、`PromptBar` 右肩の青字ボールド `Dynamic` バッジ、インライン選択・ワイルドカード展開・シード連動および独立展開、メタデータ `dynamic_prompts` 記録、循環参照 422、動的 `<lora:...>` 展開後適用・個別／ネガティブの `<lora:...>` 無視＆除去、方針 β 局所最小除去、項目 4 の追加 5 回確認を含む）のすべてに合格しました。
+
+## 194. MiniMax H3 の Chained に Latent anchor のアコーディオンを足す — SHIFT（音声）の直下・見出しのチェック（既定オン）・項目 5 つとつまみ 2 個のスライダー・使えない 3 条件の灰色と復帰・モデル切り替えで既定へ・バッチ i2v-long は引き継ぎ、バッチ v2v-ref-long は冒頭の動画のある行で外す（設計正本 裁定 117・§6.13。2026-12-10〜2026-12-11）
+
+### 194.1 結論
+
+- **Chained タブの SHIFT（音声）のスライダーの直下、警告の帯と「素材（冒頭）」のカードより前に、アコーディオン「Latent anchor」を置きました**（`modes/chained/LatentAnchorAccordion.tsx`）。MiniMax H3 の連結で、Clip 2 以降の新しい映像の潜在を Clip 1 の色調（チャンネルごとの平均と標準偏差）へ寄せる補正の画面です。出すのは、読み込んだベースモデルが `GET /models` の `constraints.chain.latent_anchor` を配るときだけです（いまは MiniMax H3 だけ。LTX と古いサーバーには鍵が無く、アコーディオンを出さず、鍵も送らない）。最初は閉じています。
+- **見出しの左にチェックボックスを置き、既定はオンです。** API と MCP の既定はオフで、操作パネルが欄を付けて送ることで既定のオンを作ります（裁定 117 ⑦）。
+- **項目は 5 つです**: 補正の強さ・なじませ区間・色調の基準区間（つまみ 2 個）・補正の上限の濃さと色味。値の規則は 194.2。
+- **要求に `latent_anchor` を載せるのは、配信があり、チェックがオンで、使えるときだけです。** 載せるときは 6 つの値をすべて明示し、要求のいちばん後ろの鍵にします。それ以外のときは鍵ごと送らず、要求はこの欄が入る前と 1 バイトも変わりません。
+- **使えないとき**（素材（冒頭）が動画・pi-H3 がオン・クリップが 1 つ）は、チェックを外した表示で灰色にし、理由をホバーで出します。利用者の値は残し、条件が解けたら戻します。ベースモデルを切り替えたら、値を既定に戻します（チェックはオン）。値は保存しません（Chained のほかの設定と同じ）。
+- **バッチ i2v-long は Chained の設定をそのまま引き継ぎます。バッチ v2v-ref-long は、冒頭の動画のある行だけ `latent_anchor` を外します**（オーナー裁定 2026-12-11、案 A。裁定 117 ⑬）。
+- 動き・文言・条件の正本はバックエンド [`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) 裁定 117・§6.13、API の契約は仕様書 [`Videomni_Backend_Specification.md`](../../../Videomni_Backend_Specification.md) §6.2・§6.2b (o)、要求の形と配信の読み方は [`API_REFERENCE.md`](API_REFERENCE.md) §5.2 の **LatentAnchorSpec** で、本節には写しません（文言の正本は `i18n/strings.ts`）。**本節は実装の形・採った選択と、将来の改修者への注意（194.5）の正本です。**
+- エンジン・サーバー・MCP は先に入っています（dev の `9079fde8`・`2b66f55c`・`a42d627d`）。本節は操作パネルだけで、コミットは `3293b1f0` です。
+
+### 194.2 画面の形と値の規則
+
+記号: F は Clip 2 以降で最も短いクリップのフレーム数（クリップが 1 つなら Clip 1 のフレーム数）、F1 は Clip 1 のフレーム数。フレームは 1 始まりで、端を含みます。範囲・既定・23・22・17・51・56 は、すべて配信（`constraints.chain.latent_anchor`）から読みます。
+
+| 項目（見出しの中の順） | 部品 | 範囲と既定 | 寄せ方・灰色 |
+|---|---|---|---|
+| 補正の強さ | `FloatSliderField`（スライダーと数値） | 0〜1、スライダーの刻み 0.1、既定 1.0 | 打ち込んだ値は範囲に収めるだけで、0.1 には丸めない（NAG のスライダーと同じ） |
+| なじませ区間 | 新しい `RampEndField`（0〜F のスライダーと数値） | [23, max(23, F−22)]、既定 max(23, min(70, F−22)) | 下の「なじませ区間」 |
+| 色調の基準区間 | 新しい `shell/RangeSlider.tsx`（つまみ 2 個）と、横の区間の表示（日本語は「1〜243」、英語は「1–243」） | 開始は 17m+1、終点は 17 の倍数か F1、最短 51 フレーム、既定は Clip 1 の全体 | 下の「色調の基準区間」 |
+| 補正の上限・濃さ | `FloatSliderField` と「%」 | 0〜100、刻み 1、既定 20 | 整数の % に丸めて範囲に収める |
+| 補正の上限・色味 | `FloatSliderField` と「%」 | 0〜200、刻み 1、既定 100 | 同上 |
+
+- **見出し**: チェックボックスが見出しの文字より前にあります。チェックボックスは `<label>` で包まない単独の input で、`aria-label`（「Latent anchor を使う」）を持ちます。チェックボックスを押しても `<details>` は開閉せず、見出しの文字を押すと開閉します（チェックボックスの上の Enter と、チェックボックスを包む span の縁のクリックも、開閉に届かないように止める）。見出しの文字のホバーは裁定 117 ⑥の文です。
+- **灰色**: 5 つの項目は、チェックがオフのとき・使えないとき・送信中に灰色になります。なじませ区間は F−22 < 23（Clip 2 以降に 39 フレームのクリップがある）とき 23 に固定して灰色、基準区間は F1 < 56 のとき [1, F1] に固定して灰色です（どちらのときも、補正そのものは使える）。
+- **なじませ区間**: つまみを動かしているあいだ（数値を打っているあいだ）は、その値をそのまま見せます。つまみを離したとき（pointer up・keyup・フォーカスが外れたとき）と、数値の Enter・フォーカスが外れたときに、`latentAnchor.snapRampEndFrame` を通した値を保存します。
+  - 22 以下は 23、F−22 以上は F−22（寄せずにそのまま見せる）、それ以外は、その値を含む潜在の最初のフレーム（73 → 70、70 → 70、100 → 99。計画のお伺い 1・3）。
+  - キーボードの矢印と数値の上下ボタンで 1 つ上げたときは、次の潜在の最初のフレームへ進めます（71 → 74）。上の規則のままだと、上げた値が同じ潜在の先頭へ戻ってしまい、動かせないためです。1 つ下げたときは上の規則のままです（73 → 70）。
+  - 何も動かさずにフォーカスが通っただけ（Tab）のときは、何も保存しません（クリップの長さで収めて見せている値を、利用者の値に書き戻さないため）。
+- **色調の基準区間**: つまみは境目の列 [0, 17, …, 17a, F1]（`latent_anchor_window_stops` と同じ）の番号の上を動きます。開始は左のつまみの境目 + 1、終点は右のつまみの境目です。つまみのあいだは、番号ではなくフレームで 51 以上を保ちます（最後の間隔は 17 でなくてよい）。各つまみの `aria-valuetext` はフレーム番号（「フレーム 188」）です。右のつまみが右端のときは「最終フレーム」として持ち、Clip 1 の長さに追従します。
+  - Clip 1 が縮んだとき: 終点が F1 を超えたら最終フレームにし、開始は長さ 51 を保てる最大の境目にします（例: 243 フレームで 188〜238 を選んでから 226 フレームにすると 171〜226）。選んだ値そのものは残すので、長さを戻すと 188〜238 に戻ります。
+- **使えない条件**（`latentAnchor.latentAnchorUnavailableReason`）: 素材（冒頭）が動画（アップロード中・完了・エラーのどれでも、動画を付けた状態）→ pi-H3 がオン（`piH3 !== PI_H3_DEFAULT`。`accelerationRequestFields` が `pi_h3` を送るのと同じ条件）→ クリップが 1 つ、の順に調べ、最初の 1 件の理由を出します。サーバーの順（retake → V2V → pi-H3 → クリップが 1 つ）のうち、Chained の画面から来るものと同じ並びです（retake は Chained の画面から来ない）。
+  - 見た目: チェックは外れた表示で灰色になり、理由は、チェックボックスを包む（label でない）span の `title` と、`aria-describedby` で読む隠れた span に入ります。文は裁定 117 ⑥（計画のお伺い 4）のとおりです。
+  - クリップが 1 つになるのは、Chained の画面では、バッチ v2v-ref-long がクリップを削除できる下限を 1 に緩めたときだけです（素材（冒頭）の動画で 1 つになったときは、先に V2V の理由が出る）。
+  - 利用者のチェックと値は内部に残し、条件が解けたら戻します。チェックを外してから使えなくなった場合は、解けても外れたままです。クリップの長さで収めて見せている値も同じで、F = 56 で 34 に見えていたなじませ区間の 70 は、F = 243 に戻すと 70 です。
+- **ベースモデルの切り替え**: `useChainForm` の `appliedRulesRef` の effect（サンプリングのスライダーを既定へ戻すのと同じ所）で、`latentAnchorInitialSettings` に戻します（チェックはオン、区間は Clip 1 の全体）。
+- **送り方**（`chainUtils.buildChainRequest` の `latentAnchor`）: `useChainForm` は、配信があり・チェックがオンで・使えるときだけ 6 つの値を渡し、`buildChainRequest` がそれを写して要求の最後の鍵 `latent_anchor` にします（並びはサーバーの `LATENT_ANCHOR_FIELDS` と同じ。呼び出し元のオブジェクトは共有しない）。強さ 0 や上限が両方 0 でも送ります（サーバーは受けて `applied: false` を記録する。計画のお伺い 5）。
+
+### 194.3 変えたファイル
+
+置き場所は `webui/src/`。テストのファイルは 194.6 に書きます。
+
+| ファイル | 要旨 |
+|---|---|
+| `modes/chained/latentAnchor.ts`（新規） | React を使わない純関数。フレームと潜在の写像（`h3LatentOfFrame`・`h3LatentFirstFrame`。バックエンドの `h3_chain_math.py` の写し）・F（`latentAnchorRampBasis`）・範囲（`latentAnchorRampRange`）・境目の列（`latentAnchorWindowStops`）・既定（`resolveLatentAnchorDefaults`）・なじませ区間の寄せ（`snapRampEndFrame`）・基準区間を Clip 1 の長さに収める処理（`fitLatentAnchorWindow`）・使えない理由・画面の値（`latentAnchorView`）・要求の値（`latentAnchorRequestOf`） |
+| `modes/chained/LatentAnchorAccordion.tsx`・`.css`（新規） | アコーディオン（`NagAccordion` と `formAccordion.css` に倣う）。値はすべて `view` から読み、変更はすべて `controls` に渡す。自分で持つ状態は、なじませ区間の動かしている途中の値だけ |
+| `shell/RangeSlider.tsx`・`.css`（新規） | つまみ 2 個のスライダー。2 本の `<input type="range">` を境目の番号の上で重ね、最小の幅はフレームで判定する。`jobs/ThresholdRange.tsx`（Alpha Gen）の並べ方と CSS の考え方を写したもので、そちらには触れていない |
+| `modes/chained/useChainForm.ts` | 利用者の設定（`LatentAnchorSettings`）・画面の値 `latentAnchor`（配信が無ければ `null`）・変更の関数 `latentAnchorControls`・モデル切り替えでの既定への復帰・`buildRequest` への受け渡し |
+| `modes/chained/chainUtils.ts` | `BuildChainRequestParams.latentAnchor` と、要求の最後の鍵 `latent_anchor` |
+| `modes/chained/ChainedScreen.tsx` | 置き場所（`SamplingFields` の直後、警告の帯の前）と、送信中の灰色 |
+| `modes/batch-v2v-ref-long/buildPayload.ts` | `buildRowRequest`: 冒頭の動画のある行（`source_video` を付ける行）だけ、テンプレートの `latent_anchor` を消す |
+| `shell/generationConstraints.ts` | `constraints.chain` を写す関数 `flattenChain`（`chain.latentAnchor`。配られない中の鍵は写さない） |
+| `api/types.ts` | `GenerateChainRequest.latent_anchor`・`LatentAnchorSpec`・`LatentAnchorConstraint`・`BaseModelConstraints.chain.latent_anchor` |
+| `i18n/strings.ts` | `chained.latentAnchor.*`（英語と日本語） |
+| `bridge/mockBridge.ts` | 開発用の模擬の MiniMax H3 に、実際の `GET /models` と同じ `constraints.chain.latent_anchor` |
+
+- バッチ i2v-long（`modes/batch-i2v-long/buildI2vLongPayload.ts`）のコードは変えていません。テンプレートが Chained の `buildRequest()` を写すので、この欄も写ります（試験を足した）。
+- **配布物**: `AviUtl2-Plugin/NzVideomni.aux2`（Release で作り直した。194.7）。
+
+### 194.4 採った選択と理由
+
+- **(a) 出すかどうかは、配信の鍵の有無だけで決めました**（`unsupported_features` では決めない）。古いサーバーに対して「オン」と見えて実際には効かない、という事態を防げるためです（計画「工学上の決定」6）。
+- **(b) 効くかどうかは「チェックあり かつ 使える」で決め、使えないあいだも利用者の値は残しました。** 条件が一時的に変わっただけ（pi-H3 を試す、素材（冒頭）を付け替える）で設定が消えないようにするためです。
+- **(c) 6 つの値は、既定のままでも全部明示して送ります。** 要求の写しが、画面に出ていた値そのものになるためです（サーバーは省略した値を書き戻すので、`metadata.request` の中身は同じ）。
+- **(d) 鍵は要求のいちばん後ろに足しました。** 送るときも既存の鍵の並びを動かさないためです（送らないときは鍵ごと無いので、要求はこの欄が入る前と同じ）。
+- **(e) なじませ区間を寄せるのは、つまみを離したときです**（オーナーの仕様。配線は `DurationField` の onCommit に倣った）。
+- **(f) つまみ 2 個のスライダーは新しく作り、`jobs/ThresholdRange.tsx` を共用しませんでした。** Alpha Gen の DOM とクラス名をそのまま守るためです。
+- **(g) 強さは範囲に収めるだけ、上限は整数に丸めます。** サーバーの上限は整数（`cap_contrast_pct`・`cap_color_pct` は int）で、強さは数です。
+- **(h) バッチ i2v-long は、Chained の設定をそのまま引き継ぎます**（計画「工学上の決定」6）。各行のテンプレートは開始の時点の `buildRequest()` で、i2v-long は素材（冒頭）の動画を使わないので、そのまま通ります。
+- **(i) バッチ v2v-ref-long は、冒頭の動画のある行だけ `latent_anchor` を外します**（オーナー裁定 2026-12-11、案 A）。V2V との同時指定はサーバーが 422 で断るので、外さないとその行が失敗するためです。冒頭の動画の無い行は、Chained の画面が作ったとおりに送ります。
+- **(j) 英語の文言は実装担当の案で、オーナーが案のまま承認しました**（「Correction strength」「Blend-in span」「Colour reference range」「Correction limits」の「Intensity」「Tint」など）。日本語は、見出しのホバー・項目のホバー・使えない理由まで、オーナーの表記のままです。
+
+### 194.5 将来の改修者への注意
+
+- **(a)** `latentAnchor.ts` の写像は、バックエンドの `h3_chain_math.py` の写しです。`latentAnchor.test.ts` が、バックエンドの試験 `tests/test_h3_chain_math.py` の表（`LATENT_ANCHOR_TABLE`。22・39・56・73・243・481 フレーム）と同じ値で照合します。写像を変えるときは、両方を同時に変えてください。サーバーが判定の正本で（422 の文は `latent_anchor_violation`）、この写しは、サーバーが受ける値だけを画面に出して送るためのものです。
+- **(b)** 規則の数（23・22・17・51・56・既定）は、配信から読みます。TS が自分で持つのは、H3 の映像 VAE の形（17 フレームが潜在 5 個で、最初の潜在が 1 フレーム、残りの 4 個が 4 フレームずつ）だけです。`formula_version` は写していますが、画面では使っていません。
+- **(c)** pi-H3 の判定は、`accelerationRequestFields` が `pi_h3` を送る条件（`piH3 !== PI_H3_DEFAULT`）と同じでなければなりません。ずれると、`pi_h3` と `latent_anchor` を同時に送って 422 になります。
+- **(d)** 見出しのチェックボックスを `<label>` で包まないこと。包むと、チェックボックスのクリックが `<summary>` に届いて開閉します。
+- **(e)** バッチの 2 つは、開始の時点の Chained の `buildRequest()` をテンプレートにします。そのため、Chained の画面そのものが使えない状態（素材（冒頭）に動画・pi-H3 がオン・クリップが 1 つ）で開始すると、どの行にも `latent_anchor` は載りません（i2v-long の行は素材（冒頭）の動画を外して送るが、補正も載らない）。Chained の画面で見えているとおりの結果です。
+
+### 194.6 テスト
+
+- `modes/chained/latentAnchor.test.ts`（新設）: 写像のバックエンドの点の値と、17a+5（a = 1〜30）の総当たりの一貫性、負や小数の拒否。バックエンドの表との照合。243 フレームの境目が …、238、243 で終わり、188〜243 は選べて 205〜243 は選べないこと。F の決め方。なじませ区間の寄せ（22 以下 → 23、F−22 より上 → F−22、潜在の最初のフレーム〔70 はそのまま〕、F = 39 で 23 に固定、1 つ上げると次の潜在・下げると下の潜在）。基準区間を Clip 1 の長さに収める処理（既定が長さに追従・終点が超えたら最終フレーム・51 を保てない開始は保てる最大へ・56 未満は全体に固定・最後の境目は「最終フレーム」で持つ）。使えない理由の順（V2V → pi-H3 → クリップが 1 つ）。チェックがオフか使えないときは何も送らず、強さ 0 と上限 0 でもオブジェクトを送ること。
+- `shell/RangeSlider.test.tsx`（新設）: 番号の上で動き、フレーム番号を読み上げること。最小の幅をフレームで保つこと（開始は、終点から 51 フレーム以上離れた最後の境目で止まり、終点は、開始から 51 フレーム以上離れた最初の境目で止まる。243 フレームの最後の間隔は、その長さの 5 フレームで数える）。灰色。
+- `modes/chained/LatentAnchorAccordion.test.tsx`（新設）: チェックボックスでは開閉せず、見出しの文字では開閉すること。ホバー。日本語のラベルとホバーがオーナーの表記のままであること。243 フレームの既定。境目が …、238、243 で終わること。つまみを離したときの寄せ（22 → 23、F−21 → F−22、73 → 70、打った 100 → Enter で 99、打った 5 → フォーカスが外れて 23）。フォーカスが通っただけでは何も保存しないこと。1 つ上げると次の潜在へ進むこと（スライダーの矢印と数値の上下ボタン）。Clip 2 に 39 フレームで 23 に固定・灰色、Clip 1 が 56 フレーム未満で区間が全体に固定・灰色（チェックは使える）。クリップが 1 つで、チェックが外れた表示・灰色・理由が label でない span とアクセシブルな説明にあること。
+- `modes/chained/ChainedScreen.latentAnchor.test.tsx`（新設）: DOM の順（SHIFT（音声）の直下、警告の帯と素材（冒頭）のカードより前）。配信があるときだけ出ること。6 × 243 フレームの既定で、6 つの既定値を要求の最後の鍵として送ること。チェックを外すと鍵が無いこと。pi-H3・クリップが 1 つ・素材（冒頭）の動画で灰色になって理由が出て鍵が無く、解けると利用者の値が戻ること（外したチェックは外れたまま）。モデルを切り替えると既定に戻ること。Clip 1 が縮んだとき（188〜238 が 226 フレームで 171〜226 になって送られ、39 フレームで 1〜39 に固定・灰色）。
+- `modes/chained/chainUtils.test.ts`: `buildChainRequest` が、渡されないか `null` のとき鍵を付けず、渡されたとき 6 つの値をこの順で、鍵を 1 つだけ増やして最後に付け、呼び出し元のオブジェクトを共有しないこと。強さ 0・上限 0 も送ること。
+- `modes/batch-i2v-long/buildI2vLongPayload.latentAnchor.test.ts`（新設）: 各行に Chained の `latent_anchor` がそのまま載ること。Chained が送らないとき（チェックがオフ）は、どの行にも無いこと。
+- `modes/batch-v2v-ref-long/buildPayload.latentAnchor.test.ts`（新設）: 冒頭の動画のある行は `source_video` を送って `latent_anchor` を送らないこと。冒頭の動画の無い行はテンプレートの `latent_anchor` をそのまま送ること。テンプレートに無ければ、どちらの行にも無いこと。
+- `bridge/mockBridge.h3.test.ts`: 模擬の MiniMax H3 の `constraints.chain` に、実際の `GET /models` と同じ `latent_anchor` があること。
+
+### 194.7 機械の門・配置・実機の門
+
+- 型検査（`npm run typecheck`）はエラーがなく、lint（`npm run lint`）もエラーがありませんでした（警告 40 件は既存のファイルのもので、この節で足したファイルにはありません。2026-12-11 に文書の担当が改めて流した結果）。
+- 操作パネルの試験の全件は、222 ファイル・4,345 件が合格しました。全件の実行で `App.chained.test.tsx` の 1 件が時間切れで落ち、単独で流すと合格しました（件数は、試験を回した担当の報告による）。
+- `scripts\build.ps1 -Config Release -RunTests` で作り直しました（中で `npm run build:single` を流す）。ネイティブの試験（doctest）は 402 件が合格、7 件がスキップでした。
+- 配布用の写し `AviUtl2-Plugin/NzVideomni.aux2` は 1,701,888 バイト、SHA-256 `EDEA3441461F8C53E31FCE43F8D0A51E302F35335B2D08B484E15B2EEF26DF4D` です（更新前は 1,688,576 バイト、`E55BE761E267B11D60F87F174331046A7FACB06E70C67585BF604CFA16BAE99D`）。コミット `3293b1f0` に含めました。
+- 実機の通しの確認（2 クリップ × 56 フレームの短い生成と、WebView2 での置き場所・開閉・寄せ・使えない状態・モデル切り替えの確認）と、GPU での確認・オーナーの目視は未了です。確認の項目の正本はバックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 の 1-308 で、結果は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §249 に書きます。

@@ -142,11 +142,14 @@ def test_ltx_refuses_with_the_h3_only_sentence(adapter):
         assert ei.value.detail == H3_ONLY_DETAIL
         reject(off)  # false is not refused
     assert FIELD in adapter.UNSUPPORTED_FEATURES
-    # The newest H3-only row, after keep_reference_latents on both tables.
+    # The newest H3-only row of the single table, after keep_reference_latents
+    # on both tables; the chain table's latent_anchor row (台帳 §1-308,
+    # chain-only) came after it.
     assert adapter.REJECT_TABLE[-1][1] == FIELD
-    assert adapter.CHAIN_REJECT_TABLE[-1][1] == FIELD
+    assert adapter.CHAIN_REJECT_TABLE[-2][1] == FIELD
+    assert adapter.CHAIN_REJECT_TABLE[-1][1] == "latent_anchor"
     assert adapter.REJECT_TABLE[-2][1] == "keep_reference_latents"
-    assert adapter.CHAIN_REJECT_TABLE[-2][1] == "keep_reference_latents"
+    assert adapter.CHAIN_REJECT_TABLE[-3][1] == "keep_reference_latents"
 
 
 @pytest.mark.parametrize("base_model", ["LTX23", "LTX25"])

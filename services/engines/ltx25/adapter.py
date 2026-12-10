@@ -50,6 +50,7 @@ from services import prompt_tokens, video_io
 from services.engines.ltx.chain_rules import validate_ltx_chain
 from services.engines.ltx.request_rules import LTX_REQUEST_RULES
 from services.engines.ltx.adapter import (
+    CHAIN_ONLY_CONSTRAINT_GATED,
     H3_ONLY_CHAIN_REFUSALS,
     H3_ONLY_REFUSALS,
     _MockBackend,
@@ -390,7 +391,16 @@ CHAIN_REJECT_TABLE: tuple[
     # MiniMax H3 only (reading the text encoder once for several prompts). The
     # field's default is False. LAST, for the same reason.
     ("te_combined_read", "te_combined_read", lambda r: r.te_combined_read),
+    # MiniMax H3 only (the chain's latent anchor, 台帳 §1-308). The field's
+    # default is None. LAST, for the same reason. Chain-only and gated by
+    # ``constraints.chain.latent_anchor``, so its name is NOT published
+    # (``CHAIN_ONLY_CONSTRAINT_GATED``, the 2.3 adapter's).
+    ("latent_anchor", "latent_anchor", lambda r: r.latent_anchor is not None),
 )
+
+# ``CHAIN_ONLY_CONSTRAINT_GATED`` (imported above from the 2.3 adapter, so
+# ``ltx25.CHAIN_ONLY_CONSTRAINT_GATED`` is the same set): the chain rows whose
+# feature names :data:`UNSUPPORTED_FEATURES` does not carry.
 
 #: The ignore-and-log half. Field-for-field the same as
 #: :data:`IGNORED_FIELDS` and for the same one reason (the distilled schedule

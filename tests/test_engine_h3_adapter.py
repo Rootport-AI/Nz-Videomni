@@ -308,9 +308,18 @@ H3_CONSTRAINTS = {
     "source_audio": {"strength": {"min": 0.0, "max": 1.0, "step": 0.05, "default": 0.5}},
     # The chain's fixed overlap (台帳 §1-106, 裁定 84-3). H3 only: LTX has no key.
     # ``source_audio``: a chain clip's own A2V Strength (台帳 §1-120).
+    # ``latent_anchor``: the colour-creep correction's rule (台帳 §1-308).
     "chain": {
         "overlap_frames": 22,
         "source_audio": {"strength": {"min": 0.0, "max": 1.0, "step": 0.05, "default": 0.5}},
+        "latent_anchor": {
+            "strength": {"min": 0.0, "max": 1.0, "step": 0.1, "default": 1.0},
+            "cap_contrast_pct": {"min": 0, "max": 100, "step": 1, "default": 20},
+            "cap_color_pct": {"min": 0, "max": 200, "step": 1, "default": 100},
+            "ramp_end_frame": {"min": 23, "default": 70, "max_margin": 22},
+            "anchor_window": {"step": 17, "min_frames": 51, "fixed_below": 56},
+            "formula_version": 1,
+        },
     },
     "prompt_token_limit": None,
     "reference": {

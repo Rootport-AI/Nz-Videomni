@@ -809,7 +809,14 @@ def test_unsupported_features_is_both_reject_tables_without_chain_itself():
     the server 422s stays lit in the frontend."""
     features = set(ltx25.UNSUPPORTED_FEATURES)
     assert {feat for _f, feat, _p in ltx25.REJECT_TABLE} <= features
-    assert {feat for _f, feat, _p in ltx25.CHAIN_REJECT_TABLE} <= features
+    # Less the chain-only features the operation panel gates on
+    # ``constraints.chain.<feature>`` instead (台帳 §1-308: ``latent_anchor``),
+    # which are refused but deliberately not published.
+    chain_features = {feat for _f, feat, _p in ltx25.CHAIN_REJECT_TABLE}
+    assert chain_features - ltx25.CHAIN_ONLY_CONSTRAINT_GATED <= features
+    assert ltx25.CHAIN_ONLY_CONSTRAINT_GATED == frozenset({"latent_anchor"})
+    assert ltx25.CHAIN_ONLY_CONSTRAINT_GATED <= chain_features
+    assert not ltx25.CHAIN_ONLY_CONSTRAINT_GATED & features
     # NO chain MODE is published any more. ``retake`` LEFT with the Retake
     # increment -- the engine regenerates the middle of a clip now, and the name
     # would go on greying out the Edit tab's 撮り直し sub-tab and the timeline
@@ -940,6 +947,9 @@ CHAIN_OVERRIDES: dict[str, dict] = {
     "spark_h3": {"spark_h3": True},
     "keep_reference_latents": {"keep_reference_latents": True},
     "te_combined_read": {"te_combined_read": True},
+    # MiniMax H3 only (the chain's latent anchor, 台帳 §1-308): any object, even
+    # an empty one (all defaults), is "on".
+    "latent_anchor": {"latent_anchor": {}},
 }
 
 
@@ -1249,10 +1259,11 @@ def test_no_chain_mode_is_refused_any_more():
     # so is the ``clips`` row (a clip's ``references``, 台帳 §1-109), and so is
     # ``pi_h3`` (MiniMax H3's pi-H3), and so is ``sol_vae`` (its Sol-H3-VAE), and so is
     # ``spark_h3`` (its Spark-H3), and so is ``keep_reference_latents``, and so
-    # is ``te_combined_read``.
+    # is ``te_combined_read``, and so is ``latent_anchor`` (its chain-only
+    # colour-creep correction, 台帳 §1-308).
     assert refused == {
         "pipeline", "vae_mode", "vram16_mode", "clips", "pi_h3", "sol_vae",
-        "spark_h3", "keep_reference_latents", "te_combined_read",
+        "spark_h3", "keep_reference_latents", "te_combined_read", "latent_anchor",
     }
 
 

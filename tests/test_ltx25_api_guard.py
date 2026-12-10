@@ -1064,9 +1064,10 @@ def test_no_chain_mode_is_refused_any_more():
     # vram16_mode は MiniMax H3 専用(台帳 §1-106)で、両方の LTX が断る。
     # clips の行(クリップごとの references。台帳 §1-109)も同じ。pi_h3 も
     # sol_vae も spark_h3 も keep_reference_latents も te_combined_read も同じ。
+    # latent_anchor（連結だけの色調クリープの補正。台帳 §1-308）も同じ。
     assert refused == {
         "pipeline", "vae_mode", "vram16_mode", "clips", "pi_h3", "sol_vae",
-        "spark_h3", "keep_reference_latents", "te_combined_read",
+        "spark_h3", "keep_reference_latents", "te_combined_read", "latent_anchor",
     }
 
 
@@ -1706,7 +1707,12 @@ def test_the_published_list_matches_what_the_endpoints_actually_refuse(two_famil
     )
     assert {feat for _f, feat, _p in ltx25.REJECT_TABLE} <= published
     # chain側の表も同じ理屈で公開されていなければならない(§3-102)。
-    assert {feat for _f, feat, _p in ltx25.CHAIN_REJECT_TABLE} <= published
+    # ただし連結だけの機能で、操作パネルが constraints.chain.<機能名> の有無で
+    # 出し分けるもの(CHAIN_ONLY_CONSTRAINT_GATED。台帳 §1-308 の
+    # latent_anchor)は、断るが公開しない。
+    chain_features = {feat for _f, feat, _p in ltx25.CHAIN_REJECT_TABLE}
+    assert chain_features - ltx25.CHAIN_ONLY_CONSTRAINT_GATED <= published
+    assert not ltx25.CHAIN_ONLY_CONSTRAINT_GATED & published
 
 
 def test_the_legacy_response_shape_is_untouched(two_family_client):

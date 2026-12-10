@@ -205,9 +205,13 @@ def test_the_single_ltx_refusal_keeps_its_sentence():
     from services.engines.ltx import adapter as ltx23
 
     assert ltx23.H3_ONLY_REFUSALS["source_audio"].startswith("単発の A2V")
-    assert {k: v for k, v in ltx23.H3_ONLY_CHAIN_REFUSALS.items() if k != "source_audio"} == {
-        k: v for k, v in ltx23.H3_ONLY_REFUSALS.items() if k != "source_audio"
-    }
+    # Less the chain-only features (台帳 §1-308: ``latent_anchor``), which have a
+    # chain sentence and no single one (the single schema has no such field).
+    gated = ltx23.CHAIN_ONLY_CONSTRAINT_GATED
+    assert gated <= set(ltx23.H3_ONLY_CHAIN_REFUSALS) and not gated & set(ltx23.H3_ONLY_REFUSALS)
+    assert {
+        k: v for k, v in ltx23.H3_ONLY_CHAIN_REFUSALS.items() if k != "source_audio" and k not in gated
+    } == {k: v for k, v in ltx23.H3_ONLY_REFUSALS.items() if k != "source_audio"}
 
 
 def test_the_published_unsupported_features_are_unchanged():
@@ -225,11 +229,13 @@ def test_the_published_unsupported_features_are_unchanged():
         # Sol-H3-VAE's (sol_vae), then Spark-H3's (spark_h3, next to sol_vae),
         # then keep_reference_latents (keep_text_conditioning's row came and
         # went when the LTX engines learned it, 台帳 §1-299), then
-        # te_combined_read (the last row, 台帳 1-303).
-        assert [feat for _f, feat, _p in adapter.CHAIN_REJECT_TABLE[-6:]] == [
+        # te_combined_read (台帳 1-303), then latent_anchor (the last row,
+        # 台帳 §1-308; chain-only and not published, CHAIN_ONLY_CONSTRAINT_GATED).
+        assert [feat for _f, feat, _p in adapter.CHAIN_REJECT_TABLE[-7:]] == [
             "source_audio", "pi_h3", "sol_vae", "spark_h3", "keep_reference_latents",
-            "te_combined_read",
+            "te_combined_read", "latent_anchor",
         ]
+        assert "latent_anchor" not in adapter.UNSUPPORTED_FEATURES
 
 
 def test_constraints_publish_the_clip_strength_for_h3_only():
@@ -244,7 +250,9 @@ def test_constraints_publish_the_clip_strength_for_h3_only():
 def test_models_publishes_the_chain_key(three_family_client):
     listing = three_family_client.get("/api/v1/models").json()["base_models"]
     by_id = {b["id"]: b for b in listing}
-    assert by_id["MiniMaxH3"]["constraints"]["chain"] == {
+    # ``latent_anchor``'s block came later (台帳 §1-308; pinned by
+    # tests/test_h3_latent_anchor_api.py).
+    assert {k: v for k, v in by_id["MiniMaxH3"]["constraints"]["chain"].items() if k != "latent_anchor"} == {
         "overlap_frames": 22,
         "source_audio": {"strength": {"min": 0.0, "max": 1.0, "step": 0.05, "default": 0.5}},
     }

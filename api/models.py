@@ -37,6 +37,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from chain_math import ceil64
 from config import LimitsConfig, MAX_CONDITIONING_IMAGES
+from h3_chain_math import LATENT_ANCHOR_MAX_CAP_COLOR_PCT, LATENT_ANCHOR_MAX_CAP_CONTRAST_PCT
 from services.engines.ltx.request_rules import (
     FRAME_RATE_MAX,
     FRAME_RATE_MIN,
@@ -1272,6 +1273,48 @@ class RetakeSpec(BaseModel):
     audio_strength: float | None = Field(None, ge=0.0, le=1.0)
 
 
+class LatentAnchorSpec(BaseModel):
+    """Latent anchor — MiniMax H3's chain colour-creep correction (台帳 §1-308).
+
+    From clip 2 on (``clips[1:]``), each clip's newly generated latents are
+    pulled, per channel, toward the mean and standard deviation of clip 1's
+    anchor window; the corrected latents are both the output and what the next
+    clip takes over. The correction starts at strength 0 at the seam and ramps
+    up to full strength at ``ramp_end_frame``.
+
+    The whole object present = on; ``GenerateChainRequest.latent_anchor`` None
+    (the API default) = off, and then nothing changes: no worker payload key, the
+    chain as before. Every field is optional: None = the server default, and the
+    family's chain validation (MiniMax H3's ``validate_chain``) writes the
+    resolved value back, so ``metadata.request`` records what was used
+    (``h3_chain_math.resolve_latent_anchor_defaults``).
+
+    Frame fields are 1-based pixel frames, inclusive; the engine converts them
+    to latents. ``strength`` 0..1 (default 1.0); ``ramp_end_frame`` the frame,
+    counted from a clip's first frame, where the strength reaches its maximum
+    (23 = no ramp; default ``max(23, min(70, F - 22))``, F = the shortest clip
+    from ``clips[1]`` on); ``anchor_start_frame`` / ``anchor_end_frame`` clip
+    1's window the statistics come from (default the whole clip);
+    ``cap_contrast_pct`` 0..100 (default 20) and ``cap_color_pct`` 0..200
+    (default 100) bound how far the contrast / saturation and the brightness /
+    hue may be corrected.
+
+    Only the static bounds are checked here. The clip-dependent ranges (the
+    ramp's ``[23, max(23, F - 22)]``; the window's 17-frame grid, its least 51
+    frames, ``[1, F1]`` alone when clip 1 is under 56 frames) and the conflicts
+    (a retake, an input video, pi-H3, a single clip) are the family's
+    (``h3_chain_math.latent_anchor_violation``, 422 VALIDATION_ERROR). Both LTX
+    families refuse the field (422 FEATURE_UNSUPPORTED).
+    """
+
+    strength: float | None = Field(None, ge=0.0, le=1.0)
+    ramp_end_frame: int | None = Field(None, ge=1)
+    anchor_start_frame: int | None = Field(None, ge=1)
+    anchor_end_frame: int | None = Field(None, ge=1)
+    cap_contrast_pct: int | None = Field(None, ge=0, le=LATENT_ANCHOR_MAX_CAP_CONTRAST_PCT)
+    cap_color_pct: int | None = Field(None, ge=0, le=LATENT_ANCHOR_MAX_CAP_COLOR_PCT)
+
+
 class EndSourceSpec(BaseModel):
     """End source — the chain ENDS with an uploaded video / still image.
 
@@ -1653,6 +1696,14 @@ class GenerateChainRequest(BaseModel):
     # payload — the adapters' payload tests pin the default chain key set).
     # See :class:`EndSourceSpec`.
     end_source: EndSourceSpec | None = None
+
+    # Latent anchor — MiniMax H3's colour-creep correction (optional, 台帳
+    # §1-308; the API default is off). A request omitting this field sends no
+    # "latent_anchor" key in the worker payload — the adapters' payload tests
+    # pin the default chain key set. Its None fields are written back by H3's
+    # validate_chain; both LTX families refuse it (CHAIN_REJECT_TABLE). See
+    # :class:`LatentAnchorSpec`.
+    latent_anchor: LatentAnchorSpec | None = None
 
     # Style/character IC-LoRA (optional). Same ``LoraSpec`` type/validation as
     # ``GenerateRequest.loras``; the strengths apply uniformly to EVERY clip and
@@ -2080,7 +2131,9 @@ class GenerateChainRequest(BaseModel):
         from. A clip's own ``source_audio`` (:class:`ChainClipSourceAudioSpec`)
         is not copied either, for the same reason (the stored record keeps
         ``None``; the chain request holds every clip's).
-        ``end_source`` follows that same precedent for the same reasons.
+        ``end_source`` follows that same precedent for the same reasons, and so
+        does ``latent_anchor`` (MiniMax H3's chain-only correction: a single
+        generate has no later clips to correct).
 
         ``references`` is transcribed from clip ``index``, so the per-clip
         record names what that clip sent. The stored record is built for clip

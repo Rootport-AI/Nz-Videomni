@@ -93,8 +93,11 @@ export interface RowRequestSettings {
  * planned clip's prompt composed onto the Chain card's (key left out when
  * empty), each clip's `references` from its cards (left out when empty; the
  * template clips' own `references`/`source_audio` are dropped), and
- * `source_video` when the row has an opening video. Throws when a ready card
- * or the opening video has no upload id in `ids`.
+ * `source_video` when the row has an opening video. Such a row also drops the
+ * template's `latent_anchor` (台帳 §1-308: the correction cannot be used when
+ * 素材（冒頭） is a video, and the server answers the pair with a 422); a row
+ * without an opening video keeps it exactly as the Chain form built it. Throws
+ * when a ready card or the opening video has no upload id in `ids`.
  */
 export function buildRowRequest(
   template: GenerateChainRequest,
@@ -127,6 +130,8 @@ export function buildRowRequest(
       video_id: idFor(ids, "video", plan.sourcePath),
       context_frames: settings.contextFrames,
     };
+    // 台帳 §1-308: not with an opening video (V2V) — see the doc comment.
+    delete request.latent_anchor;
   }
   return request;
 }

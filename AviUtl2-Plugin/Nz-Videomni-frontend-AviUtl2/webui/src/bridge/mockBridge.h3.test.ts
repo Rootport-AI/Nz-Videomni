@@ -64,9 +64,18 @@ describe("mockBridge — MiniMax H3", () => {
     expect(h3?.unsupported_features).not.toContain("v2v");
     expect(h3?.unsupported_features).not.toContain("chain_start_image");
     // §1-120: the per-clip A2V of the chain (its Strength slider).
+    // 台帳 §1-308: the latent anchor's rules, as `GET /models` publishes them.
     expect(h3?.constraints?.chain).toEqual({
       overlap_frames: 22,
       source_audio: { strength: { min: 0, max: 1, step: 0.05, default: 0.5 } },
+      latent_anchor: {
+        strength: { min: 0, max: 1, step: 0.1, default: 1 },
+        cap_contrast_pct: { min: 0, max: 100, step: 1, default: 20 },
+        cap_color_pct: { min: 0, max: 200, step: 1, default: 100 },
+        ramp_end_frame: { min: 23, default: 70, max_margin: 22 },
+        anchor_window: { step: 17, min_frames: 51, fixed_below: 56 },
+        formula_version: 1,
+      },
     });
     expect(h3?.unsupported_features).not.toContain("multi_keyframes");
     const ltx = blocks.find((b) => b.id === "LTX23");

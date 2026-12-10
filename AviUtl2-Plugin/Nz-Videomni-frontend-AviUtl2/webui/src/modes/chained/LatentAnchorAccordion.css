@@ -1,0 +1,55 @@
+/* 台帳 §1-308: the Latent anchor accordion (`LatentAnchorAccordion.tsx`). The
+ * card chrome is `styles/formAccordion.css`'s; this only lays out the heading
+ * (▸ marker, checkbox, text on one line) and the rows. */
+.latent-anchor-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.latent-anchor-summary::before {
+  margin-right: 0;
+}
+
+.latent-anchor-toggle {
+  display: inline-flex;
+  align-items: center;
+}
+
+.latent-anchor-toggle input[type="checkbox"] {
+  margin: 0;
+}
+
+/* The window read-out takes the width the number boxes beside the other sliders take. */
+.latent-anchor-window-text {
+  min-width: 100px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.latent-anchor-caps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.latent-anchor-cap-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 12px;
+}
+
+.latent-anchor-cap-row .field {
+  flex: 1;
+}
+
+.latent-anchor-unit {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.latent-anchor-accordion .field-inline > input[type="range"] {
+  flex: 1;
+  min-width: 120px;
+}

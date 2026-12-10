@@ -667,6 +667,41 @@ export const en = {
       label: "Presets",
       placeholder: "Choose a preset…",
     },
+    /** 台帳 §1-308: the Latent anchor accordion (MiniMax H3 only,
+     * `modes/chained/LatentAnchorAccordion.tsx`). The Japanese labels and
+     * hovers are the owner's wording (plan 「仕様」); the English is a draft. */
+    latentAnchor: {
+      heading: "Latent anchor",
+      /** The heading text's hover. */
+      headingHint: "As more clips are chained, the colour tone can grow stronger. This corrects it.",
+      /** The heading checkbox's accessible name (it has no visible label of its own). */
+      enableLabel: "Use Latent anchor",
+      /** The greyed checkbox's hover, one per reason (server order: V2V, pi-H3, one clip). */
+      unavailable: {
+        sourceVideo: "Not available when the Start source is a video.",
+        piH3: "Not available while pi-H3 is on.",
+        singleClip: "Not available with a single clip.",
+      },
+      strengthLabel: "Correction strength",
+      strengthHint: "How closely to bring the colour tone to clip 1's. Higher strength may blur fine detail.",
+      rampLabel: "Blend-in span",
+      rampHint:
+        "The number of frames until the correction reaches full strength. Prevents sudden colour-tone changes at the clip seams and blends them in naturally.",
+      windowLabel: "Colour reference range",
+      windowHint: "The part of clip 1 the colour correction uses as its reference.",
+      /** The two thumbs' accessible names. */
+      windowStartLabel: "Colour reference range start",
+      windowEndLabel: "Colour reference range end",
+      /** A thumb's `aria-valuetext` (a frame number, 1-based). */
+      frameValueText: (frame: number): string => `Frame ${frame}`,
+      /** The window's read-out beside the slider. */
+      windowRangeText: (start: number, end: number): string => `${start}–${end}`,
+      capHeading: "Correction limits",
+      capContrastLabel: "Intensity",
+      capContrastHint: "Keeps the contrast and saturation correction from going too far.",
+      capColorLabel: "Tint",
+      capColorHint: "Keeps the brightness and hue correction from going too far.",
+    },
     clipsHeading: "Clips",
     /** §1-109: the checkbox at the right end of the Clips heading (MiniMax H3
      * only) that shows every clip's Reference accordion and sends its cards. */
@@ -3214,6 +3249,32 @@ export const ja: Strings = {
     presets: {
       label: "プリセット",
       placeholder: "プリセットを選択…",
+    },
+    latentAnchor: {
+      heading: "Latent anchor",
+      headingHint: "連結クリップ数が増えると、色調が濃くなる場合があります。それを補正します。",
+      enableLabel: "Latent anchor を使う",
+      unavailable: {
+        sourceVideo: "素材（冒頭）が動画のときは使えません。",
+        piH3: "pi-H3 がオンのときは使えません。",
+        singleClip: "クリップが 1 つのときは使えません。",
+      },
+      strengthLabel: "補正の強さ",
+      strengthHint: "クリップ1の色調にどれだけ近づけるかを指定します。強度が上がると細部がボヤける場合があります。",
+      rampLabel: "なじませ区間",
+      rampHint:
+        "補正の強さが最大になるまでのフレーム数を指定します。クリップの繋ぎ目での色調の急変を防ぎ、自然になじませます。",
+      windowLabel: "色調の基準区間",
+      windowHint: "クリップ1のうち、色調補正の基準にする区間を指定します。",
+      windowStartLabel: "色調の基準区間の開始",
+      windowEndLabel: "色調の基準区間の終点",
+      frameValueText: (frame: number): string => `フレーム ${frame}`,
+      windowRangeText: (start: number, end: number): string => `${start}〜${end}`,
+      capHeading: "補正の上限",
+      capContrastLabel: "濃さ",
+      capContrastHint: "コントラスト・彩度の補正の効きすぎを防ぎます。",
+      capColorLabel: "色味",
+      capColorHint: "明るさ・色合いの補正の効きすぎを防ぎます。",
     },
     clipsHeading: "クリップ",
     referencesToggleLabel: "References",

@@ -81,6 +81,7 @@ import { ChainEndSourcePanel } from "./ChainEndSourcePanel";
 import { ChainReferencePanel } from "./ChainReferencePanel";
 import { ClipCard } from "./ClipCard";
 import { ClipReferences } from "./ClipReferences";
+import { LatentAnchorAccordion } from "./LatentAnchorAccordion";
 import type { ClipReferenceEntry } from "./ClipReferences";
 import { buildChainReasonMessages } from "./generateReasonMessages";
 import {
@@ -1777,6 +1778,13 @@ function ChainedScreenBody({
           />
         ) : (
           <ReservedFields />
+        )}
+
+        {/* 台帳 §1-308: the Latent anchor accordion, directly below the SHIFT
+            (audio) slider and ahead of the warning lines and the Start source
+            card — only while the server publishes its rules (MiniMax H3). */}
+        {form.latentAnchor && (
+          <LatentAnchorAccordion view={form.latentAnchor} controls={form.latentAnchorControls} disabled={disabled} />
         )}
 
         {/* §3-102: one line saying why, the same shape `BatchSection` already

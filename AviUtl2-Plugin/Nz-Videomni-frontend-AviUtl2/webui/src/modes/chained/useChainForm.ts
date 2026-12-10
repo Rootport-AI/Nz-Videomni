@@ -7,7 +7,7 @@ import type { ControlLoraSelection } from "../../lora/controlLoras";
 import { clampLoraStrength, hasDynamicPromptSyntax, parseLoraPrompt } from "../../lora/loraTags";
 import { isNagNegativeEmpty, NAG_OFF } from "../../shell/nagSettings";
 import type { NagSettings } from "../../shell/nagSettings";
-import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
+import { ACCELERATION_DEFAULTS, PI_H3_DEFAULT } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
 import { DYNAMIC_PROMPTS_DEFAULTS } from "../../shell/dynamicPromptsSettings";
 import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
@@ -96,6 +96,17 @@ import { trimQuery } from "../../timeline/sourceTrim";
 import type { SourceTrimDecision } from "../../timeline/sourceTrim";
 import { useSourceUpload } from "./useSourceUpload";
 import type { SourceUploadStatus, UseSourceUploadResult } from "./useSourceUpload";
+import {
+  latentAnchorInitialSettings,
+  latentAnchorRampBasis,
+  latentAnchorRampRangeFor,
+  latentAnchorRequestOf,
+  latentAnchorView,
+  latentAnchorWindowChoiceOf,
+  latentAnchorWindowStops,
+  snapRampEndFrame,
+} from "./latentAnchor";
+import type { LatentAnchorSettings, LatentAnchorView, RampSnapDirection } from "./latentAnchor";
 
 function errorCodeOf(err: unknown): string {
   if (err instanceof BridgeError) return err.code;
@@ -1182,7 +1193,38 @@ export interface UseChainFormResult {
    * not worth a false "unsaved work" prompt). */
   isDirty: boolean;
 
+  /** 台帳 §1-308 Latent anchor (MiniMax H3's colour-creep correction): what the
+   * accordion shows, or `null` while the loaded base model publishes no
+   * `constraints.chain.latent_anchor` (then there is no accordion and the key
+   * is never sent). `buildRequest` sends `latent_anchor` exactly while
+   * `active` (checked AND usable: no V2V source video, pi-H3 off, 2+ clips).
+   * The user's values are kept while the correction cannot be used, fitted to
+   * the clips' current lengths for showing and sending, and put back to the
+   * defaults (checkbox on) on a base-model switch. Not persisted across
+   * sessions, like every other Chained setting. */
+  latentAnchor: LatentAnchorView | null;
+  latentAnchorControls: LatentAnchorControls;
+
   buildRequest: () => GenerateChainRequest;
+}
+
+/** 台帳 §1-308: the Latent anchor accordion's setters (see
+ * {@link UseChainFormResult.latentAnchor}). Each is a no-op while no rules are
+ * published. */
+export interface LatentAnchorControls {
+  setEnabled: (value: boolean) => void;
+  /** Clamped into the served range. */
+  setStrength: (value: number) => void;
+  /** The なじませ区間 thumb / number was let go at `value`: stores it snapped
+   * (`latentAnchor.snapRampEndFrame`) onto the CURRENT range. `direction` is
+   * for a one-step keyboard / stepper edit. */
+  commitRampEndFrame: (value: number, direction?: RampSnapDirection) => void;
+  /** The window's thumbs at stop indices `low` / `high` of the current
+   * `latentAnchor.window.stops` (the last stop = "last frame"). */
+  setWindow: (low: number, high: number) => void;
+  /** Rounded to a whole percent and clamped into the served range. */
+  setCapContrastPct: (value: number) => void;
+  setCapColorPct: (value: number) => void;
 }
 
 /** Value equality for a `CropOutput | null` (used by `isDirty` to compare the
@@ -1399,6 +1441,14 @@ export function useChainForm(
       setSampling((prev) => (prev ? { ...prev, [key]: value } : prev));
     },
     [samplingConstraints],
+  );
+
+  // 台帳 §1-308 Latent anchor: the user's settings (see
+  // `UseChainFormResult.latentAnchor`). Declared here so the base-model switch
+  // below can put them back to the defaults.
+  const latentAnchorRules = rules.chain?.latentAnchor ?? null;
+  const [latentAnchorSettings, setLatentAnchorSettings] = useState<LatentAnchorSettings>(() =>
+    latentAnchorInitialSettings(latentAnchorRules),
   );
 
   // Ruling 107: the same rule as Create (`useGenerationForm`) — locked to the
@@ -1700,6 +1750,8 @@ export function useChainForm(
     // on a return to LTX).
     setAddedClipFramesState((prev) => snapClipNumFrames(prev, clipMax, clipGrid, clipMin));
     setSampling(samplingDefaults(rules.sampling));
+    // 台帳 §1-308: the Latent anchor goes back to its defaults (checkbox on).
+    setLatentAnchorSettings(latentAnchorInitialSettings(rules.chain?.latentAnchor ?? null));
   }, [rules, active, fixedFps, clipMax, clipGrid, clipMin]);
 
   // Clip 0's single start frame — `useKeyframes` capped to one image. Only
@@ -3162,6 +3214,66 @@ export function useChainForm(
     return false;
   }, [activeSourceKind, hasSourceAudio, hasReferenceVideo, hasEndSource, controlLora, clips, defaultClipNumFrames, common, baselineCommon, overlapFrames, overlapStrength, cropOutput, baselineCrop, initial.forceSingleClip]);
 
+  // ── 台帳 §1-308 Latent anchor: the view, its setters and its request ──────
+  // Usable = no V2V source video (attach intent), pi-H3 off (the same
+  // condition `accelerationRequestFields` sends `pi_h3` on) and 2+ clips —
+  // the server's conflicts in its order (a retake never comes from here).
+  // Memoized on primitives so `buildRequest` keeps its identity while the
+  // request would not change.
+  const latentAnchorBasis = latentAnchorRampBasis(clipNumFramesList);
+  const piH3On = piH3 !== PI_H3_DEFAULT;
+  const latentAnchor = useMemo(
+    () =>
+      latentAnchorRules
+        ? latentAnchorView(latentAnchorRules, latentAnchorSettings, {
+            firstClipFrames: firstClipNumFrames,
+            rampBasis: latentAnchorBasis,
+            clipCount: clips.length,
+            hasSourceVideo,
+            piH3On,
+          })
+        : null,
+    [latentAnchorRules, latentAnchorSettings, firstClipNumFrames, latentAnchorBasis, clips.length, hasSourceVideo, piH3On],
+  );
+  const latentAnchorRequest = useMemo(() => latentAnchorRequestOf(latentAnchor), [latentAnchor]);
+  const latentAnchorControls = useMemo((): LatentAnchorControls => {
+    const update = (patch: Partial<LatentAnchorSettings>) => {
+      if (!latentAnchorRules) return;
+      setLatentAnchorSettings((prev) => ({ ...prev, ...patch }));
+    };
+    const ranged = (raw: number, range: { min: number; max: number }, round: boolean): number | null => {
+      if (!Number.isFinite(raw)) return null;
+      const value = clamp(raw, range.min, range.max);
+      return round ? Math.round(value) : value;
+    };
+    return {
+      setEnabled: (value) => update({ enabled: value }),
+      setStrength: (raw) => {
+        const value = latentAnchorRules ? ranged(raw, latentAnchorRules.strength, false) : null;
+        if (value !== null) update({ strength: value });
+      },
+      commitRampEndFrame: (raw, direction) => {
+        if (!latentAnchorRules || !Number.isFinite(raw)) return;
+        const range = latentAnchorRampRangeFor(latentAnchorBasis, latentAnchorRules.rampEndFrame);
+        update({ rampEndFrame: snapRampEndFrame(raw, range, direction) });
+      },
+      setWindow: (low, high) => {
+        if (!latentAnchorRules) return;
+        const stops = latentAnchorWindowStops(firstClipNumFrames, latentAnchorRules.anchorWindow.step);
+        if (stops[low] === undefined || stops[high] === undefined || low >= high) return;
+        update({ window: latentAnchorWindowChoiceOf(stops, low, high) });
+      },
+      setCapContrastPct: (raw) => {
+        const value = latentAnchorRules ? ranged(raw, latentAnchorRules.capContrastPct, true) : null;
+        if (value !== null) update({ capContrastPct: value });
+      },
+      setCapColorPct: (raw) => {
+        const value = latentAnchorRules ? ranged(raw, latentAnchorRules.capColorPct, true) : null;
+        if (value !== null) update({ capColorPct: value });
+      },
+    };
+  }, [latentAnchorRules, latentAnchorBasis, firstClipNumFrames]);
+
   const buildRequest = useCallback((): GenerateChainRequest => {
     // The shared prompt is the single source of truth for STYLE
     // `<lora:name:strength>` tags (Docs/API_REFERENCE.md §5.3), same as Create's
@@ -3258,6 +3370,8 @@ export function useChainForm(
       nag,
       acceleration,
       dynamicPrompts,
+      // 台帳 §1-308: only while the correction applies (see `latentAnchor`).
+      latentAnchor: latentAnchorRequest,
     });
   }, [
     parsedPrompt,
@@ -3294,6 +3408,7 @@ export function useChainForm(
     sampling,
     omitStartImageStrength,
     chainAudioDistribution,
+    latentAnchorRequest,
   ]);
 
   return {
@@ -3422,6 +3537,8 @@ export function useChainForm(
     isValid,
     validityReasons,
     isDirty,
+    latentAnchor,
+    latentAnchorControls,
     buildRequest,
   };
 }

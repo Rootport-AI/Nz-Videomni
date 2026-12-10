@@ -29,6 +29,7 @@ import { clamp, LTX_FRAME_GRID, snapNumFrames } from "../single/paramUtils";
 import type { FrameGrid } from "../single/paramUtils";
 import { samplingRequestFields } from "../single/samplingValues";
 import type { SamplingValues } from "../single/samplingValues";
+import type { LatentAnchorRequestValues } from "./latentAnchor";
 
 /** Total-duration ceiling across every clip in a chain request
  * (Docs/API_REFERENCE.md §5.2: `MAX_CHAIN_TOTAL_PIXEL_FRAMES = 24*481 = 11544`). */
@@ -1003,6 +1004,12 @@ export interface BuildChainRequestParams {
   acceleration?: AccelerationSettings;
   /** Dynamic Prompts settings — adds `dynamic_prompts_*` only while enabled. */
   dynamicPrompts?: DynamicPromptsSettings;
+  /** 台帳 §1-308 Latent anchor (`GenerateChainRequest.latent_anchor`, MiniMax
+   * H3): the six values, or `null`/`undefined` to leave the key out (= off, the
+   * API default). The caller (`useChainForm`) passes it only while the
+   * correction actually applies (published, checked and usable), so every
+   * other request stays byte-identical to before the field existed. */
+  latentAnchor?: LatentAnchorRequestValues | null;
 }
 
 /** Assembles a `GenerateChainRequest` body from the Chain form's current
@@ -1103,6 +1110,19 @@ export function buildChainRequest(params: BuildChainRequestParams): GenerateChai
   }
   if (params.referenceVideoStrength != null) {
     request.reference_video_strength = params.referenceVideoStrength;
+  }
+  // 台帳 §1-308: all six values explicitly (the request shows what ran), in the
+  // server's field order; a copy, so the caller's object is never shared.
+  if (params.latentAnchor) {
+    const anchor = params.latentAnchor;
+    request.latent_anchor = {
+      strength: anchor.strength,
+      ramp_end_frame: anchor.ramp_end_frame,
+      anchor_start_frame: anchor.anchor_start_frame,
+      anchor_end_frame: anchor.anchor_end_frame,
+      cap_contrast_pct: anchor.cap_contrast_pct,
+      cap_color_pct: anchor.cap_color_pct,
+    };
   }
 
   return request;

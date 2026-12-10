@@ -815,6 +815,32 @@ export interface GenerateChainRequest {
    * クリップ 1 本のときのみ併用可（2 本以上は 422）。省略時はこれまでと
    * 1 バイトも変わらない（additive 契約）。詳細は {@link EndSourceSpec}。 */
   end_source?: EndSourceSpec | null;
+  /** Latent anchor（台帳 §1-308、MiniMax H3 だけ）: 連結で濃くなっていく色調を
+   * クリップ 1 の統計へ寄せる補正。キーが無ければオフ（API の既定）。操作パネルは
+   * 既定オンで、`constraints.chain.latent_anchor` が配信されていて、チェックが
+   * 入っていて、使える（V2V でない・pi-H3 がオフ・クリップ 2 本以上）ときだけ
+   * 6 項目すべてを付けて送る。詳細は {@link LatentAnchorSpec}。 */
+  latent_anchor?: LatentAnchorSpec | null;
+}
+
+/** `GenerateChainRequest.latent_anchor`（台帳 §1-308）。フレームは 1 始まりで
+ * 端を含む。省略した項目はサーバーが既定値で埋めて `metadata.request` に書き戻す
+ * （操作パネルは 6 項目とも送る）。範囲と衝突はサーバーが正本で、違反は 422
+ * （`h3_chain_math.latent_anchor_violation`）。 */
+export interface LatentAnchorSpec {
+  /** 補正の強さ（0〜1、既定 1.0）。 */
+  strength?: number;
+  /** なじませ区間: 補正の強さが最大になるフレーム（[23, max(23, F−22)]、F は
+   * クリップ 2 以降で最も短いクリップの長さ。23 = ランプなし）。 */
+  ramp_end_frame?: number;
+  /** 色調の基準区間（クリップ 1 の中、17m+1 から 17 の倍数または最終フレームまで、
+   * 51 フレーム以上。クリップ 1 が 56 フレーム未満なら全体だけ）。 */
+  anchor_start_frame?: number;
+  anchor_end_frame?: number;
+  /** 補正の上限・濃さ（整数 %、0〜100、既定 20）。 */
+  cap_contrast_pct?: number;
+  /** 補正の上限・色味（整数 %、0〜200、既定 100）。 */
+  cap_color_pct?: number;
 }
 
 /** `POST /generate/chain`'s 202 response (Docs/API_REFERENCE.md §3.13) —
@@ -1502,6 +1528,23 @@ export interface SamplingParamConstraint {
   default: number;
 }
 
+/** 台帳 §1-308: `constraints.chain.latent_anchor` as `GET /models` publishes it
+ * (`services/engines/ltx/request_rules.py`'s `LatentAnchorLimits.as_dict`).
+ * The three sliders are fixed ranges; the two clip-dependent settings publish
+ * their rule only: `ramp_end_frame` runs from `min` to `F - max_margin` (never
+ * below `min`), its `default` clamped into that range; the anchor window sits
+ * on `step` frames of clip 1 (its end may also be the clip's last frame), is
+ * at least `min_frames` long, and is the whole clip under `fixed_below`
+ * frames. */
+export interface LatentAnchorConstraint {
+  strength: SamplingParamConstraint;
+  cap_contrast_pct: SamplingParamConstraint;
+  cap_color_pct: SamplingParamConstraint;
+  ramp_end_frame: { min: number; default: number; max_margin: number };
+  anchor_window: { step: number; min_frames: number; fixed_below: number };
+  formula_version: number;
+}
+
 /** The three sampling sliders a non-distilled engine exposes. */
 export interface SamplingConstraints {
   num_inference_steps: SamplingParamConstraint;
@@ -1546,6 +1589,11 @@ export interface BaseModelConstraints {
   chain?: {
     overlap_frames: number;
     source_audio?: { strength: SamplingParamConstraint } | null;
+    /** 台帳 §1-308 (MiniMax H3 only): the latent anchor's rules
+     * ({@link LatentAnchorConstraint}). Its presence alone shows the Chained
+     * screen's Latent anchor accordion; absent = no accordion and the key is
+     * never sent (LTX, or a backend that predates it). */
+    latent_anchor?: LatentAnchorConstraint | null;
   } | null;
   /** §1-123: present only for an engine whose Retake takes a middle-audio
    * Strength (MiniMax H3), with the slider's range, step and default. Its

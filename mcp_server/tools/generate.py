@@ -72,8 +72,23 @@ LTX 2.3・LTX 2.5 で使える。
 ``spark_h3_used`` が ``"on->off"`` になる（``Docs/MCP_SERVER_DESIGN.md`` §2 の D44）。
 
 ``te_combined_read``（MiniMax H3 のテキストエンコーダーのまとめ読み。真偽値）は
-``spark_h3_full_steps`` の後ろ（引数の並びのいちばん後ろ）に置き、``True`` のときだけ
-送る。LTX では ``True`` が 422。
+``spark_h3_full_steps`` の後ろに置き、``True`` のときだけ送る（``submit_generate`` では
+引数の並びのいちばん後ろ）。LTX では ``True`` が 422。
+
+``latent_anchor``（MiniMax H3 の連結の色調補正 Latent anchor。真偽値）と、その 6 つの値
+``latent_anchor_strength``（0〜1、既定 1.0）・``latent_anchor_ramp_end_frame``・
+``latent_anchor_start_frame``・``latent_anchor_end_frame``（3 つとも 1 始まりのフレーム番号。
+既定 ``None`` は送らない＝クリップの長さで決まるサーバーの既定）・
+``latent_anchor_cap_contrast_pct``（0〜100、既定 20）・``latent_anchor_cap_color_pct``
+（0〜200、既定 100）は ``submit_chain`` だけにあり（単発には連結が無い）、
+``te_combined_read`` の後ろ（引数の並びのいちばん後ろ）に置く。``latent_anchor`` が
+``True`` のときだけ入れ子の ``latent_anchor`` を送り（強さと 2 つの上限は必ず、3 つの
+フレーム番号は ``None`` でないときだけ）、``False`` ならどの鍵も送らない（D44 と同じ規則）。
+範囲・使えない条件（pi-H3・V2V・クリップが 1 つ・撮り直しは 422 VALIDATION_ERROR）・
+LTX の 422 FEATURE_UNSUPPORTED は送る前に検査せず、サーバーに任せる（D15・D22）。
+オンにすると出力が変わり、細部が少し甘くなることや、内容（場面転換など）が変わることが
+ある。MCP の既定は ``False`` でサーバーの既定と同じ、操作パネルの既定（オン）とは違う
+（``Docs/MCP_SERVER_DESIGN.md`` §2 の D46）。
 
 ``submit_generate`` と ``submit_chain`` は ``embed_mp4_metadata``（既定は
 ``EMBED_MP4_METADATA_DEFAULT``。既定と
@@ -1134,6 +1149,13 @@ async def submit_chain(
     spark_h3_topk_ratio: float = 0.2,
     spark_h3_full_steps: int = 2,
     te_combined_read: bool = False,
+    latent_anchor: bool = False,
+    latent_anchor_strength: float = 1.0,
+    latent_anchor_ramp_end_frame: int | None = None,
+    latent_anchor_start_frame: int | None = None,
+    latent_anchor_end_frame: int | None = None,
+    latent_anchor_cap_contrast_pct: int = 20,
+    latent_anchor_cap_color_pct: int = 100,
 ) -> dict[str, Any]:
     """クリップチェーン生成ジョブを登録します（POST /generate/chain）。
 
@@ -1157,7 +1179,8 @@ async def submit_chain(
     なります: ``vae_mode``。これを使いたい場合は ``load_pipeline``
     で LTX 2.3 に切り替えてください。MiniMax H3 専用の ``pi_h3`` も、
     ``"off"`` 以外にすると LTX 2.3 / LTX 2.5 の両方で 422 FEATURE_UNSUPPORTED です
-    （``sol_vae=True``・``spark_h3=True``・``keep_reference_latents=True``・``te_combined_read=True`` も同じです）。
+    （``sol_vae=True``・``spark_h3=True``・``keep_reference_latents=True``・``te_combined_read=True``・
+    ``latent_anchor=True`` も同じです）。
     **``keep_resident`` は LTX 2.5 の連結生成でも使えます**（既定off。2.5 が
     常駐させるのはテキストエンコーダの重み1つだけです）。
     ``keep_resident_embeddings``（埋め込み処理器のジョブ間常駐）は
@@ -1357,6 +1380,32 @@ async def submit_chain(
         ``end_source_video_id`` / ``end_source_image_id`` /
         ``clips[0].conditioning_images`` とは**すべて排他**です（いずれも1本の
         クリップの端を取り合うため）。
+
+    Latent anchor（MiniMax H3 の連結の色調補正）:
+      * 連結するクリップが増えると、色調（コントラスト・彩度）が濃くなっていく
+        ことがあります。``latent_anchor=True`` にすると、2 本目以降のクリップで
+        新しく作った部分を、クリップ 1 の色調（基準区間の平均と標準偏差）へ
+        寄せて補正します。補正した結果は出力にも、次のクリップへの引き継ぎにも
+        使われます。継ぎ目では強さ 0 から始め、``latent_anchor_ramp_end_frame``
+        で最大になります。
+      * **オンにすると出力が変わります。** 細部が少し甘くなることや、内容
+        （場面転換など）が変わることがあります。
+      * **MCP の既定は ``False``（オフ）です。** サーバー（API）の既定と同じで、
+        操作パネルの既定（オン）とは違います。
+      * **MiniMax H3 専用で、LTX 2.3 / LTX 2.5 で ``True`` を指定すると 422
+        FEATURE_UNSUPPORTED になります。** pi-H3（``pi_h3`` が ``"off"`` 以外）・
+        V2V（``source_video_id``）・撮り直し（``retake_video_id``）・クリップが
+        1 つのときは使えず、422 VALIDATION_ERROR です。値の範囲もサーバーが
+        検査します（このツールは送る前に検査しません）。範囲と既定値は
+        ``list_models`` の ``constraints.chain.latent_anchor`` が正本です。
+      * ``True`` のときだけ、入れ子の ``latent_anchor`` を送ります（強さと 2 つの
+        上限は必ず、3 つのフレーム番号は指定したときだけ）。``False`` のときは、
+        ほかの ``latent_anchor_*`` を変えても何も送りません。
+      * 使った値（省略した値はサーバーが決めた値）はメタデータの
+        ``request.latent_anchor`` に、補正の記録は ``h3.latent_anchor``（全体）と
+        ``h3.clips[i].latent_anchor``（2 本目以降のクリップごと。上限が効いた
+        チャンネル数を含みます）に残ります。強さ 0、または上限が両方 0 のときは
+        何も変わらず、``h3.latent_anchor.applied`` が ``false`` になります。
 
     その他:
       * ``loras`` はチェーン全体・全ステージに一律で効きます（クリップごとの
@@ -1563,6 +1612,43 @@ async def submit_chain(
             変わりません。実験的な機能で、実機で確かめてあるのは RTX 4070 Ti SUPER
             だけです。**MiniMax H3 専用で、LTX 2.3 / LTX 2.5 で ``True`` を指定すると
             422 FEATURE_UNSUPPORTED になります。**
+        latent_anchor: MiniMax H3 の連結の色調補正 Latent anchor（上の
+            「Latent anchor」の節）。既定の ``False`` なら、``latent_anchor`` の鍵は
+            送りません（ほかの ``latent_anchor_*`` を変えても同じ）。``True`` の
+            ときだけ、入れ子の ``latent_anchor`` を送ります。**MCP の既定はオフで、
+            操作パネルの既定（オン）とは違います。** **オンにすると出力が変わり、
+            細部が少し甘くなることや、内容（場面転換など）が変わることがあります。**
+            **MiniMax H3 専用で、LTX 2.3 / LTX 2.5 で ``True`` を指定すると 422
+            FEATURE_UNSUPPORTED になります。** pi-H3・V2V（``source_video_id``）・
+            撮り直し（``retake_video_id``）・クリップが 1 つのときは 422
+            VALIDATION_ERROR です。
+        latent_anchor_strength: 補正の強さ（0〜1.0、既定 1.0。操作パネルは
+            0.1 刻み）。クリップ 1 の色調にどれだけ近づけるかです。強くするほど
+            細部がボヤけることがあります。``latent_anchor`` が ``True`` のときは
+            必ず送ります。
+        latent_anchor_ramp_end_frame: なじませ区間。各クリップの先頭から数えた
+            フレーム番号（1 始まり）で、補正の強さが最大になる位置です。継ぎ目での
+            色調の急変を防ぎます。23 なら「ランプなし」。範囲は 23〜F−22（F は
+            2 本目以降で最も短いクリップの長さ。F−22 が 23 未満なら 23 だけ）。
+            省略（``None``）すると送らず、サーバーが ``max(23, min(70, F−22))`` に
+            します。値はエンジンで潜在の刻みに丸められます。
+        latent_anchor_start_frame: 色調の基準区間の開始（クリップ 1 のフレーム
+            番号、1 始まり）。17m+1（1, 18, 35, …）のどれかです。省略
+            （``None``）すると送らず、1 になります。
+        latent_anchor_end_frame: 色調の基準区間の終点（クリップ 1 のフレーム
+            番号、1 始まりで端を含む）。17 の倍数か、クリップ 1 の最終フレーム
+            です。区間は 51 フレーム以上必要で、クリップ 1 が 56 フレーム未満の
+            ときは 1〜最終フレーム（クリップ 1 全体）だけを受け付けます。省略
+            （``None``）すると送らず、クリップ 1 の最終フレームになります。
+        latent_anchor_cap_contrast_pct: 補正の上限・濃さ（0〜100%、既定 20）。
+            コントラスト・彩度の補正の効きすぎを防ぎます（倍率を 1/(1+p)〜1+p、
+            p = 値/100 に収めます）。``latent_anchor`` が ``True`` のときは必ず
+            送ります。
+        latent_anchor_cap_color_pct: 補正の上限・色味（0〜200%、既定 100）。
+            明るさ・色合いの補正の効きすぎを防ぎます（平均のずれを、クリップ 1
+            の標準偏差の 値/100 倍までに収めます）。``latent_anchor`` が ``True``
+            のときは必ず送ります。強さ 0、または 2 つの上限が両方 0 のときは、
+            何も変わりません（記録の ``applied`` が ``false``）。
 
     Returns:
         job_id, status, created_at, num_clips, next（次に呼ぶべきツールの案内文）。
@@ -1684,6 +1770,24 @@ async def submit_chain(
     # te_combined_read: same rule as submit_generate (sent only when True).
     if te_combined_read:
         payload["te_combined_read"] = True
+    # latent_anchor (MiniMax H3, D46): the nested object only when True — the
+    # strength and both caps always, the three frames only when not None (None
+    # = the server's default for the clips). False sends none of these keys
+    # (D44's rule). No pre-check: the ranges, the conflicts (pi-H3, V2V, a
+    # single clip, retake) and LTX's 422 are the server's (D15 / D22).
+    if latent_anchor:
+        anchor: dict[str, Any] = {
+            "strength": latent_anchor_strength,
+            "cap_contrast_pct": latent_anchor_cap_contrast_pct,
+            "cap_color_pct": latent_anchor_cap_color_pct,
+        }
+        if latent_anchor_ramp_end_frame is not None:
+            anchor["ramp_end_frame"] = latent_anchor_ramp_end_frame
+        if latent_anchor_start_frame is not None:
+            anchor["anchor_start_frame"] = latent_anchor_start_frame
+        if latent_anchor_end_frame is not None:
+            anchor["anchor_end_frame"] = latent_anchor_end_frame
+        payload["latent_anchor"] = anchor
     # stage2_window: same rule as vae_mode (sent only when it differs from the
     # server default "standard"). No pre-check here: the server's 422 is the
     # single source of truth (full_length shape / V2V context / retake window).

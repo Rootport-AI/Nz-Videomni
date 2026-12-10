@@ -135,7 +135,16 @@ async def list_models() -> dict[str, Any]:
             サーバーはこの値で要求を検査しない）、``pi_h3``（MiniMax H3 だけ。
             submit_generate / submit_chain の ``pi_h3`` の選択ごとに、それで動く
             ``{num_inference_steps, shift_video, shift_audio}``。4steps は 4・12・3、
-            2steps は 2・12・3。LTX には鍵が無い））。ほかに
+            2steps は 2・12・3。LTX には鍵が無い）、``chain``（MiniMax H3 だけ。
+            連結生成の決まり。``overlap_frames`` は引き継ぐフレーム数〔22 固定〕、
+            ``latent_anchor`` は submit_chain の Latent anchor〔``latent_anchor_*``〕の
+            範囲と既定値で、``strength`` / ``cap_contrast_pct`` / ``cap_color_pct`` の
+            ``{min, max, step, default}``、``ramp_end_frame`` の
+            ``{min, default, max_margin}``〔上限は F − ``max_margin``、F は 2 本目以降で
+            最も短いクリップの長さ。既定はその範囲に収めた値〕、``anchor_window`` の
+            ``{step, min_frames, fixed_below}``〔クリップ 1 の基準区間の刻み・最短の
+            長さ・クリップ 1 がこれ未満なら全体だけ〕、``formula_version``。LTX には
+            鍵が無い））。ほかに
             ``engine_family`` / ``present`` / ``category_order`` /
             ``categories`` を含みます。
             ``unsupported_features`` に載っている機能を submit_generate /

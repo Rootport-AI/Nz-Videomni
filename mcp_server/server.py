@@ -78,6 +78,21 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   ネガティブプロンプト）、テキストエンコーダーの 1 回の読み込みでまとめて処理します
   （生成結果は変わりません。実験的な機能で、実機で確かめてあるのは
   RTX 4070 Ti SUPER だけです）。
+  H3 の連結（submit_chain）では色調補正の Latent anchor（latent_anchor。既定
+  false）も選べます。連結するクリップが増えると色調（コントラスト・彩度）が
+  濃くなることがあり、2 本目以降のクリップをクリップ 1 の色調へ寄せて補正します。
+  値は latent_anchor_strength（補正の強さ。0〜1、既定 1.0）・
+  latent_anchor_ramp_end_frame（なじませ区間。強さが最大になるフレーム番号。
+  23〜F−22、F は 2 本目以降で最も短いクリップの長さ。省略でサーバーの既定）・
+  latent_anchor_start_frame / latent_anchor_end_frame（クリップ 1 の色調の
+  基準区間。17 フレーム刻み・51 フレーム以上。省略でクリップ 1 全体）・
+  latent_anchor_cap_contrast_pct（上限・濃さ。0〜100、既定 20）・
+  latent_anchor_cap_color_pct（上限・色味。0〜200、既定 100）で、範囲と既定値の
+  正本は list_models の constraints.chain.latent_anchor です。オンにすると出力が
+  変わり、細部が少し甘くなることや、内容（場面転換など）が変わることがあります。
+  pi-H3・V2V（source_video_id）・撮り直し・クリップが 1 つのときは使えず
+  422 VALIDATION_ERROR、LTX では latent_anchor=true が 422 FEATURE_UNSUPPORTED
+  です。この MCP の既定は off で、操作パネルの既定（on）とは違います。
   H3 では VRAM 16GB mode（submit_generate の vram16_mode。省略で
   既定 on。切るときだけ false）も選べ、収まらないときはジョブが failed になり、
   job_status の error が「GPU_OOM: …」で始まって案内（解像度かフレーム数を
@@ -140,7 +155,7 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   長尺IC-LoRAも含みます）が使えます。submit_chain のモードは、撮り直し
   （Retake）と end_source_video_id / end_source_image_id（素材（末尾））を
   含めて LTX 2.5 でもすべて使えます。submit_chain で LTX 2.5 では使えないのは
-  vae_mode（既定値以外）と、MiniMax H3 専用の pi_h3（"off" 以外）・sol_vae=true・spark_h3=true・keep_reference_latents=true・te_combined_read=true だけです（keep_resident・attention_backend・
+  vae_mode（既定値以外）と、MiniMax H3 専用の pi_h3（"off" 以外）・sol_vae=true・spark_h3=true・keep_reference_latents=true・te_combined_read=true・latent_anchor=true だけです（keep_resident・attention_backend・
   nag_enabled は submit_chain でも使えます）。keep_resident_embeddings は
   submit_chain でも LTX 2.5 専用で、LTX 2.3 では 422 になります。
   撮り直し（Retake）は submit_chain の引数（retake_* の 6 引数）、画角拡張

@@ -3021,6 +3021,32 @@ def test_keep_reference_latents_sent_only_when_true():
     assert captured["body"]["keep_reference_latents"] is True
 
 
+#: ``submit_chain``'s Latent anchor arguments (D46), appended after
+#: ``te_combined_read``: the very end of that tool's arguments.
+_LATENT_ANCHOR_ARGS = (
+    "latent_anchor",
+    "latent_anchor_strength",
+    "latent_anchor_ramp_end_frame",
+    "latent_anchor_start_frame",
+    "latent_anchor_end_frame",
+    "latent_anchor_cap_contrast_pct",
+    "latent_anchor_cap_color_pct",
+)
+
+
+def _before_latent_anchor(name: str, properties) -> list[str]:
+    """The tool's argument names up to ``te_combined_read``: ``submit_chain``'s
+    trailing Latent anchor block (D46) is checked to be the very end and cut
+    off, so the positions counted from the end below are the ones they were
+    (``submit_generate`` has no such block)."""
+    names = list(properties)
+    if name == "submit_chain":
+        assert tuple(names[-len(_LATENT_ANCHOR_ARGS):]) == _LATENT_ANCHOR_ARGS, names[-10:]
+        return names[: -len(_LATENT_ANCHOR_ARGS)]
+    assert not set(_LATENT_ANCHOR_ARGS) & set(names), name
+    return names
+
+
 def test_both_tools_expose_keep_text_conditioning_as_an_optional_bool_defaulting_to_the_server():
     from api.models import GenerateChainRequest, GenerateRequest
 
@@ -3035,8 +3061,8 @@ def test_both_tools_expose_keep_text_conditioning_as_an_optional_bool_defaulting
         assert "keep_text_conditioning" not in set(schema.get("required", [])), name
         # Appended at the end, so no earlier call's positional order moves;
         # only the three Spark-H3 arguments (D44) and te_combined_read come
-        # after it.
-        assert list(schema["properties"])[-5] == "keep_text_conditioning", name
+        # after it (and, on submit_chain, the Latent anchor block, D46).
+        assert _before_latent_anchor(name, schema["properties"])[-5] == "keep_text_conditioning", name
     assert GenerateRequest.model_fields["keep_text_conditioning"].default is False
     assert GenerateChainRequest.model_fields["keep_text_conditioning"].default is False
 
@@ -3085,8 +3111,9 @@ def test_both_tools_expose_the_spark_h3_arguments_with_the_server_defaults():
     tools = {t.name: t for t in anyio.run(_run)}
     for name in ("submit_generate", "submit_chain"):
         schema = tools[name].inputSchema
-        # Appended at the end when they came; only te_combined_read comes after.
-        assert list(schema["properties"])[-4:-1] == list(_SPARK_KEYS), name
+        # Appended at the end when they came; only te_combined_read comes after
+        # (and, on submit_chain, the Latent anchor block, D46).
+        assert _before_latent_anchor(name, schema["properties"])[-4:-1] == list(_SPARK_KEYS), name
         assert not set(_SPARK_KEYS) & set(schema.get("required", [])), name
         props = schema["properties"]
         assert props["spark_h3"]["type"] == "boolean" and props["spark_h3"]["default"] is False
@@ -3155,8 +3182,9 @@ def test_both_tools_expose_te_combined_read_last_as_an_optional_bool_defaulting_
         prop = schema["properties"]["te_combined_read"]
         assert prop["type"] == "boolean" and prop["default"] is False, name
         assert "te_combined_read" not in set(schema.get("required", [])), name
-        # Appended at the end, so no earlier call's positional order moves.
-        assert list(schema["properties"])[-1] == "te_combined_read", name
+        # Appended at the end, so no earlier call's positional order moves
+        # (on submit_chain only the Latent anchor block, D46, came after it).
+        assert _before_latent_anchor(name, schema["properties"])[-1] == "te_combined_read", name
         description = tools[name].description
         for needle in ("te_combined_read", "RTX 4070 Ti SUPER", "FEATURE_UNSUPPORTED"):
             assert needle in description, (name, needle)
@@ -3193,3 +3221,165 @@ def test_instructions_mention_te_combined_read():
 
     assert "te_combined_read" in INSTRUCTIONS
     assert "te_combined_read=true" in INSTRUCTIONS   # the LTX 2.5 refusal lists
+
+
+# --------------------------------------------------------------------------- #
+# Latent anchor (MiniMax H3, D46, 台帳 §1-308): submit_chain's last seven
+# arguments; the nested object rides only when latent_anchor is True (D44's
+# rule), the three frames only when given.
+# --------------------------------------------------------------------------- #
+
+#: The nested object for latent_anchor=True with every other argument left alone.
+_LATENT_ANCHOR_DEFAULT_BODY = {"strength": 1.0, "cap_contrast_pct": 20, "cap_color_pct": 100}
+
+
+def test_submit_chain_exposes_the_latent_anchor_arguments_last_with_their_defaults():
+    import h3_chain_math
+
+    async def _run():
+        return await build_server().list_tools()
+
+    tools = {t.name: t for t in anyio.run(_run)}
+    schema = tools["submit_chain"].inputSchema
+    props = schema["properties"]
+    # Appended at the very end (after te_combined_read), none required.
+    assert tuple(props)[-len(_LATENT_ANCHOR_ARGS):] == _LATENT_ANCHOR_ARGS
+    assert list(props)[-len(_LATENT_ANCHOR_ARGS) - 1] == "te_combined_read"
+    assert not set(_LATENT_ANCHOR_ARGS) & set(schema.get("required", []))
+    assert props["latent_anchor"]["type"] == "boolean" and props["latent_anchor"]["default"] is False
+    assert props["latent_anchor_strength"]["type"] == "number"
+    assert props["latent_anchor_strength"]["default"] == 1.0 == h3_chain_math.LATENT_ANCHOR_DEFAULT_STRENGTH
+    for key in ("latent_anchor_ramp_end_frame", "latent_anchor_start_frame", "latent_anchor_end_frame"):
+        assert props[key]["default"] is None, key
+        assert {"type": "integer"} in props[key]["anyOf"], key
+    assert props["latent_anchor_cap_contrast_pct"]["type"] == "integer"
+    assert props["latent_anchor_cap_contrast_pct"]["default"] == 20
+    assert props["latent_anchor_cap_color_pct"]["type"] == "integer"
+    assert props["latent_anchor_cap_color_pct"]["default"] == 100
+    assert (20, 100) == (
+        h3_chain_math.LATENT_ANCHOR_DEFAULT_CAP_CONTRAST_PCT, h3_chain_math.LATENT_ANCHOR_DEFAULT_CAP_COLOR_PCT,
+    )
+    # Chain-only: a single generate has no later clips to correct.
+    assert not set(_LATENT_ANCHOR_ARGS) & set(tools["submit_generate"].inputSchema["properties"])
+    description = tools["submit_chain"].description
+    for needle in (
+        "latent_anchor", "FEATURE_UNSUPPORTED", "VALIDATION_ERROR", "constraints.chain.latent_anchor",
+        "操作パネルの既定（オン）", "細部が少し甘く", "場面転換",
+        *_LATENT_ANCHOR_ARGS,
+    ):
+        assert needle in description, needle
+
+
+def test_latent_anchor_false_sends_none_of_its_keys():
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(202, json={"job_id": "j1", "status": "queued",
+                                         "created_at": "t", "num_clips": 2})
+
+    set_client(_client_for_handler(handler))
+    clips = [ChainClipArg(num_frames=124), ChainClipArg(num_frames=124)]
+    anyio.run(generate.submit_chain, "p", clips)
+    baseline = captured["body"]
+    assert "latent_anchor" not in baseline
+    for extra in (
+        {"latent_anchor": False},
+        # False with every other latent_anchor_* argument changed: still nothing.
+        {"latent_anchor": False, "latent_anchor_strength": 0.3, "latent_anchor_ramp_end_frame": 23,
+         "latent_anchor_start_frame": 18, "latent_anchor_end_frame": 102,
+         "latent_anchor_cap_contrast_pct": 5, "latent_anchor_cap_color_pct": 0},
+        {"latent_anchor_strength": 0.3, "latent_anchor_cap_color_pct": 0},
+    ):
+        anyio.run(functools.partial(generate.submit_chain, "p", clips, **extra))
+        assert captured["body"] == baseline, extra
+        assert not any(k.startswith("latent_anchor") for k in captured["body"]), extra
+
+
+def test_latent_anchor_true_sends_the_nested_object_frames_only_when_given():
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(202, json={"job_id": "j1", "status": "queued",
+                                         "created_at": "t", "num_clips": 2})
+
+    set_client(_client_for_handler(handler))
+    clips = [ChainClipArg(num_frames=124), ChainClipArg(num_frames=124)]
+    anyio.run(generate.submit_chain, "p", clips)
+    baseline = captured["body"]
+    cases = [
+        ({}, _LATENT_ANCHOR_DEFAULT_BODY),
+        ({"latent_anchor_ramp_end_frame": 23}, {**_LATENT_ANCHOR_DEFAULT_BODY, "ramp_end_frame": 23}),
+        (
+            {"latent_anchor_strength": 0.4, "latent_anchor_ramp_end_frame": 70,
+             "latent_anchor_start_frame": 18, "latent_anchor_end_frame": 124,
+             "latent_anchor_cap_contrast_pct": 0, "latent_anchor_cap_color_pct": 200},
+            {"strength": 0.4, "cap_contrast_pct": 0, "cap_color_pct": 200,
+             "ramp_end_frame": 70, "anchor_start_frame": 18, "anchor_end_frame": 124},
+        ),
+        # No truthiness test: 0 reaches the server (its 422 is the source of truth).
+        ({"latent_anchor_start_frame": 0}, {**_LATENT_ANCHOR_DEFAULT_BODY, "anchor_start_frame": 0}),
+        ({"latent_anchor_end_frame": 51}, {**_LATENT_ANCHOR_DEFAULT_BODY, "anchor_end_frame": 51}),
+    ]
+    for extra, expected in cases:
+        anyio.run(functools.partial(generate.submit_chain, "p", clips, latent_anchor=True, **extra))
+        body = captured["body"]
+        assert body["latent_anchor"] == expected, extra
+        # Everything else is the off body unchanged.
+        assert {k: v for k, v in body.items() if k != "latent_anchor"} == baseline, extra
+
+
+def test_latent_anchor_through_the_real_app(three_family_client, tmp_path):
+    """MiniMax H3 (mock) takes the body and writes the defaults back into
+    metadata.request; LTX refuses True with FEATURE_UNSUPPORTED; a conflict
+    is the server's 422 VALIDATION_ERROR (no pre-check here)."""
+    client = three_family_client
+    output_dir = client.app_context.config.output_dir
+    loaded = client.post("/api/v1/pipeline/load", json={"base_model": "MiniMaxH3"})
+    assert loaded.status_code == 200, loaded.text
+    set_client(_client_for_app(client.app, output_dir))
+    clips = [ChainClipArg(num_frames=73), ChainClipArg(num_frames=56)]
+    submitted = anyio.run(functools.partial(
+        generate.submit_chain, "a lighthouse", clips, width=256, height=160,
+        latent_anchor=True, latent_anchor_strength=0.5,
+    ))
+    meta = json.loads((output_dir / submitted["job_id"] / "metadata.json").read_text(encoding="utf-8"))
+    assert meta["request"]["latent_anchor"] == {
+        "strength": 0.5, "ramp_end_frame": 34, "anchor_start_frame": 1, "anchor_end_frame": 73,
+        "cap_contrast_pct": 20, "cap_color_pct": 100,
+    }
+    assert meta["h3"]["latent_anchor"]["mock"] is True
+    with pytest.raises(ToolError) as exc_info:
+        anyio.run(functools.partial(
+            generate.submit_chain, "a lighthouse", clips, width=256, height=160,
+            latent_anchor=True, pi_h3="4steps",
+        ))
+    assert "VALIDATION_ERROR" in str(exc_info.value)
+    loaded = client.post("/api/v1/pipeline/load", json={"base_model": "LTX23"})
+    assert loaded.status_code == 200, loaded.text
+    ltx_clips = [ChainClipArg(num_frames=25), ChainClipArg(num_frames=25)]
+    with pytest.raises(ToolError) as exc_info:
+        anyio.run(functools.partial(
+            generate.submit_chain, "a lighthouse", ltx_clips, width=384, height=256, latent_anchor=True,
+        ))
+    assert "FEATURE_UNSUPPORTED" in str(exc_info.value)
+
+
+def test_instructions_mention_latent_anchor():
+    from mcp_server.server import INSTRUCTIONS
+
+    for needle in ("latent_anchor", "constraints.chain.latent_anchor", "latent_anchor_strength",
+                   "latent_anchor_cap_contrast_pct", "latent_anchor_cap_color_pct"):
+        assert needle in INSTRUCTIONS, needle
+    assert "latent_anchor=true" in INSTRUCTIONS   # the LTX 2.5 submit_chain refusal list
+
+
+def test_list_models_describes_constraints_chain_latent_anchor():
+    async def _run():
+        return await build_server().list_tools()
+
+    tools = {t.name: t for t in anyio.run(_run)}
+    description = tools["list_models"].description
+    for needle in ("``chain``", "``latent_anchor``", "max_margin", "anchor_window"):
+        assert needle in description, needle

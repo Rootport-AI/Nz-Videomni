@@ -242,7 +242,7 @@ git clone https://github.com/Rootport-AI/Nz-Videomni.git
 | GPU ドライバ | **R570 以上を推奨**（Blackwell では必須）。CUDA 12.x のマイナーバージョン互換だけを見れば Windows では 525 以上が下限ですが、本プロジェクトは cu128 ビルドの torch を使うため R570 以上を勧めます。**MiniMax H3 を使う場合は R580 以上が必須**です（H3 の仮想環境は CUDA 13 系の torch を使うため、これより古いドライバでは動きません） |
 | メインメモリ | **32GB 以上、かつページファイルを有効にしておくこと**（下の「メインメモリとページファイル」が最重要）。**モデル骨格の常駐（`keep_resident`）を使う場合は 64GB 以上を推奨**します（LTX 2.3 では約 20GB、LTX 2.5 では約 7.7GiB を常時占有するため。既定は off なので、使わないかぎりこの要件は増えません。§5「モデル骨格の常駐（`keep_resident`）」）。**LTX 2.5 を使う場合も 64GB 以上を推奨**します——2.5 のワーカーは仕上げ工程のために重みをメインメモリへ持ち続ける設計（`cache_weights`、既定 on）で、**生成中のメインメモリの山が実測で約 26GiB** あるためです。この既定を off にすれば常駐は減りますが、そのぶん仕上げ工程の作り直しに時間がかかります。**LTX 2.5 でモデル骨格の常駐も同時に on にする場合は、安全側の見積りとして合計 約 34GiB を見ておいてください**（内訳は連結生成の OFF ピーク 26.33GiB ＋ 常駐増分 7.68GiB ≒ 34.0GiB。[`Docs/VERIFICATION_LOG.md`](Docs/VERIFICATION_LOG.md) §69.19・§76.2(3)・**§76.8(3)**）。**さらに埋め込み処理器の常駐（`keep_resident_embeddings`。LTX 2.5 専用の項目です）も on にする場合は、合計 約 39GiB を見ておいてください**（同じ式に常駐増分 4.66GiB を足したもので、26.33 ＋ 7.68 ＋ 4.66 ≒ 38.7GiB。出所は同 **§92**。§5「[埋め込み処理器の常駐](#keep-resident-embeddings)」）。**MiniMax H3 を使う場合は 64GB を推奨します。** 32GB でも、ページファイルが「システム管理」なら短い動画の生成を確認済みです（コミット量の山がメインメモリ 32GB を超えるためページファイルに頼ることになり、遅くなる場合があります。§7.6） |
 | ストレージ | **このフォルダを置くドライブに約 50GB**（`setup.bat`のみ＝LTX 2.3を導入した場合の必要空き容量。内訳は下の「必要な空き容量の内訳」参照）。**これとは別に**、ページファイルを置いたドライブに 60GB 以上の空き |
-| ストレージ（ベースモデルを追加する場合） | **LTX 2.5：追加で約 30GB**（`install-LTX25.bat`。下の「LTX 2.5 を追加する」参照）／**MiniMax H3：追加で約 87GB**（重み 約 81GB（FL2VA 版と Ref2VA 版の DiT と、高速化 pi-H3 の 2 本と Sol-H3-VAE の 1 本を含む）＋ 専用の仮想環境 約 3.4GB ＋ 余裕。`install-MiniMaxH3.bat`。下の「MiniMax H3 を追加する」参照） |
+| ストレージ（ベースモデルを追加する場合） | **LTX 2.5：追加で約 30GB**（`install-LTX25.bat`。下の「LTX 2.5 を追加する」参照）／**MiniMax H3：追加で約 82GB**（重み 約 77GB（FL2VA 版と Ref2VA 版の DiT と、高速化 Sol-H3-VAE の 1 本を含む）＋ 専用の仮想環境 約 3.4GB ＋ 余裕。`install-MiniMaxH3.bat`。下の「MiniMax H3 を追加する」参照）／**高速化 pi-H3（MiniMax H3 専用）：版ごとに追加で約 4.4GB**（`install-MiniMaxH3-pi-H3.bat`。下の「[pi-H3 を追加する](#install-pi-h3)」参照） |
 | attention（注意機構の計算方法） | 既定は全世代で **SDPA**（PyTorch 標準の実装）。**生成のたびに SageAttention へ切り替えられます**（§5「生成の高速化（Acceleration）」）。xformers・flash-attn は導入も使用もしません |
 
 #### 対応する GPU 世代
@@ -431,7 +431,7 @@ models/
     ├─ TextEncoder/          テキストエンコーダ（int8 ConvRot の safetensors）
     │   └─ qwen3vl_tokenizer/ tokenizer 一式（重みは含まない）
     ├─ VAE/                  映像 VAE・音声 VAE
-    │   ├─ pi-H3/            高速化 pi-H3 の 2 本（動画VAE の一覧には出ない）
+    │   ├─ pi-H3/            高速化 pi-H3（v1.0・v1.5 の各 2 本。install-MiniMaxH3-pi-H3.bat が置く。動画VAE の一覧には出ない）
     │   └─ Sol/              高速化 Sol-H3-VAE の 1 本（動画VAE の一覧には出ない）
     ├─ LoRA/                 利用者が用意する LoRA（install-MiniMaxH3.bat が空のフォルダを作る）
     └─ LICENSE               MiniMax H3 のライセンスの写し
@@ -472,20 +472,20 @@ models/
 
 ### MiniMax H3 を追加する（`install-MiniMaxH3.bat`）
 
-**MiniMax H3 は、映像と音声を 1 つのモデルで同時に作る、3 つ目のベースモデルです（α版）。** α版で使える範囲と制限は §7.6 にまとめてあります。導入の前に、上の「ハードウェア要件の詳細」にある MiniMax H3 の条件（NVIDIA ドライバ R580 以上・RTX 20 シリーズ以降・メインメモリ 64GB 推奨・追加で約 87GB の空き容量）を確かめてください。
+**MiniMax H3 は、映像と音声を 1 つのモデルで同時に作る、3 つ目のベースモデルです（α版）。** α版で使える範囲と制限は §7.6 にまとめてあります。導入の前に、上の「ハードウェア要件の詳細」にある MiniMax H3 の条件（NVIDIA ドライバ R580 以上・RTX 20 シリーズ以降・メインメモリ 64GB 推奨・追加で約 82GB の空き容量）を確かめてください。
 
 **ドライバの版は、バッチが確かめてくれません。** 先にコマンドプロンプトで `nvidia-smi` と入力して実行し、表示の右上にある `Driver Version` が 580 以上であることを確かめてください（古いドライバのままだと、ダウンロードと準備が全部終わったあと、生成の時点で初めて止まります）。
 
 **先に最新版へ更新し、`setup.bat` を済ませてください。** 古い版には `install-MiniMaxH3.bat` そのものがありません。§1「更新のしかた」の手順（`git pull` → `setup.bat` → AviUtl2 から使う場合は `AviUtl2-Plugin\NzVideomni.aux2` のドロップし直し）を済ませてから進んでください。操作パネルが古いままだと、MiniMax H3 を選べても規則に合わない値が送られて生成が止まります。`install-MiniMaxH3.bat` は、アプリの Python 環境とダウンロード道具を `setup.bat` が用意した前提で動きます（済んでいないときは、その場でそう案内して止まります）。
 
-**実行する前に、下の「[ライセンス](#ライセンス)」の MiniMax H3 の段落を読み、利用できる地域と条件に当てはまることを確かめてください。** バッチも取得の前にライセンスの注意と本文の URL を表示しますが、何かを入力する必要はなく、そのまま次へ進みます（止めたいときは黒い画面を閉じれば止まります）。
+**実行する前に、下の「[ライセンス](#ライセンス)」の MiniMax H3 の段落を読み、利用できる地域と条件に当てはまることを確かめてください。** バッチも取得の前にライセンスの注意と本文の URL を表示しますが、何かを入力する必要はなく、そのまま次へ進みます（止めたいときは黒い画面を閉じれば止まります）。ただし、高速化 pi-H3 を入れる `install-MiniMaxH3-pi-H3.bat` だけは、最初に版の番号を入力します（下の「[pi-H3 を追加する](#install-pi-h3)」）。
 
-準備ができたら、**リポジトリ直下の `install-MiniMaxH3.bat` をダブルクリックしてください。** LTX 2.5 のバッチと違い、**MiniMax H3 専用の Python 環境（`./.venv-engine-h3`、CUDA 13 系の torch）もこのバッチが作ります**。そのあと下表のファイルが `models/MiniMaxH3/` の下の各フォルダへ置かれます。終わったら、画面上部のベースモデルの一覧から「MiniMax H3」を選べるようになります。**AviUtl2 で使う場合は AviUtl2 を再起動してください**（操作パネルを開いたままだと、未導入のままに見えます）。ブラウザの画面（Gradio UI）で使う場合は、ページを開き直してください。
+準備ができたら、**リポジトリ直下の `install-MiniMaxH3.bat` をダブルクリックしてください。** LTX 2.5 のバッチと違い、**MiniMax H3 専用の Python 環境（`./.venv-engine-h3`、CUDA 13 系の torch）もこのバッチが作ります**。そのあと下表のファイルが `models/MiniMaxH3/` の下の各フォルダへ置かれます。終わったら、画面上部のベースモデルの一覧から「MiniMax H3」を選べるようになります。**AviUtl2 で使う場合は AviUtl2 を再起動してください**（操作パネルを開いたままだと、未導入のままに見えます）。ブラウザの画面（Gradio UI）で使う場合は、ページを開き直してください。高速化 pi-H3 は、このバッチでは入りません。使うときは、このあとで `install-MiniMaxH3-pi-H3.bat` を実行してください（下の「[pi-H3 を追加する](#install-pi-h3)」）。
 
-- **ダウンロードの量は、重みだけでおよそ 81GB**（FL2VA 版と Ref2VA 版の DiT と、高速化 pi-H3 の 2 本〔計 約 4.4GB〕と Sol-H3-VAE の 1 本〔約 2.0GB〕を含みます。1GB＝10 億バイトで数えた値）あり、ほかに仮想環境のためのパッケージも取得します。回線によっては数時間かかります。途中でスリープしない設定にしておくと確実です。バッチ自身も実行前に「必要: 約 ○ GB」と空き容量の目安を表示します。この数は、重みの大きさに余裕を見込んで切り上げた安全側の目安なので、ここに書いた 81GB より大きい数になります。ただし重みの分だけで、仮想環境の分は含まないので、空き容量は上表の「追加で約 87GB」を目安にしてください。画面の「取得するファイル」の数は tokenizer のフォルダを 1 つと数えるので、下表のファイル数より少なく出ます。
+- **ダウンロードの量は、重みだけでおよそ 77GB**（FL2VA 版と Ref2VA 版の DiT と、高速化 Sol-H3-VAE の 1 本〔約 2.0GB〕を含みます。高速化 pi-H3 は含みません。1GB＝10 億バイトで数えた値）あり、ほかに仮想環境のためのパッケージも取得します。回線によっては数時間かかります。途中でスリープしない設定にしておくと確実です。バッチ自身も実行前に「必要: 約 ○ GB」と空き容量の目安を表示します。この数は、重みの大きさに余裕を見込んで切り上げた安全側の目安なので、ここに書いた 77GB より大きい数になります。ただし重みの分だけで、仮想環境の分は含まないので、空き容量は上表の「追加で約 82GB」を目安にしてください。画面の「取得するファイル」の数は tokenizer のフォルダを 1 つと数えるので、下表のファイル数より少なく出ます。
 - **揃っているものは取り直しません。** 仮想環境も重みも、揃っていれば飛ばします。途中で失敗しても、もう一度ダブルクリックすれば続きから再開します。
 - 実行の記録は `logs\install_MiniMaxH3_<日時>.log` に残ります。うまくいかないときは、この記録を見てください。
-- **DiT（FL2VA 版と Ref2VA 版）は、取得の直後に SHA-256（ファイルの指紋）を確かめます**（1 本あたり数分かかることがあります。pi-H3 の 2 本と Sol-H3-VAE の 1 本は大きさだけを確かめ、SHA-256 は確かめません）。「SHA-256 が記述子の値と一致しません」という警告が出ても、インストールは失敗ではなく、生成もできます。取得元のファイルが更新されたなどの理由で指紋が変わったという意味で、その重みを読み込んだときに、操作パネルの FL2VA／Ref2VA の注意（§7.6 の「参照素材からの生成（Ref2VA）」）が出なくなるだけです。警告は最後にもう一度まとめて表示されます。
+- **DiT（FL2VA 版と Ref2VA 版）は、取得の直後に SHA-256（ファイルの指紋）を確かめます**（1 本あたり数分かかることがあります。Sol-H3-VAE の 1 本は大きさだけを確かめ、SHA-256 は確かめません）。「SHA-256 が記述子の値と一致しません」という警告が出ても、インストールは失敗ではなく、生成もできます。取得元のファイルが更新されたなどの理由で指紋が変わったという意味で、その重みを読み込んだときに、操作パネルの FL2VA／Ref2VA の注意（§7.6 の「参照素材からの生成（Ref2VA）」）が出なくなるだけです。警告は最後にもう一度まとめて表示されます。
 - 検証の表で MISSING と出て終わったときは、**MISSING と出た行のファイルを 1 つだけ消して**（tokenizer の行なら、そのフォルダの中身を消して）もう一度実行してください。`models\MiniMaxH3` をフォルダごと消さないでください。**MISSING の表が出ないまま止まったとき**（Python 環境の構築やダウンロードの途中で止まったとき）は、**何も消さずに**もう一度実行してください。
 - **`git pull` と `setup.bat` による更新では、MiniMax H3 の仮想環境は当て直されません。** 更新で H3 の依存が変わったときは、このバッチをもう一度実行してください（§1「更新のしかた」）。
 - **高速化の Spark-H3 の部品も、このバッチが入れます**（§5 の「[Spark-H3](#spark-h3)」）。仮想環境を整えたあとに GPU の世代を調べ、合う部品を 1 つ、作者の GitHub の Releases から直接取得して入れます（ZIP 1 つで約 9〜18MB。本プロジェクトは再ホストしていません）。
@@ -505,13 +505,30 @@ models/
 | 音声 VAE | `MiniMaxH3/VAE/minimax_h3_audio_vae_fp32.safetensors` | [`Comfy-Org/MiniMax-H3`](https://huggingface.co/Comfy-Org/MiniMax-H3) |
 | tokenizer 一式（6 ファイル。重みは含まない） | `MiniMaxH3/TextEncoder/qwen3vl_tokenizer/` の `config.json`・`merges.txt`・`preprocessor_config.json`・`tokenizer.json`・`tokenizer_config.json`・`vocab.json` | [`MiniMaxAI/MiniMax-H3`](https://huggingface.co/MiniMaxAI/MiniMax-H3)（リポジトリ内の `FL2VA/text_encoder/` から、この 6 ファイルだけ） |
 | ライセンスの写し | `MiniMaxH3/LICENSE` | [`MiniMaxAI/MiniMax-H3`](https://huggingface.co/MiniMaxAI/MiniMax-H3) |
-| 高速化 pi-H3（4 ステップ用。§5 の「[pi-H3](#pi-h3)」） | `MiniMaxH3/VAE/pi-H3/pi_h3_4step_dwd_adapter_int8_convrot.safetensors` | [`Lakonik/pi-H3`](https://huggingface.co/Lakonik/pi-H3) |
-| 高速化 pi-H3（2 ステップ用） | `MiniMaxH3/VAE/pi-H3/pi_h3_2step_dwd_adapter_int8_convrot.safetensors` | [`Lakonik/pi-H3`](https://huggingface.co/Lakonik/pi-H3) |
 | 高速化 Sol-H3-VAE（INT8 ConvRot 版。§5 の「[Sol-H3-VAE](#sol-h3-vae)」） | `MiniMaxH3/VAE/Sol/minimax_h3_sol_vae_int8_convrot.safetensors` | [`Comfy-Org/MiniMax-H3`](https://huggingface.co/Comfy-Org/MiniMax-H3)（リポジトリ内の `vae/` から、この 1 ファイルだけ） |
 
-**Comfy-Org と MiniMaxAI の 2 つのリポジトリは Public かつ非 Gated** なので、HuggingFace のアカウントもアクセストークンも要りません。**本プロジェクトは MiniMax H3 の重みも、pi-H3 と Sol-H3-VAE の重みも再ホストしていません。** ライセンスに利用できる地域の条項があるため、重みは公開元（ComfyUI の開発元の Comfy-Org と、モデルの開発元の MiniMaxAI と、pi-H3 の配布元の Lakonik/pi-H3）のリポジトリから、お使いのパソコンが直接取得します。**MiniMax H3 のライセンスは、本プロジェクト（Apache-2.0）とも LTX とも違います。使う前に必ず下の「[ライセンス](#ライセンス)」の MiniMax H3 の段落を読んでください。**
+**Comfy-Org と MiniMaxAI の 2 つのリポジトリは Public かつ非 Gated** なので、HuggingFace のアカウントもアクセストークンも要りません。**本プロジェクトは MiniMax H3 の重みも、Sol-H3-VAE の重みも再ホストしていません。** ライセンスに利用できる地域の条項があるため、重みは公開元（ComfyUI の開発元の Comfy-Org と、モデルの開発元の MiniMaxAI）のリポジトリから、お使いのパソコンが直接取得します。**MiniMax H3 のライセンスは、本プロジェクト（Apache-2.0）とも LTX とも違います。使う前に必ず下の「[ライセンス](#ライセンス)」の MiniMax H3 の段落を読んでください。**
 
 > **`install-MiniMaxH3.bat` を実行するまで、MiniMax H3 は「選べるが未導入」として画面に出ます。** LTX 2.3・LTX 2.5 だけを使うぶんには何の影響もありません。
+
+#### <a id="install-pi-h3"></a>pi-H3 を追加する（`install-MiniMaxH3-pi-H3.bat`）
+
+**高速化 pi-H3（§5 の「[pi-H3](#pi-h3)」）の重みは、専用の `install-MiniMaxH3-pi-H3.bat` で足します。** 先に `install-MiniMaxH3.bat` を済ませてください（MiniMax H3 の Python 環境と重みのフォルダが無いときは、その場でそう案内して止まります）。pi-H3 には v1.0 と v1.5 の 2 つの版があり、両方を並べて置けます。
+
+- **このバッチは、最初に版の番号を入力します。** ダブルクリックすると「インストールする pi-H3 のバージョンを選んでください。」と出るので、`1`（Ver 1.0）か `2`（Ver 1.5）を入力して Enter を押してください。ほかの入力では聞き直します。やめたいときは Ctrl+C を押してください（何も変わりません）。
+- **1 回の実行で入るのは 1 つの版です。** 両方を使うときは、もう一度実行して、もう一方の番号を選んでください。揃っている版を選んだときは、取り直さずに終わります。
+- **ダウンロードの量は、版ごとに約 4.4GB**（4 ステップ用と 2 ステップ用の 2 本）です。取得のあとは大きさだけを確かめ、SHA-256 は確かめません。
+- 実行の記録は `logs\install_MiniMaxH3-pi-H3-v1.0_<日時>.log`（v1.5 なら `-v1.5`）に残ります。
+- 取得の前に、ライセンスの注意と本文の URL（[`Lakonik/pi-H3` の `LICENSE.md`](https://huggingface.co/Lakonik/pi-H3/blob/main/LICENSE.md)）を表示します。pi-H3 は MiniMax H3 Community License の下の派生物として公開されていて、利用できる地域は MiniMax H3 と同じです（同意の入力は求めません）。
+
+| 役割 | 期待するパスとファイル名 | 取得元リポジトリ |
+|------|--------------------------|------------------|
+| pi-H3 v1.0（4 ステップ用） | `MiniMaxH3/VAE/pi-H3/pi_h3_4step_dwd_adapter_int8_convrot.safetensors` | [`Lakonik/pi-H3`](https://huggingface.co/Lakonik/pi-H3) |
+| pi-H3 v1.0（2 ステップ用） | `MiniMaxH3/VAE/pi-H3/pi_h3_2step_dwd_adapter_int8_convrot.safetensors` | [`Lakonik/pi-H3`](https://huggingface.co/Lakonik/pi-H3) |
+| pi-H3 v1.5（4 ステップ用） | `MiniMaxH3/VAE/pi-H3/pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors` | [`Lakonik/pi-H3`](https://huggingface.co/Lakonik/pi-H3) |
+| pi-H3 v1.5（2 ステップ用） | `MiniMaxH3/VAE/pi-H3/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors` | [`Lakonik/pi-H3`](https://huggingface.co/Lakonik/pi-H3) |
+
+記述子は `scripts/manifests/41-minimaxh3-pih3-v10.json`（v1.0）と `42-minimaxh3-pih3-v15.json`（v1.5）です。4 本とも、公開元のリポジトリの最上位にあるファイルで、手で置く場合は上表の場所へ同じファイル名で置いてください。**本プロジェクトは pi-H3 の重みを再ホストしていません。** 重みは配布元の `Lakonik/pi-H3` から、お使いのパソコンが直接取得します。
 
 ### 物体追尾を追加する（`install-UETrack.bat`）
 
@@ -1388,6 +1405,6 @@ Claude Code 以外の MCP クライアントでは、`.mcp.json` と同じ内容
 
 本リポジトリは **Apache-2.0** です（[LICENSE](LICENSE) を参照してください）。`engine/` は LTX-2 / LTX-Desktop 由来の派生コードを含むため、再配布時は上流の帰属表示を保持してください（[`engine/VENDOR_NOTICE.md`](engine/VENDOR_NOTICE.md)）。モデルウェイトは LTX-2 Community License に従ってください。
 
-**MiniMax H3 を導入する場合は、そのモデルに別のライセンスが適用されます。** ライセンスの名称は **MiniMax H3 COMMUNITY LICENSE AGREEMENT** で、本文は [`https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE`](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE) にあります（`install-MiniMaxH3.bat` が同じ本文の写しを `models/MiniMaxH3/LICENSE` に置きます）。**このモデルを利用できる地域は、EU・英国・韓国・米国を除く全世界です。** 本プロジェクトは MiniMax H3 の重みを再ホストしておらず、`install-MiniMaxH3.bat` は公開元のリポジトリからお使いのパソコンへ直接ダウンロードするだけです。高速化の Sol-H3-VAE の重み（`Comfy-Org/MiniMax-H3` の配布物）にも、このライセンスが適用されます（Sol-H3-VAE の復元処理のコードは、NVIDIA が Apache-2.0 で公開した実装を読んで本プロジェクトが書いたものです）。**ライセンスの条件を確かめ、守るのは、モデルを取得して使う方ご自身の責任です。** 使う前に必ず本文を読んでください。
+**MiniMax H3 を導入する場合は、そのモデルに別のライセンスが適用されます。** ライセンスの名称は **MiniMax H3 COMMUNITY LICENSE AGREEMENT** で、本文は [`https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE`](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE) にあります（`install-MiniMaxH3.bat` が同じ本文の写しを `models/MiniMaxH3/LICENSE` に置きます）。**このモデルを利用できる地域は、EU・英国・韓国・米国を除く全世界です。** 本プロジェクトは MiniMax H3 の重みを再ホストしておらず、`install-MiniMaxH3.bat` は公開元のリポジトリからお使いのパソコンへ直接ダウンロードするだけです。高速化の Sol-H3-VAE の重み（`Comfy-Org/MiniMax-H3` の配布物）にも、このライセンスが適用されます（Sol-H3-VAE の復元処理のコードは、NVIDIA が Apache-2.0 で公開した実装を読んで本プロジェクトが書いたものです）。高速化の pi-H3 の重み（`Lakonik/pi-H3` の配布物）は、MiniMax H3 Community License の下の派生物（Model Derivative）として公開されていて、利用できる地域の条項も同じです（本文は [`https://huggingface.co/Lakonik/pi-H3/blob/main/LICENSE.md`](https://huggingface.co/Lakonik/pi-H3/blob/main/LICENSE.md)）。本プロジェクトは pi-H3 の重みも再ホストしておらず、`install-MiniMaxH3-pi-H3.bat` は配布元のリポジトリからお使いのパソコンへ直接ダウンロードするだけです。**ライセンスの条件を確かめ、守るのは、モデルを取得して使う方ご自身の責任です。** 使う前に必ず本文を読んでください。
 
 **MiniMax H3 の高速化 Spark-H3** は、作者（GitHub の [`zechengtang/Spark-H3`](https://github.com/zechengtang/Spark-H3)）が **Apache-2.0** で公開しているものです。本プロジェクトは、作者の配布物のうち製品が使う Python のファイルを、作者の `LICENSE` と一緒に、1 バイトも変えずに [`engine_h3/third_party/spark_h3/`](engine_h3/third_party/spark_h3/) に置いています（出どころとファイルごとの SHA-256 は、同じフォルダの `README.md`）。組み立て済みの部品（`spark-h3-kitchen`。作者の `LICENSE` と `NOTICE` が付いています）は、`install-MiniMaxH3.bat` が導入のときに作者の GitHub の Releases から直接取得するもので、本プロジェクトは再ホストしていません。

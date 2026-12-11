@@ -17,8 +17,9 @@ Pinned here, none of it needing a GPU or a real pi-H3 file:
    payload), the ``done`` echo becomes ``outcome.pi_h3_used``;
 5. the mock job runs to the end with ``pi_h3_used`` and ``h3.pi_h3``;
 6. LTX 2.3 / 2.5 refuse it with the H3-only sentence and publish it;
-7. the shipped descriptor: the two assets are downloads' files, under a map, and
-   the video / audio VAE scans do not list them;
+7. the shipped descriptor: the four assets (v1.0 and v1.5) are files some
+   manifest downloads (the opt-in 41 / 42 descriptors, not 40), under a map,
+   and the video / audio VAE scans do not list them;
 8. (段 2) the chain — Chained, V2V, Retake — by the same rules: the field, its
    copy into the stored per-clip request, the steps / shifts (an unsent chain
    step count is the choice's, not LTX's schema 8), the acceptance check, the
@@ -72,6 +73,12 @@ PI_DIR = "MiniMaxH3/VAE/pi-H3"
 PI_FILES = {
     "4steps": f"{PI_DIR}/pi_h3_4step_dwd_adapter_int8_convrot.safetensors",
     "2steps": f"{PI_DIR}/pi_h3_2step_dwd_adapter_int8_convrot.safetensors",
+}
+#: pi-H3 v1.5's two files (installer only so far: the H3 descriptor declares
+#: them as assets and 42-minimaxh3-pih3-v15.json downloads them).
+PI_V15_FILES = {
+    "v15_4steps": f"{PI_DIR}/pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors",
+    "v15_2steps": f"{PI_DIR}/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors",
 }
 
 
@@ -507,40 +514,78 @@ def test_ltx_refuses_over_http(three_family_client, base_model):
 # --------------------------------------------------------------------------- #
 
 
-def _shipped_manifest() -> dict:
-    path = AppConfig().manifest_dir / "40-minimaxh3.json"
-    return json.loads(path.read_text(encoding="utf-8-sig"))
+def _shipped_manifests() -> dict[str, dict]:
+    """Every shipped manifest (scripts/manifests/*.json), by file name."""
+    return {
+        path.name: json.loads(path.read_text(encoding="utf-8-sig"))
+        for path in sorted(AppConfig().manifest_dir.glob("*.json"))
+    }
 
 
-def test_shipped_descriptor_declares_the_two_files_as_assets():
+#: The two opt-in pi-H3 descriptors install-MiniMaxH3-pi-H3.bat picks from:
+#: file name -> (id, the files it downloads, their ``files[].key``).
+PI_DESCRIPTORS = {
+    "41-minimaxh3-pih3-v10.json": ("MiniMaxH3-pi-H3-v1.0", PI_FILES, {"pi_h3_4steps", "pi_h3_2steps"}),
+    "42-minimaxh3-pih3-v15.json": ("MiniMaxH3-pi-H3-v1.5", PI_V15_FILES, {"pi_h3_v15_4steps", "pi_h3_v15_2steps"}),
+}
+
+
+def test_shipped_descriptor_declares_the_four_files_as_assets():
     descriptor = load_base_models(AppConfig().manifest_dir)["MiniMaxH3"]
-    assert {key: descriptor.assets[key] for key in h3.PI_H3_ASSETS.values()} == {
+    pi_assets = {key: value for key, value in descriptor.assets.items() if key.startswith("pi_h3_")}
+    assert pi_assets == {
         "pi_h3_4steps_path": PI_FILES["4steps"],
         "pi_h3_2steps_path": PI_FILES["2steps"],
+        "pi_h3_v15_4steps_path": PI_V15_FILES["v15_4steps"],
+        "pi_h3_v15_2steps_path": PI_V15_FILES["v15_2steps"],
     }
-    assert not set(h3.PI_H3_ASSETS.values()) & set(h3.REQUIRED_ASSETS)
+    # Every asset key the adapter reads is one the descriptor declares, and
+    # none of them is required (a missing pi-H3 file never blocks a load).
+    assert set(h3.PI_H3_ASSETS.values()) <= set(pi_assets)
+    assert not set(pi_assets) & set(h3.REQUIRED_ASSETS)
 
 
 def test_shipped_assets_are_download_files_under_a_map():
-    """The installer's drift checks (scripts/install_ltx.ps1): every asset is a
-    ``downloads[].files[].path``, and every file path lies under a ``map[].to``
-    of its own download."""
-    manifest = _shipped_manifest()
-    file_paths = {fl["path"] for dl in manifest["downloads"] for fl in dl["files"]}
-    for key, value in manifest["assets"].items():
+    """The installer's drift checks (scripts/install_ltx.ps1): every asset of the
+    H3 descriptor is a ``downloads[].files[].path`` of SOME manifest (the assets
+    rule is cross-manifest: pi-H3's files are fetched by the opt-in 41 / 42
+    descriptors, not by 40), and every file path lies under a ``map[].to`` of
+    its own download."""
+    manifests = _shipped_manifests()
+    h3_manifest = manifests["40-minimaxh3.json"]
+    file_paths = {
+        fl["path"] for manifest in manifests.values() for dl in manifest.get("downloads", []) for fl in dl["files"]
+    }
+    for key, value in h3_manifest["assets"].items():
         assert value in file_paths, key
-    for dl in manifest["downloads"]:
-        tos = [m["to"] for m in dl["map"]]
-        for fl in dl["files"]:
-            assert any(fl["path"] == to or fl["path"].startswith(to + "/") for to in tos), fl["path"]
-    (pi,) = [dl for dl in manifest["downloads"] if dl["repo"] == "Lakonik/pi-H3"]
-    assert sorted(pi["include"]) == sorted(Path(p).name for p in PI_FILES.values())
-    assert not any("*" in pattern for pattern in pi["include"])  # one file per line
-    for fl in pi["files"]:
-        assert fl["min"] < 2_192_176_240
-    # every downloaded name is claimed by a map entry (top-level files)
-    froms = {m["from"] for m in pi["map"]}
-    assert set(pi["include"]) == froms
+    for manifest in manifests.values():
+        for dl in manifest.get("downloads", []):
+            tos = [m["to"] for m in dl["map"]]
+            for fl in dl["files"]:
+                assert any(fl["path"] == to or fl["path"].startswith(to + "/") for to in tos), fl["path"]
+    # install-MiniMaxH3.bat no longer fetches pi-H3.
+    assert not [dl for dl in h3_manifest["downloads"] if dl["repo"] == "Lakonik/pi-H3"]
+    for name, (ident, files, keys) in PI_DESCRIPTORS.items():
+        manifest = manifests[name]
+        assert manifest["id"] == ident
+        # opt-in, not a base model: the app's loader skips it (schema 1, no
+        # engine_family) and the installer's migrate loop needs the empty array.
+        assert manifest["schema"] == 1
+        assert "engine_family" not in manifest
+        assert manifest["opt_in"] is True
+        assert manifest["migrate"] == []
+        (pi,) = manifest["downloads"]
+        assert pi["repo"] == "Lakonik/pi-H3"
+        assert sorted(pi["include"]) == sorted(Path(p).name for p in files.values())
+        assert not any("*" in pattern for pattern in pi["include"])  # one file per line
+        assert sorted(fl["path"] for fl in pi["files"]) == sorted(files.values())
+        assert {fl["key"] for fl in pi["files"]} == keys
+        for fl in pi["files"]:
+            assert fl["min"] < 2_192_176_240
+        # every downloaded name is claimed by a map entry (top-level files)
+        froms = {m["from"] for m in pi["map"]}
+        assert set(pi["include"]) == froms
+        assert {m["to"] for m in pi["map"]} == set(files.values())
 
 
 # =========================================================================== #

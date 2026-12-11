@@ -1,0 +1,39 @@
+﻿{
+  "schema": 1,
+  "id": "MiniMaxH3-pi-H3-v1.0",
+  "display_name": "MiniMax H3 pi-H3 v1.0",
+  "opt_in": true,
+  "_note": "MiniMax H3 の高速化 pi-H3 の v1.0（取得元 Lakonik/pi-H3 の最上位にある INT8 ConvRot 版の、4 ステップ用と 2 ステップ用の 2 本）を取得する、install-MiniMaxH3-pi-H3.bat 専用の記述子。opt_in はベースモデルではないものの印で、engine_family を持たず、setup.bat にも install-MiniMaxH3.bat にも同梱しない（30-uetrack.json と同じ形）。install-MiniMaxH3-pi-H3.bat は scripts/install_model.ps1 にメニュー用の名前 MiniMaxH3-pi-H3（記述子は無い）を渡し、メニューで 1 を選ぶとこの id になる（2 は 42-minimaxh3-pih3-v15.json）。版ごとに記述子を分けたのは、取得・既得の判定・検証の表が id で絞るだけの仕組みをそのまま使うため。id は 'MiniMaxH3' と完全には一致しないので、install_ltx.ps1 の H3 の仮想環境と Spark-H3 の処理は走らない。アプリはこの記述子を読まず、ファイルの場所は 40-minimaxh3.json の assets（pi_h3_4steps_path・pi_h3_2steps_path）から読む。置き場所は MiniMaxH3/VAE/pi-H3/ のサブフォルダーで、include は 1 ファイルずつ並べる（* を使わない）。リビジョンは固定しない。SHA-256 の照合（known_weights）は持たず、大きさの下限だけを確かめる。",
+  "downloads": [
+    {
+      "name": "MiniMax H3 pi-H3 (2 files)",
+      "repo": "Lakonik/pi-H3",
+      "include": [
+        "pi_h3_4step_dwd_adapter_int8_convrot.safetensors",
+        "pi_h3_2step_dwd_adapter_int8_convrot.safetensors"
+      ],
+      "map": [
+        { "from": "pi_h3_4step_dwd_adapter_int8_convrot.safetensors", "to": "MiniMaxH3/VAE/pi-H3/pi_h3_4step_dwd_adapter_int8_convrot.safetensors" },
+        { "from": "pi_h3_2step_dwd_adapter_int8_convrot.safetensors", "to": "MiniMaxH3/VAE/pi-H3/pi_h3_2step_dwd_adapter_int8_convrot.safetensors" }
+      ],
+      "files": [
+        {
+          "path": "MiniMaxH3/VAE/pi-H3/pi_h3_4step_dwd_adapter_int8_convrot.safetensors",
+          "min": 2100000000,
+          "label": "pi_h3_4steps",
+          "key": "pi_h3_4steps",
+          "_min": "取得元の実物 2,192,176,240B の1ファイル(約4%下)。pi-H3 の 4 ステップ用で、pi_h3=4steps のジョブだけが読む。動画VAE の一覧の走査は下のフォルダーまで探さないので一覧には出ない"
+        },
+        {
+          "path": "MiniMaxH3/VAE/pi-H3/pi_h3_2step_dwd_adapter_int8_convrot.safetensors",
+          "min": 2100000000,
+          "label": "pi_h3_2steps",
+          "key": "pi_h3_2steps",
+          "_min": "取得元の実物 2,192,176,240B の1ファイル(約4%下)。pi-H3 の 2 ステップ用で、pi_h3=2steps のジョブだけが読む"
+        }
+      ]
+    }
+  ],
+  "_migrate": "空配列でも必ず書く（30-uetrack.json の _migrate と同じ理由。install_ltx.ps1 の検証は @($Manifest.migrate) を回すので、キーが無いと要素 1 つの配列になって例外になる）。移行対象の旧フォルダは無い。",
+  "migrate": []
+}

@@ -1425,7 +1425,7 @@ URL の書式は `https://github.com/<repo>/blob/<commit>/<path>#L<n>`。調査�
 
 ## §19 H3 潜在の時間方向の構造とチェーンの整列（2026-12-09）
 
-2026-12-08〜09 の Latent anchor スパイク（連結での焼けへの対処。台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-45）で、潜在フレームの位相（ブロックの中の位置）が統計に効くと分かった。そこで、潜在の時間方向の並びと、連結（Chained）の重なり・連結・統計の窓がその並びにどう揃うかを、本製品のコードを読んでまとめた。§16.2（符号化器の時間構造）の続きにあたる。スパイクの数値・経緯・オーナーの裁定は [`Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md`](Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md) が正本で、本節には要点だけを書く。本節と設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) が食い違えば設計正本を採る。
+2026-12-08〜09 の Latent anchor スパイク（連結での焼けへの対処。台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-308）で、潜在フレームの位相（ブロックの中の位置）が統計に効くと分かった。そこで、潜在の時間方向の並びと、連結（Chained）の重なり・連結・統計の窓がその並びにどう揃うかを、本製品のコードを読んでまとめた。§16.2（符号化器の時間構造）の続きにあたる。スパイクの数値・経緯・オーナーの裁定は [`Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md`](Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md) が正本で、本節には要点だけを書く。本節と設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) が食い違えば設計正本を採る。
 
 ### 19.1 結論
 

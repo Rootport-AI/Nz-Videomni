@@ -36,8 +36,8 @@ LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16
 
 | 項目 | 値 |
 |------|----|
-| 版 | **v0.5.137**（**正本は下の「改訂履歴」の最終行である。本欄はその写しなので、履歴へ1行足したら必ずここも合わせること**——過去に2度、履歴だけ進んで本欄が取り残された） |
-| 日付 | **2026-12-10**（v0.5 本体は 2026-07-02。以後の更新は下の改訂履歴を参照） |
+| 版 | **v0.5.138**（**正本は下の「改訂履歴」の最終行である。本欄はその写しなので、履歴へ1行足したら必ずここも合わせること**——過去に2度、履歴だけ進んで本欄が取り残された） |
+| 日付 | **2026-12-11**（v0.5 本体は 2026-07-02。以後の更新は下の改訂履歴を参照） |
 | 対象 | LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16GB VRAM 向け・アプリ1プロセス＋エンジン系統ごとのワーカー・FastAPI + Gradio） |
 | 前版 | `LTX23_Backend_Specification_v04_Phase1_T2V_I2V.md`（v04・全面改訂の元。本書で置換） |
 
@@ -191,6 +191,7 @@ LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16
 | v0.5.135 | 2026-11-29 | **MiniMax H3 のテキストエンコーダーの先読み（計算の裏で次の層を読んでおく。スイッチなし）を反映した（記録の加算のみ。要求の欄・既定・応答形・エラーコードは変わらない。生成結果も変わらない。台帳 `Docs/PENDING_TASKS.md` §1-303）**。**§6.6** の `h3` の行に、`h3.phases.encode.te`（連結は `h3.phases.clips[i].encode.te`）の `te_prefetch`（`"on"`／`"on->off"`）と、戻ったときだけの `te_prefetch_reason`、`te_read`・`te_read_negative` と `te_combined` の `prefetch_layers`・`prefetch_wait_seconds`・`prefetch_bg_read_seconds` を足し、`read_seconds` の読み方を書いた。設計の正本は `Docs/MINIMAX_H3_DESIGN.md` 裁定 116・§4 |
 | v0.5.136 | 2026-12-07 | **Dynamic Prompts（軽量自前実装・全ベースモデル共通・外部依存ゼロ）と `<lora:...>` 局所最小除去（方針 β）を反映した（加算のみ。既定 `dynamic_prompts_enabled=false` の要求はワーカーへの送り物・結果が変わらない）**。**§4.4**（`wildcards/`・`services/dynamic_prompts.py`・`services/lora_tags.py`）／**§6.2**（`dynamic_prompts_enabled`・`dynamic_prompts_link_seed`・`dynamic_prompts_write_template` の 3 フィールド、制約 8〜11 の展開後検査補足、Chain プロンプト補足における共通 1 回／個別別展開および個別・ネガティブ内の `<lora:...>` 局所最小除去）／**§6.2b (h)**（H3 連結の受ける欄）／**§6.6**（トップレベル加法的キー `dynamic_prompts`）／**§6.8**（422 `DYNAMIC_PROMPT_CYCLE`・`DYNAMIC_PROMPT_EMPTY`）／**§6.10 (d)(f)**（LTX 2.5 単発全 48 件・動作 32、連結全 50 件・動作 36）／**§11.10**（`dynamic_prompts.wildcards_dir`）／**§12.2**（Gradio の `<lora:...>` 局所最小除去）を同期した。検証の正本は `Docs/VERIFICATION_LOG.md` §248 |
 | v0.5.137 | 2026-12-10 | **MiniMax H3 の連結の色調補正 Latent anchor（`latent_anchor`。Clip 2 以降の各クリップが新しく作った映像の潜在を、チャンネルごとの平均と標準偏差で Clip 1 の基準区間の統計へ寄せ、補正した潜在を出力にも次のクリップへの引き継ぎにも使う）を反映した（`GenerateChainRequest` への加算。API の既定 `null` はオフで、ワーカーへの送り物も結果も変わらない。エラーコードは増えない。台帳 `Docs/PENDING_TASKS.md` §2 の 1-308）**。**§6.2** に連結の `latent_anchor` の補足（`LatentAnchorSpec` の 6 つの欄・型・スキーマの範囲・単位）、**§6.2b** の (c) に表の行、(e) に `constraints.chain.latent_anchor`、(h) に受ける欄・`GET /models`・LTX への加算、新設の **(o)** に既定値の書き戻し・F の定義・衝突の順（retake → V2V → pi-H3 → クリップが 1 本）・範囲（なじませ区間 [23, max(23, F−22)]、基準区間の 17 フレームの格子と 51 フレームの最短、Clip 1 が 56 フレーム未満なら [1, F1] だけ）・422 の文・送り物・LTX の 422 `FEATURE_UNSUPPORTED`（`unsupported_features` には載せない）、**§6.6** の `request` の行（**すべての連結のジョブ〔LTX 2.3／2.5 を含む〕の `request` の写しと mp4 に埋め込む条件の記録に `"latent_anchor"` の鍵が増える**。使わないジョブは `null`）と `h3` の行（`h3.latent_anchor`、Clip 2 以降の `h3.clips[i].latent_anchor`・`raw_latents_sha256`、補正したときの `latents_sha256.video` は補正後の値、mock は数値が `null` で `mock: true`）、**§6.10** の (b)・(f)（LTX 2.3／2.5 の連結の拒否表に 1 行。(f) は全 51 件・422 系 9。(d) と `unsupported_features` は変わらない）を足した。設計の正本は `Docs/MINIMAX_H3_DESIGN.md` 裁定 117・§6.13、MCP は `Docs/MCP_SERVER_DESIGN.md` D46 |
+| v0.5.138 | 2026-12-11 | **§6.2b (o) の「入口」の操作パネルの記述を、実装済みの記述に直した（文書のみ。凍結 API 契約〔§6〕のフィールド・型・既定・応答形・エラーコードのいずれにも変更は無い）**。行は「操作パネルは台帳 1-308 の残り。」と書いていたが、操作パネル（WebView2）の Chained タブのアコーディオン「Latent anchor」は実装済みである（フロントエンドは dev の `3293b1f0`、使えない理由の出し方となじませ区間のホバーの直しは `8bae1386`）。行には、操作パネルの既定がオンであることと、配信の `constraints.chain.latent_anchor` があるときだけ出し、チェックがオンで使えるときだけ 6 つの値をすべて明示して送ることを書いた（API の既定 `null`＝オフは変わらない）。GPU での確認とオーナーの確認の記録は `Docs/VERIFICATION_LOG.md` §249、台帳の項は `Docs/PENDING_TASKS_CLOSED.md` 1-308 |
 
 ### 0.2 スコープ
 
@@ -1168,7 +1169,7 @@ Phase 1 で**実在する**全エンドポイント。認証は `server.api_key`
 - **配信**: `constraints.chain.latent_anchor`（(e)）。H3 の `unsupported_features` は変わらない。
 - **記録**: `metadata.json` の `h3.latent_anchor`（連結の全体）と、Clip 2 以降の `h3.clips[i].latent_anchor`・`raw_latents_sha256`（§6.6 の `h3` の行）。
 - **LTX 2.3／2.5**: `latent_anchor` が `null` 以外なら、連結の拒否表の最後の行で 422 `FEATURE_UNSUPPORTED`（機能名 `latent_anchor`。`detail` は「Latent anchor は MiniMax H3 専用です。LTX では使えません。」）。`null` は断らない。**`unsupported_features` には載せない**——連結だけの欄で、操作パネルは H3 が配る `constraints.chain.latent_anchor` の有無で表示を決めるので、LTX の一覧と件数を動かさない。「連結の拒否表の機能名は `unsupported_features` に含まれる」という決まりの例外を、LTX 2.3 のアダプタの `CHAIN_ONLY_CONSTRAINT_GATED`（`{"latent_anchor"}`。LTX 2.5 のアダプタも同じ集合を読む）が名指しする（§6.10(b)・(f)）。
-- **入口**: API の `POST /generate/chain` と MCP の `submit_chain`（D46）。Gradio には無い（Chain タブは LTX 専用）。操作パネルは台帳 1-308 の残り。
+- **入口**: API の `POST /generate/chain` と MCP の `submit_chain`（D46）、操作パネル（WebView2）の Chained タブのアコーディオン「Latent anchor」。操作パネルの既定はオンで、配信の `constraints.chain.latent_anchor` があるときだけ出し、チェックがオンで使えるときだけ 6 つの値をすべて明示して送る（API の既定 `null`＝オフは変わらない。設計正本 裁定 117 ⑥・⑦・⑭）。Gradio には無い（Chain タブは LTX 専用）。
 
 ### 6.3 その他スキーマ
 

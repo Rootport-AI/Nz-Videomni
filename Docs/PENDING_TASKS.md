@@ -33,32 +33,16 @@
 - [ ] **ネガティブプロンプトでの Dynamic Prompts 展開**: NAG / VSF 有効時のネガティブプロンプト欄にワイルドカードや `{a|b}`（および無視される `<lora:...>`）を入れて実行 → 展開されたネガティブプロンプトが適用され、`<lora:...>` はノイズ除去されて LoRA 適用されないこと
 - [ ] **シード連動（On / Off）の再現性切替**: `Toolbox > Prompts` でシード連動を On にして固定シードで 2 回生成すると同一の展開結果が再現し、Off にして同じ固定シードで生成すると毎回別パターンへ展開されること
 
-### 1-308. MiniMax H3 の Chained の Latent anchor（色調のクリープ補正）の本番実装の残り（起票：2026-12-10）
+### 1-309. Latent anchor の実機確認の残案件（起票：2026-12-11）
 
-- **概要**: H3 の Chained で、Clip 2 以降の新しい映像の潜在を Clip 1 の色調（チャンネルごとの平均と標準偏差）へ寄せ、補正した潜在を出力にも引き継ぎにも使う機能。エンジンと worker（dev の `9079fde8`）、API・アダプタ・公開する制約・mock・LTX の拒否（`2b66f55c`）、MCP の `submit_chain`（`a42d627d`）、操作パネル（`3293b1f0`）は実装済みで、バックエンドの仕様・設計の文書、README、フロントエンドの文書も同期した。残りは GPU での確認・実機の UI の通しの確認・オーナーの目視・記録。
-- **判断材料**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 117・§6.13、API の契約は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2b (o)、MCP は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D46、スパイクの記録は [`Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md`](Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md)（「設計の決定」「未了」）。
-- **出典**: オーナー承認の計画 2026-12-10（監督の計画ファイル `humble-scribbling-cupcake-of-39684354-2201-4901-9d04-ea0c0774ac82.md` の Stage C〜E）。
+- **概要**: MiniMax H3 の Chained の Latent anchor は、GPU での確認・オーナーの目視・実機の確認に合格して閉じた（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-308）。実機の確認の指摘への修正（使えない理由をアコーディオンの中の最上段に文字で出す・なじませ区間のホバーをオーナーの文言にする。dev の `8bae1386`）を、オーナーの実機で再確認する。所要は約 2 分。
+- **準備**: リポジトリの `AviUtl2-Plugin\NzVideomni.aux2`（`8bae1386`。1,701,888 バイト、SHA-256 `4C36E6F308CDEDB819A97FA497E5A02EC2A802C0F1919B29AAB3ADC23318779D`）を、前回と同じ方法で AviUtl2 に入れる（`scripts\build.ps1` が書き出したのはリポジトリの中の配布用の aux2 だけで、AviUtl2 の中のものは替わっていない）。画面上部のベースモデルは MiniMax H3、操作パネルの言語は日本語、Chained タブのクリップは 2 つ以上で、素材（冒頭）に動画を付けない。
+- **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §249.6、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-308、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 117 ⑭、フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §195。
 
-#### 残りの実装と文書
+#### Chained タブのアコーディオン「Latent anchor」（約 2 分）
 
-- [x] **操作パネル（Stage C）**: Chained タブのアコーディオン「Latent anchor」・つまみ 2 個のスライダー・使えない 3 条件の灰色と復帰・モデル切り替えでの既定への復帰・バッチの i2v-long の引き継ぎを実装し、`NzVideomni.aux2` を作り直す → `webui` の `npm run typecheck && npm run lint && npm test && npm run build` と `scripts\build.ps1 -Config Release -RunTests` が通り、aux2 の sha を記録すること → 完了（2026-12-11、dev の `3293b1f0`）。型検査と lint はエラー 0、操作パネルの試験は 222 ファイル・4,345 件が合格（全件の実行で `App.chained.test.tsx` の 1 件が時間切れ、単独では合格）、doctest は 402 件合格・7 件スキップ。aux2 は 1,701,888 バイト・SHA-256 `EDEA3441461F8C53E31FCE43F8D0A51E302F35335B2D08B484E15B2EEF26DF4D`（更新前 1,688,576 バイト・`E55BE761…`）。バッチ v2v-ref-long は冒頭の動画のある行で `latent_anchor` を外す（オーナー裁定 2026-12-11、案 A。設計正本の裁定 117 ⑬）。作りと試験の記録はフロントエンドの `Docs/DEVLOG.md` §194
-- [x] **利用者向けの文書（Stage D1 の残り）**: `README.md` に機能の節（既存の H3 Chained の出力が変わる・細部が少し甘くなりうる・内容〔場面転換など〕が変わりうる・MCP の `submit_chain` からも使える〔既定オフ〕・Gradio には無い）と MCP の表の行、フロントエンドの `Docs/DEVLOG.md` §194 と `Docs/API_REFERENCE.md` §5.2 → 書いた内容がコードと一致すること → 完了（2026-12-11）。README は §5 の「Latent anchor」の節・§7.6 の連結の項目・§8 のツール一覧の `submit_chain` の行と注意事項、API_REFERENCE は §5.2 の `latent_anchor` の行と LatentAnchorSpec（§3.5 にも 1 文）
-
-#### GPU での確認（Stage E。E1・E2 で約 35 分、UI の経路で約 5 分）
-
-- [x] **E0（変更前の基準。dev の `183f5ddc`、API から）**: 576×800、6 クリップ × 243 フレーム、参照はスパイクと同じ、「begins as shown」は Clip 1 だけ（共通のプロンプトを分け、Clip 1 のプロンプトはスパイクの基準とバイト一致）、seed 831197871、Dynamic Prompts はオフで生成した → 完了（2026-12-10、ジョブ `55f3ec8e-ec06-47b5-8b66-90ae6145ba11`）。Clip 1 の映像の潜在の sha `0eb285f1…` はスパイクの s00 の clip 0 と一致し、[0:T′] の確認ができる。要求の本文は E1・E2 で送り直すため `outputs/`（追跡外）に保存してある
-- [ ] **E1（変更後・オフ）**: 変更前の基準 E0（576×800、6 クリップ × 243 フレーム、24fps、seed を明示、Dynamic Prompts はオフ）と同じ要求の JSON を API から送る → 6 クリップすべてで `latents_sha256`（映像・音声）が E0 と一致すること
-- [ ] **E2（変更後・オン）**: E1 の JSON に `"latent_anchor": {}` を足して API から送る（MCP の `submit_chain(latent_anchor=True)` でもよいが、そのときは API に届いた本文が同じことを記録で確かめる）→ Clip 1 の sha が E1 と一致、Clip 2 の `raw_latents_sha256.video` と音声の sha が E1 と一致、`head_equals_prev_tail` がすべて真、`N`＝14・`anchor_latents`＝`[0, 71]`・`mu0`／`sigma0` が 24 個ずつ、gain が 0.833〜1.2 に収まり上限の効いた数が記録されていること
-- [ ] **基準区間 [0:T′] の確認**（E1 の Clip 1 の sha がスパイクの s00 と一致したときだけ）: スパイクの `runs/s00_none/anchor_stats.json`（[7:T′]）と E2 の `mu0`／`sigma0`（[0:T′]）の差を、1 クリップ分のずれで割った比を出す → 0.25 未満なら問題なし、0.5 を超えたら要検討。sha が一致しなければ「確認できず」と記録すること
-- [ ] **UI の経路**: 2 クリップ × 56 フレームの短い生成を実機で流し、WebView2 で通しの確認をする → 完走し、アコーディオンが SHIFT（音声）の直下・素材（冒頭）より前にあり、見出しの文字・Space・Enter で開閉してチェックボックスでは開閉せず、つまみを離すと 22 以下が 23 に・F−22 より大きい値が F−22 に寄り、使えない 3 条件で灰色になって解けると戻り、モデルを切り替えると既定に戻ること（裁定 117 ⑥）
-
-#### オーナーの目視（約 10 分）
-
-- [ ] **E1 と E2 の 2 本**（各約 56 秒。継ぎ目は約 10.1・19.3・28.5・37.8・47.0 秒）→ 色が Clip 1 の色に保たれ、継ぎ目に新しい段差が出ていないこと（576×800 の素材は、もともと継ぎ目の段差が小さい）
-
-#### 記録（Stage D2）
-
-- [ ] [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §249（機械での確認・GPU での確認・オーナーの判定）を書き、本項の確認項目を E の結果に合わせて直し、スパイクの README の「未了」と調査ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §19 から本項を指す
+- [ ] **理由の行**: Settings の Fast VAE で pi-H3（pi-H3_4s か pi-H3_2s）を選び、Chained タブのアコーディオン「Latent anchor」を開く → アコーディオンの中のいちばん上に「pi-H3 がオンのときは使えません。」が出ること。Fast VAE を Off に戻すと、その行が消えること
+- [ ] **なじませ区間のホバー**: アコーディオンの「なじませ区間」にマウスを乗せる → 「補正の強さが最大になるまでの区間を指定します。クリップの繋ぎ目での色調の急変を防ぎ、自然になじませます。（冒頭と末尾の22フレームは指定できません）」が出ること
 
 ## 3. 将来の研究課題
 
@@ -735,11 +719,6 @@
 - **前提（何が塞いでいるか）**: 22 フレームで満足している（裁定 84）。5／39 の所見は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §183.13 の H3。
 - **再訪条件**: ユーザーからの要望があったとき。
 - **出典**: [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §2 裁定 84・[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §183。
-
-### 4-45. MiniMax H3 の長い連結での焼け（コントラストの累積）への対処（起票：2026-10-29）
-
-- **概要**: 対処は Latent anchor（Clip 2 以降の潜在を Clip 1 の色調へ寄せる補正）として実装に入った。残りの作業と確認は本書 §2 の 1-308 にある。1-308 をクローズするとき、本項も一緒に閉じる。
-- **出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 117・§6.13。
 
 ### 4-46. MiniMax H3 の 10 連結超での音声と映像のわずかなズレへの対処（起票：2026-10-30）
 

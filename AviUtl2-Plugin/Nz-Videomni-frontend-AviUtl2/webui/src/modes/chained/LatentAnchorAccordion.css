@@ -20,6 +20,20 @@
   margin: 0;
 }
 
+/* 台帳 §1-308 (owner's real-device check, 2026-12-11): why the correction cannot
+ * be used, as a line at the top of the body instead of a hover on the greyed
+ * checkbox. Boxed like `.batch-notice` (BatchSection.css); `--text`, not
+ * `--text-muted`, so it does not read as one of the greyed items. */
+.latent-anchor-reason {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text);
+}
+
 /* The window read-out takes the width the number boxes beside the other sliders take. */
 .latent-anchor-window-text {
   min-width: 100px;

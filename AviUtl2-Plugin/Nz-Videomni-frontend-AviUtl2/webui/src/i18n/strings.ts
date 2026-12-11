@@ -669,14 +669,14 @@ export const en = {
     },
     /** 台帳 §1-308: the Latent anchor accordion (MiniMax H3 only,
      * `modes/chained/LatentAnchorAccordion.tsx`). The Japanese labels and
-     * hovers are the owner's wording (plan 「仕様」); the English is a draft. */
+     * hovers are the owner's wording (plan 「仕様」); the English was approved by the owner. */
     latentAnchor: {
       heading: "Latent anchor",
       /** The heading text's hover. */
       headingHint: "As more clips are chained, the colour tone can grow stronger. This corrects it.",
       /** The heading checkbox's accessible name (it has no visible label of its own). */
       enableLabel: "Use Latent anchor",
-      /** The greyed checkbox's hover, one per reason (server order: V2V, pi-H3, one clip). */
+      /** The line shown at the top of the accordion body while it cannot be used, one per reason (server order: V2V, pi-H3, one clip). */
       unavailable: {
         sourceVideo: "Not available when the Start source is a video.",
         piH3: "Not available while pi-H3 is on.",
@@ -685,8 +685,9 @@ export const en = {
       strengthLabel: "Correction strength",
       strengthHint: "How closely to bring the colour tone to clip 1's. Higher strength may blur fine detail.",
       rampLabel: "Blend-in span",
-      rampHint:
-        "The number of frames until the correction reaches full strength. Prevents sudden colour-tone changes at the clip seams and blends them in naturally.",
+      /** The なじませ区間's hover; `frames` is the served `ramp_end_frame` minimum - 1 (22 today). */
+      rampHint: (frames: number): string =>
+        `The span until the correction reaches full strength. Prevents sudden colour-tone changes at the clip seams and blends them in naturally. (The first and last ${frames} frames cannot be selected.)`,
       windowLabel: "Colour reference range",
       windowHint: "The part of clip 1 the colour correction uses as its reference.",
       /** The two thumbs' accessible names. */
@@ -3262,8 +3263,9 @@ export const ja: Strings = {
       strengthLabel: "補正の強さ",
       strengthHint: "クリップ1の色調にどれだけ近づけるかを指定します。強度が上がると細部がボヤける場合があります。",
       rampLabel: "なじませ区間",
-      rampHint:
-        "補正の強さが最大になるまでのフレーム数を指定します。クリップの繋ぎ目での色調の急変を防ぎ、自然になじませます。",
+      // 「22フレーム」 has no space: the owner's wording, kept as written.
+      rampHint: (frames: number): string =>
+        `補正の強さが最大になるまでの区間を指定します。クリップの繋ぎ目での色調の急変を防ぎ、自然になじませます。（冒頭と末尾の${frames}フレームは指定できません）`,
       windowLabel: "色調の基準区間",
       windowHint: "クリップ1のうち、色調補正の基準にする区間を指定します。",
       windowStartLabel: "色調の基準区間の開始",

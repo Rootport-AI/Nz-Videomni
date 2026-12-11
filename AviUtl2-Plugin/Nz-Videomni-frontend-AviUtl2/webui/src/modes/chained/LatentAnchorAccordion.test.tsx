@@ -6,6 +6,7 @@ import { en, ja, LANG_STORAGE_KEY } from "../../i18n/strings";
 import { resolveGenerationConstraints } from "../../shell/generationConstraints";
 import { FALLBACK_APP_CONFIG } from "../single/defaultConfig";
 import { LatentAnchorAccordion } from "./LatentAnchorAccordion";
+import type { LatentAnchorUnavailableReason, LatentAnchorView } from "./latentAnchor";
 import { useChainForm } from "./useChainForm";
 import type { UseChainFormResult } from "./useChainForm";
 
@@ -37,22 +38,49 @@ const H3 = resolveGenerationConstraints({
 const nativeBridge = createMockBridge({ delayMs: 0 });
 let form: UseChainFormResult;
 
-function Harness() {
-  form = useChainForm(FALLBACK_APP_CONFIG, "a cat", { nativeBridge, constraints: H3 });
-  return <LatentAnchorAccordion view={form.latentAnchor!} controls={form.latentAnchorControls} />;
+interface HarnessProps {
+  /** Laid over the form's view (e.g. an unavailable reason the chain alone would not give). */
+  view?: Partial<LatentAnchorView> | undefined;
+  /** The whole form busy (a submission in flight). */
+  disabled?: boolean | undefined;
 }
 
-function renderAccordion(lengths: number[] = [243, 243]) {
-  const utils = render(
-    <LanguageProvider>
-      <Harness />
-    </LanguageProvider>,
+function Harness({ view, disabled }: HarnessProps) {
+  form = useChainForm(FALLBACK_APP_CONFIG, "a cat", { nativeBridge, constraints: H3 });
+  return (
+    <LatentAnchorAccordion
+      view={{ ...form.latentAnchor!, ...view }}
+      controls={form.latentAnchorControls}
+      disabled={disabled}
+    />
   );
+}
+
+function renderAccordion(lengths: number[] = [243, 243], props: HarnessProps = {}) {
+  const tree = (next: HarnessProps) => (
+    <LanguageProvider>
+      <Harness {...next} />
+    </LanguageProvider>
+  );
+  const utils = render(tree(props));
   act(() => {
     form.applyClipLengths(lengths);
   });
   const details = utils.container.querySelector("details.latent-anchor-accordion") as HTMLDetailsElement;
-  return { ...utils, details };
+  const body = details.querySelector(".form-accordion-body") as HTMLElement;
+  return { ...utils, details, body, rerenderWith: (next: HarnessProps) => utils.rerender(tree(next)) };
+}
+
+/** A view the given reason makes unusable (as `latentAnchorView` builds it: not active). */
+const unusable = (reason: LatentAnchorUnavailableReason): Partial<LatentAnchorView> => ({
+  unavailableReason: reason,
+  active: false,
+});
+
+/** No element's hover carries `text`. */
+function expectNoTitleWith(container: HTMLElement, text: string) {
+  const titles = Array.from(container.querySelectorAll("[title]"), (el) => el.getAttribute("title") ?? "");
+  expect(titles.filter((title) => title.includes(text))).toEqual([]);
 }
 
 const t = en.chained.latentAnchor;
@@ -94,11 +122,16 @@ describe("LatentAnchorAccordion", () => {
     renderAccordion();
     expect(screen.getByText(t.heading)).toHaveAttribute("title", t.headingHint);
     expect(screen.getByText(t.strengthLabel).closest("label")).toHaveAttribute("title", t.strengthHint);
-    expect(screen.getByText(t.rampLabel).closest("label")).toHaveAttribute("title", t.rampHint);
+    expect(screen.getByText(t.rampLabel).closest("label")).toHaveAttribute("title", t.rampHint(22));
     expect(screen.getByText(t.windowLabel).closest(".field")).toHaveAttribute("title", t.windowHint);
     expect(screen.getByText(t.capHeading)).toBeInTheDocument();
     expect(screen.getByText(t.capContrastLabel).closest("label")).toHaveAttribute("title", t.capContrastHint);
     expect(screen.getByText(t.capColorLabel).closest("label")).toHaveAttribute("title", t.capColorHint);
+  });
+
+  it("the なじませ区間 hover's frame count is the served ramp_end_frame minimum - 1, not a literal", () => {
+    renderAccordion([243, 243], { view: { rampRange: { min: 30, max: 221 } } });
+    expect(screen.getByText(t.rampLabel).closest("label")).toHaveAttribute("title", t.rampHint(29));
   });
 
   it("ja: the owner's labels and hovers, verbatim", () => {
@@ -115,7 +148,7 @@ describe("LatentAnchorAccordion", () => {
     );
     expect(screen.getByText("なじませ区間").closest("label")).toHaveAttribute(
       "title",
-      "補正の強さが最大になるまでのフレーム数を指定します。クリップの繋ぎ目での色調の急変を防ぎ、自然になじませます。",
+      "補正の強さが最大になるまでの区間を指定します。クリップの繋ぎ目での色調の急変を防ぎ、自然になじませます。（冒頭と末尾の22フレームは指定できません）",
     );
     expect(screen.getByText("色調の基準区間").closest(".field")).toHaveAttribute(
       "title",
@@ -233,18 +266,67 @@ describe("LatentAnchorAccordion", () => {
     expect(form.buildRequest().latent_anchor).toMatchObject({ anchor_start_frame: 1, anchor_end_frame: 39 });
   });
 
-  it("a single clip: unchecked, greyed, with the reason on a non-label span and in the description", () => {
-    const { container } = renderAccordion([243]);
+  it("a single clip: unchecked, greyed, the reason at the top of the body; a second clip: the line goes", () => {
+    const { container, body } = renderAccordion([243]);
     const checkbox = screen.getByRole("checkbox", { name: t.enableLabel });
     expect(checkbox).not.toBeChecked();
     expect(checkbox).toBeDisabled();
-    const holder = container.querySelector(`[title="${t.unavailable.singleClip}"]`) as HTMLElement;
-    expect(holder.tagName).toBe("SPAN");
-    expect(holder).toContainElement(checkbox);
+    const line = body.firstElementChild as HTMLElement;
+    expect(line.tagName).toBe("P");
+    expect(line).toHaveClass("latent-anchor-reason");
+    expect(line.textContent).toBe(t.unavailable.singleClip);
     expect(checkbox).toHaveAccessibleDescription(t.unavailable.singleClip);
+    expectNoTitleWith(container, t.unavailable.singleClip);
     expect(ramp()).toBeDisabled();
     // The user's choice is kept underneath.
     expect(form.latentAnchor?.enabled).toBe(true);
     expect(form.buildRequest()).not.toHaveProperty("latent_anchor");
+
+    act(() => {
+      form.applyClipLengths([243, 243]);
+    });
+    expect(checkbox).toBeEnabled();
+    expect(checkbox).toBeChecked();
+    expect(container.querySelector(".latent-anchor-reason")).toBeNull();
+    expect(checkbox).not.toHaveAccessibleDescription();
+  });
+
+  it.each(["sourceVideo", "piH3", "singleClip"] as const)(
+    "%s: the reason is the body's first element, the checkbox's description, and no hover",
+    (reason) => {
+      const { container, body } = renderAccordion([243, 243], { view: unusable(reason) });
+      const text = t.unavailable[reason];
+      const line = body.firstElementChild as HTMLElement;
+      expect(line.tagName).toBe("P");
+      expect(line).toHaveClass("latent-anchor-reason");
+      expect(line.textContent).toBe(text);
+      const checkbox = screen.getByRole("checkbox", { name: t.enableLabel });
+      expect(checkbox).toBeDisabled();
+      expect(checkbox).toHaveAccessibleDescription(text);
+      expectNoTitleWith(container, text);
+    },
+  );
+
+  it("usable again: the reason line and the checkbox's description go", () => {
+    const { container, rerenderWith } = renderAccordion([243, 243], { view: unusable("piH3") });
+    const checkbox = screen.getByRole("checkbox", { name: t.enableLabel });
+    expect(container.querySelector(".latent-anchor-reason")).not.toBeNull();
+    rerenderWith({});
+    expect(checkbox).toBeEnabled();
+    expect(container.querySelector(".latent-anchor-reason")).toBeNull();
+    expect(checkbox).not.toHaveAccessibleDescription();
+  });
+
+  it("a busy form greys everything but shows no reason line; a reason still shows while busy", () => {
+    const { container, rerenderWith } = renderAccordion([243, 243], { disabled: true });
+    const checkbox = screen.getByRole("checkbox", { name: t.enableLabel });
+    expect(checkbox).toBeDisabled();
+    expect(ramp()).toBeDisabled();
+    expect(container.querySelector(".latent-anchor-reason")).toBeNull();
+    expect(checkbox).not.toHaveAccessibleDescription();
+
+    rerenderWith({ disabled: true, view: unusable("piH3") });
+    expect(container.querySelector(".latent-anchor-reason")?.textContent).toBe(t.unavailable.piH3);
+    expect(checkbox).toHaveAccessibleDescription(t.unavailable.piH3);
   });
 });

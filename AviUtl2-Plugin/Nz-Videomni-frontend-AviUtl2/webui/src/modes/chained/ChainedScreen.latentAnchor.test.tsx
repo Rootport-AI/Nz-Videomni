@@ -240,7 +240,10 @@ describe("ChainedScreen — Latent anchor (台帳 §1-308)", () => {
     await waitFor(() => expect(checkbox()).toBeDisabled());
     expect(checkbox()).not.toBeChecked();
     expect(checkbox()).toHaveAccessibleDescription(t.unavailable.piH3);
-    expect(container.querySelector(`[title="${t.unavailable.piH3}"]`)).not.toBeNull();
+    // The reason is a line at the top of the accordion body, not a hover.
+    const reasonLine = accordion(container)!.querySelector(".form-accordion-body")!.firstElementChild;
+    expect(reasonLine).toHaveClass("latent-anchor-reason");
+    expect(reasonLine?.textContent).toBe(t.unavailable.piH3);
     expect(strength).toBeDisabled();
     await generate(userEvent.setup());
     await waitFor(() => expect(lastChainBody(requestSpy)).toHaveProperty("clips"));
@@ -252,6 +255,7 @@ describe("ChainedScreen — Latent anchor (台帳 §1-308)", () => {
     expect(checkbox()).toBeChecked();
     expect(strength.value).toBe("0.4");
     expect(checkbox()).not.toHaveAccessibleDescription();
+    expect(accordion(container)!.querySelector(".latent-anchor-reason")).toBeNull();
   }, 20_000);
 
   it("a single clip: greyed with its reason; a second clip again: restored (an unchecked box stays unchecked)", async () => {

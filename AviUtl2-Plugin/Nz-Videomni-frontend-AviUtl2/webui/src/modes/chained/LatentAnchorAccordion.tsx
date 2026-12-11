@@ -26,16 +26,18 @@ export interface LatentAnchorAccordionProps {
  * The heading's checkbox is a standalone input with an `aria-label`, NOT
  * wrapped in a `<label>`: a click on it is the input's own activation, so the
  * `<details>` does not toggle, while a click on the heading text does. While
- * the correction cannot be used the checkbox shows unchecked and greyed, with
- * the reason on a (non-label) wrapping span's `title` and, for screen
- * readers, through `aria-describedby`. `<details>` is uncontrolled and starts
- * closed, as `NagAccordion` does.
+ * the correction cannot be used the checkbox shows unchecked and greyed, and
+ * the reason is a line of text at the top of the body (owner, 2026-12-11: a
+ * hover did not show over the greyed checkbox), which the checkbox's
+ * `aria-describedby` points at. The line follows `view.unavailableReason`
+ * alone, not a busy form's `disabled`. `<details>` is uncontrolled and starts
+ * closed, as `NagAccordion` does, so the line is seen once it is opened.
  */
 export function LatentAnchorAccordion({ view, controls, disabled = false }: LatentAnchorAccordionProps) {
   const strings = useStrings();
   const t = strings.chained.latentAnchor;
   const reasonId = useId();
-  const reason = view.unavailableReason ? t.unavailable[view.unavailableReason] : null;
+  const reason = view.unavailableReason !== null ? t.unavailable[view.unavailableReason] : null;
   const usable = view.unavailableReason === null;
   const off = !view.active || disabled;
   const { stops } = view.window;
@@ -45,7 +47,6 @@ export function LatentAnchorAccordion({ view, controls, disabled = false }: Late
       <summary className="form-accordion-summary latent-anchor-summary">
         <span
           className="latent-anchor-toggle"
-          title={reason ?? undefined}
           // A click on the span's own edge (not on the input) must not toggle the accordion either.
           onClick={(e) => {
             if (e.target === e.currentTarget) e.preventDefault();
@@ -54,7 +55,7 @@ export function LatentAnchorAccordion({ view, controls, disabled = false }: Late
           <input
             type="checkbox"
             aria-label={t.enableLabel}
-            aria-describedby={reason ? reasonId : undefined}
+            aria-describedby={reason !== null ? reasonId : undefined}
             checked={view.enabled && usable}
             disabled={!usable || disabled}
             onChange={(e) => controls.setEnabled(e.target.checked)}
@@ -63,17 +64,17 @@ export function LatentAnchorAccordion({ view, controls, disabled = false }: Late
               if (e.key === "Enter") e.preventDefault();
             }}
           />
-          {reason && (
-            <span id={reasonId} hidden>
-              {reason}
-            </span>
-          )}
         </span>
         <span className="latent-anchor-heading" title={t.headingHint}>
           {t.heading}
         </span>
       </summary>
       <div className="form-accordion-body">
+        {reason !== null && (
+          <p id={reasonId} className="latent-anchor-reason">
+            {reason}
+          </p>
+        )}
         <FloatSliderField
           inline
           label={t.strengthLabel}
@@ -87,7 +88,8 @@ export function LatentAnchorAccordion({ view, controls, disabled = false }: Late
         />
         <RampEndField
           label={t.rampLabel}
-          title={t.rampHint}
+          // The hint's frame count is the served ramp_end_frame minimum - 1 (22 today), not a literal.
+          title={t.rampHint(view.rampRange.min - 1)}
           value={view.rampEndFrame}
           max={view.rampSliderMax}
           disabled={off || view.rampFixed}

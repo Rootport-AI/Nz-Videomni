@@ -39,7 +39,11 @@ async def backend_status() -> dict[str, Any]:
             （例: ``sage_available``、MiniMax H3 の Spark-H3 の
             ``spark_h3_available``。使えないときに ``submit_generate`` /
             ``submit_chain`` の ``spark_h3=True`` を送っても断られず、Spark-H3
-            なしで完走します）。
+            なしで完走します）。``status.pi_h3.available`` は、MiniMax H3 の pi-H3 の
+            選択（``4steps`` / ``2steps`` / ``v15_4steps`` / ``v15_2steps``）ごとに、
+            重みのファイルがあって大きさの下限を満たすかを要求のたびに判定した
+            真偽値です（``acceleration`` の中ではありません。ファイルの無い版を
+            ``pi_h3`` で送ると、サーバーが 422 MODEL_FILE_MISSING で断ります）。
         error: 接続できなかった場合のみ、エラーの説明。
     """
     client = get_client()
@@ -134,8 +138,9 @@ async def list_models() -> dict[str, Any]:
             トークン込みで 1024、MiniMax H3 は null＝上限を確かめていない。
             サーバーはこの値で要求を検査しない）、``pi_h3``（MiniMax H3 だけ。
             submit_generate / submit_chain の ``pi_h3`` の選択ごとに、それで動く
-            ``{num_inference_steps, shift_video, shift_audio}``。4steps は 4・12・3、
-            2steps は 2・12・3。LTX には鍵が無い）、``chain``（MiniMax H3 だけ。
+            ``{num_inference_steps, shift_video, shift_audio}``。選択は 4 つで、
+            4steps と v15_4steps は 4・12・3、2steps と v15_2steps は 2・12・3。
+            LTX には鍵が無い）、``chain``（MiniMax H3 だけ。
             連結生成の決まり。``overlap_frames`` は引き継ぐフレーム数〔22 固定〕、
             ``latent_anchor`` は submit_chain の Latent anchor〔``latent_anchor_*``〕の
             範囲と既定値で、``strength`` / ``cap_contrast_pct`` / ``cap_color_pct`` の

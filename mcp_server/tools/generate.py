@@ -10,7 +10,8 @@ MiniMax H3 には CFG そのものが無いため。``num_inference_steps`` と 
 MiniMax H3 では利用者の選ぶ値なので、``submit_generate`` と ``submit_chain`` の
 両方で任意引数として公開する（既定 ``None`` は送らない＝ベースモデルの既定値。
 LTX では 8 以外は 422。H3 の連結は、送らなければ H3 の既定の 20 ステップ・shift 12 / 3、
-``pi_h3`` を選んだときは選択の値〔4steps は 4・12・3、2steps は 2・12・3〕で動く）。
+``pi_h3`` を選んだときは選択の値〔4steps と v15_4steps は 4・12・3、2steps と v15_2steps は
+2・12・3〕で動く）。
 API の連結の既定は 8 で、H3 は「送られたかどうか」で見分けるため、MCP は ``None`` の
 ときキー自体を送らない（``Docs/MCP_SERVER_DESIGN.md`` §2 の D41）。
 一方で Acceleration 機能の引数（``GenerateRequest`` の Acceleration の
@@ -48,10 +49,12 @@ VERIFICATION_LOG §52。公開はオーナー裁定で、``Docs/PRUNAVAED_WORKOR
 LTX では ``True`` が 422。``submit_chain`` には出さない（H3 の連結生成では
 送らないので既定の on で動く）。``Docs/MCP_SERVER_DESIGN.md`` §2 の D28）。
 
-``pi_h3``（MiniMax H3 の高速化 pi-H3。``"off"`` / ``"4steps"`` / ``"2steps"``）は
+``pi_h3``（MiniMax H3 の高速化 pi-H3。``"off"`` / ``"4steps"`` / ``"2steps"`` /
+``"v15_4steps"`` / ``"v15_2steps"``。``"4steps"``・``"2steps"`` は v1.0、``v15_*`` は v1.5）は
 ``submit_generate`` と ``submit_chain`` の引数の最後に置き、``"off"`` 以外のときだけ
-送る（``vae_mode`` と同じ規則）。ステップ数・shift との食い違いは送る前に検査せず、
-サーバーの 422 に任せる。LTX では ``"off"`` 以外が 422。
+送る（``vae_mode`` と同じ規則）。ステップ数・shift との食い違いも、版が導入されているか
+（``GET /status`` の ``pi_h3.available``）も送る前に検査せず、サーバーの 422 に任せる。
+LTX では ``"off"`` 以外が 422（``Docs/MCP_SERVER_DESIGN.md`` §2 の D37・D47）。
 
 ``sol_vae``（MiniMax H3 の高速化 Sol-H3-VAE。真偽値）は ``pi_h3`` の後ろに置き、
 ``True`` のときだけ送る。``pi_h3`` との同時指定は送る前に検査せず、サーバーの 422 に
@@ -288,7 +291,7 @@ async def submit_generate(
     vram16_mode: bool | None = None,
     source_audio_id: str | None = None,
     source_audio_strength: float | None = None,
-    pi_h3: Literal["off", "4steps", "2steps"] = "off",
+    pi_h3: Literal["off", "4steps", "2steps", "v15_4steps", "v15_2steps"] = "off",
     sol_vae: bool = False,
     keep_reference_latents: bool = False,
     references: list[ReferenceArg] | None = None,
@@ -367,8 +370,8 @@ async def submit_generate(
       * ``num_inference_steps`` / ``shift_video`` / ``shift_audio`` は省略
         （``None``）すると送らず、ベースモデルの既定値になります（H3 は
         20 / 12 / 3。範囲は ``constraints.sampling`` の各 ``min``〜``max``）。
-        ``pi_h3`` を ``"off"`` 以外にしたときは、選択の値（4steps は 4 / 12 / 3、
-        2steps は 2 / 12 / 3）になります（下の ``pi_h3`` の項）。
+        ``pi_h3`` を ``"off"`` 以外にしたときは、選択の値（4steps と v15_4steps は
+        4 / 12 / 3、2steps と v15_2steps は 2 / 12 / 3）になります（下の ``pi_h3`` の項）。
       * LTX（``sampling`` が null）ではステップ数は distilled の 8 に固定で、
         8 以外を送ると 422 になります。shift は LTX には無い概念で、送っても
         無視されます。
@@ -717,20 +720,26 @@ async def submit_generate(
             ``source_audio_id`` なしで指定すると POST 前に ToolError。
         pi_h3: MiniMax H3 の高速化 pi-H3（少ないステップで仕上がるように蒸留した
             差分と、動画VAE の復号器を使わずに画素を出す復号）。``"off"``（既定）・
-            ``"4steps"``・``"2steps"``。**既定の ``"off"`` のままならキーは
+            ``"4steps"``・``"2steps"``（pi-H3 v1.0）・``"v15_4steps"``・
+            ``"v15_2steps"``（pi-H3 v1.5）。v1.0 と v1.5 は共存し、ジョブごとに
+            選べます。**既定の ``"off"`` のままならキーは
             サーバーへ送られません。** **MiniMax H3 専用で、LTX 2.3 / LTX 2.5 で
             ``"off"`` 以外を指定すると 422 FEATURE_UNSUPPORTED になります。**
             **有効のあいだは ``num_inference_steps`` / ``shift_video`` /
             ``shift_audio`` を指定しないでください**（選択の値で動きます。
-            4steps は 4・12・3、2steps は 2・12・3。正本は ``list_models`` の
-            ``constraints.pi_h3``。違う値を明示すると 422 VALIDATION_ERROR）。
+            4steps と v15_4steps は 4・12・3、2steps と v15_2steps は 2・12・3。
+            正本は ``list_models`` の ``constraints.pi_h3``。違う値を明示すると
+            422 VALIDATION_ERROR）。
             **Turbo LoRA や Turbo モデルとの併用は非推奨です**（断られは
             しません）。**2steps は品質に課題があります**（細部が潰れたり、
             収束しきらない靄が残ったりします）。先頭に置いた絵から、絵柄や背景が
             変わることがあります。
             重みのファイルが無いと 422 MODEL_FILE_MISSING
-            （``install-MiniMaxH3.bat`` で取得します）、本体の重みと合わないと
-            422 MODEL_INCOMPATIBLE です。実際に使われたかは、ジョブ完了後の
+            （``install-MiniMaxH3-pi-H3.bat`` で版を選んで取得します。両方の版を
+            入れるときは、もう一度実行します）、本体の重みと合わないと
+            422 MODEL_INCOMPATIBLE です。どの版が導入されているかは
+            ``backend_status`` の ``status.pi_h3.available`` で分かります（送る前には
+            確かめません。正本はこの 422 です）。実際に使われたかは、ジョブ完了後の
             メタデータの ``pi_h3_used``（pi-H3 のジョブにだけ入ります）。
         sol_vae: MiniMax H3 の高速化 Sol-H3-VAE（動画VAE の復号器を軽量化した
             版で復号します）。既定の ``False`` ならキーは送られません。復号だけを
@@ -921,7 +930,8 @@ async def submit_generate(
         payload["embed_mp4_metadata"] = embed_mp4_metadata
     # pi_h3 (MiniMax H3): the vae_mode rule, against the "off" literal (the
     # server declares it inline, GenerateRequest.pi_h3). No check against the
-    # step count / shifts here: the server's 422 is the source of truth.
+    # step count / shifts, nor whether the chosen version is installed
+    # (/status pi_h3.available, D47): the server's 422 is the source of truth.
     if pi_h3 != "off":
         payload["pi_h3"] = pi_h3
     # sol_vae (MiniMax H3): sent only when True (the server's default is
@@ -1138,7 +1148,7 @@ async def submit_chain(
         "w25", "w28", "w31", "w34", "w37", "w40", "w43",
         "w46", "w49", "w52", "w55", "w58", "w61",
     ] = "standard",
-    pi_h3: Literal["off", "4steps", "2steps"] = "off",
+    pi_h3: Literal["off", "4steps", "2steps", "v15_4steps", "v15_2steps"] = "off",
     sol_vae: bool = False,
     keep_reference_latents: bool = False,
     num_inference_steps: int | None = None,
@@ -1204,7 +1214,8 @@ async def submit_chain(
     すると送らず、ベースモデルの既定値になります（H3 は 20 / 12 / 3。範囲は
     ``list_models`` の ``constraints.sampling``）。連結の全クリップに同じ値が効きます。
     Turbo LoRA の 4 ステップなどはここで指定します。``pi_h3`` を ``"off"`` 以外に
-    したときは、選択の値（4steps は 4・12・3、2steps は 2・12・3）で動きます。
+    したときは、選択の値（4steps と v15_4steps は 4・12・3、2steps と v15_2steps は
+    2・12・3）で動きます。
     LTX ではステップ数は distilled の 8 に固定で、8 以外を送ると 422、shift は
     LTX には無い概念で、送っても無視されます。**VRAM 16GB mode はこのツールに
     引数が無く、H3 の既定の on で動きます。** ``overlap_frames`` / ``overlap_strength`` /
@@ -1534,19 +1545,23 @@ async def submit_chain(
         stage2_window: Stage-2 の窓の名前（上の「Stage-2 の窓」の節。既定
             ``"standard"`` のときは送信しません）。
         pi_h3: submit_generate と同じ意味（MiniMax H3 の高速化 pi-H3。
-            ``"off"``（既定）・``"4steps"``・``"2steps"``。**既定のままなら
+            ``"off"``（既定）・``"4steps"``・``"2steps"``（pi-H3 v1.0）・
+            ``"v15_4steps"``・``"v15_2steps"``（pi-H3 v1.5）。**既定のままなら
             キーは送りません。** 連結・V2V・撮り直しの全クリップに 1 つの選択が
             効きます）。**MiniMax H3 専用で、LTX 2.3 / LTX 2.5 で ``"off"`` 以外を
             指定すると 422 FEATURE_UNSUPPORTED になります。** **有効のあいだは
             ``num_inference_steps`` / ``shift_video`` / ``shift_audio`` を省略して
-            ください**（選択の値で動きます。4steps は 4・12・3、2steps は 2・12・3。
+            ください**（選択の値で動きます。4steps と v15_4steps は 4・12・3、
+            2steps と v15_2steps は 2・12・3。
             正本は ``list_models`` の ``constraints.pi_h3``。違う値を指定すると
             422）。**Turbo LoRA や Turbo モデルとの
             併用は非推奨です**（断られはしません）。**2steps は品質に課題が
             あります**（細部が潰れたり、収束しきらない靄が残ったりします）。
             先頭に置いた絵から、絵柄や背景が変わることがあります。重みの
-            ファイルが無いと 422 MODEL_FILE_MISSING（``install-MiniMaxH3.bat``
-            で取得します）、本体の重みと合わないと 422 MODEL_INCOMPATIBLE です。
+            ファイルが無いと 422 MODEL_FILE_MISSING（``install-MiniMaxH3-pi-H3.bat``
+            で版を選んで取得します）、本体の重みと合わないと 422 MODEL_INCOMPATIBLE
+            です。どの版が導入されているかは ``backend_status`` の
+            ``status.pi_h3.available`` で分かります（送る前には確かめません）。
             実際に使われたかは、ジョブ完了後のメタデータの ``pi_h3_used``
             （pi-H3 のジョブにだけ入ります）。
         sol_vae: submit_generate と同じ意味（MiniMax H3 の高速化 Sol-H3-VAE。

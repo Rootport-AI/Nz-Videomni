@@ -42,9 +42,13 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   なので、H3 で省略すると 422 になります）。H3 では submit_generate と
   submit_chain の num_inference_steps / shift_video / shift_audio（省略で
   既定 20 / 12 / 3）が選べます。H3 では高速化の pi-H3（submit_generate と submit_chain の
-  pi_h3。"off"〔既定〕/ "4steps" / "2steps"）も選べ、有効のあいだはステップ数と
-  shift を指定せず選択の値（4steps は 4 / 12 / 3、2steps は 2 / 12 / 3。正本は
-  list_models の constraints.pi_h3）で動きます（詳細は submit_generate の説明）。
+  pi_h3。"off"〔既定〕/ "4steps" / "2steps"〔この 2 つは pi-H3 v1.0〕/
+  "v15_4steps" / "v15_2steps"〔この 2 つは pi-H3 v1.5〕）も選べ、有効のあいだはステップ数と
+  shift を指定せず選択の値（4steps と v15_4steps は 4 / 12 / 3、2steps と v15_2steps は
+  2 / 12 / 3。正本は list_models の constraints.pi_h3）で動きます。重みは
+  install-MiniMaxH3-pi-H3.bat で版を選んで取得し、どの版が導入されているかは
+  backend_status の status.pi_h3.available で分かります（導入されていない版を送ると
+  422 MODEL_FILE_MISSING。詳細は submit_generate の説明）。
   H3 では高速化の Sol-H3-VAE（submit_generate と submit_chain の sol_vae。
   既定 false）も選べ、復号だけを軽量版に差し替えます（pi_h3 とは同時に
   指定できません。重みが無い、または動画が大きすぎるときは通常の VAE で

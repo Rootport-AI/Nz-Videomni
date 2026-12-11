@@ -723,8 +723,9 @@ def test_submit_generate_vram16_mode_sent_only_when_given():
 
 
 def test_both_tools_expose_pi_h3_as_an_optional_enum_defaulting_to_off():
-    # MiniMax H3's pi-H3: the three API literals, default "off", not required,
-    # on submit_generate AND submit_chain.
+    # MiniMax H3's pi-H3: the five API literals (v1.0's "4steps"/"2steps" and
+    # v1.5's "v15_*", D47), default "off", not required, on submit_generate AND
+    # submit_chain.
     async def _run():
         return await build_server().list_tools()
 
@@ -732,9 +733,12 @@ def test_both_tools_expose_pi_h3_as_an_optional_enum_defaulting_to_off():
     for name in ("submit_generate", "submit_chain"):
         schema = tools[name].inputSchema
         prop = schema["properties"]["pi_h3"]
-        assert prop["enum"] == ["off", "4steps", "2steps"], name
+        assert prop["enum"] == ["off", "4steps", "2steps", "v15_4steps", "v15_2steps"], name
         assert prop["default"] == "off", name
         assert "pi_h3" not in set(schema.get("required", [])), name
+        description = tools[name].description
+        for needle in ("v15_4steps", "install-MiniMaxH3-pi-H3.bat", "pi_h3.available"):
+            assert needle in description, (name, needle)
 
 
 def test_submit_generate_pi_h3_sent_only_when_not_off_and_no_sampling_invented():
@@ -748,6 +752,29 @@ def test_submit_generate_pi_h3_sent_only_when_not_off_and_no_sampling_invented()
         generate.submit_generate, "p", width=640, height=384, num_frames=124, pi_h3="4steps"))
     body = captured["body"]
     assert body["pi_h3"] == "4steps"
+    for name in ("num_inference_steps", "shift_video", "shift_audio"):
+        assert name not in body
+
+
+def test_submit_generate_sends_a_pi_h3_v15_choice_as_is():
+    # pi-H3 v1.5 (D47): the value rides verbatim, with no client-side check of
+    # whether that version is installed (no GET /status before the POST; the
+    # server's 422 is the source of truth).
+    captured: dict = {}
+    seen: list[tuple[str, str]] = []
+    capture = _sampling_capture_handler(captured)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.method, request.url.path))
+        return capture(request)
+
+    set_client(_client_for_handler(handler))
+    anyio.run(functools.partial(
+        generate.submit_generate, "p", width=640, height=384, num_frames=124,
+        pi_h3="v15_4steps"))
+    assert [method for method, _ in seen] == ["POST"]
+    body = captured["body"]
+    assert body["pi_h3"] == "v15_4steps"
     for name in ("num_inference_steps", "shift_video", "shift_audio"):
         assert name not in body
 
@@ -767,6 +794,26 @@ def test_submit_chain_pi_h3_sent_only_when_not_off():
     anyio.run(functools.partial(generate.submit_chain, "p", clips, pi_h3="2steps"))
     body = captured["body"]
     assert body["pi_h3"] == "2steps"
+    for name in ("num_inference_steps", "shift_video", "shift_audio"):
+        assert name not in body
+
+
+def test_submit_chain_sends_a_pi_h3_v15_choice_as_is():
+    # Same as submit_generate (D47): the v1.5 value rides verbatim, no pre-check.
+    captured: dict = {}
+    seen: list[tuple[str, str]] = []
+    capture = _chain_capture_handler(captured)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.method, request.url.path))
+        return capture(request)
+
+    set_client(_client_for_handler(handler))
+    anyio.run(functools.partial(
+        generate.submit_chain, "p", _chain_sampling_clips(), pi_h3="v15_4steps"))
+    assert [method for method, _ in seen] == ["POST"]
+    body = captured["body"]
+    assert body["pi_h3"] == "v15_4steps"
     for name in ("num_inference_steps", "shift_video", "shift_audio"):
         assert name not in body
 

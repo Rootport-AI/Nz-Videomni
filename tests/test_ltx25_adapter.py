@@ -805,8 +805,10 @@ def test_alpha_gen_is_honoured_and_says_so_in_every_table():
 
 
 def test_unsupported_features_is_both_reject_tables_without_chain_itself():
-    """Every feature name either table refuses must be published, or a control
-    the server 422s stays lit in the frontend."""
+    """Every feature name either table refuses must be published (less
+    ``CHAIN_ONLY_CONSTRAINT_GATED``, whose control is gated on
+    ``constraints.chain.<feature>`` instead), or a control the server 422s
+    stays lit in the frontend."""
     features = set(ltx25.UNSUPPORTED_FEATURES)
     assert {feat for _f, feat, _p in ltx25.REJECT_TABLE} <= features
     # Less the chain-only features the operation panel gates on

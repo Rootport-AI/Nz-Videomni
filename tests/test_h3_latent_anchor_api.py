@@ -42,7 +42,7 @@ FIELD = "latent_anchor"
 LTX_DETAIL = "Latent anchor は MiniMax H3 専用です。LTX では使えません。"
 ENGINE_DIR = Path(__file__).resolve().parents[1] / "engine_h3"
 
-#: The default request of the plan's E0 run: six clips of 243 frames.
+#: The default request of the E0 run (VERIFICATION_LOG.md §249.4): six clips of 243 frames.
 SIX_243 = [{"num_frames": 243}] * 6
 #: ... and the six settings validate_chain resolves for it.
 SIX_243_SETTINGS = {

@@ -139,7 +139,7 @@ export type RampSnapDirection = "up" | "down";
 
 /**
  * The value `ramp_end_frame` settles on once the thumb is let go (owner
- * decision, plan 「オーナーに決めてほしいこと」1・3): at or below `min - 1`
+ * decision, 裁定 117 ③・⑥): at or below `min - 1`
  * -> `min`; at or above `max` -> `max` (shown as it is); otherwise the first
  * frame of the latent that holds it (1-based `v` -> latent of 0-based `v - 1`
  * -> that latent's first frame + 1, so 70 stays 70). With `max <= min` (the
@@ -188,8 +188,8 @@ export interface LatentAnchorWindow {
 }
 
 /**
- * Fits the user's window `choice` onto clip 1's current length `f1` (plan
- * 「工学上の決定」6, クリップの長さが変わったとき). Under `fixedBelow` frames the
+ * Fits the user's window `choice` onto clip 1's current length `f1` (DEVLOG §194.2,
+ * Clip 1 が縮んだとき). Under `fixedBelow` frames the
  * window is the whole clip. Otherwise an end past `f1` (or `"last"`) is the last
  * frame, and a start that no longer leaves `minFrames` before that end moves to
  * the largest boundary that does. The choice itself is not changed, so a clip
@@ -229,7 +229,7 @@ export function latentAnchorWindowChoiceOf(stops: readonly number[], low: number
   return { start: stops[low]! + 1, end: high >= stops.length - 1 ? "last" : stops[high]! };
 }
 
-/** The user's settings, as the form keeps them (plan 「工学上の決定」6). They
+/** The user's settings, as the form keeps them (DEVLOG §194.2). They
  * stay as they were while the correction cannot be used, and are put back to
  * {@link latentAnchorInitialSettings} on a base-model switch. */
 export interface LatentAnchorSettings {

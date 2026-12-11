@@ -6,7 +6,7 @@ import { FALLBACK_APP_CONFIG } from "../single/defaultConfig";
 import { useChainForm } from "../chained/useChainForm";
 import { buildI2vLongTemplate, buildRowPayload } from "./buildI2vLongPayload";
 
-// 台帳 §1-308 (plan 「工学上の決定」6): Batch i2v-long copies the Chain form's
+// 台帳 §1-308 (DEVLOG §194.4 (h)): Batch i2v-long copies the Chain form's
 // `buildRequest()` as its template, so the Latent anchor rides along — every
 // row's request carries the same `latent_anchor` the Chained screen would send,
 // and none when the screen would send none.

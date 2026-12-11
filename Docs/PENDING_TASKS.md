@@ -33,17 +33,6 @@
 - [ ] **ネガティブプロンプトでの Dynamic Prompts 展開**: NAG / VSF 有効時のネガティブプロンプト欄にワイルドカードや `{a|b}`（および無視される `<lora:...>`）を入れて実行 → 展開されたネガティブプロンプトが適用され、`<lora:...>` はノイズ除去されて LoRA 適用されないこと
 - [ ] **シード連動（On / Off）の再現性切替**: `Toolbox > Prompts` でシード連動を On にして固定シードで 2 回生成すると同一の展開結果が再現し、Off にして同じ固定シードで生成すると毎回別パターンへ展開されること
 
-### 1-309. Latent anchor の実機確認の残案件（起票：2026-12-11）
-
-- **概要**: MiniMax H3 の Chained の Latent anchor は、GPU での確認・オーナーの目視・実機の確認に合格して閉じた（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-308）。実機の確認の指摘への修正（使えない理由をアコーディオンの中の最上段に文字で出す・なじませ区間のホバーをオーナーの文言にする。dev の `8bae1386`）を、オーナーの実機で再確認する。所要は約 2 分。
-- **準備**: リポジトリの `AviUtl2-Plugin\NzVideomni.aux2`（`8bae1386`。1,701,888 バイト、SHA-256 `4C36E6F308CDEDB819A97FA497E5A02EC2A802C0F1919B29AAB3ADC23318779D`）を、前回と同じ方法で AviUtl2 に入れる（`scripts\build.ps1` が書き出したのはリポジトリの中の配布用の aux2 だけで、AviUtl2 の中のものは替わっていない）。画面上部のベースモデルは MiniMax H3、操作パネルの言語は日本語、Chained タブのクリップは 2 つ以上で、素材（冒頭）に動画を付けない。
-- **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §249.6、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-308、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 117 ⑭、フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §195。
-
-#### Chained タブのアコーディオン「Latent anchor」（約 2 分）
-
-- [ ] **理由の行**: Settings の Fast VAE で pi-H3（pi-H3_4s か pi-H3_2s）を選び、Chained タブのアコーディオン「Latent anchor」を開く → アコーディオンの中のいちばん上に「pi-H3 がオンのときは使えません。」が出ること。Fast VAE を Off に戻すと、その行が消えること
-- [ ] **なじませ区間のホバー**: アコーディオンの「なじませ区間」にマウスを乗せる → 「補正の強さが最大になるまでの区間を指定します。クリップの繋ぎ目での色調の急変を防ぎ、自然になじませます。（冒頭と末尾の22フレームは指定できません）」が出ること
-
 ## 3. 将来の研究課題
 
 調査・検討段階の大きめのテーマ。着手時期は未定。欠番の対応は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)冒頭を参照。

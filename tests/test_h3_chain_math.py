@@ -417,7 +417,7 @@ def test_latent_mapping_spot_values():
     assert [(j, M.h3_latent_first_frame(j)) for j, _ in LATENT_TO_FIRST_FRAME] == LATENT_TO_FIRST_FRAME
 
 
-#: The shared table (計画「工学上の決定」3: the WebUI's TS mirror checks the same rows). For a
+#: The shared table (frontend Docs/DEVLOG.md §194.5 (a): the WebUI's TS mirror checks the same rows). For a
 #: chain whose every clip has ``frames`` frames (so ``frames`` is both F1 = clips[0] and F = the
 #: shortest later clip): T', ``ramp_end_frame``'s range, its default, N at the default and at the
 #: upper end, the anchor window's stops, whether the window is fixed to the whole clip (F1 < 56),

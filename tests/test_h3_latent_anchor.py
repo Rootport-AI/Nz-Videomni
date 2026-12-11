@@ -69,7 +69,7 @@ def _apply(video, mu0, sigma0, *, k=1.0, n=0, contrast=20, color=100):
 
 
 # --------------------------------------------------------------------------- #
-# the equivalence with the spike (計画「CPU の等価テスト」)
+# the equivalence with the spike (Docs/MINIMAX_H3_DESIGN.md §6.13「式」)
 # --------------------------------------------------------------------------- #
 
 def test_anchor_stats_is_the_spikes_channel_stats(spike):

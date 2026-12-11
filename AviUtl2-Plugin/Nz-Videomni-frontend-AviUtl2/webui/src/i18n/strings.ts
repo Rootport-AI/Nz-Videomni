@@ -669,7 +669,7 @@ export const en = {
     },
     /** 台帳 §1-308: the Latent anchor accordion (MiniMax H3 only,
      * `modes/chained/LatentAnchorAccordion.tsx`). The Japanese labels and
-     * hovers are the owner's wording (plan 「仕様」); the English was approved by the owner. */
+     * hovers are the owner's wording (裁定 117 ⑥, the ramp hover ⑭); the English was approved by the owner. */
     latentAnchor: {
       heading: "Latent anchor",
       /** The heading text's hover. */

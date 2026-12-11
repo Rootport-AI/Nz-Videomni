@@ -16,7 +16,7 @@ import {
 import type { LatentAnchorChainFacts, LatentAnchorRules } from "./latentAnchor";
 
 // 台帳 §1-308: the TS mirror of `h3_chain_math.py`'s Latent anchor mapping
-// (plan 「工学上の決定」3), checked against the SAME data the backend's tests use.
+// (DEVLOG §194.5 (a)), checked against the SAME data the backend's tests use.
 
 /** The served rules (`GET /models` `constraints.chain.latent_anchor`, MiniMax H3). */
 const RULES: LatentAnchorRules = {
@@ -182,7 +182,7 @@ describe("latentAnchor — the backend's shared table (LATENT_ANCHOR_TABLE)", ()
   });
 });
 
-describe("latentAnchor — the なじませ区間 snap on release (owner decisions 1 and 3)", () => {
+describe("latentAnchor — the なじませ区間 snap on release (裁定 117 ③・⑥)", () => {
   const range243 = { min: 23, max: 221 };
 
   it("22 or less -> 23; above F - 22 -> F - 22 (shown as it is)", () => {
@@ -277,7 +277,7 @@ describe("latentAnchor — when it can be used", () => {
     expect(latentAnchorRequestOf(latentAnchorView(RULES, { ...settings, enabled: false }, usable))).toBeNull();
     expect(latentAnchorRequestOf(latentAnchorView(RULES, settings, { ...usable, piH3On: true }))).toBeNull();
     expect(latentAnchorRequestOf(null)).toBeNull();
-    // Owner decision 5: the identity settings are still sent (the server records `applied: false`).
+    // 裁定 117 ④: the identity settings are still sent (the server records `applied: false`).
     expect(latentAnchorRequestOf(latentAnchorView(RULES, { ...settings, strength: 0 }, usable))).toMatchObject({
       strength: 0,
     });

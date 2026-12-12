@@ -29175,3 +29175,85 @@ LTX 2.3 の記録には段の秒数が無いので、ワーカーのログの、
   - `h3.latent_anchor`: `formula_version` 1、`anchor_frames` `[1, 56]`、`anchor_latents` `[0, 16]`、`mu0`・`sigma0` は 24 個ずつ、`applied` は `true`。
   - Clip 1 の記録には `latent_anchor` の鍵が無い。Clip 2 は `N` 2、gain 0.8809〜1.1786（[1/1.2, 1.2] の内側）、`delta_ratio_max` 0.3376（1.0 以下）、上限が効いた数は 0・0、`raw_latents_sha256.video` は `latents_sha256.video` と違う。`head_equals_prev_tail` は `[null, true]`。
   - 関係のない所見: `audio_drift_flags` は `[false, true]` でした。補正は映像の潜在だけに触れ、2 クリップの連結では補正の後に生成するクリップが無いので、Latent anchor によるものではありません。
+
+## 250. MiniMax H3 の pi-H3 v1.5 対応（裁定 118、台帳 1-310）の機械の門と GPU の B0（2026-12-12）
+
+### 250.1 結論と、確かめたこと
+
+- **結論を先に**: MiniMax H3 の高速化 pi-H3 に、配布元 `Lakonik/pi-H3` の v1.5 を足して v1.0 と共存させ（API の `pi_h3` に `"v15_4steps"`・`"v15_2steps"`）、操作パネル・Gradio・MCP から選べるようにしました。あわせて、pi-H3 の取得を `install-MiniMaxH3.bat` から外し、版を選んで入れる `install-MiniMaxH3-pi-H3.bat` に移しました（dev の 8 つのコミット。250.2）。コミットごとの機械の門（250.3）と、変更前のコードでの GPU の基準 B0（250.4）に合格しました。
+- 確かめたことは次の 3 つです。
+  - **機械の門**: コミットごとに、計画の門のコマンド（アプリの pytest、エンジンの pytest、MCP と Gradio の試験、操作パネルの 4 つの門とプラグインの build、インストーラーの記述子の検証）を流しました。失敗はどれも既知のもので、今回の変更とは関係がありません（250.3）。
+  - **コードの確認と個人情報の検査**: どのコミットも、コミットの前に、別の担当による敵対的なコードの確認を受けました。止めるべき指摘（blocker）はなく、小さな指摘（MINOR・NIT）は直してからコミットしました。個人情報が混ざっていないかの検査も、コミットごとに行いました。
+  - **GPU の基準 B0**: エンジンを変える C2 の前のコード（`0d55363d`）で、v1.0 の 4 ステップを 1 本作り、ストリームの MD5 を、後の確認 R（250.5）で比べる相手として保存しました。要求とシグマの列は、2026-11-23 の P1（§224.7）と同じでした（250.4）。
+- 計画は、敵対的なレビュー（Opus のレビューを Sonnet で裏付けた）を反映して、オーナーが承認したものです（監督の計画ファイル `kind-purring-papert-of-8ffc26cd-af0b-49ab-9385-63ccfbed6d62.md` の「敵対的レビューの採否」）。採った主な指摘は、`/status` の置き場所を `acceleration` から最上位の塊に変えたこと、Gradio で今の値が選択肢から外れたら Off に戻すこと、版の鍵をやめて v1.5 のときだけ `choice` を送る形にしたこと、B0 の時点をはっきりさせ、v1.0 のシグマのビット一致を CPU の試験で縛ることです。
+- 残っているのは、導入の実機の確認、GPU の確認 R と A2、オーナーの視聴、画面の確認と、README の v1.5 の説明の 1 文の採否です（250.5。台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 1-311）。台帳の 1-310 はクローズしました（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-310）。
+- 仕組みの正本は設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 118、API の契約は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) v0.5.139（§6.2・§6.2b (i)・§6.5b の末尾）、MCP は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D47、インストーラーは [`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §6.2、操作パネルの作りはフロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §196、v1.5 の配布物とシグマは研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §18.12 です。本節は、機械の門と GPU の基準 B0 の一次正本とします。
+
+### 250.2 コミット（dev。コミットした順）
+
+| 順 | 計画の段 | コミット | 中身 |
+|---|---|---|---|
+| 1 | C0 文書（先行） | `53b5e066` | 裁定 118 と台帳 1-310。裁定 107・108 と §6.7・§6.8 への改定の注記 |
+| 2 | C1 インストーラー | `0d55363d` | `install-MiniMaxH3-pi-H3.bat`（ASCII・CRLF）と、版ごとの任意導入の記述子 41（v1.0）・42（v1.5）。40 から pi-H3 の取得を外し、資産を 4 つの鍵にした。`install_model.ps1` の版のメニュー（ロックの前）・H3 の導入の確認・ライセンスと失敗と完了の案内。`install_ltx.ps1` の資産の規則の緩め。README と `MULTI_ENGINE_DESIGN.md` §6.2 |
+| 3 | C4 MCP | `3a102a6a` | `submit_generate`・`submit_chain` の `pi_h3` を 5 つの値にし、説明の値の列挙と取得元（新しいバッチ）を直し、`backend_status` の説明に `pi_h3.available` を足した。D47 |
+| 4 | C6 操作パネル | `27847baf` | Fast VAE を 6 つのボタンの 3 段にし、未導入の版を灰色にして案内の 1 行を出す。配布用の aux2、フロントエンドの `Docs/DEVLOG.md` §196 と `Docs/API_REFERENCE.md` |
+| 5 | C2 エンジン・API | `c04ac7ea` | 表 `PI_H3_VARIANTS` を正本にし、`pi_h3_sigma_schedule` が値を引数で受ける形にした。ワーカーへの `choice`（v1.5 のときだけ）、常駐の本体の札を選択の文字列に。`api/models.py` の 5 つの値 |
+| 6 | C5 Gradio | `74379b2e` | ラジオの 6 つの選択肢、`GET /status` による絞り込みと値の戻し、説明の 1 文 |
+| 7 | C7 文書（前半） | `ae792735` | README の使い方の節、研究ノート §18.12、DEVLOG §196 へのコミットの記入（文書だけ） |
+| 8 | C3 `GET /status` | `2613f3a1` | 最上位の `pi_h3.available`、仕様書 §6.5b の末尾の節、「`GET /status` には載せない」と書いた 3 か所の直し |
+
+- 計画の段の番号とコミットの順は違います（互いに独立した段を先に入れた）。
+- 本節・仕様書 v0.5.139・設計正本の裁定 118 の「状態」・台帳の 1-310 と 1-311 は、C7 の文書の後半のコミットです。
+
+### 250.3 機械の門（コミットごと）
+
+| コミット | 物差し（コマンド・条件） | 結果 |
+|---|---|---|
+| C1（`0d55363d`） | アプリの pytest の全件（`.\.venv\Scripts\python.exe -m pytest -q`） | `4,679 passed / 30 skipped / 6 failed`（失敗の 6 件は下記） |
+| C1 | `powershell -ExecutionPolicy Bypass -File scripts\install_ltx.ps1 -DryRun` | 「OK 7 manifest(s) validated」、終了コード 0（記述子 7 枚の検証。ディスクには触れない） |
+| C4（`3a102a6a`） | MCP の試験 | `252 passed` |
+| C6（`27847baf`） | `webui` の `npm run typecheck`・`npm run lint`・`npm test`・`npm run build` | 型検査はエラー 0、lint はエラー 0（警告 40 件は既存のもの）。vitest は 4,392 件で `4,382 passed / 10 skipped`（下記）。build は合格 |
+| C6 | `scripts\build.ps1 -Config Release -RunTests` | doctest `402 passed / 0 failed / 7 skipped`、assertions 2,090/2,090 passed（フロントエンドの `Docs/DEVLOG.md` §196.6） |
+| C6 の配布用 aux2 | `AviUtl2-Plugin/NzVideomni.aux2` | `1,703,936` バイト（更新前 `1,701,888` バイト）、SHA-256 `59F2767E622582180075A465E5E4DF0EE13017AD1D38A9D8EF4ED4BC9B9F486B`（更新前 `4C36E6F308CDEDB819A97FA497E5A02EC2A802C0F1919B29AAB3ADC23318779D`） |
+| C2（`c04ac7ea`） | アプリの対象の試験 | `938 passed`。コードの確認の指摘を直したあと、流し直した対象の試験で `290 passed` |
+| C2 | エンジン: `$env:CUDA_VISIBLE_DEVICES='-1'; .venv-engine-h3\Scripts\python.exe scripts\run_h3_pytest.py tests\test_h3_pih3_engine.py tests\test_h3_engine.py tests\test_h3_chain.py tests\test_h3_sol_engine.py` | `469 passed / 35 skipped`（下記） |
+| C5（`74379b2e`） | Gradio の試験 | 中心の 4 ファイルで `435 passed`、ほかの Gradio の試験のファイルで `458 passed` |
+| C3（`2613f3a1`） | アプリの pytest の全件 | `4,735 passed / 94 skipped / 6 failed`（失敗は C1 と同じ 6 件）。コードの確認の指摘を直したあと、流し直した対象の試験で `163 passed` |
+
+- **アプリの全件の失敗 6 件**: どれも `tests/test_video_io.py` で、§248.2 と同じ既知の組です（同梱の FFmpeg 9 で `-vsync` が廃止された件）。今回の変更とは関係がありません。スキップの件数が C1（30）と C3（94）で違う理由は、記録していません。
+- **エンジンのスキップ 35 件**: うち 2 件は、v1.5 の実物のファイルのヘッダーを読む試験で、ファイルがまだ無いので飛びました（v1.5 を入れたあとに流せば走ります）。ほかの 33 件の内訳は、記録していません。
+- **v1.0 のシグマのビット一致**: エンジンの試験は、v1.0 の 4 つのシグマの列（4・2 ステップの映像と音声）を、変更前のコードで取った値と `torch.equal` で比べます（既存の v1.0 の期待値は書き換えていない）。v1.5 は閉じた式で縛ります（仕様書 §6.2b (i)）。
+- **操作パネルの vitest**: 全件の実行で落ちることのある既知の 3 つ（`SingleScreen.prefill`・`AlphaControls`・`SingleScreen.reference`）は、落ちた回に単独で流して合格し、最終の門の全件では失敗 0 でした（流した回ごとの内訳はフロントエンドの `Docs/DEVLOG.md` §196.6）。
+- **注記**: テスト件数は、試験を回した担当（サブエージェント）の報告によるものです（出力ログは保管なし）。
+
+### 250.4 GPU の基準 B0（2026-12-12）
+
+- **台本**: `outputs/h3-pih3-v15-gates-2026-12-12/h3_pih3_v15_gates.py`（git の追跡の対象外。あとで保管庫へ写す）。アプリ側の仮想環境で動き、torch を読み込みません。手順・関門・記録の形は §224.5 の台本 `h3_pih3_gates.py` に倣いました。一時の設定と専用のポート（18699）でバックエンドを起動し、終わると止めます。
+- **オーナーの了承**: B0 は、オーナーの了承を得て回しました。
+- **コード**: dev の `0d55363d`（C1 のあと、C2 の前）で、作業ツリーに変更はありませんでした。台本の前提の検査で、API が `"v15_4steps"`・`"v15_2steps"` をまだ受けないこと（C2 が入っていないこと）を確かめました。
+- **関門**（2026-12-12 02:28）: オーナーのサーバー（ポート 18620）は待ち受けておらず、エンジンのワーカーのプロセスは 0、GPU の使用量は 0 MiB（上限 3,072 MiB）で、GPU を使うプロセスもありませんでした。
+- **機械**: GPU は NVIDIA GeForce RTX 3080 Laptop GPU（16 GB）です。P1（§224.7）を回した機械の GPU（RTX 4070 Ti SUPER）とは違います。
+- **要求**（P1 と同じ。台本が P1 の記録と比べて一致を確かめた）: FL2VA 版の重み（`minimax_h3_fl2va_pruned_int8_convrot.safetensors`）・T2V・1280×768・73 フレーム・24fps・seed 1234・注意機構 sage・VRAM 16GB mode on・block swap の先読み on・常駐 off・`pi_h3` は `"4steps"`。ステップ数と shift は送らず、サーバーが選択の値（4・12・3）で埋めました。プロンプトは §223.6 と同じ夕暮れの街の歩道の場面です。
+
+| ジョブ | 日時（JST） | 判定 | 全体（`generation_time_seconds`） | 段ごとの秒 | VRAM の山（割り当て／予約） | 主記憶の山 |
+|---|---|---|---|---|---|---|
+| `84f5b467-7f8f-4f38-a5c4-764d05fc1a5a` | 2026-12-12 02:29〜02:32 | 合格 | 176.43 秒（台本の壁時計で 180.8 秒） | encode 35.78・除ノイズ 131.05・復号の段 9.4（うち DWD 5.4） | 3,828／4,782 MiB（ジョブ全体。除ノイズの段の値。復号の段は 2,108／2,678） | 22.65 GiB |
+
+- **記録の検査**（すべて合格）: `pi_h3_used` が `"4steps"`。`h3.pi_h3` の `choice` が `"4steps"`・`steps` が 4。ステップ数と shift が 4・12・3。LoRA の組が 138。差分の適用の数（置き換えの層 12・AdaLN の重み 50 と偏り 4・出力層 7）。シグマの列の長さ。DWD の塊が 1 つ（5.4 秒）で、復号が DWD（`vae_source` が `"dwd"`）。本体の出どころはファイル（`dit_source` が `file`）。出力は 73 フレーム・1280×768・24fps の映像と、音声のストリームがそろっていました。
+- **シグマの列**: P1 の記録との差の最大は 0.0（映像・音声とも）で、同じでした。映像は [0.99654, 0.96445, 0.89930, 0.69565, 0]、音声は [0.98630, 0.87151, 0.69065, 0.36364, 0] です。
+- **ストリームの MD5**（§224.5 と同じ取り方。ffmpeg でパケットを写して MD5 を取り、入れ物の違いを除く）: 映像 `2cc810ce943b67b2ceb561aafa422d7a`・音声 `3c7985c38750b40a8173642e7adb3161`。**これを、この機械での R の基準とします。**
+- **P1 との比べ（参考。合否に入れない）**: 保管してある P1 の MD5（映像 `5032270a…`・音声 `3fb0f609…`。保管庫 [`Outputs-archive/h3-pih3-gates-2026-11-23/`](Outputs-archive/h3-pih3-gates-2026-11-23/) の `runs/P1/result.json`）とは、映像も音声も違いました。要求とシグマの列は P1 と同じで、GPU が違えば浮動小数の計算の結果が変わりうるので、想定どおりです（GPU の違いのほかに原因が無いかは、切り分けていない）。P1 との比べを参考にとどめ、R は B0 と比べることは、計画で決めてありました。
+- **参考**: 時間は P1（全体 78.04 秒・除ノイズ 55.09 秒。§224.7）より長く、VRAM の山は P1 と同じ値でした。GPU が違うので、時間は比べません。
+- **後片付け**: 終わったあと、パイプラインを下ろして（`POST /api/v1/pipeline/unload` は 200）サーバーを止めました。残ったワーカーのプロセスはありませんでした。
+- **確認のフォルダー**（git の追跡の対象外）: `outputs/h3-pih3-v15-gates-2026-12-12/`（台本・`README.md`・`summary.md`・`summary.json`・`gate_check.json`・`dry_run.json`・`runs/B0/`〔`result.json`・mp4・`metadata.json`・サーバーとワーカーのログの切り出し〕・`logs/`・一時の実行環境の `_rt/`）。
+
+### 250.5 残っていること（台帳 1-311）
+
+項目と合格の条件の正本は、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 1-311 です。結果は、この節の続き（250.6 以降）に書きます。
+
+- **導入の実機の確認**（GPU の確認より先）: Ver 1.0 で「済み」と PASS、Ver 1.5 で約 4.4GB の取得と PASS と完了の文、誤った入力の聞き直し、Ctrl+C での中止（Y と N の両方）。任意で、オーナーの OK があるときだけ `install-MiniMaxH3.bat` の再実行。250.3 の DryRun は記述子の検証だけで、取得もメニューも通っていません。
+- **GPU の確認 R**（v1.5 の導入のあと。オーナーの了承を得て、オーナーのバックエンドを止めてから）: 常駐 on の 1 回のセッションで 4steps → v15_4steps → 4steps と作り、1 本目と 3 本目のストリームの MD5 が B0 と一致すること。`resident_dropped` は 2 本目と 3 本目だけで判定します（セッションの最初のジョブには、捨てる常駐の本体が無いので書かれない）。2 本目の記録は、v1.5 の閉じた式（仕様書 §6.2b (i)）で確かめます。
+- **GPU の確認 A2**（同じく了承を得て）: `v15_2steps` を 1 本。
+- **オーナーの視聴**（見比べを含めて約 3 分）: R の 1 本目（v1.0 4s）と 2 本目（v1.5 4s）。
+- **画面の確認**（実機。約 10 分）: 操作パネルの 3 段・灰色と案内の 1 行・導入から約 10 秒で押せること・保存値・v1.5 4s での生成・LTX で隠れること、Gradio の絞り込み。
+- **オーナーの判断**: README の pi-H3 の節（`#pi-h3`）の「v1.5 について」の 1 文（配布元のモデルカードによる v1.0 との違い）を残すかどうか。

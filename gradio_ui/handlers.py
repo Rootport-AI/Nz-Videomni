@@ -846,10 +846,11 @@ def make_generate_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                  # ui.py's dispatch(), appended after the sampling sliders.
                  vram16_mode=VRAM16_MODE_DEFAULT_H3,
                  # Acceleration (keyword, last): the Settings-tab MiniMax H3
-                 # pi-H3 radio ("off" / "4steps" / "2steps"; hidden and "off"
-                 # on LTX). Keyword-only from ui.py's dispatch(), appended
-                 # after vram16_mode. Single /generate only: the A2V branch
-                 # below (POST /generate/chain) never carries it.
+                 # pi-H3 radio ("off" / "4steps" / "2steps" / "v15_4steps" /
+                 # "v15_2steps"; hidden and "off" on LTX). Keyword-only from
+                 # ui.py's dispatch(), appended after vram16_mode. Single
+                 # /generate only: the A2V branch below (POST
+                 # /generate/chain) never carries it.
                  pi_h3=PI_H3_OFF,
                  # Acceleration (keyword, last): Sol-H3-VAE, the Fast VAE
                  # radio's "sol" (split off by ui.py's dispatch(); False on

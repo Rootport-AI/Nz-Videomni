@@ -529,21 +529,138 @@ def test_refresh_hides_pi_h3_on_ltx_and_resets_it_to_off():
     assert update["value"] == RESET_VALUES["accel_pi_h3"] == "off"
 
 
+#: The Fast VAE radio's six choices (裁定 118 ⑦), in display order.
+_FAST_VAE_ALL = [("Off", "off"), ("Sol", "sol"),
+                 ("pi-H3(v1) 4s", "4steps"), ("pi-H3(v1) 2s", "2steps"),
+                 ("pi-H3(v1.5) 4s", "v15_4steps"), ("pi-H3(v1.5) 2s", "v15_2steps")]
+#: GET /status with pi-H3 v1.0 installed and v1.5 not (the top-level block,
+#: not under ``acceleration``).
+_STATUS_V10_ONLY = {"acceleration": {"sage_available": True,
+                                     "block_swap_prefetch_available": True},
+                    "pi_h3": {"available": {"4steps": True, "2steps": True,
+                                            "v15_4steps": False,
+                                            "v15_2steps": False}}}
+
+
+def _h3_models_json() -> dict:
+    """MiniMax H3 active: it does not publish pi_h3, so the radio shows."""
+    return dict(SAMPLE_MODELS_MULTI, active_base_model="MiniMaxH3",
+                base_models=[
+                    {"id": "LTX23", "display_name": "LTX 2.3",
+                     "active": False, "unsupported_features": ["pi_h3"]},
+                    {"id": "MiniMaxH3", "display_name": "MiniMax H3",
+                     "active": True,
+                     "unsupported_features": ["keyframe_strength",
+                                              "prune_vaed"]},
+                ])
+
+
+def _refresh_with_status(models_json: dict, status, fast_vae=None, seen=None):
+    """``refresh_model_dropdowns`` with /models and /status served apart.
+    ``status`` is the /status body, or an int for an error code; the radio's
+    current value goes in as the handler's second input, as the three
+    wirings pass it. ``seen`` collects the request paths."""
+    demo = build_ui("http://127.0.0.1:8000", api_key=None)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if seen is not None:
+            seen.append(request.url.path)
+        if request.url.path.endswith("/status"):
+            if isinstance(status, int):
+                return httpx.Response(status, json={"detail": "boom"})
+            return httpx.Response(200, json=status)
+        return httpx.Response(200, json=models_json)
+
+    demo.api._client = httpx.Client(transport=httpx.MockTransport(handler))
+    return demo.refresh_model_dropdowns("en", fast_vae, warn=False)
+
+
 def test_refresh_shows_pi_h3_on_h3():
     # MiniMax H3 does not publish pi_h3: the radio shows and keeps its value.
-    models_json = dict(SAMPLE_MODELS_MULTI, active_base_model="MiniMaxH3",
-                       base_models=[
-                           {"id": "LTX23", "display_name": "LTX 2.3",
-                            "active": False, "unsupported_features": ["pi_h3"]},
-                           {"id": "MiniMaxH3", "display_name": "MiniMax H3",
-                            "active": True,
-                            "unsupported_features": ["keyframe_strength",
-                                                     "prune_vaed"]},
-                       ])
-    updates = _refresh_with(models_json)
+    # This mock answers /status with the /models body (no pi_h3 block), i.e.
+    # unknown availability: all six choices.
+    updates = _refresh_with(_h3_models_json())
     update = _gated_update(updates, "accel_pi_h3")
     assert update["visible"] is True
     assert "value" not in update
+    assert update["choices"] == _FAST_VAE_ALL
+
+
+def test_refresh_drops_the_pi_h3_versions_status_reports_false():
+    updates = _refresh_with_status(_h3_models_json(), _STATUS_V10_ONLY, "off")
+    update = _gated_update(updates, "accel_pi_h3")
+    assert update["visible"] is True
+    assert update["choices"] == _FAST_VAE_ALL[:4]
+    # "off" is still a choice: the value is left alone.
+    assert "value" not in update
+
+
+def test_refresh_drops_only_an_explicit_false():
+    # One false, one missing entry and one non-bool entry: only the false
+    # one drops (unknown counts as available, the WebUI's rule).
+    status = {"pi_h3": {"available": {"4steps": True, "2steps": False,
+                                      "v15_4steps": None}}}
+    updates = _refresh_with_status(_h3_models_json(), status, "4steps")
+    update = _gated_update(updates, "accel_pi_h3")
+    assert update["choices"] == [c for c in _FAST_VAE_ALL if c[1] != "2steps"]
+    assert "value" not in update
+
+
+def test_refresh_shows_every_pi_h3_version_when_the_status_is_missing():
+    # The /status fetch fails, or an older server has no pi_h3 block (or has
+    # it in an unreadable shape): unknown, so all six choices stay and the
+    # current value is kept.
+    for status in (503, {"acceleration": {"sage_available": True}},
+                   {"pi_h3": None}, {"pi_h3": {"available": "yes"}}):
+        updates = _refresh_with_status(_h3_models_json(), status, "v15_4steps")
+        update = _gated_update(updates, "accel_pi_h3")
+        assert update["visible"] is True, status
+        assert update["choices"] == _FAST_VAE_ALL, status
+        assert "value" not in update, status
+
+
+def test_refresh_puts_a_filtered_out_value_back_to_off():
+    # The current value's version is not installed: it drops out of the
+    # choices, and Gradio refuses a value outside them, so it goes back to off.
+    for current in ("v15_4steps", "v15_2steps"):
+        updates = _refresh_with_status(_h3_models_json(), _STATUS_V10_ONLY, current)
+        update = _gated_update(updates, "accel_pi_h3")
+        assert update["visible"] is True
+        assert update["choices"] == _FAST_VAE_ALL[:4]
+        assert update["value"] == "off", current
+        assert update["value"] in [v for _l, v in update["choices"]]
+
+
+def test_refresh_keeps_a_value_that_is_still_available():
+    for current in ("4steps", "2steps", "sol", "off"):
+        updates = _refresh_with_status(_h3_models_json(), _STATUS_V10_ONLY, current)
+        update = _gated_update(updates, "accel_pi_h3")
+        assert update["choices"] == _FAST_VAE_ALL[:4]
+        assert "value" not in update, current
+
+
+def test_refresh_hides_pi_h3_on_ltx_whatever_the_status_and_value():
+    # The hidden path is today's: hidden, back to off, no choices written.
+    updates = _refresh_with_status(
+        _models_json_with("LTX23", ["keep_resident_embeddings", "vram16_mode",
+                                    "pi_h3", "sol_vae"]),
+        _STATUS_V10_ONLY, "v15_4steps")
+    update = _gated_update(updates, "accel_pi_h3")
+    assert update["visible"] is False
+    assert update["value"] == "off"
+    assert "choices" not in update
+
+
+def test_refresh_reads_status_once_for_the_radio_and_the_chain_state():
+    seen = []
+    updates = _refresh_with_status(_h3_models_json(), _STATUS_V10_ONLY,
+                                   "v15_4steps", seen=seen)
+    assert [p for p in seen if p.endswith("/status")] == ["/api/v1/status"]
+    # The same body fed the Clip Chain engine State...
+    state = updates[1 + len(MODEL_CATEGORIES)]
+    assert (state["sage_available"], state["prefetch_available"]) == (True, True)
+    # ...and the radio.
+    assert _gated_update(updates, "accel_pi_h3")["choices"] == _FAST_VAE_ALL[:4]
 
 
 _SPARK_H3_CONTROLS = ("accel_spark_h3", "accel_spark_h3_ratio",

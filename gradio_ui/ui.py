@@ -93,11 +93,12 @@ from .presets import (
 )
 from .styles import CUSTOM_CSS
 from .constraints import (
-    FAST_VAE_SOL,
+    FAST_VAE_CHOICES,
     PI_H3_OFF,
     active_scope,
     comfort_table_missing,
     default_scope,
+    fast_vae_choices,
     field_labels,
     pi_h3_sampling_updates,
     scope_constraints,
@@ -108,6 +109,7 @@ from .comfort import (
     STAGE2_WINDOW_DEFAULT,
     build_stage2_window_choices,
     engine_info_from_models,
+    pi_h3_availability,
     stage2_window_choices_for,
     status_availability,
     weight_class_from_models,
@@ -1372,9 +1374,13 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 # split into ``pi_h3`` / ``sol_vae`` at one place
                 # (constraints.split_fast_vae: dispatch() and the radio's
                 # .change); what follows reads the pi-H3 value as before.
+                # Built with all six choices (constraints.FAST_VAE_CHOICES:
+                # pi-H3 v1.0 and v1.5); every refresh_model_dropdowns run
+                # that shows the radio drops the pi-H3 versions GET /status
+                # reports as not installed and puts the value back to "off"
+                # when the current one is dropped (裁定 118 ⑦).
                 accel_pi_h3 = reg(gr.Radio(
-                    choices=[("Off", "off"), ("pi-H3_4s", "4steps"), ("pi-H3_2s", "2steps"),
-                             ("Sol", FAST_VAE_SOL)],
+                    choices=list(FAST_VAE_CHOICES),
                     value="off",
                     label=L("accel_lbl_pi_h3"),
                     info=L("accel_info_pi_h3"),
@@ -2696,24 +2702,46 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             return gr.update(choices=choices,
                              value=active if active in ids else ids[0])
 
-        def _chain_engine_state(models_json):
+        def _fetch_status():
+            """The ONE ``GET /status`` of a model refresh, shared by the Clip
+            Chain engine State and the Fast VAE radio; ``None`` when the fetch
+            fails or the body is not a dict (= unknown)."""
+            try:
+                status_json = api.get_status()
+            except Exception:
+                return None
+            return status_json if isinstance(status_json, dict) else None
+
+        def _chain_engine_state(models_json, status_json):
             """The Clip Chain tab's engine State: the ACTIVE base
             model's engine family + display name + transformer weight class
             from /models, plus sage /
             prefetch availability from /status (``None`` = unknown, e.g. the
             status fetch failed — counted as available, like the WebUI)."""
             family, label = engine_info_from_models(models_json)
-            try:
-                status_json = api.get_status()
-            except Exception:
-                status_json = None
-            sage, prefetch = status_availability(
-                status_json if isinstance(status_json, dict) else None)
+            sage, prefetch = status_availability(status_json)
             return {"engine_family": family, "engine_label": label,
                     "weight_class": weight_class_from_models(models_json),
                     "sage_available": sage, "prefetch_available": prefetch}
 
-        def refresh_model_dropdowns(lang, warn: bool = True):
+        def _fast_vae_shown_update(status_json, fast_vae):
+            """The shown Fast VAE radio's update: the choices without the
+            pi-H3 versions /status reports as not installed (all of them when
+            the status or its ``pi_h3`` block cannot be read), and -- only
+            when the CURRENT value ``fast_vae`` is one of the dropped ones --
+            the value back to "off" (Gradio refuses a value outside the
+            choices). Otherwise no value is written. ``None`` (no value
+            handed in) writes none either."""
+            choices = fast_vae_choices(pi_h3_availability(status_json))
+            if fast_vae is not None and fast_vae not in {v for _l, v in choices}:
+                return gr.update(visible=True, choices=choices, value=PI_H3_OFF)
+            return gr.update(visible=True, choices=choices)
+
+        def refresh_model_dropdowns(lang, fast_vae=None, *, warn: bool = True):
+            """Every /models-pulling event (the Refresh button, the page load
+            and the post-Load re-pull). ``fast_vae`` is the Fast VAE radio's
+            current value (an input of all three wirings), needed to put it
+            back to "off" when its pi-H3 version drops out of the choices."""
             models_json, err = fetch_models_safe(api, lang)
             if err is not None:
                 # Silent on page load (a dead server already warns via the
@@ -2732,18 +2760,33 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             # still sends its value — so a hidden control is reset to the
             # server default at the same time.
             hidden = hidden_controls(active_unsupported_features(models_json))
+            status_json = _fetch_status()
+
+            def gated_update(control):
+                if control in hidden:
+                    return gr.update(visible=False, value=RESET_VALUES[control])
+                if control == "accel_pi_h3":
+                    return _fast_vae_shown_update(status_json, fast_vae)
+                return gr.update(visible=True)
+
             return (_base_model_update(models_json),) + tuple(
                 gr.update(choices=build_model_choices(models_json, cat, lang),
                           value=model_active_value(models_json, cat))
                 for cat in MODEL_CATEGORIES
-            ) + (_chain_engine_state(models_json),
+            ) + (_chain_engine_state(models_json, status_json),
                  active_scope(models_json)) + tuple(
-                gr.update(visible=False, value=RESET_VALUES[control])
-                if control in hidden else gr.update(visible=True)
-                for control in GATED_CONTROLS
+                gated_update(control) for control in GATED_CONTROLS
             )
 
-        model_refresh_btn.click(refresh_model_dropdowns, inputs=lang_state,
+        def refresh_model_dropdowns_quiet(lang, fast_vae=None):
+            """refresh_model_dropdowns without the failure toast: the page
+            load and the post-Load re-pull."""
+            return refresh_model_dropdowns(lang, fast_vae, warn=False)
+
+        # The Fast VAE radio is an input of all three wirings (its current
+        # value decides whether a filtered refresh puts it back to "off").
+        model_refresh_btn.click(refresh_model_dropdowns,
+                                inputs=[lang_state, accel_pi_h3],
                                 outputs=model_refresh_outputs)
 
         # ---- Clip Chain stage-2 window labels ----
@@ -2773,8 +2816,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             outputs=chain_stage2_window, show_progress="hidden",
         )
         # show_progress="hidden": same rationale as on_page_load's show_progress.
-        demo.load(lambda lang: refresh_model_dropdowns(lang, warn=False),
-                  inputs=lang_state, outputs=model_refresh_outputs,
+        demo.load(refresh_model_dropdowns_quiet,
+                  inputs=[lang_state, accel_pi_h3], outputs=model_refresh_outputs,
                   show_progress="hidden")
 
         def on_base_model_change(base_id, lang):
@@ -2828,8 +2871,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             # Re-pull /models so the dropdowns reflect the new active marks —
             # and so the newly loaded base model's feature scope reaches the
             # gated controls (this is the event that actually changes it).
-            lambda lang: refresh_model_dropdowns(lang, warn=False),
-            inputs=lang_state, outputs=model_refresh_outputs,
+            refresh_model_dropdowns_quiet,
+            inputs=[lang_state, accel_pi_h3], outputs=model_refresh_outputs,
         ).then(
             # GET /loras follows the selected base model's family (台帳
             # §1-104), so a switch must not leave the old family's gallery.

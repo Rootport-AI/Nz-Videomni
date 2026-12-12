@@ -60,8 +60,32 @@ FIXED_CFG = 1.0
 PI_H3_OFF = "off"
 #: The Fast VAE radio's Sol-H3-VAE value (it feeds ``sol_vae``, not ``pi_h3``).
 FAST_VAE_SOL = "sol"
-#: The pi-H3 choices of the Fast VAE radio (the server's ``pi_h3`` values).
-PI_H3_CHOICES = ("4steps", "2steps")
+#: The pi-H3 choices of the Fast VAE radio (the server's ``pi_h3`` values):
+#: pi-H3 v1.0 (``4steps`` / ``2steps``) and v1.5 (``v15_*``, 裁定 118 ①).
+PI_H3_CHOICES = ("4steps", "2steps", "v15_4steps", "v15_2steps")
+#: The Fast VAE radio's ``(label, value)`` choices, in display order -- the
+#: WebUI Settings panel's order and labels (裁定 118 ⑥・⑦). Every pi-H3 choice
+#: is in PI_H3_CHOICES; Off and Sol are never filtered (:func:`fast_vae_choices`).
+FAST_VAE_CHOICES: tuple[tuple[str, str], ...] = (
+    ("Off", PI_H3_OFF),
+    ("Sol", FAST_VAE_SOL),
+    ("pi-H3(v1) 4s", "4steps"),
+    ("pi-H3(v1) 2s", "2steps"),
+    ("pi-H3(v1.5) 4s", "v15_4steps"),
+    ("pi-H3(v1.5) 2s", "v15_2steps"),
+)
+
+
+def fast_vae_choices(available) -> list[tuple[str, str]]:
+    """The Fast VAE radio's choices without the pi-H3 versions the server
+    reports as not installed (裁定 118 ⑦). ``available`` is ``GET /status``
+    ``pi_h3.available`` as :func:`gradio_ui.comfort.pi_h3_availability` reads
+    it: only an explicit ``False`` drops a choice, so ``None`` (status not
+    read, an older server without the block) or a missing entry keeps it --
+    the WebUI's three-valued rule. Off and Sol always stay."""
+    available = available if isinstance(available, dict) else {}
+    return [(label, value) for label, value in FAST_VAE_CHOICES
+            if value not in PI_H3_CHOICES or available.get(value) is not False]
 
 
 def split_fast_vae(value) -> tuple[str, bool]:
@@ -112,6 +136,8 @@ def normalize_constraints(raw) -> dict:
     # shift_audio}}``, the sampling values each choice runs with. Kept only
     # in that shape (each entry with all three numbers); a missing or broken
     # block adds no key, so a server without pi-H3 (LTX) reads as before.
+    # Every served choice is kept by name (v1.0 and v1.5 alike), not only
+    # those in PI_H3_CHOICES.
     pi_h3 = raw.get("pi_h3")
     if isinstance(pi_h3, dict):
         presets = {

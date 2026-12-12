@@ -385,16 +385,21 @@ from gradio_ui.constraints import (  # noqa: E402
 )
 
 #: The pi_h3 block as the server serves it (services/engines/h3/adapter.py's
-#: pi_h3_sampling): no "off" key.
+#: pi_h3_sampling): no "off" key; v1.0 and v1.5 (裁定 118 ①).
 PI_H3_SERVED = {
     "4steps": {"num_inference_steps": 4, "shift_video": 12.0, "shift_audio": 3.0},
     "2steps": {"num_inference_steps": 2, "shift_video": 12.0, "shift_audio": 3.0},
+    "v15_4steps": {"num_inference_steps": 4, "shift_video": 12.0, "shift_audio": 3.0},
+    "v15_2steps": {"num_inference_steps": 2, "shift_video": 12.0, "shift_audio": 3.0},
 }
 H3_WITH_PI = dict(H3_CONSTRAINTS, pi_h3=PI_H3_SERVED)
 
 
 def test_normalize_keeps_a_well_formed_pi_h3_block():
+    # All four served choices (v1.0 and v1.5) are kept.
     assert normalize_constraints(H3_WITH_PI)["pi_h3"] == PI_H3_SERVED
+    assert set(normalize_constraints(H3_WITH_PI)["pi_h3"]) == {
+        "4steps", "2steps", "v15_4steps", "v15_2steps"}
     # Without the block, the result is today's (no key at all).
     assert "pi_h3" not in normalize_constraints(H3_CONSTRAINTS)
     assert normalize_constraints(H3_CONSTRAINTS) == H3_CONSTRAINTS
@@ -411,8 +416,13 @@ def test_normalize_drops_a_broken_pi_h3_block():
     ):
         assert "pi_h3" not in normalize_constraints(dict(H3_CONSTRAINTS, pi_h3=broken)), broken
     # A broken entry beside a good one: only the good one stays.
-    mixed = dict(H3_CONSTRAINTS, pi_h3={**PI_H3_SERVED, "2steps": {"num_inference_steps": 2}})
+    mixed = dict(H3_CONSTRAINTS, pi_h3={"4steps": PI_H3_SERVED["4steps"],
+                                        "2steps": {"num_inference_steps": 2}})
     assert normalize_constraints(mixed)["pi_h3"] == {"4steps": PI_H3_SERVED["4steps"]}
+    mixed = dict(H3_CONSTRAINTS, pi_h3={**PI_H3_SERVED,
+                                        "v15_2steps": {"num_inference_steps": 2}})
+    assert normalize_constraints(mixed)["pi_h3"] == {
+        k: v for k, v in PI_H3_SERVED.items() if k != "v15_2steps"}
 
 
 def test_split_fast_vae():
@@ -421,13 +431,73 @@ def test_split_fast_vae():
     assert split_fast_vae("off") == ("off", False)
     assert split_fast_vae("4steps") == ("4steps", False)
     assert split_fast_vae("2steps") == ("2steps", False)
+    assert split_fast_vae("v15_4steps") == ("v15_4steps", False)
+    assert split_fast_vae("v15_2steps") == ("v15_2steps", False)
     assert split_fast_vae("sol") == ("off", True)
     assert split_fast_vae(None) == split_fast_vae("") == ("off", False)
+    # An unknown value is not a pi-H3 choice.
+    assert split_fast_vae("v20_4steps") == ("off", False)
+
+
+def test_pi_h3_choices_match_the_server_table():
+    # gradio_ui talks to the server over HTTP only; this test (not the UI)
+    # ties its copy to the one source of truth, h3_pih3_format (torch-free).
+    import h3_pih3_format
+    from gradio_ui.constraints import PI_H3_CHOICES
+
+    assert PI_H3_CHOICES == tuple(h3_pih3_format.PI_H3_CHOICES)
+
+
+def test_fast_vae_choices_drop_only_the_versions_reported_false():
+    from gradio_ui.constraints import FAST_VAE_CHOICES, fast_vae_choices
+
+    every = [("Off", "off"), ("Sol", "sol"),
+             ("pi-H3(v1) 4s", "4steps"), ("pi-H3(v1) 2s", "2steps"),
+             ("pi-H3(v1.5) 4s", "v15_4steps"), ("pi-H3(v1.5) 2s", "v15_2steps")]
+    assert list(FAST_VAE_CHOICES) == every
+    # Unknown (no status, an older server without the block): all six.
+    assert fast_vae_choices(None) == every
+    assert fast_vae_choices({}) == every
+    # All installed: all six.
+    assert fast_vae_choices({c: True for c in ("4steps", "2steps", "v15_4steps",
+                                               "v15_2steps")}) == every
+    # v1.5 not installed: its two choices drop, the order of the rest stays.
+    assert fast_vae_choices({"4steps": True, "2steps": True,
+                             "v15_4steps": False, "v15_2steps": False}) == every[:4]
+    # Only an explicit False drops: a missing entry keeps its choice.
+    assert fast_vae_choices({"2steps": False}) == [
+        c for c in every if c[1] != "2steps"]
+    # Nothing installed: Off and Sol always stay.
+    assert fast_vae_choices({c: False for c in ("4steps", "2steps", "v15_4steps",
+                                                "v15_2steps", "off", "sol")}) == every[:2]
+
+
+def test_pi_h3_availability_reads_the_status_block():
+    from gradio_ui.comfort import pi_h3_availability
+
+    status = {"pi_h3": {"available": {"4steps": True, "2steps": True,
+                                      "v15_4steps": False, "v15_2steps": False}},
+              "acceleration": {"sage_available": True}}
+    assert pi_h3_availability(status) == {"4steps": True, "2steps": True,
+                                          "v15_4steps": False, "v15_2steps": False}
+    # Missing / unreadable: unknown (an older server has no block).
+    for body in (None, {}, [], "x", {"pi_h3": None}, {"pi_h3": []},
+                 {"pi_h3": {}}, {"pi_h3": {"available": None}},
+                 {"pi_h3": {"available": ["4steps"]}},
+                 # Not under acceleration: that is not where it is served.
+                 {"acceleration": {"pi_h3": {"available": {"4steps": False}}}}):
+        assert pi_h3_availability(body) is None, body
+    # A non-bool entry is left out (unknown for that choice).
+    assert pi_h3_availability({"pi_h3": {"available": {
+        "4steps": "false", "2steps": None, "v15_4steps": 0, "v15_2steps": False}}}) == {
+        "v15_2steps": False}
 
 
 def test_pi_h3_locked_values_judgment():
     assert pi_h3_locked_values(H3_WITH_PI, "4steps") == PI_H3_SERVED["4steps"]
     assert pi_h3_locked_values(H3_WITH_PI, "2steps") == PI_H3_SERVED["2steps"]
+    assert pi_h3_locked_values(H3_WITH_PI, "v15_4steps") == PI_H3_SERVED["v15_4steps"]
+    assert pi_h3_locked_values(H3_WITH_PI, "v15_2steps") == PI_H3_SERVED["v15_2steps"]
     assert pi_h3_locked_values(H3_WITH_PI, "off") is None
     # LTX (no sampling), a block without the choice, no block: nothing locks.
     assert pi_h3_locked_values(dict(LTX_SERVED, pi_h3=PI_H3_SERVED), "4steps") is None
@@ -445,6 +515,12 @@ def test_pi_h3_sampling_updates_lock_and_release():
     steps, sv, sa, cap = pi_h3_sampling_updates(H3_WITH_PI, "2steps")
     assert [(u["value"], u["interactive"]) for u in (steps, sv, sa)] == [
         (2, False), (12.0, False), (3.0, False)]
+    # v1.5 locks the same way, at its own served values (4/12/3, 2/12/3).
+    for choice, n in (("v15_4steps", 4), ("v15_2steps", 2)):
+        steps, sv, sa, cap = pi_h3_sampling_updates(H3_WITH_PI, choice)
+        assert [(u["value"], u["interactive"]) for u in (steps, sv, sa)] == [
+            (n, False), (12.0, False), (3.0, False)], choice
+        assert cap["visible"] is True, choice
     # off: the served defaults, movable again.
     steps, sv, sa, cap = pi_h3_sampling_updates(H3_WITH_PI, "off")
     assert [(u["value"], u["interactive"]) for u in (steps, sv, sa)] == [

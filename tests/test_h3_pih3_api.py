@@ -26,7 +26,12 @@ Pinned here, none of it needing a GPU or a real pi-H3 file:
    copy into the stored per-clip request, the steps / shifts (an unsent chain
    step count is the choice's, not LTX's schema 8), the acceptance check, the
    payloads (off = today's goldens), the mock run and its record, the LTX
-   chains' refusal; and the single path's Inpainting / Outpainting with pi-H3.
+   chains' refusal; and the single path's Inpainting / Outpainting with pi-H3;
+9. GET /status's top-level ``pi_h3.available`` block (Docs/MINIMAX_H3_DESIGN.md
+   裁定 118 ④): the four choices in the table's order, each true only for a
+   file the H3 descriptor declares that meets the size floor, judged per
+   request, whatever base model is active, false without a registry / an
+   asset, and never inside ``acceleration``.
 """
 
 from __future__ import annotations
@@ -560,6 +565,128 @@ def test_the_vae_scans_do_not_list_the_pi_h3_files(pih3_client):
     for category in ("video_vae", "audio"):
         files = [Path(e.path).name for e in registry.entries(category, base_model="MiniMaxH3")]
         assert not [f for f in files if f.startswith("pi_h3_")], (category, files)
+
+
+# --------------------------------------------------------------------------- #
+# GET /status: the top-level pi_h3.available block (裁定 118 ④)
+# --------------------------------------------------------------------------- #
+
+ALL_PI_FILES = {**PI_FILES, **PI_V15_FILES}
+#: A size floor the test's stand-in files can meet (the real one is pinned
+#: against the installer descriptors below, so no 2 GB file is written).
+SMALL_FLOOR = 64
+
+
+def _all(value: bool) -> dict[str, bool]:
+    return {choice: value for choice in h3_pih3_format.PI_H3_CHOICES}
+
+
+def _available(client) -> dict[str, bool]:
+    """``pi_h3.available`` of a fresh GET /status (and never inside ``acceleration``)."""
+    status = client.get("/api/v1/status").json()
+    assert "pi_h3" not in status["acceleration"]
+    return status["pi_h3"]["available"]
+
+
+def _installed_at_small_floor(client, monkeypatch) -> None:
+    """Lower the floor and give every pi-H3 file exactly that size."""
+    monkeypatch.setattr(h3_pih3_format, "PI_H3_MIN_BYTES", SMALL_FLOOR)
+    for rel in ALL_PI_FILES.values():
+        (client.models_dir / rel).write_bytes(b"x" * SMALL_FLOOR)
+
+
+def test_status_block_has_the_four_choices_in_the_tables_order(pih3_client):
+    block = pih3_client.get("/api/v1/status").json()["pi_h3"]
+    assert list(block) == ["available"]
+    assert list(block["available"]) == list(h3_pih3_format.PI_H3_CHOICES)
+    assert list(block["available"]) == ["4steps", "2steps", "v15_4steps", "v15_2steps"]
+    assert all(type(value) is bool for value in block["available"].values())
+
+
+def test_status_files_below_the_real_floor_are_not_installed(pih3_client):
+    """The fixture's files are tiny stand-ins, far below ``PI_H3_MIN_BYTES``."""
+    assert h3_pih3_format.PI_H3_MIN_BYTES == 2_100_000_000
+    assert _available(pih3_client) == _all(False)
+
+
+def test_status_a_file_at_the_floor_counts_and_one_byte_short_does_not(pih3_client, monkeypatch):
+    _installed_at_small_floor(pih3_client, monkeypatch)
+    assert _available(pih3_client) == _all(True)
+    (pih3_client.models_dir / PI_V15_FILES["v15_2steps"]).write_bytes(b"x" * (SMALL_FLOOR - 1))
+    assert _available(pih3_client) == {**_all(True), "v15_2steps": False}
+
+
+def test_status_is_judged_per_request(pih3_client, monkeypatch):
+    """A file removed, then installed, while the server runs: the next /status follows."""
+    _installed_at_small_floor(pih3_client, monkeypatch)
+    v15_4 = pih3_client.models_dir / PI_V15_FILES["v15_4steps"]
+    v15_4.unlink()
+    assert _available(pih3_client) == {**_all(True), "v15_4steps": False}
+    v15_4.write_bytes(b"x" * SMALL_FLOOR)
+    assert _available(pih3_client) == _all(True)
+
+
+def test_status_does_not_depend_on_the_active_base_model(pih3_client, monkeypatch):
+    _installed_at_small_floor(pih3_client, monkeypatch)
+    (pih3_client.models_dir / PI_FILES["2steps"]).unlink()
+    expected = {**_all(True), "2steps": False}
+    pm = pih3_client.app_context.pipeline_manager
+    assert pm.active_engine_family == "ltx"  # the fixture starts on LTX 2.3
+    assert _available(pih3_client) == expected
+    _activate(pih3_client, "MiniMaxH3")
+    assert pm.active_engine_family == "h3" and pm.loaded
+    assert _available(pih3_client) == expected
+    assert pih3_client.post("/api/v1/pipeline/unload").status_code == 200
+    assert _available(pih3_client) == expected
+
+
+def test_status_an_asset_the_descriptor_does_not_declare_is_false(pih3_client, monkeypatch):
+    _installed_at_small_floor(pih3_client, monkeypatch)
+    descriptor = pih3_client.app_context.model_registry.base_models["MiniMaxH3"]
+    monkeypatch.delitem(descriptor.assets, h3.PI_H3_ASSETS["v15_2steps"])
+    assert _available(pih3_client) == {**_all(True), "v15_2steps": False}
+
+
+@pytest.mark.parametrize(
+    "error",
+    [ValueError("embedded null byte"), RuntimeError("Symlink loop")],
+    ids=["ValueError", "RuntimeError"],
+)
+def test_status_an_asset_path_that_fails_to_resolve_is_false_not_a_500(pih3_client, monkeypatch, error):
+    """``asset_path`` -> ``Path.resolve`` can raise more than ``KeyError`` (a NUL in
+    the path, a symlink loop): that choice is false and /status stays 200."""
+    _installed_at_small_floor(pih3_client, monkeypatch)
+    registry = pih3_client.app_context.pipeline_manager.model_registry
+    real_asset_path = registry.asset_path
+    broken = {h3.PI_H3_ASSETS["4steps"], h3.PI_H3_ASSETS["v15_4steps"]}
+
+    def asset_path(key, *, base_model=None):
+        if key in broken:
+            raise error
+        return real_asset_path(key, base_model=base_model)
+
+    monkeypatch.setattr(registry, "asset_path", asset_path)
+    r = pih3_client.get("/api/v1/status")
+    assert r.status_code == 200, r.text
+    assert r.json()["pi_h3"]["available"] == {**_all(True), "4steps": False, "v15_4steps": False}
+
+
+def test_status_without_a_model_registry_is_all_false(pih3_client, monkeypatch):
+    _installed_at_small_floor(pih3_client, monkeypatch)
+    assert _available(pih3_client) == _all(True)
+    monkeypatch.setattr(pih3_client.app_context.pipeline_manager, "model_registry", None)
+    assert _available(pih3_client) == _all(False)
+
+
+def test_status_an_h3_descriptor_without_the_assets_is_all_false(three_family_client, monkeypatch):
+    """``three_family_client``'s H3 descriptor declares no pi-H3 asset: files at
+    the usual place do not count (only the descriptor's assets are looked at)."""
+    monkeypatch.setattr(h3_pih3_format, "PI_H3_MIN_BYTES", SMALL_FLOOR)
+    models_dir = three_family_client.app_context.config.models_dir
+    for rel in ALL_PI_FILES.values():
+        (models_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+        (models_dir / rel).write_bytes(b"x" * SMALL_FLOOR)
+    assert _available(three_family_client) == _all(False)
 
 
 # --------------------------------------------------------------------------- #

@@ -17,6 +17,7 @@ from pathlib import Path
 import chain_math
 import h3_chain_math
 import h3_format
+import h3_pih3_format
 from api.errors import (
     end_source_too_short,
     gpu_oom,
@@ -377,6 +378,63 @@ class PipelineManager:
         if self.runner.is_mock:
             return False
         return int(self.low_vram.block_swap_blocks_on_gpu or 8) > 0
+
+    def pi_h3_status_block(self) -> dict:
+        """The top-level ``pi_h3`` block for GET /status: which pi-H3 versions are
+        installed (Docs/MINIMAX_H3_DESIGN.md 裁定 118 ④).
+
+        ``{"available": {choice: bool}}``, always every choice of
+        ``h3_pih3_format.PI_H3_CHOICES``, in its order (``"off"`` is not one).
+        A choice is True when the MiniMax H3 descriptor (engine family ``"h3"``)
+        declares its asset (``services.engines.h3.adapter.PI_H3_ASSETS``,
+        resolved with ``ModelRegistry.asset_path``) and that file is installed
+        (``h3_pih3_format.file_installed``: a file of at least
+        ``PI_H3_MIN_BYTES``, so a partly downloaded one is False).
+
+        Judged PER REQUEST (a few ``stat`` calls per choice), so a version installed or
+        removed while the server runs shows on the next poll. Independent of
+        the base model selected or loaded, and the mock backend judges the same
+        way (its submission check reads the real files too). No model registry,
+        no H3 descriptor, or an asset the descriptor does not declare is False;
+        this never raises.
+
+        NOT part of :meth:`acceleration_status_block`: that block holds the
+        environment's capabilities only, and whether a weight file is present
+        is not one (spec §6.5b; ``vae_mode`` is left out of it likewise). It is
+        a display hint: the authority is still the submission check's 422 (the
+        adapter's ``preflight_request``): ``MODEL_FILE_MISSING`` when the file
+        is absent, and the header comparison's 422 ``MODEL_INCOMPATIBLE`` for a
+        partial file or one that does not fit the transformer.
+        """
+        choices = h3_pih3_format.PI_H3_CHOICES
+        registry = self.model_registry
+        h3_id = None
+        if registry is not None:
+            h3_id = next(
+                (base_id for base_id, d in registry.base_models.items() if d.engine_family == "h3"),
+                None,
+            )
+        if h3_id is None:
+            return {"available": {choice: False for choice in choices}}
+        # Imported here, not at module top: the engine layer imports an adapter
+        # only when its family is asked for (services/engines/__init__.py).
+        from services.engines.h3.adapter import PI_H3_ASSETS
+
+        available: dict[str, bool] = {}
+        for choice in choices:
+            key = PI_H3_ASSETS[choice]
+            try:
+                path = registry.asset_path(key, base_model=h3_id)
+            except Exception:
+                # KeyError (an undeclared asset) is the usual case; anything
+                # else (Path.resolve's RuntimeError on a symlink loop, a
+                # ValueError on an embedded NUL) must not turn /status into a
+                # 500 either.
+                logger.debug("pi-H3 の資産（assets.%s）のパスを解決できませんでした", key, exc_info=True)
+                available[choice] = False
+                continue
+            available[choice] = h3_pih3_format.file_installed(path)
+        return {"available": available}
 
     def _base_model_name(self) -> str:
         """Filename of the transformer weight that would actually load.

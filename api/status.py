@@ -49,6 +49,14 @@ def get_status(context: AppContext = Depends(get_context)) -> dict:
         # frontend reads it to grey out the Toolbox tracking controls and to
         # refuse the tracking right-click.
         "tracking": context.tracking_manager.status_block(),
+        # pi-H3's versions (MiniMax H3), ADDITIVE and its own block in the
+        # ``tracking`` shape: {"available": {"4steps": bool, "2steps": bool,
+        # "v15_4steps": bool, "v15_2steps": bool}}, judged per request from
+        # the files (Docs/MINIMAX_H3_DESIGN.md 裁定 118 ④). NOT in
+        # ``acceleration``: that block holds the environment's capabilities
+        # only, and a weight file's presence is not one (spec §6.5b). See
+        # PipelineManager.pi_h3_status_block.
+        "pi_h3": pm.pi_h3_status_block(),
         "queue": {
             "mode": "single_job_in_memory",
             **context.job_store.counts(),

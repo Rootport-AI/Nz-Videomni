@@ -763,8 +763,13 @@ class GenerateRequest(BaseModel):
     # 【エンジン差】H3 専用の機能で、LTX 2.3／2.5 は "off" 以外を 422
     # FEATURE_UNSUPPORTED で断る（各アダプタの REJECT_TABLE）。
     # 連結スキーマにも同じ形で置く（GenerateChainRequest の同名フィールド）。
-    # GET /status には載せない
-    # （vae_mode と同じ規律——重みの有無は「環境の能力」とは性質が違う）。
+    # 選択ごとに導入されているか（ファイルがあり、大きさが下限
+    # h3_pih3_format.PI_H3_MIN_BYTES 以上か）は、GET /status の最上位の
+    # pi_h3.available に載せる（acceleration には入れない——重みの有無は
+    # 「環境の能力」とは性質が違う。Docs/MINIMAX_H3_DESIGN.md 裁定 118 ④）。
+    # これは表示の目安で、受付の 422（ファイルが無ければ MODEL_FILE_MISSING、
+    # 途中まで・本体と合わないファイルはヘッダーの照合の 422
+    # MODEL_INCOMPATIBLE）が正本である。
     pi_h3: Literal["off", "4steps", "2steps", "v15_4steps", "v15_2steps"] = "off"
 
     # sol_vae: MiniMax H3 の高速化 Sol-H3-VAE（動画VAE の復号器を 24 層に
@@ -783,7 +788,7 @@ class GenerateRequest(BaseModel):
     # true のジョブだけに入る（"on"＝Sol で復号した）。
     # 【エンジン差】H3 専用の機能で、LTX 2.3／2.5 は true を 422
     # FEATURE_UNSUPPORTED で断る（各アダプタの REJECT_TABLE）。
-    # 連結スキーマにも同じ形で置く。GET /status には載せない（pi_h3 と同じ規律）。
+    # 連結スキーマにも同じ形で置く。GET /status には載せない（vae_mode と同じ規律）。
     sol_vae: bool = False
 
     # spark_h3: MiniMax H3 の高速化 Spark-H3（本体の注意の計算を間引く疎な注意。

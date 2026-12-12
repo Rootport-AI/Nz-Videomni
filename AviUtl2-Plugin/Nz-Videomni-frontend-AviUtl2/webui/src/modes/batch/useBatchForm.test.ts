@@ -2226,6 +2226,10 @@ describe("useBatchForm", () => {
         expect((await startI2v({ ...ACCELERATION_DEFAULTS, piH3: "2steps" })).pi_h3).toBe("2steps");
       });
 
+      it("pi-H3 v1.5 (ruling 118): the row body carries the v1.5 value verbatim", async () => {
+        expect((await startI2v({ ...ACCELERATION_DEFAULTS, piH3: "v15_2steps" })).pi_h3).toBe("v15_2steps");
+      });
+
       it("mp4 metadata OFF alone: the row body carries embed_mp4_metadata: false (the old OR-list missed it)", async () => {
         expect((await startI2v({ ...ACCELERATION_DEFAULTS, embedMp4Metadata: false })).embed_mp4_metadata).toBe(false);
       });

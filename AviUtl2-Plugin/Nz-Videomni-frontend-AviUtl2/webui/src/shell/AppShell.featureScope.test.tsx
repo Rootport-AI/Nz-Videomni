@@ -747,8 +747,26 @@ describe("AppShell — base-model feature scope", () => {
     // The leftover 4steps was written back to off on LTX, and stays off on H3.
     expect(within(fastVaeRow()!).getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true");
     expect(piH3Note()).toBeNull();
-    await user.click(within(fastVaeRow()!).getByRole("button", { name: "pi-H3_4s" }));
+    // Ruling 118 ⑥: all six buttons on H3; the fixture server reports every
+    // version installed, so none is greyed out and there is no not-installed line.
+    const buttons = within(fastVaeRow()!).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      "Off",
+      "Sol",
+      "pi-H3(v1) 4s",
+      "pi-H3(v1) 2s",
+      "pi-H3(v1.5) 4s",
+      "pi-H3(v1.5) 2s",
+    ]);
+    await waitFor(() => {
+      for (const button of buttons) expect(button).toBeEnabled();
+    });
+    expect(screen.queryByText(/^Greyed-out versions are not installed\./)).toBeNull();
+    await user.click(within(fastVaeRow()!).getByRole("button", { name: "pi-H3(v1) 4s" }));
     await waitFor(() => expect(piH3Note()).toBeInTheDocument());
+    await user.click(within(fastVaeRow()!).getByRole("button", { name: "pi-H3(v1.5) 4s" }));
+    await waitFor(() => expect(readStoredAcceleration().piH3).toBe("v15_4steps"));
+    expect(piH3Note()).toBeInTheDocument();
   });
 
   it("writes a leftover pi-H3 choice back to off on LTX 2.3", async () => {
@@ -756,6 +774,15 @@ describe("AppShell — base-model feature scope", () => {
     expect(readStoredAcceleration().piH3).toBe("2steps");
     const { select } = await renderApp(AS_LTX25);
     // LTX 2.3 is the active base model (it publishes `pi_h3`).
+    expect(select.value).toBe("LTX23");
+
+    await waitFor(() => expect(readStoredAcceleration().piH3).toBe("off"));
+  });
+
+  it("writes a leftover pi-H3 v1.5 choice back to off on LTX 2.3 (ruling 118)", async () => {
+    window.localStorage.setItem(ACCELERATION_STORAGE_KEY, JSON.stringify({ piH3: "v15_2steps" }));
+    expect(readStoredAcceleration().piH3).toBe("v15_2steps");
+    const { select } = await renderApp(AS_LTX25);
     expect(select.value).toBe("LTX23");
 
     await waitFor(() => expect(readStoredAcceleration().piH3).toBe("off"));

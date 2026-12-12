@@ -626,6 +626,30 @@ describe("useAccelerationSettings", () => {
     });
   });
 
+  // Ruling 118: the two v1.5 choices go through the same setter and survive a
+  // remount the same way.
+  it("setFastVae (a v1.5 choice) updates state, writes through, and survives a remount", async () => {
+    const { result, unmount } = renderHook(() => useAccelerationSettings());
+    act(() => result.current.setFastVae("v15_4steps"));
+    expect(result.current.acceleration.piH3).toBe("v15_4steps");
+    expect(result.current.acceleration.solVae).toBe(false);
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem(ACCELERATION_STORAGE_KEY)!).piH3).toBe("v15_4steps");
+    });
+    unmount();
+
+    const { result: result2 } = renderHook(() => useAccelerationSettings());
+    expect(result2.current.acceleration.piH3).toBe("v15_4steps");
+
+    act(() => result2.current.setFastVae("sol"));
+    act(() => result2.current.setFastVae("v15_2steps"));
+    expect(result2.current.acceleration.piH3).toBe("v15_2steps");
+    expect(result2.current.acceleration.solVae).toBe(false);
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem(ACCELERATION_STORAGE_KEY)!).piH3).toBe("v15_2steps");
+    });
+  });
+
   it("setFastVae(\"sol\") turns pi-H3 off and Sol on, persisted across a remount", async () => {
     const { result, unmount } = renderHook(() => useAccelerationSettings());
     act(() => result.current.setFastVae("4steps"));
@@ -671,6 +695,13 @@ describe("useAccelerationSettings", () => {
   it("resetToServerDefaults([\"piH3\"]) writes pi-H3 back to off and persists it", async () => {
     const { result } = renderHook(() => useAccelerationSettings());
     act(() => result.current.setFastVae("2steps"));
+    act(() => result.current.resetToServerDefaults(["piH3"]));
+    expect(result.current.acceleration.piH3).toBe("off");
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem(ACCELERATION_STORAGE_KEY)!).piH3).toBe("off");
+    });
+    // A v1.5 choice is written back the same way (the LTX feature-scope reset).
+    act(() => result.current.setFastVae("v15_2steps"));
     act(() => result.current.resetToServerDefaults(["piH3"]));
     expect(result.current.acceleration.piH3).toBe("off");
     await waitFor(() => {

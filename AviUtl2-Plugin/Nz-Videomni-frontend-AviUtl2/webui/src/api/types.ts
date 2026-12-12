@@ -338,13 +338,16 @@ export interface GenerateRequest {
    * exclusively by `shell/accelerationSettings.ts`'s
    * `accelerationRequestFields` and spread in — omitted entirely while the
    * server default (`"off"`) is selected, so this key only ever appears as
-   * `"4steps"` / `"2steps"`. While it rides along, the three sampling values
+   * `"4steps"` / `"2steps"` (pi-H3 v1.0) or `"v15_4steps"` / `"v15_2steps"`
+   * (pi-H3 v1.5, ruling 118 ①). While it rides along, the three sampling values
    * are omitted (`modes/single/samplingValues.ts`'s `samplingRequestFields`)
    * and the server fills them with the choice's (`constraints.pi_h3`); an
-   * explicit different value is a 422. LTX 2.3 / 2.5 publish `pi_h3` in
+   * explicit different value is a 422, and so is a choice whose file is not
+   * installed (`MODEL_FILE_MISSING` when the file is absent; the header
+   * check's 422 for a partial file below the size floor). LTX 2.3 / 2.5 publish `pi_h3` in
    * `unsupported_features` and 422 any other value than `"off"`. Mirrored on
    * {@link GenerateChainRequest}. */
-  pi_h3?: "off" | "4steps" | "2steps";
+  pi_h3?: "off" | "4steps" | "2steps" | "v15_4steps" | "v15_2steps";
   /** Acceleration (2026-11-24): Sol-H3-VAE — MiniMax H3 only. Decodes with
    * the lightweight distilled video decoder (the step count and shifts are
    * untouched; the pixels differ slightly). Built exclusively by
@@ -649,9 +652,9 @@ export interface GenerateChainRequest {
    * `false`" rule. */
   vram16_mode?: boolean;
   /** pi-H3 (ruling 107): mirrors {@link GenerateRequest.pi_h3} — same single
-   * builder, same "never sent as `"off"`" rule; one choice covers every clip
-   * (Chained, V2V, Retake). */
-  pi_h3?: "off" | "4steps" | "2steps";
+   * builder, same "never sent as `"off"`" rule, same five values (v1.5 since
+   * ruling 118); one choice covers every clip (Chained, V2V, Retake). */
+  pi_h3?: "off" | "4steps" | "2steps" | "v15_4steps" | "v15_2steps";
   /** Sol-H3-VAE (2026-11-24): mirrors {@link GenerateRequest.sol_vae} — same
    * single builder, same "sent only as `true`" rule; it covers the chain's one
    * decode (Chained, V2V, Retake). */
@@ -1086,6 +1089,21 @@ export interface StatusResponse {
   tracking?: {
     available: boolean;
     reason?: string;
+  };
+  /** Optional (defensive): whether each pi-H3 choice's file is installed
+   * (ruling 118 ④) — `{available: {"4steps": bool, "2steps": bool,
+   * "v15_4steps": bool, "v15_2steps": bool}}`, `true` when the file exists and
+   * meets the size floor. A TOP-LEVEL block in the `tracking` shape, NOT inside
+   * {@link StatusResponse.acceleration} (that block carries only the
+   * environment's capabilities), and on `/status` rather than `GET /models`
+   * because this poll repeats every 10 seconds, so an install while the app is
+   * open reaches the panel on its own. Judged on every request, whichever base
+   * model is loaded. Absent from every older backend; every field is treated as
+   * optional, and "missing" means "unknown", never "not installed" —
+   * `shell/accelerationSettings.ts`'s `piH3ChoiceUnavailable` is the single
+   * reader. */
+  pi_h3?: {
+    available?: Partial<Record<"4steps" | "2steps" | "v15_4steps" | "v15_2steps", boolean>>;
   };
 }
 
@@ -1623,11 +1641,17 @@ export interface BaseModelConstraints {
   } | null;
   /** Ruling 107 (2026-11-23): the sampling values each pi-H3 choice runs with
    * (`{"4steps": {num_inference_steps: 4, shift_video: 12, shift_audio: 3},
-   * "2steps": {…}}`). Present only for an engine that runs pi-H3 (MiniMax H3);
+   * "2steps": {…}, "v15_4steps": {…}, "v15_2steps": {…}}` — the two v1.5
+   * entries since ruling 118, 4/12/3 and 2/12/3 like v1.0's). Present only for
+   * an engine that runs pi-H3 (MiniMax H3);
    * absent/`null` = no pi-H3 (LTX, or a backend that predates the key). The
    * screens show these numbers on the locked sliders and hold none of their
-   * own (`shell/generationConstraints.ts` flattens it). */
-  pi_h3?: Partial<Record<"4steps" | "2steps", PiH3SamplingConstraint>> | null;
+   * own (`shell/generationConstraints.ts` flattens it). Every choice is
+   * published whether or not its file is installed — that is `GET /status`'s
+   * {@link StatusResponse.pi_h3}. */
+  pi_h3?: Partial<
+    Record<"4steps" | "2steps" | "v15_4steps" | "v15_2steps", PiH3SamplingConstraint>
+  > | null;
 }
 
 /** One `BaseModelConstraints.pi_h3` entry: the three sampling values a pi-H3

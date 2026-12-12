@@ -317,6 +317,8 @@ describe("useGenerationForm — pi-H3 (ruling 107)", () => {
     pi_h3: {
       "4steps": { num_inference_steps: 4, shift_video: 12, shift_audio: 3 },
       "2steps": { num_inference_steps: 2, shift_video: 12, shift_audio: 3 },
+      v15_4steps: { num_inference_steps: 4, shift_video: 12, shift_audio: 3 },
+      v15_2steps: { num_inference_steps: 2, shift_video: 12, shift_audio: 3 },
     },
   });
 
@@ -339,6 +341,12 @@ describe("useGenerationForm — pi-H3 (ruling 107)", () => {
     expect(result.current.fixedSampling).toBeNull();
     rerender({ acceleration: { ...ACCELERATION_DEFAULTS, piH3: "2steps" } });
     expect(result.current.fixedSampling).toEqual({ numInferenceSteps: 2, shiftVideo: 12, shiftAudio: 3 });
+    // Ruling 118: the v1.5 choices lock the sliders at their own served values.
+    rerender({ acceleration: { ...ACCELERATION_DEFAULTS, piH3: "v15_4steps" } });
+    expect(result.current.fixedSampling).toEqual({ numInferenceSteps: 4, shiftVideo: 12, shiftAudio: 3 });
+    const body = result.current.toGenerateRequest() as unknown as Record<string, unknown>;
+    expect(body.pi_h3).toBe("v15_4steps");
+    expect(body).not.toHaveProperty("num_inference_steps");
   });
 
   it("turning it off lands the step count and shifts on the defaults, leaving the A2V Strength alone", () => {
@@ -359,7 +367,7 @@ describe("useGenerationForm — pi-H3 (ruling 107)", () => {
 
   // Sol-H3-VAE (2026-11-24): Sol keeps `piH3` at off, so the pi-H3 lock never
   // engages for it — no change to the lock's code was needed.
-  it("switching pi-H3_4s -> Sol unlocks the sliders at the defaults, and they move and ride along", () => {
+  it("switching pi-H3(v1) 4s -> Sol unlocks the sliders at the defaults, and they move and ride along", () => {
     // Mounted on 4s (the first render never resets), with an off-default value
     // held under the lock: only the 4s -> Sol switch itself can bring it back.
     const { result, rerender } = renderPi({ ...ACCELERATION_DEFAULTS, ...fastVaeSettings("4steps") });

@@ -111,8 +111,9 @@ export interface GenerationConstraints {
    * the server publishes no `pi_h3` block (LTX, fallback). Verbatim from the
    * server — the WebUI holds no number of its own. Read through
    * `modes/single/samplingValues.ts`'s `piH3FixedSampling`. A choice the
-   * server does not publish is simply absent. */
-  piH3: Partial<Record<"4steps" | "2steps", SamplingValues>> | null;
+   * server does not publish is simply absent. Four choices since ruling 118
+   * (v1.0's `4steps` / `2steps`, v1.5's `v15_4steps` / `v15_2steps`). */
+  piH3: Partial<Record<"4steps" | "2steps" | "v15_4steps" | "v15_2steps", SamplingValues>> | null;
 }
 
 /** What the WebUI uses while the server publishes no `constraints` — the LTX
@@ -212,10 +213,10 @@ function flattenChain(raw: NonNullable<BaseModelConstraints["chain"]>): NonNulla
 }
 
 /** `constraints.pi_h3` in the form's vocabulary (see
- * {@link GenerationConstraints.piH3}). */
+ * {@link GenerationConstraints.piH3}), all four choices (ruling 118). */
 function flattenPiH3(raw: NonNullable<BaseModelConstraints["pi_h3"]>): GenerationConstraints["piH3"] {
-  const out: Partial<Record<"4steps" | "2steps", SamplingValues>> = {};
-  for (const choice of ["4steps", "2steps"] as const) {
+  const out: Partial<Record<"4steps" | "2steps" | "v15_4steps" | "v15_2steps", SamplingValues>> = {};
+  for (const choice of ["4steps", "2steps", "v15_4steps", "v15_2steps"] as const) {
     const entry = raw[choice];
     if (entry) {
       out[choice] = {

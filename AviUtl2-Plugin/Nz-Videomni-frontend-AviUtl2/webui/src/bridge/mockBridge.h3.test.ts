@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BaseModelBlock, ModelsResponse } from "../api/types";
+import type { BaseModelBlock, ModelsResponse, StatusResponse } from "../api/types";
 import { createMockBridge, createMockFs } from "./mockBridge";
 import type { MockBridgeOptions } from "./mockBridge";
 
@@ -354,10 +354,15 @@ describe("mockBridge — MiniMax H3", () => {
   // Ruling 107 (2026-11-23): pi-H3.
   it("publishes constraints.pi_h3 for MiniMax H3 only, and `pi_h3` in both LTX engines' unsupported_features", async () => {
     const blocks = await listModels(createMockBridge({ delayMs: 0 }));
-    expect(blocks.find((b) => b.id === "MiniMaxH3")?.constraints?.pi_h3).toEqual({
+    // Ruling 118: four choices — v1.0's two, then v1.5's two (the same values).
+    const piH3 = blocks.find((b) => b.id === "MiniMaxH3")?.constraints?.pi_h3;
+    expect(piH3).toEqual({
       "4steps": { num_inference_steps: 4, shift_video: 12, shift_audio: 3 },
       "2steps": { num_inference_steps: 2, shift_video: 12, shift_audio: 3 },
+      v15_4steps: { num_inference_steps: 4, shift_video: 12, shift_audio: 3 },
+      v15_2steps: { num_inference_steps: 2, shift_video: 12, shift_audio: 3 },
     });
+    expect(Object.keys(piH3 ?? {})).toEqual(["4steps", "2steps", "v15_4steps", "v15_2steps"]);
     expect(blocksFeature(blocks, "MiniMaxH3")).not.toContain("pi_h3");
     for (const id of ["LTX23", "LTX25"]) {
       expect(blocks.find((b) => b.id === id)?.constraints?.pi_h3).toBeUndefined();
@@ -389,6 +394,51 @@ describe("mockBridge — MiniMax H3", () => {
     expect(mismatch.status).toBe(422);
     expect((mismatch.body as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
     expect((await generate(bridge, { ...BODY, pi_h3: "4steps", num_inference_steps: 4 })).status).toBe(202);
+  });
+
+  // Ruling 118: the two v1.5 choices, judged against their own served values.
+  it("accepts v15_4steps / v15_2steps on MiniMax H3 and refuses an explicit sampling value that differs", async () => {
+    const bridge = createMockBridge({ delayMs: 0 });
+    expect((await load(bridge, "MiniMaxH3")).status).toBe(200);
+    const mismatch = await generate(bridge, { ...BODY, pi_h3: "v15_2steps", num_inference_steps: 4 });
+    expect(mismatch.status).toBe(422);
+    const error = (mismatch.body as { error: { code: string; detail: Array<{ msg: string }> } }).error;
+    expect(error.code).toBe("VALIDATION_ERROR");
+    expect(error.detail[0]!.msg).toContain('pi_h3="v15_2steps"');
+    expect(error.detail[0]!.msg).toContain("num_inference_steps=2");
+    // Omitted sampling values (what the WebUI sends) pass, and so do matching ones.
+    expect((await generate(bridge, { ...BODY, pi_h3: "v15_4steps" })).status).toBe(202);
+  });
+
+  it("accepts a v1.5 choice on a MiniMax H3 chain, and refuses it together with sol_vae", async () => {
+    const bridge = createMockBridge({ delayMs: 0 });
+    expect((await load(bridge, "MiniMaxH3")).status).toBe(200);
+    const pair = await chain(bridge, { pi_h3: "v15_4steps", sol_vae: true });
+    expect(pair.status).toBe(422);
+    const error = (pair.body as { error: { code: string; detail: Array<{ msg: string }> } }).error;
+    expect(error.detail[0]!.msg).toContain('pi_h3="v15_4steps" と sol_vae=true は同時に指定できません。');
+    expect((await chain(bridge, { pi_h3: "v15_4steps" })).status).toBe(202);
+  });
+
+  it("refuses a v1.5 choice on LTX with 422 FEATURE_UNSUPPORTED, like v1.0", async () => {
+    const bridge = createMockBridge({ delayMs: 0 });
+    const single = await generate(bridge, { ...BODY, num_frames: 121, width: 1280, height: 704, pi_h3: "v15_4steps" });
+    expect(single.status).toBe(422);
+    expect((single.body as { error: { code: string } }).error.code).toBe("FEATURE_UNSUPPORTED");
+    const chained = await chain(bridge, { pi_h3: "v15_2steps" }, [{ num_frames: 121 }]);
+    expect(chained.status).toBe(422);
+    expect((chained.body as { error: { code: string } }).error.code).toBe("FEATURE_UNSUPPORTED");
+  });
+
+  it("GET /status publishes the top-level pi_h3 block with all four choices installed", async () => {
+    const bridge = createMockBridge({ delayMs: 0 });
+    const res = await bridge.request("backend.request", { method: "GET", path: "/api/v1/status" });
+    const body = res.body as StatusResponse;
+    expect(body.pi_h3).toEqual({
+      available: { "4steps": true, "2steps": true, v15_4steps: true, v15_2steps: true },
+    });
+    // Not inside the acceleration block (that carries only the environment's capabilities).
+    expect(body.acceleration).not.toHaveProperty("pi_h3");
   });
 
   // 2026-11-24: Sol-H3-VAE.

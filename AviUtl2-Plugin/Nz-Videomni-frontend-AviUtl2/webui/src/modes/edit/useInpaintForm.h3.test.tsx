@@ -329,7 +329,21 @@ describe("useInpaintForm（H3）— pi-H3（裁定 107）", () => {
     pi_h3: {
       "4steps": { num_inference_steps: 4, shift_video: 12, shift_audio: 3 },
       "2steps": { num_inference_steps: 2, shift_video: 12, shift_audio: 3 },
+      v15_4steps: { num_inference_steps: 4, shift_video: 12, shift_audio: 3 },
+      v15_2steps: { num_inference_steps: 2, shift_video: 12, shift_audio: 3 },
     },
+  });
+
+  it("v1.5 の選択（裁定 118）も、値をそのまま送り、サンプリングの 3 項目は送らない", async () => {
+    seedBothSlots();
+    const { result } = renderForm("a cat", { acceleration: { ...ACCELERATION_DEFAULTS, piH3: "v15_4steps" } }, H3_PI);
+    await waitFor(() => expect(result.current.isValid).toBe(true));
+    const body = result.current.buildRequest("mask-1");
+    expect(body.pi_h3).toBe("v15_4steps");
+    expect(body).not.toHaveProperty("num_inference_steps");
+    expect(body).not.toHaveProperty("shift_video");
+    expect(body).not.toHaveProperty("shift_audio");
+    expect(result.current.fixedSampling).toEqual({ numInferenceSteps: 4, shiftVideo: 12, shiftAudio: 3 });
   });
 
   it("有効なら pi_h3 を送り、サンプリングの 3 項目は送らない", async () => {

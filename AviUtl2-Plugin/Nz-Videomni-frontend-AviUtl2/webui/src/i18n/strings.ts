@@ -2678,16 +2678,30 @@ export const en = {
     /** Acceleration (2026-11-24): "Fast VAE" — MiniMax H3 only, pi-H3
      * (ruling 107) and Sol-H3-VAE on one row. The row is HIDDEN on the engines
      * that publish `pi_h3` / `sol_vae` in `unsupported_features` (LTX 2.3 /
-     * 2.5). The row name and the four button labels are the owner's and stay
-     * the same in both languages. */
+     * 2.5). The row name and the six button labels are the owner's and stay
+     * the same in both languages; since ruling 118 ⑥ they sit in three rows:
+     * "Off" "Sol" / "pi-H3(v1) 4s" "pi-H3(v1) 2s" / "pi-H3(v1.5) 4s"
+     * "pi-H3(v1.5) 2s". */
     accelFastVaeLabel: "Fast VAE",
     accelFastVaeOff: "Off",
-    accelFastVaePiH3FourSteps: "pi-H3_4s",
-    accelFastVaePiH3TwoSteps: "pi-H3_2s",
+    accelFastVaePiH3FourSteps: "pi-H3(v1) 4s",
+    accelFastVaePiH3TwoSteps: "pi-H3(v1) 2s",
+    accelFastVaePiH3V15FourSteps: "pi-H3(v1.5) 4s",
+    accelFastVaePiH3V15TwoSteps: "pi-H3(v1.5) 2s",
     accelFastVaeSol: "Sol",
-    /** The plain note under the buttons, per choice (none for Off). */
-    accelFastVaePiH3FourStepsNote: "pi-H3 4steps model.",
-    accelFastVaePiH3TwoStepsNote: "pi-H3 2steps model.",
+    /** Tooltip on a pi-H3 button while `GET /status` explicitly reports that
+     * version's file as not installed (never shown while it is unknown). */
+    accelFastVaePiH3UnavailableTooltip: "This pi-H3 version is not installed.",
+    /** The one line under the buttons while any pi-H3 button is greyed out
+     * (ruling 118 ⑥ — the reason does not rely on the hover). The owner's
+     * wording. */
+    accelFastVaePiH3NotInstalledNote: "Greyed-out versions are not installed. Add them with install-MiniMaxH3-pi-H3.bat.",
+    /** The plain note under the buttons, per choice (none for Off). The
+     * owner's wording; the v1.0 notes name their version since ruling 118 ⑥. */
+    accelFastVaePiH3FourStepsNote: "pi-H3 v1.0 4steps model.",
+    accelFastVaePiH3TwoStepsNote: "pi-H3 v1.0 2steps model.",
+    accelFastVaePiH3V15FourStepsNote: "pi-H3 v1.5 4steps model.",
+    accelFastVaePiH3V15TwoStepsNote: "pi-H3 v1.5 2steps model.",
     accelFastVaeSolNote:
       "A lightweight decoder (Sol-H3-VAE) speeds up generation. Output quality may be slightly reduced. When Sol cannot be used (e.g. the video is too long), the standard VAE is used instead.",
     /** Ends the note paragraph in red bold while a pi-H3 choice is selected
@@ -4344,11 +4358,17 @@ export const ja: Strings = {
     accelVram16Note: "MiniMax H3 専用。ノイズ除去の計算を分割して VRAM 16GB に収めます。精度は変えません。",
     accelFastVaeLabel: "Fast VAE",
     accelFastVaeOff: "Off",
-    accelFastVaePiH3FourSteps: "pi-H3_4s",
-    accelFastVaePiH3TwoSteps: "pi-H3_2s",
+    accelFastVaePiH3FourSteps: "pi-H3(v1) 4s",
+    accelFastVaePiH3TwoSteps: "pi-H3(v1) 2s",
+    accelFastVaePiH3V15FourSteps: "pi-H3(v1.5) 4s",
+    accelFastVaePiH3V15TwoSteps: "pi-H3(v1.5) 2s",
     accelFastVaeSol: "Sol",
-    accelFastVaePiH3FourStepsNote: "pi-H3 の 4 ステップ版で生成します。",
-    accelFastVaePiH3TwoStepsNote: "pi-H3 の 2 ステップ版で生成します。",
+    accelFastVaePiH3UnavailableTooltip: "この版の pi-H3 は導入されていません。",
+    accelFastVaePiH3NotInstalledNote: "灰色の版は導入されていません。install-MiniMaxH3-pi-H3.bat で追加できます。",
+    accelFastVaePiH3FourStepsNote: "pi-H3 v1.0 の 4 ステップ版で生成します。",
+    accelFastVaePiH3TwoStepsNote: "pi-H3 v1.0 の 2 ステップ版で生成します。",
+    accelFastVaePiH3V15FourStepsNote: "pi-H3 v1.5 の 4 ステップ版で生成します。",
+    accelFastVaePiH3V15TwoStepsNote: "pi-H3 v1.5 の 2 ステップ版で生成します。",
     accelFastVaeSolNote:
       "軽量化した復元処理（Sol-H3-VAE）で生成を高速化します。出力品質がわずかに低下する可能性があります。Solを使えない場合（動画が長すぎる等）には、代わりに通常のVAEが使われます。",
     accelPiH3Note: "pi-H3はTurbo LoRAやTurboモデルとの併用は非推奨です。",

@@ -104,7 +104,9 @@
  *    the name. Since §1-106 the chain request carries it too (H3 chains).
  *  - `piH3` — REAL (2026-11-23, backend ruling 107 / MINIMAX_H3_DESIGN §6.7).
  *    MiniMax H3's distilled few-step sampling + DWD decode: `"off"` (the
- *    server default) / `"4steps"` / `"2steps"`. It changes the output (a
+ *    server default) / `"4steps"` / `"2steps"` (pi-H3 v1.0) /
+ *    `"v15_4steps"` / `"v15_2steps"` (pi-H3 v1.5, ruling 118 ①, side by side
+ *    with v1.0). It changes the output (a
  *    different sampler and decoder), so — like PrunaVAED — it is opt-in and
  *    the key rides along only while it is not `"off"`. While on, the server
  *    fills the step count and both shifts with the choice's values (served as
@@ -112,13 +114,20 @@
  *    three values (`samplingRequestFields`). The scope points the
  *    `vram16Mode` way: LTX 2.3 / 2.5 publish `pi_h3` in
  *    `unsupported_features`, and `AppShell` hides the row and writes a
- *    leftover choice back to `"off"`.
+ *    leftover choice back to `"off"`. Whether each choice's file is installed
+ *    is published per choice by `GET /status`'s TOP-LEVEL `pi_h3.available`
+ *    (ruling 118 ④, three-valued like Sage — {@link piH3ChoiceUnavailable}):
+ *    the panel greys an explicitly missing one out, but never rewrites the
+ *    stored choice — a job sent with it is the server's 422
+ *    (`MODEL_FILE_MISSING` when the file is absent; the header check's 422
+ *    for a partial file below the size floor, which passes the server's
+ *    file-exists check) (ruling 118 ⑥).
  *  - `solVae` — REAL (2026-11-24, Sol-H3-VAE). MiniMax H3's lightweight
  *    distilled video decoder: only the decode is swapped (the step count and
  *    the shifts are untouched), and the pixels differ slightly from the
  *    standard decoder's. Sent as `sol_vae`; the server default is `false`, so
  *    the key rides along only while it is ON (the `keep_resident` direction).
- *    It shares ONE Settings row ("Fast VAE") with `piH3`: the row's four
+ *    It shares ONE Settings row ("Fast VAE") with `piH3`: the row's six
  *    buttons are written by the single {@link fastVaeSettings} rule, so the
  *    two are never on together (the server 422s that pair), and
  *    {@link readStoredAcceleration} folds a stored pair back the same way.
@@ -181,12 +190,14 @@ export type AttentionBackend = "sdpa" | "sage";
 export type VaeMode = "default" | "prune_vaed";
 
 /** Which pi-H3 choice a MiniMax H3 job runs with. Mirrors the backend's
- * `api/models.py` `pi_h3` literal as of 2026-11-23 (ruling 107) — if the
- * backend's set of values ever changes, update both sides together. */
-export type PiH3Mode = "off" | "4steps" | "2steps";
+ * `api/models.py` `pi_h3` literal as of 2026-12-12 (ruling 107, widened by
+ * ruling 118 ①: `"4steps"` / `"2steps"` are pi-H3 v1.0 and keep their meaning,
+ * `"v15_4steps"` / `"v15_2steps"` are v1.5) — if the backend's set of values
+ * ever changes, update both sides together. */
+export type PiH3Mode = "off" | "4steps" | "2steps" | "v15_4steps" | "v15_2steps";
 
 /** The Settings panel's "Fast VAE" row: one choice over the two stored fields
- * `piH3` and `solVae` (2026-11-24). `"sol"` is Sol-H3-VAE; the other three are
+ * `piH3` and `solVae` (2026-11-24). `"sol"` is Sol-H3-VAE; the other five are
  * the pi-H3 choices verbatim. Not an API value — {@link fastVaeSettings} maps
  * it onto the two fields, {@link fastVaeChoice} maps them back. */
 export type FastVaeChoice = PiH3Mode | "sol";
@@ -237,11 +248,14 @@ export interface AccelerationSettings {
    * `unsupported_features`, so the row is hidden there. */
   vram16Mode: boolean;
   /** REAL (2026-11-23, ruling 107): pi-H3 — MiniMax H3 only. `"4steps"` /
-   * `"2steps"` run the distilled few-step sampler and the DWD decode; the step
+   * `"2steps"` (v1.0) and `"v15_4steps"` / `"v15_2steps"` (v1.5, ruling 118)
+   * run the distilled few-step sampler and the DWD decode; the step
    * count and both shifts then come from the server (`constraints.pi_h3`), so
    * the sliders are locked and those three values are not sent. Sent as
    * `pi_h3` — but only while not `"off"` (the server default). LTX 2.3 / 2.5
-   * publish the name in `unsupported_features`, so the row is hidden there. */
+   * publish the name in `unsupported_features`, so the row is hidden there.
+   * A choice whose file `GET /status` reports missing is greyed out in the
+   * row but kept as stored (ruling 118 ⑥). */
   piH3: PiH3Mode;
   /** REAL (2026-11-24): Sol-H3-VAE — MiniMax H3 only. Swaps the video decoder
    * for the lightweight distilled one (the pixels differ slightly). Sent as
@@ -653,7 +667,16 @@ export function readStoredAcceleration(): StoredAcceleration {
     const rec = parsed as Record<string, unknown>;
     const backend = rec.attentionBackend;
     const vaeMode = rec.vaeMode;
-    const piH3: PiH3Mode = rec.piH3 === "off" || rec.piH3 === "4steps" || rec.piH3 === "2steps" ? rec.piH3 : PI_H3_DEFAULT;
+    // Ruling 118: the two v1.5 values join the whitelist; "4steps" / "2steps"
+    // (v1.0, saved before ruling 118) read back unchanged.
+    const piH3: PiH3Mode =
+      rec.piH3 === "off" ||
+      rec.piH3 === "4steps" ||
+      rec.piH3 === "2steps" ||
+      rec.piH3 === "v15_4steps" ||
+      rec.piH3 === "v15_2steps"
+        ? rec.piH3
+        : PI_H3_DEFAULT;
     // The "Fast VAE" row never stores a pi-H3 choice and Sol together
     // (`fastVaeSettings`); a stored pair anyway keeps the pi-H3 choice and
     // turns Sol off, so the request never carries the pair the server 422s.
@@ -743,6 +766,25 @@ export function sageAvailability(status: StatusResponse | null | undefined): boo
 export function sparkH3Availability(status: StatusResponse | null | undefined): boolean | null {
   const available = status?.acceleration?.spark_h3_available;
   return typeof available === "boolean" ? available : null;
+}
+
+/** Whether `GET /status` EXPLICITLY reports a pi-H3 choice's file as not
+ * installed (ruling 118 ④・⑥), read off the TOP-LEVEL `pi_h3.available` block —
+ * not `acceleration`, which carries only the environment's capabilities
+ * (backend spec §6.5b). `true` ONLY on an explicit `false`: a missing block
+ * (no status yet, offline, a server older than ruling 118), a missing key or a
+ * non-boolean value is "unknown" and leaves the button usable — the same
+ * three-valued rule as {@link sageAvailability} and {@link sparkH3Availability},
+ * folded to the one question the panel asks ("grey it out?"). Greying out is a
+ * courtesy, not the gate: the stored choice is never rewritten, and the
+ * server's 422 at submission stays the authority (`MODEL_FILE_MISSING` when
+ * the file is absent; the header check's 422 for a partial file below the
+ * size floor, which `/status` already reports `false`). */
+export function piH3ChoiceUnavailable(
+  status: StatusResponse | null | undefined,
+  choice: Exclude<PiH3Mode, "off">,
+): boolean {
+  return status?.pi_h3?.available?.[choice] === false;
 }
 
 /** Whether the server is running with block-swap prefetch available, read off
@@ -993,8 +1035,13 @@ export function accelerationRequestFields(
     out.vram16_mode = acceleration.vram16Mode;
   }
   // Ruling 107 (2026-11-23): pi-H3. The server default is `"off"`, so the key
-  // only ever appears as `"4steps"` / `"2steps"` (the `vae_mode` direction).
-  // INDEPENDENT — no capability flag, no dependency on any other row. The
+  // only ever appears as `"4steps"` / `"2steps"` / `"v15_4steps"` /
+  // `"v15_2steps"` (the `vae_mode` direction; v1.5 since ruling 118).
+  // INDEPENDENT of every other row, and NOT gated on `/status`'s
+  // `pi_h3.available`: a stored choice whose file is missing or partial still
+  // rides along and the server answers 422 (`MODEL_FILE_MISSING` when the file
+  // is absent, the header check's 422 for a partial, too-small file; ruling
+  // 118 ⑥ — the panel only greys the button). The
   // scope half is `AppShell`'s, as for `vram16_mode` above: LTX publishes the
   // name, the row is hidden and the stored choice is written back to `"off"`.
   // While on, the three sampling values are dropped by `samplingRequestFields`

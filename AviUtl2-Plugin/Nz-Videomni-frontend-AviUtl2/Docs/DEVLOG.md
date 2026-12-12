@@ -7792,3 +7792,92 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - `scripts\build.ps1 -Config Release -RunTests` で作り直しました。ネイティブの試験（doctest）は 402 件が合格、0 件が失敗、7 件がスキップで、assertions は 2,090/2,090 でした。
 - 配布用の写し `AviUtl2-Plugin/NzVideomni.aux2` は 1,701,888 バイト、SHA-256 `4C36E6F308CDEDB819A97FA497E5A02EC2A802C0F1919B29AAB3ADC23318779D` です（更新前は 1,701,888 バイト、`EDEA3441461F8C53E31FCE43F8D0A51E302F35335B2D08B484E15B2EEF26DF4D`）。コミット `8bae1386` に含めました。
 - オーナーの実機での再確認（約 2 分）は未了です。オーナーが不在で、オーナーの承認を得て、コミットと文書を先に進めました。確認の項目の正本はバックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 の 1-309 で、§194 の分を含む確認の結果は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §249 です。（その後、2026-12-11 に合格しました。記録簿 §249.6、完了の記録はバックエンドの [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 1-309）
+
+## 196. Settings の「Fast VAE」の行に pi-H3 v1.5 の 2 つを足して 3 段にする — 導入されていない版は灰色で押せず、行の下に 1 行の案内を出す・保存値は書き換えない（設計正本 裁定 118 ⑥・⑨。2026-12-12）
+
+### 196.1 結論
+
+- **Settings の「Fast VAE」の行を、6 つのボタンの 3 段にしました**。1 段目が「Off」「Sol」、2 段目が「pi-H3(v1) 4s」「pi-H3(v1) 2s」、3 段目が「pi-H3(v1.5) 4s」「pi-H3(v1.5) 2s」です（オーナーの指定の順とラベル。日本語でも英語でも同じ文字列）。§179 の 4 つのボタン（「Off」「pi-H3_4s」「pi-H3_2s」「Sol」）を置き換えます。
+- **送る値**: `pi_h3` に `"v15_4steps"`・`"v15_2steps"` を足しました（5 つの値）。`"4steps"`・`"2steps"` は pi-H3 v1.0 のことで、値も意味も変えていません。前に保存した `"4steps"`・`"2steps"` は、そのまま読めます。
+- **導入されていない版**: `GET /status` の最上位に加わる `pi_h3.available` が `false` の版のボタンは、灰色にして押せなくし（`disabled`）、ホバーの説明（`title`）を付けます。灰色のボタンが 1 つでもあれば、行の下に 1 行の案内を出します（理由をホバーに頼らない。§195 の流儀）。値が分からない（`/status` がまだ無い・古いサーバー）ときは押せます（Sage・Spark-H3 と同じ三値の規則）。
+- **保存値（オーナー裁定）**: 保存済みの選択のファイルが無いときも、保存値は書き換えません。ボタンは押された状態のまま灰色になり、案内の 1 行が出ます。そのまま生成すると、サーバーが 422（ファイルが無いときは `MODEL_FILE_MISSING`、途中までの小さいファイルはヘッダーの照合の 422）で断ります。
+- **説明文（オーナー裁定）**: v1.0 の 2 つに「v1.0」を入れ、v1.5 の 2 つを足しました。赤い注意書きは v1.0 と共用で、文言は変えていません（裁定 118 ⑨）。
+- 決めた形の正本はバックエンド [`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) 裁定 118 ⑥・⑨ で、本節は作りと将来の改修者への注意（196.4）の正本です。サーバーの側（`/status` の `pi_h3` の塊・`constraints.pi_h3` の 4 つの選択・送信のときの 422）は同じ計画の別のコミットで、本節には書きません。
+- コミット: (to be filled)
+
+### 196.2 画面の形と値の規則
+
+- **3 段**: 1 つの `role="group"`（名前は「Fast VAE」のまま）の中に、段ごとの `.settings-lang-toggle` を 3 つ置きました。group の要素は新しいクラス `.settings-fast-vae`（`SettingsPanel.css`）で、3 段を縦に積みます。段の間は 4px で、Attention の行と Spark-H3 の行（1 つの `.field` の中の 2 段）と同じ間隔です。この行のボタンだけ `white-space: nowrap` にし、ボタンの中で文字を折り返しません（いちばん長い段で約 250px。パネルの中身は 326px）。
+- **ラベルと説明文**:
+
+  | ボタン | 送る値 | 説明文（日本語） | 説明文（英語） |
+  |---|---|---|---|
+  | Off | （送らない） | なし | なし |
+  | Sol | `sol_vae: true` | 今までどおり | 今までどおり |
+  | pi-H3(v1) 4s | `"4steps"` | 「pi-H3 v1.0 の 4 ステップ版で生成します。」 | 「pi-H3 v1.0 4steps model.」 |
+  | pi-H3(v1) 2s | `"2steps"` | 「pi-H3 v1.0 の 2 ステップ版で生成します。」 | 「pi-H3 v1.0 2steps model.」 |
+  | pi-H3(v1.5) 4s | `"v15_4steps"` | 「pi-H3 v1.5 の 4 ステップ版で生成します。」 | 「pi-H3 v1.5 4steps model.」 |
+  | pi-H3(v1.5) 2s | `"v15_2steps"` | 「pi-H3 v1.5 の 2 ステップ版で生成します。」 | 「pi-H3 v1.5 2steps model.」 |
+
+  pi-H3 の 4 つでは、今までどおり説明文の段落に普通の文字の 1 文と赤い太字の注意書きが続きます（`acceleration.piH3 !== "off"` のとき。v1.0 と v1.5 で同じ）。
+- **灰色の条件**: 新しい関数 `piH3ChoiceUnavailable(status, choice)`（`shell/accelerationSettings.ts`。`sparkH3Availability` の隣）が `true` のときだけです。`true` になるのは `status?.pi_h3?.available?.[choice] === false` のときだけで、`/status` が無い（確認中・オフライン）、塊が無い（古いサーバー）、`available` が無い、鍵が無い、真偽値でない、はすべて「分からない」で押せます。Off と Sol は灰色にしません。ホバーの説明は「この版の pi-H3 は導入されていません。」（英語は「This pi-H3 version is not installed.」）です。
+- **案内の 1 行**: 灰色のボタンが 1 つでもあれば、行（`.field`）のすぐ下、説明文の段落より前に、普通の注記（`<p className="field-hint">`。赤ではない）を 1 つだけ出します。
+  - 日本語: 「灰色の版は導入されていません。install-MiniMaxH3-pi-H3.bat で追加できます。」
+  - 英語: 「Greyed-out versions are not installed. Add them with install-MiniMaxH3-pi-H3.bat.」
+- **押された状態のまま灰色**: 保存済みの選択の版が `false` のとき、そのボタンは `aria-pressed="true"` と `mode-tab--active` を残したまま `disabled` になります（見た目は既存の `.mode-tab:disabled` の薄さ。CSS は足していません）。説明文と赤い注意書きも出たままです。押しても何も起きず、Off・Sol・ほかの版へは移れます。
+- **読み直し**: `/status` は 10 秒ごとに読み直されるので、起動中に `install-MiniMaxH3-pi-H3.bat` で導入すると、約 10 秒でボタンが押せるようになります（WebUI 側の追加の仕組みはありません）。
+- **行ごと隠すかどうか**は今までどおり `unsupported_features`（`shell/featureScope.ts`）だけで決めます（LTX 2.3／2.5 では行ごと消え、保存値は `"off"` に書き戻る）。ボタンごとの灰色は、Sage・Spark-H3 と同じく、`SettingsPanel` が受け取っている `/status` の本体（`statusBody`）から読みます。
+- **送信は変えていない**: `accelerationRequestFields()` は `/status` を見ません。灰色の版でも、保存値なら `pi_h3` に載ります（→ 422）。有効のあいだサンプリングの 3 項目を落とす規則（`samplingRequestFields`）、スライダーを選択の配信値で固定する規則（`piH3FixedSampling`）、選択が変わったら既定へ戻す規則（`usePiH3SamplingReset`）、Chained の Latent anchor が使えない条件（`pi_h3` が `"off"` 以外）は、v1.5 の 2 つにもそのまま効きます。どれも閉じた集合を広げただけで、規則のコードは変えていません。
+
+### 196.3 変えたファイル
+
+置き場所は `webui/src/`。
+
+| ファイル | 要旨 |
+|---|---|
+| `shell/accelerationSettings.ts` | `PiH3Mode` を 5 つの値に広げた（`FastVaeChoice` は 6 つになる）。保存値の許可リストに v1.5 の 2 つを足した。`piH3ChoiceUnavailable` を足した。冒頭の説明・フィールドの説明・送信のコメントを直した |
+| `api/types.ts` | `GenerateRequest.pi_h3`・`GenerateChainRequest.pi_h3` を 5 つの値に、`BaseModelConstraints.pi_h3` の鍵を 4 つに広げた。`StatusResponse` に最上位の `pi_h3?: { available?: … }` を足した |
+| `shell/generationConstraints.ts` | `GenerationConstraints.piH3` の鍵を 4 つに広げ、`flattenPiH3` が 4 つの選択を読むようにした |
+| `bridge/mockBridge.ts` | `constraints.pi_h3` を 4 つにした（v1.5 の 2 つは 4・12・3 と 2・12・3）。受付の検査の型の変換を 4 つにした。`/status` に `pi_h3: {available: {4 つとも true}}` を足した |
+| `shell/SettingsPanel.tsx` | Fast VAE の行を 3 段にし、ボタンごとの `disabled`・`title`、案内の 1 行、説明文の 6 つの鍵。props と JSX の説明を直した |
+| `shell/SettingsPanel.css` | `.settings-fast-vae`（縦に積む・4px）と、その中のボタンの `white-space: nowrap` |
+| `i18n/strings.ts` | ラベル `accelFastVaePiH3FourSteps`・`TwoSteps` を「pi-H3(v1) 4s」「pi-H3(v1) 2s」にし、`accelFastVaePiH3V15FourSteps`・`V15TwoSteps`、説明文 `accelFastVaePiH3V15FourStepsNote`・`V15TwoStepsNote`（v1.0 の 2 つの文も直した）、`accelFastVaePiH3NotInstalledNote`、`accelFastVaePiH3UnavailableTooltip` を足した（英語と日本語）。「the six button labels」の説明を直した |
+| 試験 | 196.5 |
+
+- **配布物**: `AviUtl2-Plugin/NzVideomni.aux2`（Release で作り直した。196.6）。
+
+### 196.4 将来の改修者への注意
+
+- **(a)** 灰色にするのは、明示の `false` のときだけです。値が無いこと（`null`・塊や鍵が無い）を「導入されていない」と読まないこと。読むと、`/status` の初回が届く前や古いサーバーで、pi-H3 のボタンが全部押せなくなります。
+- **(b)** 灰色の版の保存値を書き戻さないこと（オーナー裁定）。`withServerDefaults`／`resetToServerDefaults` は、LTX で行を隠すときの片付けで、版の有無には使いません。送信側でも鍵を落としません（422 が正本）。
+- **(c)** `/status` の `pi_h3` は最上位の塊で、`acceleration` の中ではありません（あちらは環境の能力だけを載せる場所。裁定 118 ④）。読み手は `piH3ChoiceUnavailable` の 1 つだけです。
+- **(d)** 閉じた集合は、計画どおり共有の型に寄せず、その場で広げました（`accelerationSettings.ts` の型と許可リスト、`api/types.ts` の 3 か所と `/status`、`generationConstraints.ts` の型と `flattenPiH3`、`mockBridge.ts` の配信と型の変換）。次に値を足すときも、これらを同時に直します（`"v15_2steps"` で検索すると全部出ます）。
+- **(e)** mock の `/status` は 4 つとも `true` で、版を消す設定は足していません。`AppShell` は `/status` をアプリ共通の bridge から読むので、注入した mock の設定は届かないためです（`tracking` と同じ理由）。灰色の試験は、`SettingsPanel` に `/status` の本体を直接渡しています。
+- **(f)** WebView2 では、灰色のボタンの `title` がホバーで出ないことがあります（計画のリスク）。理由は行の下の 1 行で補うので、ホバーが出なくても合格とします。
+
+### 196.5 テスト
+
+- `shell/SettingsPanel.test.tsx`:
+  - 並び: 6 つのボタンが「Off」「Sol」「pi-H3(v1) 4s」「pi-H3(v1) 2s」「pi-H3(v1.5) 4s」「pi-H3(v1.5) 2s」の順で、group の子が `.settings-lang-toggle` の 3 段（2 つずつ）であること。日本語でもラベルが同じであること。
+  - 6 つを順に押し、それぞれ押された状態・説明文・注意書き・保存値（`piH3`・`solVae`）が合うこと。v1.5 の 2 つも同じ注意書きであること。日本語の説明文（v1.0 4s／2s、v1.5 4s／2s）。
+  - `it.each`（2 つのボタンの行が Off／On の順であることの検査）の Fast VAE の期待を 6 つにした。group の数（17）は変わらない。
+  - 新しい describe「Fast VAE availability (ruling 118)」: `false` の版だけが `disabled` で `title` が付くこと（v1.5 が無いとき・v1.0 の 4s が無いとき）。値が分からない 4 つの場合（`/status` が無い・塊が無い・`available` が無い・空）で全部押せて、`title` も案内も無いこと。4 つとも導入済みなら案内が無いこと。案内が 1 つだけで、行のすぐ下・説明文の前にあること。日本語の案内とホバーの説明。保存済みの `v15_4steps` のファイルが無いとき、押された状態・`mode-tab--active`・`disabled`・説明文と注意書き・案内が出て、押しても保存値が `v15_4steps` のままで、Off へは移れること。
+- `shell/accelerationSettings.test.ts`: 5 つの値の保存の往復、v1.0 の保存値がそのまま読めること、知らない値（`"v15"`・`"v15_8steps"`・`"V15_4STEPS"` など）が `"off"` になること、v1.5 の送信の値、`fastVaeSettings`／`fastVaeChoice` の v1.5、Sol との組の畳み込み、`piH3ChoiceUnavailable`（`false` のときだけ真・分からないときは偽・`acceleration` の中は読まない）。
+- `shell/useAccelerationSettings.test.ts`: `setFastVae` の v1.5 の書き込みと再マウント、`resetToServerDefaults(["piH3"])` が v1.5 も `"off"` に戻すこと。
+- `shell/piH3.paths.test.ts`: Create・Chained・バッチ i2v の 3 つの経路で、v1.5 の値がそのまま載り、サンプリングの 3 項目が無いこと。`piH3FixedSampling` の v1.5、v1.0 だけを配る古いサーバーでは v1.5 を固定しないこと、`resolveGenerationConstraints` が 4 つを平らにすること。
+- `bridge/mockBridge.h3.test.ts`: `constraints.pi_h3` が 4 つ（順も）であること、v1.5 の受付と違うサンプリングの値の 422、Chained の v1.5 の受付と Sol との組の 422、LTX での v1.5 の 422 `FEATURE_UNSUPPORTED`、`/status` の最上位の `pi_h3` の塊。
+- `shell/AppShell.featureScope.test.tsx`: H3 で 6 つのボタンが全部押せて案内が無いこと、v1.5 を押すと保存されること、LTX 2.3 で v1.5 の保存値が `"off"` に戻ること。`shell/AppShell.sparkH3.test.tsx`: ラベルを直し、v1.5 の 2 ステップでも Spark-H3 の注意文が出ること。
+- そのほか、閉じた集合を列挙している試験に v1.5 を足した: `modes/single/usePiH3SamplingReset.test.ts`（版だけが変わっても既定へ戻すこと）、`modes/single/useGenerationForm.h3.test.ts`、`modes/edit/useRetakeForm.test.tsx`、`modes/edit/useInpaintForm.h3.test.tsx`、`modes/edit/OutpaintingPanel.h3.test.tsx`、`modes/batch/useBatchForm.test.ts`。`shell/featureScope.test.ts` は値を列挙していないので変えていない（通ることは確かめた）。
+
+### 196.6 機械の門・配置・実機の門
+
+- 型検査（`npm run typecheck`）はエラーがなく、lint（`npm run lint`）もエラーがありませんでした（警告 40 件は既存のもので、変えたファイルにはありません）。build（`npm run build`）も合格しました。
+- 操作パネルの試験の全件は 4 回流しました（4 回目が最終の門で、型検査・lint・build と合わせて最初から順に流し直したもの）。
+  - 1 回目: 223 ファイル・4,392 件のうち 4,376 件が合格、6 件が失敗、10 件がスキップでした。失敗のうち 5 件は、`shell/AppShell.sparkH3.test.tsx` が古いラベル「pi-H3_2s」「pi-H3_4s」でボタンを探していたためで、ラベルを直しました（196.5）。残る 1 件は `jobs/AlphaControls.test.tsx` の「POSTs the current thresholds and switches to the transparent view with the 💾 note」で、単独で流すと合格しました（Alpha Gen の試験で、今回の変更とは関係がありません）。
+  - 2 回目（直したあと）: 4,381 件が合格、1 件が失敗、10 件がスキップでした。失敗は `modes/single/SingleScreen.prefill.test.tsx` の「R1: passes both trim parameters as toFixed(3) strings for a ribbon that is a window into a longer file」（5 秒の時間切れ）で、単独で流すと合格しました。既知の不安定な `modes/single/SingleScreen.reference.test.tsx` も一緒に単独で流し、合格しました（3 ファイル・42/42）。どちらも Single の画面の試験で、今回の変更とは関係がありません。
+  - 3 回目と 4 回目: どちらも 223 ファイルがすべて合格し、4,392 件のうち 4,382 件が合格、0 件が失敗、10 件がスキップでした。
+  - 変えた試験のファイルだけでは、12 ファイル・519 件が合格しました（`AppShell.featureScope.test.tsx` と `AppShell.sparkH3.test.tsx` は全件の中で合格）。
+- `scripts\build.ps1 -Config Release -RunTests` で作り直しました。ネイティブの試験（doctest）は 402 件が合格、0 件が失敗、7 件がスキップで、assertions は 2,090/2,090 でした。
+- 配布用の写し `AviUtl2-Plugin/NzVideomni.aux2` は 1,703,936 バイト、SHA-256 `59F2767E622582180075A465E5E4DF0EE13017AD1D38A9D8EF4ED4BC9B9F486B` です（最終の門で作り直したもの。更新前は 1,701,888 バイト、`4C36E6F308CDEDB819A97FA497E5A02EC2A802C0F1919B29AAB3ADC23318779D`）。埋め込まれた操作パネルに「pi-H3(v1.5) 4s」と「install-MiniMaxH3-pi-H3.bat」が入り、古いラベル「pi-H3_4s」が無いことを確かめました。
+- commit: (to be filled)
+- オーナーの実機での確認（計画の「画面」、約 10 分）は未了です。項目は、3 段に並びボタンの中で文字が折り返さないこと、v1.5 が入っていない状態で該当の 2 つが灰色で押せず案内の 1 行が出ること、導入から約 10 秒で押せるようになること、前に保存した `4steps` が押された状態で出ること、v1.5 4s で生成できステップ数と shift が固定されること、LTX では行ごと隠れること、です。

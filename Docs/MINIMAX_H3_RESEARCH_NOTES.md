@@ -1423,6 +1423,79 @@ URL の書式は `https://github.com/<repo>/blob/<commit>/<path>#L<n>`。調査�
 | JunzoKamahara/H3cApp | — | 計画と技術の文書（https://github.com/JunzoKamahara/H3cApp ） |
 | 本製品 | 2026-11-22 の作業ツリー（HEAD `a7c539e1`） | `engine_h3/scheduler.py`・`engine_h3/dit.py`・設計正本 §3.3・§6.6 |
 
+### 18.12 追補：pi-H3 v1.5（2026-12-12）
+
+配布元の `Lakonik/pi-H3` に 2026-12-02 に v1.5 が加わった。本製品で v1.0 と共存させる（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 118）ために、配布物と配布元の説明を一次資料で確かめた記録である。ヘッダは、ファイルを手元に取得せず、Hugging Face から先頭の目録の部分だけを取り寄せて（HTTP の Range 指定）読んだ。v1.5 の 2 本の本体は、この調査では手元に置いていない。本製品の作りとオーナーの裁定は裁定 118、確認の結果は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §250 が正本で、本節には本製品の数値を書かない。
+
+**結論**
+
+- **v1.5 の INT8 ConvRot の DWD 版は、テンソルの並びが v1.0 と完全に同じである。** キー・型・形・ファイルの中の位置まで一致し、違いはサンプリングの設定（シグマの列）だけである。
+- **v1.5 のシグマの列は、18.4 の式に別の値（max_raw_t 1.0・f 0.5）を入れたもので、最初のシグマは 1.0 になる。** shift は v1.0 と同じく、映像 12・音声 3 である。
+- **v1.0 のファイルは、置き場所も名前も変わっていない。** v1.5 は別の名前で、同じリポジトリの最上位に足された。
+
+**配布元の履歴（Hugging Face のコミット。日付は UTC）**
+
+| 日付 | コミット | 題 |
+|---|---|---|
+| 2026-11-21 | `9114cb21` | Release pi-H3 1.0 adapters |
+| 2026-11-21 | `4a864589` | Use one step selector in the example |
+| 2026-12-02 | `85b41802` | Add pi-H3 1.5 adapters |
+| 2026-12-03 | `3d91d181` | Update README for pi-H3 1.5 |
+| 2026-12-03 | `dc5e89e0` | Reword the DWD change in the pi-H3 1.5 note |
+
+- 今のモデルカードのモデルの表に載っているのは、1.5 の 4 種類だけである。v1.0 の INT8 ConvRot 版の 2 本も、18.2 と同じ名前のまま最上位にある。
+
+**配布物（一次資料で確認済み）**
+
+- 本製品が使うのは、リポジトリの最上位にある INT8 ConvRot の DWD 版の 2 本である（`pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors`・`pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors`、各 2,192,176,240 バイト。v1.0 の 2 本と同じ大きさ）。作者が「ComfyUI 専用」と明記しているのも v1.0 と同じである。
+- SHA-256 は次のとおり。Hugging Face のファイルの一覧の値で、2026-12-12 に取り直して確かめた。v1.5 の 2 本は、手元で計算し直していない。v1.0 の 2 本は、18.2 の値（手元でも計算し直したもの）と同じである。
+  - v1.5 の 4 ステップ用: `107f17aa1b6e4e228f0fdfd7620090546c6b23fdc6a90d515a33dcfff7b7f3a6`
+  - v1.5 の 2 ステップ用: `486ec7a69badeafadc12876c6a45321f83dcbfb55775dd4f222e04657a3a9a5c`
+  - v1.0 の 4 ステップ用: `a2fa1caae2cd4a12f85cc3eccd2a360fe9dabf430623d47deca619605e96ee6d`
+  - v1.0 の 2 ステップ用: `ef98527409eee4eaec8183265f4ee22d265680524237fae7149dbc203e11e739`
+- v1.5 にはほかに、DWD なし版（`pi_h3_1_5_2step_adapter/`・`pi_h3_1_5_4step_adapter/`、本体は各 503,383,808 バイト）と、DWD 版の FP16（`pi_h3_1_5_2step_dwd_adapter/`・`pi_h3_1_5_4step_dwd_adapter/`、本体は各 3,806,541,560 バイト）がある。どちらもサブフォルダーで、本製品は使わない。3 種類の組み合わせと大きさは v1.0 と同じである（18.2）。
+- ライセンスは、v1.0 と同じ MiniMax H3 Community License の下の派生物である。
+
+**ヘッダの実測（2026-12-11）**
+
+- 4 本（v1.0 と v1.5 の、2 ステップ用と 4 ステップ用）とも、ヘッダの長さは 59,144 バイトで、テンソルは 544 個である。
+- キー・型・形・`data_offsets`（ファイルの中の位置）は、v1.0 と v1.5 の間でも、2 ステップ用と 4 ステップ用の間でも、すべて同じである。`__metadata__` も同じ `policy_config` である。
+- 本製品の受付の検査が数える組（`h3_pih3_format.EXPECTED_COUNTS`）も満たす。`lora_pairs` 138・`quant_layers` 12・`adaln_weights` 50・`adaln_biases` 4・`final_tensors` 7・`dwd_tensors` 171 である（中身の説明は 18.3）。
+
+**サンプリング（公式の README）**
+
+- v1.0（コミット `4a864589` の時点の README）は、`MAX_RAW_T = {2: 0.93, 4: 0.96}` と `final_step_size_scale=0.6` を使う（18.4 の max_raw_t と f）。
+- v1.5 は、2 ステップと 4 ステップのどちらも `max_raw_t=1.0`・`final_step_size_scale=0.5` を使う。README は「simplified sampling schedule」と書いている。
+- shift は v1.0・v1.5 とも映像 12・音声 3 である。スケジューラーは `FlowEulerODEScheduler(num_train_timesteps=1, …)` で、映像と音声に 1 つずつ作る。
+- 18.4 の式に v1.5 の値を入れると、raw_t は 4 ステップで 1, 5/7, 3/7, 1/7、2 ステップで 1, 1/3 になり、シグマの列（最後に 0 を足す）は次のとおりになる。
+  - 4 ステップの映像: 1, 30/31, 0.9, 2/3, 0
+  - 4 ステップの音声: 1, 15/17, 9/13, 1/3, 0
+  - 2 ステップの映像: 1, 6/7, 0
+  - 2 ステップの音声: 1, 0.6, 0
+- 最初のシグマは 1.0 である。そのため、18.4 の最後の点（最初のノイズの倍率が ComfyUI と LakonLab で違うこと）は、v1.5 では差にならない（式からの導出）。
+
+**配布元の説明（モデルカードの「pi-H3 1.5 update」の要旨）**
+
+- v1.5 は v1.0 より、画像から動画を作るとき（I2V）の一貫性が上がり、ちらつきもわずかに減った。調整し直した pi-Flow v2 で、I2V の結果が動画の進行につれて入力画像から離れていくことが、ずっと少なくなった、と書いている。
+- DWD について、v1.0 は元の動画VAE の復号器からだけ学んでいたので、そのちらつきを受け継いでいた。v1.5 は、DWD の論文（18.5）にある実験的な自己蒸留を足して、これを和らげた。
+- 全体の品質は上がったが、v1.5 はプロンプトに敏感である。MiniMax H3 の公式の書式で詳しく書いたプロンプトがいちばんよく、短いプロンプトや書式の緩いプロンプトでは、v1.0 より悪くなることがある。
+- 配布元の例は LakonLab v0.3 を前提にしている。ComfyUI-piFlow は v1.4.3（コミット `f259c78d`、2026-12-03。入れ替えは直前の `517a6aa7`）で、1.5 用のワークフローを足して標準にし、1.0 用のものを `workflows/legacy/pi-H3-1.0` に移した。
+
+**本製品での扱い**
+
+- v1.0 と共存させ、ジョブごとに選ぶ。選択ごとの値の表・ワーカーへの選択の渡し方・導入されているかの配信・版を選ぶインストーラーは、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 118 にある。
+- 確認の結果は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §250 にあり、本節には写さない。
+
+**出典の追加**
+
+取得は 2026-12-11〜12。
+
+| 出典 | 版 | 読んだ場所 |
+|---|---|---|
+| Hugging Face の Lakonik/pi-H3 | `dc5e89e0` | モデルカード・ファイルの一覧・コミットの履歴・4 本のヘッダ（https://huggingface.co/Lakonik/pi-H3 ） |
+| 同上 | `4a864589` | v1.0 のときの README（サンプリングの設定） |
+| Lakonik/ComfyUI-piFlow | `f259c78d`（v1.4.3） | `docs/piH3.md` とワークフローの置き場所（https://github.com/Lakonik/ComfyUI-piFlow ） |
+
 ## §19 H3 潜在の時間方向の構造とチェーンの整列（2026-12-09）
 
 2026-12-08〜09 の Latent anchor スパイク（連結での焼けへの対処。台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-308）で、潜在フレームの位相（ブロックの中の位置）が統計に効くと分かった。そこで、潜在の時間方向の並びと、連結（Chained）の重なり・連結・統計の窓がその並びにどう揃うかを、本製品のコードを読んでまとめた。§16.2（符号化器の時間構造）の続きにあたる。スパイクの数値・経緯・オーナーの裁定は [`Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md`](Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md) が正本で、本節には要点だけを書く。本節と設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) が食い違えば設計正本を採る。

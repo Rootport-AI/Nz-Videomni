@@ -762,7 +762,7 @@ $env:PYTHONPATH = (Get-Location).Path
 
 `/ui` を開き、画像なしで「生成」→ T2V、画像1枚を指定して「生成」→ 最小I2V です。
 
-**pi-H3 と Sol-H3-VAE（MiniMax H3）**: Settings タブの「生成の高速化」の区画の最後に「Fast VAE」の切り替え（Off・pi-H3_4s・pi-H3_2s・Sol）があります。効くのは **Generate タブの単発だけ**で、Clip Chain タブ・A2V・バッチには効きません。**選択は保存されず**、ページを開き直すと Off に戻ります（中身は §5 の「[pi-H3](#pi-h3)」と「[Sol-H3-VAE](#sol-h3-vae)」）。
+**pi-H3 と Sol-H3-VAE（MiniMax H3）**: Settings タブの「生成の高速化」の区画の最後に「Fast VAE」の切り替え（Off・Sol・pi-H3(v1) 4s・pi-H3(v1) 2s・pi-H3(v1.5) 4s・pi-H3(v1.5) 2s）があります。導入されていない pi-H3 の版は、選択肢に出ません。効くのは **Generate タブの単発だけ**で、Clip Chain タブ・A2V・バッチには効きません。**選択は保存されず**、ページを開き直すと Off に戻ります（中身は §5 の「[pi-H3](#pi-h3)」と「[Sol-H3-VAE](#sol-h3-vae)」）。
 
 **Spark-H3（MiniMax H3）**: Settings タブの「生成の高速化」の区画の Attention のすぐ下に、「Spark-H3」のチェックボックスと 2 本のスライダーがあります（中身は §5 の「[Spark-H3](#spark-h3)」）。**選択は保存されず**、ページを開き直すと既定に戻ります。
 
@@ -812,7 +812,7 @@ API フィールド・メタデータ構造・エラーコードの正本は [`V
 | 埋め込み処理器の常駐（keep_resident_embeddings） | Off / On | **この項目はありません**。**AviUtl2 の操作パネルでも Gradio UI の Settings タブでも、この行そのものが見えません**。API へ指定すると **422** | **実装済み**。既定は off | LTX 2.3 と同じく**この項目はなく**、行は見えません。API へ指定すると **422** |
 | VAE（映像の復元処理） | Default / PrunaVAED | **実装済み**。既定は Default（＝off） | Default のみ。PrunaVAED は **422**。**AviUtl2 の操作パネルでも Gradio UI の Settings タブでも、この行そのものが見えません** | LTX 2.5 と同じく Default のみで、行は見えません。PrunaVAED は **422** |
 | VRAM 16GB mode（ノイズ除去の計算の分割） | Off / On | **この項目はありません**。行は見えません。API へ `true` を指定すると **422** | LTX 2.3 と同じく**この項目はなく**、行は見えません。API へ `true` を指定すると **422** | **実装済み**。既定は on（中身は §7.6） |
-| pi-H3（少ないステップの生成。Gradio UI では Generate タブの単発だけ） | off / 4steps / 2steps（両方の UI とも「Fast VAE」の行の pi-H3_4s・pi-H3_2s） | **この項目はありません**。行は見えません。API へ off 以外を指定すると **422** | LTX 2.3 と同じく**この項目はなく**、行は見えません。API へ off 以外を指定すると **422** | **実装済み**。既定は off（中身は下の「[pi-H3](#pi-h3)」） |
+| pi-H3（少ないステップの生成。Gradio UI では Generate タブの単発だけ） | off / 4steps / 2steps / v15_4steps / v15_2steps（4steps と 2steps が v1.0、`v15_` の 2 つが v1.5。両方の UI とも「Fast VAE」の行の pi-H3(v1) 4s・pi-H3(v1) 2s・pi-H3(v1.5) 4s・pi-H3(v1.5) 2s） | **この項目はありません**。行は見えません。API へ off 以外を指定すると **422** | LTX 2.3 と同じく**この項目はなく**、行は見えません。API へ off 以外を指定すると **422** | **実装済み**。既定は off（中身は下の「[pi-H3](#pi-h3)」） |
 | Sol-H3-VAE（軽量化した映像の復元処理。Gradio UI では Generate タブの単発だけ） | off / on（両方の UI とも「Fast VAE」の行の Sol） | **この項目はありません**。行は見えません。API へ `true` を指定すると **422** | LTX 2.3 と同じく**この項目はなく**、行は見えません。API へ `true` を指定すると **422** | **実装済み**。既定は off（中身は下の「[Sol-H3-VAE](#sol-h3-vae)」） |
 | Spark-H3（注意の計算を間引く） | Off / Spark-H3（操作パネル）・チェックボックス（Gradio UI）。オンのときだけスライダー 2 本が効く | **この項目はありません**。行は見えません。API へ `true` を指定すると **422** | LTX 2.3 と同じく**この項目はなく**、行は見えません。API へ `true` を指定すると **422** | **実装済み**。既定は off（中身は下の「[Spark-H3](#spark-h3)」） |
 | 参照素材の潜在の常駐（keep_reference_latents。AviUtl2 の操作パネルだけ） | Off / On | **この項目はありません**。行は見えません。API へ `true` を指定すると **422** | LTX 2.3 と同じく**この項目はなく**、行は見えません。API へ `true` を指定すると **422** | **実装済み**。既定は off（中身は下の「[参照素材の潜在の常駐](#keep-reference-latents)」） |
@@ -928,22 +928,24 @@ GGUF ファイルの中で圧縮された形で持っている重みを計算に
 
 ### <a id="pi-h3"></a>pi-H3（MiniMax H3 の少ないステップの生成・`pi_h3`）
 
-MiniMax H3 を、4 ステップまたは 2 ステップで生成する高速化です。少ないステップで仕上がるように学習し直した差分を本体の重みに当て、最後の映像の復元も専用の軽い仕組みで行います。AviUtl2 の操作パネルの Settings の「生成の高速化」にある **Fast VAE** の行の pi-H3_4s / pi-H3_2s（使わないときは Off）で、他の項目と同じくジョブ単位で切り替えられます。**既定は off です。** 選んだ内容は保存され、AviUtl2 を起動し直しても保たれます。重みは `models\MiniMaxH3\VAE\pi-H3\` に置きます。
+MiniMax H3 を、4 ステップまたは 2 ステップで生成する高速化です。少ないステップで仕上がるように学習し直した差分を本体の重みに当て、最後の映像の復元も専用の軽い仕組みで行います。**配布元の pi-H3 には v1.0 と v1.5 の 2 つの版があり、両方を並べて置いて、ジョブごとにどちらかを選べます。** AviUtl2 の操作パネルの Settings の「生成の高速化」にある **Fast VAE** の行の pi-H3(v1) 4s / pi-H3(v1) 2s / pi-H3(v1.5) 4s / pi-H3(v1.5) 2s（使わないときは Off）で、他の項目と同じくジョブ単位で切り替えられます。この行のボタンは 3 段で、1 段目が Off と Sol、2 段目が v1.0、3 段目が v1.5 です。**既定は off です。** 選んだ内容は保存され、AviUtl2 を起動し直しても保たれます。重みは `models\MiniMaxH3\VAE\pi-H3\` に置きます。
 
-- **4steps か 2steps を選んでいるあいだ、ステップ数と Shift（映像・音声）のスライダーは、選んだ方式の値で固定され、動かせません。** マウスを乗せると理由が出ます。off に戻すと、この 3 つは既定値に戻ります。Single・Chained・Edit（Retake・Outpainting・Inpainting）のどれでも同じです。
+- **v1.5 について**: 配布元（[`Lakonik/pi-H3`](https://huggingface.co/Lakonik/pi-H3)）のモデルカードによると、v1.5 は v1.0 より画像から動画を作るときの一貫性が上がり、ちらつきもわずかに減っていますが、プロンプトの影響を受けやすく、詳しいプロンプトが勧められています。
+- **pi-H3 のどれかを選んでいるあいだ、ステップ数と Shift（映像・音声）のスライダーは、選んだ方式の値で固定され、動かせません。** 値は、4s（v1.0・v1.5）がステップ数 4・映像の Shift 12・音声の Shift 3、2s（v1.0・v1.5）が 2・12・3 です。マウスを乗せると理由が出ます。off に戻すと、この 3 つは既定値に戻ります。Single・Chained・Edit（Retake・Outpainting・Inpainting）のどれでも同じです。
+- **導入されていない版のボタンは、灰色で押せません。** 灰色のボタンがあるあいだは、行の下に「灰色の版は導入されていません。install-MiniMaxH3-pi-H3.bat で追加できます。」と 1 行出ます。起動中に導入したときは、約 10 秒で押せるようになります。前に選んで保存した版のファイルが無いときは、押された状態のまま灰色になり、そのまま生成すると断られます。
 - **LTX 2.3・LTX 2.5 を選んでいるあいだは、この行が見えません。** 選択は off へ戻ります（H3 に戻しても off のままです）。
 - **断られたときは**、「生成」の下に、サーバーが返した説明の文が 1 行足されて出ます（たとえば重みのファイルが無いときは、ファイル名の入った文）。
-- **Gradio UI**: Settings タブの「生成の高速化」の区画の最後にある「Fast VAE」の pi-H3_4s か pi-H3_2s で選びます。効くのは **Generate タブの単発だけ**です。選んでいるあいだ、Generate タブのステップ数と Shift のスライダーは固定され、下に固定の理由の 1 行が出ます。**選択は保存されません**（ページを開き直すと off に戻ります）。
-- **MCP**: `submit_generate` と `submit_chain` の引数 `pi_h3`（`"off"`〔既定〕・`"4steps"`・`"2steps"`）で選びます。選んだときは、ステップ数と shift を指定しないでください（選んだ方式の値で動きます）。
-- **API**: `POST /generate` と `POST /generate/chain` の `pi_h3` です（正本は [`Videomni_Backend_Specification.md`](Videomni_Backend_Specification.md) §6.2・§6.2b (i)）。実際に使われたかは、メタデータの `pi_h3_used` で分かります（pi-H3 のジョブにだけ入ります）。
-- **重み**: `install-MiniMaxH3.bat` が取得します（§1 の「MiniMax H3 を追加する」の表）。
+- **Gradio UI**: Settings タブの「生成の高速化」の区画の最後にある「Fast VAE」の pi-H3(v1) 4s・pi-H3(v1) 2s・pi-H3(v1.5) 4s・pi-H3(v1.5) 2s から選びます。導入されていない版は、選択肢に出ません（導入したあとは、Settings タブの「モデル一覧を更新」を押すか、ページを開き直すと出ます）。効くのは **Generate タブの単発だけ**です。選んでいるあいだ、Generate タブのステップ数と Shift のスライダーは固定され、下に固定の理由の 1 行が出ます。**選択は保存されません**（ページを開き直すと off に戻ります）。
+- **MCP**: `submit_generate` と `submit_chain` の引数 `pi_h3`（`"off"`〔既定〕・`"4steps"`・`"2steps"`〔この 2 つが v1.0〕・`"v15_4steps"`・`"v15_2steps"`〔この 2 つが v1.5〕）で選びます。選んだときは、ステップ数と shift を指定しないでください（選んだ方式の値で動きます）。どの版が導入されているかは、`backend_status` の `status.pi_h3.available` で分かります（導入されていない版を選ぶと **422**）。
+- **API**: `POST /generate` と `POST /generate/chain` の `pi_h3` です（値は `"off"`・`"4steps"`・`"2steps"`・`"v15_4steps"`・`"v15_2steps"` の 5 つ。正本は [`Videomni_Backend_Specification.md`](Videomni_Backend_Specification.md) §6.2・§6.2b (i)）。どの版が導入されているか（ファイルがあり、大きさの下限を満たすか）は、`GET /status` の最上位の `pi_h3.available` に、選択ごとの真偽値で載ります。実際に使われたかは、メタデータの `pi_h3_used` で分かります（pi-H3 のジョブにだけ入り、選んだ値が入ります）。
+- **重み**: 版ごとに `install-MiniMaxH3-pi-H3.bat` で取得します（§1 の「[pi-H3 を追加する](#install-pi-h3)」）。`install-MiniMaxH3.bat` では入りません。
 
 > **⚠ 使う前に知っておいてほしいこと**
-> - **Turbo LoRA や Turbo モデルとの併用は非推奨です。** 4steps か 2steps を選んでいるあいだ、行の下に赤い文で同じ注意が出ます（注意だけで、生成は止まりません）。
+> - **Turbo LoRA や Turbo モデルとの併用は非推奨です。** pi-H3 のどれか（v1.5 を含む）を選んでいるあいだ、行の下に赤い文で同じ注意が出ます（注意だけで、生成は止まりません）。
 > - **2steps は品質に課題があります**（4steps より細部が潰れたり、収束しきらない靄が残ったりします）。
 > - **先頭に置いた絵から、数コマかけて絵柄や背景が変わることがあります**（特にイラストの絵。pi-H3 の性質として受け入れています）。
 >
-> 設計の判断の正本は [`Docs/MINIMAX_H3_DESIGN.md`](Docs/MINIMAX_H3_DESIGN.md) の裁定 107 と §6.7 です。
+> 設計の判断の正本は [`Docs/MINIMAX_H3_DESIGN.md`](Docs/MINIMAX_H3_DESIGN.md) の裁定 107・裁定 118 と §6.7 です。
 
 ### <a id="sol-h3-vae"></a>Sol-H3-VAE（MiniMax H3 の軽量化した映像の復元処理・`sol_vae`）
 

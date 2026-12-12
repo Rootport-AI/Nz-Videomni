@@ -2,14 +2,18 @@
 
 pi-H3 (the low-step distilled difference and DWD, Docs/MINIMAX_H3_RESEARCH_NOTES.md
 §18; the experiment and the owner's rulings: Docs/VERIFICATION_LOG.md §223) ships
-as one safetensors file per step count. Lives next to ``h3_lora_format.py`` /
+as one safetensors file per version and step count: v1.0 and v1.5, which live
+side by side and differ only in their sigma lists (the same tensor layout;
+Docs/MINIMAX_H3_DESIGN.md 裁定 118). The choices and their values are the one
+table :data:`PI_H3_VARIANTS`. Lives next to ``h3_lora_format.py`` /
 ``h3_format.py`` / ``sft_quant_format.py`` because both processes import it:
 the app (its own torch-less ``.venv``, which never imports ``engine_h3``) for
-the acceptance check, and the engine (``engine_h3.pipeline_h3.validate_request``,
-``engine_h3.pi_h3``, ``engine_h3.dwd``) before it reads any weight. Imports
-only the standard library and the root modules ``sft_quant_format`` /
-``h3_format`` (both torch-free), and reads nothing but the headers and the tiny
-``comfy_quant`` byte tensors.
+the table, the acceptance check and whether a version is installed, and the
+engine (``engine_h3.pipeline_h3.validate_request``, ``engine_h3.pi_h3``,
+``engine_h3.dwd``) before it reads any weight. Imports only the standard
+library and the root modules ``sft_quant_format`` / ``h3_format`` (both
+torch-free), and reads nothing but the headers and the tiny ``comfy_quant``
+byte tensors.
 
 What the file holds (keys without prefix; §18.3 of the research notes):
 
@@ -24,17 +28,22 @@ What the file holds (keys without prefix; §18.3 of the research notes):
 
 Public names
 ------------
-Constants: :data:`PI_H3_CHOICES` (``"4steps"`` -> 4, ``"2steps"`` -> 2),
+Constants: :data:`PI_H3_VARIANTS` (each choice -> :class:`PiH3Variant`: its
+step count, ``max_raw_t`` and ``final_step_size_scale``; ``"4steps"`` /
+``"2steps"`` are v1.0, ``"v15_4steps"`` / ``"v15_2steps"`` v1.5),
+:data:`PI_H3_CHOICES` (each choice -> its step count, from the table),
 :data:`PI_H3_STEPS` (2, 4), :data:`PI_H3_SHIFT_VIDEO` (12.0),
-:data:`PI_H3_SHIFT_AUDIO` (3.0), :data:`NUM_BLOCKS`, :data:`LORA_BLOCKS`,
-:data:`REPLACED_BLOCKS`, :data:`LEAVES`, :data:`FINAL_KEYS`,
-:data:`EXPECTED_COUNTS`, :data:`DWD_HEAD` (the head's widths,
-:class:`DWDHeadDims`), :data:`DWD_INT8_LEAVES`.
+:data:`PI_H3_SHIFT_AUDIO` (3.0), :data:`PI_H3_MIN_BYTES`, :data:`NUM_BLOCKS`,
+:data:`LORA_BLOCKS`, :data:`REPLACED_BLOCKS`, :data:`LEAVES`,
+:data:`FINAL_KEYS`, :data:`EXPECTED_COUNTS`, :data:`DWD_HEAD` (the head's
+widths, :class:`DWDHeadDims`), :data:`DWD_INT8_LEAVES`.
 
 Functions:
 
-* ``choice_for_steps(steps) -> str`` -- 4 -> ``"4steps"``, 2 -> ``"2steps"``;
-  any other value is a ``ValueError``.
+* ``choice_for_steps(steps) -> str`` -- the v1.0 choice of a step count:
+  4 -> ``"4steps"``, 2 -> ``"2steps"``; any other value is a ``ValueError``.
+* ``file_installed(path) -> bool`` -- a file there of at least
+  :data:`PI_H3_MIN_BYTES` (whether a version counts as installed).
 * ``classify_keys(names) -> PiH3Keys`` -- the file's tensor names sorted into
   the groups above (``other``: names that fit none).
 * ``file_problems(path, *, head=None) -> list[str]`` -- the file alone against
@@ -63,12 +72,36 @@ from pathlib import Path
 import h3_format
 import sft_quant_format
 
-#: The operation panel's choices and their step counts (VERIFICATION_LOG §223.3).
-PI_H3_CHOICES = {"4steps": 4, "2steps": 2}
-PI_H3_STEPS = tuple(sorted(PI_H3_CHOICES.values()))
+
+@dataclass(frozen=True)
+class PiH3Variant:
+    """One pi-H3 choice: its step count and the two values its sigma list is made
+    with (``engine_h3.scheduler.pi_h3_sigma_schedule``; research notes §18.4)."""
+
+    steps: int
+    max_raw_t: float
+    final_step_size_scale: float
+
+
+#: The pi-H3 choices, the one source of truth (Docs/MINIMAX_H3_DESIGN.md 裁定 118 ②),
+#: in the operation panel's order: v1.0 (VERIFICATION_LOG §223.3) first, then v1.5.
+#: The shifts are the same for every choice (below).
+PI_H3_VARIANTS = {
+    "4steps": PiH3Variant(4, 0.96, 0.6),
+    "2steps": PiH3Variant(2, 0.93, 0.6),
+    "v15_4steps": PiH3Variant(4, 1.0, 0.5),
+    "v15_2steps": PiH3Variant(2, 1.0, 0.5),
+}
+#: Each choice's step count, from the table (same order).
+PI_H3_CHOICES = {choice: v.steps for choice, v in PI_H3_VARIANTS.items()}
+PI_H3_STEPS = tuple(sorted({v.steps for v in PI_H3_VARIANTS.values()}))
 #: The shifts pi-H3's sigma lists are made with (research notes §18.4).
 PI_H3_SHIFT_VIDEO = 12.0
 PI_H3_SHIFT_AUDIO = 3.0
+#: The smallest file that counts as an installed pi-H3 file: the installer
+#: descriptors' size floor (``files[].min`` of scripts/manifests/41-*.json and
+#: 42-*.json; the real files are 2,192,176,240 bytes).
+PI_H3_MIN_BYTES = 2_100_000_000
 
 NUM_BLOCKS = 50
 LORA_BLOCKS = tuple(range(46))
@@ -156,12 +189,30 @@ class PiH3FormatError(ValueError):
     """A pi-H3 file the engine cannot use; the message is user-facing Japanese."""
 
 
+#: The v1.0 choice of each step count: what a job that names no choice runs
+#: (the worker's ``pi_h3`` without ``choice``; 裁定 118 ③). Explicit, so it does
+#: not depend on the table's order.
+_V10_CHOICE_BY_STEPS = {4: "4steps", 2: "2steps"}
+
+
 def choice_for_steps(steps) -> str:
-    """4 -> ``"4steps"``, 2 -> ``"2steps"``."""
-    for name, n in PI_H3_CHOICES.items():
-        if not isinstance(steps, bool) and isinstance(steps, int) and steps == n:
-            return name
+    """The v1.0 choice of a step count: 4 -> ``"4steps"``, 2 -> ``"2steps"``."""
+    if not isinstance(steps, bool) and isinstance(steps, int) and steps in _V10_CHOICE_BY_STEPS:
+        return _V10_CHOICE_BY_STEPS[steps]
     raise ValueError(f"pi-H3 のステップ数は {'・'.join(str(n) for n in PI_H3_STEPS)} のどれかです（{steps!r}）")
+
+
+def file_installed(path) -> bool:
+    """True when ``path`` names a file of at least :data:`PI_H3_MIN_BYTES` (a
+    partly downloaded file is not installed); an empty path or an unreadable
+    one is False. Only the size is looked at, not the header."""
+    if not str(path or "").strip():
+        return False
+    try:
+        p = Path(str(path))
+        return p.is_file() and p.stat().st_size >= PI_H3_MIN_BYTES
+    except OSError:
+        return False
 
 
 def classify_keys(names: Iterable[str]) -> PiH3Keys:

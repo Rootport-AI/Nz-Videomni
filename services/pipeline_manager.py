@@ -2482,10 +2482,11 @@ class PipelineManager:
             "models": self._models_metadata_block(),
             "environment": self._environment_block(),
         }
-        # Acceleration, MiniMax H3 only: which pi-H3 actually ran ("4steps" |
-        # "2steps"), the worker's ``done`` echo (the mock's echo of the
-        # request). Unlike the unconditional ``*_used`` keys above it is present
-        # on a pi-H3 job only, so every other job's metadata.json is unchanged.
+        # Acceleration, MiniMax H3 only: which pi-H3 actually ran (the choice:
+        # "4steps" | "2steps" | "v15_4steps" | "v15_2steps"), the worker's
+        # ``done`` echo (the mock's echo of the request). Unlike the
+        # unconditional ``*_used`` keys above it is present on a pi-H3 job
+        # only, so every other job's metadata.json is unchanged.
         # The engine's own record rides ``metadata["h3"]["pi_h3"]``.
         pi_h3_used = getattr(outcome, "pi_h3_used", None)
         if pi_h3_used is not None:

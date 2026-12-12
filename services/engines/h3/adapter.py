@@ -39,9 +39,9 @@ worker's own default is off, the app's is on), ``source_audio``
 (``{path, strength}``; single-generate A2V only — an absent key is "no source
 audio"), ``references`` (``{kind, path, slot, max_sec?}``; Ref2VA only — an
 absent key is "no references"), ``nag`` (``{negative_prompt, method,
-vsf_scale}``; VSF only), ``pi_h3`` (``{steps, path}``; a pi-H3 job only —
-an absent key is off), ``sol_vae`` (``{path}``; a Sol-H3-VAE job only — an
-absent key is off), ``spark_h3`` (``{topk_ratio, full_steps}``; a Spark-H3
+vsf_scale}``; VSF only), ``pi_h3`` (``{steps, path}``, plus ``choice`` for
+v1.5; a pi-H3 job only — an absent key is off), ``sol_vae`` (``{path}``; a
+Sol-H3-VAE job only — an absent key is off), ``spark_h3`` (``{topk_ratio, full_steps}``; a Spark-H3
 job only — an absent key is off), ``keep_reference_latents`` (the bool ``True``; only
 when asked for — an absent key is off), ``keep_text_conditioning`` (the bool
 ``True``; only when asked for — an absent key is off), ``te_combined_read`` (the
@@ -167,12 +167,11 @@ H3_FRAMES_MAX = (NUM_FRAMES_MAX - H3_FRAMES_OFFSET) // H3_FRAMES_STEP * H3_FRAME
 
 #: pi-H3 (``request.pi_h3``): each choice other than "off" -> the descriptor
 #: ``assets`` key of its file (``models/MiniMaxH3/VAE/pi-H3/``, one file per
-#: step count). Resolved like 2.3's PrunaVAED (``assets``, not a category: the
+#: version and step count), ``pi_h3_<choice>_path`` for every choice of the
+#: table ``h3_pih3_format.PI_H3_CHOICES`` (v1.0 and v1.5; Docs/MINIMAX_H3_DESIGN.md
+#: 裁定 118 ②). Resolved like 2.3's PrunaVAED (``assets``, not a category: the
 #: video VAE scan does not walk into the sub-folder).
-PI_H3_ASSETS: dict[str, str] = {
-    "4steps": "pi_h3_4steps_path",
-    "2steps": "pi_h3_2steps_path",
-}
+PI_H3_ASSETS: dict[str, str] = {choice: f"pi_h3_{choice}_path" for choice in h3_pih3_format.PI_H3_CHOICES}
 
 #: Sol-H3-VAE (``request.sol_vae``): the descriptor ``assets`` key of its file
 #: (``models/MiniMaxH3/VAE/Sol/``). Resolved like pi-H3's, but never required:
@@ -422,8 +421,9 @@ HONOURED_FIELDS: frozenset[str] = frozenset(
         "neg_method",
         "vsf_scale",
         # pi-H3 (the low-step delta + DWD): the choice's step count and the
-        # file's path reach the worker as the ``pi_h3`` payload key, only when
-        # it is not "off" (:func:`prefill_request` holds the steps / shifts,
+        # file's path (and, for v1.5, the choice) reach the worker as the
+        # ``pi_h3`` payload key, only when it is not "off"
+        # (:func:`prefill_request` holds the steps / shifts,
         # :func:`preflight_request` the file).
         "pi_h3",
         # Sol-H3-VAE (the distilled video decoder): the asset's path reaches
@@ -561,7 +561,7 @@ CHAIN_HONOURED_FIELDS: frozenset[str] = frozenset(
         "negative_prompt",
         "neg_method",
         "vsf_scale",
-        # pi-H3: the single path's ``pi_h3`` payload key ({steps, path}), only
+        # pi-H3: the single path's ``pi_h3`` payload key ({steps, path[, choice]}), only
         # when it is not "off" (validate_chain fills the steps / shifts).
         "pi_h3",
         # Sol-H3-VAE: the single path's ``sol_vae`` payload key ({path}), only
@@ -1270,12 +1270,17 @@ class _RealBackendH3(_RealBackend):
     def _pi_h3_payload(self, choice: str) -> dict:
         """The ``pi_h3`` payload key of a pi-H3 job (single or chain):
         ``{"steps": the choice's step count, "path": the file's absolute
-        path}``. The path is the descriptor's asset (the PrunaVAED route) and
-        must exist: the API checked it, this is the backstop."""
-        return {
-            "steps": int(h3_pih3_format.PI_H3_CHOICES[choice]),
-            "path": self._require_asset(PI_H3_ASSETS[choice]),
-        }
+        path}``, plus ``"choice"`` only for a choice that is not the v1.0
+        one of its step count (``h3_pih3_format.choice_for_steps``, which the
+        worker reads an absent ``choice`` as): a v1.0 payload stays today's
+        (the additive contract; Docs/MINIMAX_H3_DESIGN.md 裁定 118 ③). The path
+        is the descriptor's asset (the PrunaVAED route) and must exist: the
+        API checked it, this is the backstop."""
+        steps = int(h3_pih3_format.PI_H3_CHOICES[choice])
+        payload = {"steps": steps, "path": self._require_asset(PI_H3_ASSETS[choice])}
+        if choice != h3_pih3_format.choice_for_steps(steps):
+            payload["choice"] = choice
+        return payload
 
     def _sol_vae_payload(self) -> dict:
         """The ``sol_vae`` payload key of a Sol-H3-VAE job (single or chain):
@@ -1418,8 +1423,9 @@ class _RealBackendH3(_RealBackend):
 
         # pi_h3: the choice's step count and the file's absolute path (the
         # descriptor's asset, the PrunaVAED route; must exist — the API checked
-        # it, this is the backstop). The step count and the shifts are already
-        # the choice's in the request (prefill_request).
+        # it, this is the backstop), and the choice for v1.5 (_pi_h3_payload).
+        # The step count and the shifts are already the choice's in the
+        # request (prefill_request).
         pi_h3: dict | None = None
         if request.pi_h3 != "off":
             pi_h3 = self._pi_h3_payload(request.pi_h3)
@@ -1470,7 +1476,7 @@ class _RealBackendH3(_RealBackend):
                 "method": request.neg_method,
                 "vsf_scale": float(request.vsf_scale),
             }
-        # pi_h3: only for a pi-H3 job (an absent key = off), {steps, path}.
+        # pi_h3: only for a pi-H3 job (an absent key = off), {steps, path[, choice]}.
         if pi_h3 is not None:
             payload["pi_h3"] = pi_h3
         # sol_vae: only for a Sol-H3-VAE job (an absent key = off), {path}.
@@ -1539,7 +1545,7 @@ class _RealBackendH3(_RealBackend):
             block_swap_prefetch_used=event.get("block_swap_prefetch_used"),
             keep_resident_used=event.get("keep_resident_used"),
             vram16_mode_used=event.get("vram16_mode_used"),
-            # A pi-H3 job only ("4steps" / "2steps"); absent otherwise -> None.
+            # A pi-H3 job only (the choice, "4steps" ... "v15_2steps"); absent otherwise -> None.
             pi_h3_used=event.get("pi_h3_used"),
             # A Sol-H3-VAE job only ("on" / "on->off"); absent otherwise -> None.
             sol_vae_used=event.get("sol_vae_used"),
@@ -1720,7 +1726,7 @@ class _RealBackendH3(_RealBackend):
                 "vsf_scale": float(chain.vsf_scale),
             }
         # pi_h3: only for a pi-H3 chain (an absent key = off), the single
-        # op's {steps, path}; the steps / shifts are already the choice's
+        # op's {steps, path[, choice]}; the steps / shifts are already the choice's
         # (validate_chain).
         if chain.pi_h3 != "off":
             payload["pi_h3"] = self._pi_h3_payload(chain.pi_h3)
@@ -1792,7 +1798,7 @@ class _RealBackendH3(_RealBackend):
             block_swap_prefetch_used=event.get("block_swap_prefetch_used"),
             keep_resident_used=event.get("keep_resident_used"),
             vram16_mode_used=event.get("vram16_mode_used"),
-            # A pi-H3 chain only ("4steps" / "2steps"); absent otherwise -> None.
+            # A pi-H3 chain only (the choice, "4steps" ... "v15_2steps"); absent otherwise -> None.
             pi_h3_used=event.get("pi_h3_used"),
             # A Sol-H3-VAE chain only ("on" / "on->off"); absent otherwise -> None.
             sol_vae_used=event.get("sol_vae_used"),

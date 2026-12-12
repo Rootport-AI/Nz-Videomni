@@ -745,23 +745,27 @@ class GenerateRequest(BaseModel):
     # pi_h3: MiniMax H3 の高速化 pi-H3（少ないステップで仕上がるように蒸留した
     # 差分を本体の重みに当て、動画VAE の復号器を使わずに隠れ状態から画素を出す
     # DWD〔Decoding Without a Decoder〕で復号する）。"4steps" / "2steps" は
-    # ステップ数の選択で、既定は "off"（今日の生成と一切変わらない）。
+    # pi-H3 v1.0、"v15_4steps" / "v15_2steps" は v1.5 の、ステップ数の選択で
+    # （v1.0 と v1.5 は共存し、ジョブごとに選ぶ。Docs/MINIMAX_H3_DESIGN.md
+    # 裁定 118）、既定は "off"（今日の生成と一切変わらない）。
     # 【重要】pi-H3 は**生成結果が変わる**（別の重みと別の復号器で作るため）。
     # 有効のときのステップ数と shift は選択で決まる: 省略された
     # num_inference_steps / shift_video / shift_audio は選択の値で埋まり
     # （値の正本は GET /models の constraints.pi_h3）、違う値を明示すると 422
-    # で断る。重みのファイルは記述子の assets（models/MiniMaxH3/VAE/pi-H3/）で、
+    # で断る。重みのファイルは記述子の assets.pi_h3_<選択>_path
+    # （models/MiniMaxH3/VAE/pi-H3/。取得は install-MiniMaxH3-pi-H3.bat）で、
     # 無いとき・読み込み中の本体の重みと名前や形が合わないときも受付で断る
     # （services/engines/h3/adapter.py の preflight_request）。標準の動画VAE への
-    # 格下げはしない。既定と違うときだけワーカーへ送る加算的コントラクトで、
-    # 実際に効いたかどうかは metadata.json の pi_h3_used で確認できる
+    # 格下げはしない。既定と違うときだけワーカーへ送る加算的コントラクトで
+    # （v1.5 のときだけ選択の鍵 choice も足す）、
+    # 実際に効いたかどうかは metadata.json の pi_h3_used（選択の文字列）で確認できる
     # （pi-H3 のジョブだけに入る。off のジョブには無い）。
     # 【エンジン差】H3 専用の機能で、LTX 2.3／2.5 は "off" 以外を 422
     # FEATURE_UNSUPPORTED で断る（各アダプタの REJECT_TABLE）。
     # 連結スキーマにも同じ形で置く（GenerateChainRequest の同名フィールド）。
     # GET /status には載せない
     # （vae_mode と同じ規律——重みの有無は「環境の能力」とは性質が違う）。
-    pi_h3: Literal["off", "4steps", "2steps"] = "off"
+    pi_h3: Literal["off", "4steps", "2steps", "v15_4steps", "v15_2steps"] = "off"
 
     # sol_vae: MiniMax H3 の高速化 Sol-H3-VAE（動画VAE の復号器を 24 層に
     # 蒸留した軽量版で復号する）。既定の false は今日の生成と一切変わらない
@@ -1612,7 +1616,7 @@ class GenerateChainRequest(BaseModel):
     # 有無と本体の重みとの照合も単発と同じく受付で行う。LTX 2.3／2.5 は "off"
     # 以外を 422 FEATURE_UNSUPPORTED で断る（各アダプタの CHAIN_REJECT_TABLE）。
     # 実際に効いたかどうかは metadata.json の pi_h3_used（pi-H3 のジョブだけ）。
-    pi_h3: Literal["off", "4steps", "2steps"] = "off"
+    pi_h3: Literal["off", "4steps", "2steps", "v15_4steps", "v15_2steps"] = "off"
     # sol_vae: 詳細は GenerateRequest の同名フィールドを参照（MiniMax H3 の
     # 高速化 Sol-H3-VAE。既定 false は今日の連結と一切変わらない）。連結・V2V・
     # Retake の 1 回の復号に効く（大きさはつないだあとの潜在で数える）。

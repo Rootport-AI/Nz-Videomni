@@ -1903,6 +1903,25 @@ def _with_pi(spec):
     return spec
 
 
+def test_a_v15_chain_hands_its_choice_to_every_clip(monkeypatch):
+    """pi-H3 v1.5 (Docs/MINIMAX_H3_DESIGN.md 裁定 118 ③): every clip's request carries the choice
+    unchanged, passes the engine's check, and resolves to v15_4steps (not the v1.0 choice of its
+    step count). What each clip's denoise then runs (the tag, the sigma lists starting at 1.0) is
+    checked on the real denoise in test_h3_pih3_engine.py's
+    test_real_pi_h3_v15_chain_runs_every_clip_on_the_choice."""
+    import h3_pih3_format as PF
+
+    pi = P.H3PiH3Input(4, "m/pi15_4.safetensors", "v15_4steps")
+    spec = _spec(frames=(124, 39, 124))
+    spec.base = dataclasses_replace(spec.base, pi_h3=pi)
+    monkeypatch.setattr(PF, "model_problems", lambda pi_path, dit_path: [])
+    reqs = CH.clip_requests(spec)
+    for req in reqs:
+        P.validate_request(req, dit_path="t")
+    assert [r.pi_h3 for r in reqs] == [pi] * 3
+    assert [P.pi_h3_choice(r.pi_h3) for r in reqs] == ["v15_4steps"] * 3
+
+
 def _anchor_run(monkeypatch, spec):
     rec = _Recorder()
     pipe, _original = _stub_pipe(monkeypatch, rec, drift=True)

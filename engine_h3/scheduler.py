@@ -41,11 +41,10 @@ def sigma_schedule(n_steps: int, shift: float) -> torch.Tensor:
     return torch.cat([sigmas, torch.zeros(1, dtype=torch.float32)])
 
 
-#: pi-H3's sigma lists (Docs/MINIMAX_H3_RESEARCH_NOTES.md §18.4): the first raw
-#: t per step count, the last raw t of 0 and the final step's size factor.
-PI_H3_MAX_RAW_T = {2: 0.93, 4: 0.96}
+#: pi-H3's sigma lists (Docs/MINIMAX_H3_RESEARCH_NOTES.md §18.4): the last raw t
+#: of 0. The first raw t and the final step's size factor are the choice's
+#: (``h3_pih3_format.PI_H3_VARIANTS``, Docs/MINIMAX_H3_DESIGN.md 裁定 118 ②).
 PI_H3_MIN_RAW_T = 0.0
-PI_H3_FINAL_STEP_SIZE_SCALE = 0.6
 
 
 def _time_shift(shift: float, t: float) -> float:
@@ -55,11 +54,15 @@ def _time_shift(shift: float, t: float) -> float:
     return shift * t / (1 + (shift - 1) * t)
 
 
-def pi_h3_sigma_schedule(n_steps: int, shift: float) -> torch.Tensor:
+def pi_h3_sigma_schedule(
+    n_steps: int, shift: float, *, max_raw_t: float, final_step_size_scale: float,
+) -> torch.Tensor:
     """float32 ``[n_steps + 1]``: pi-H3's n evaluated sigmas, then a terminal 0.
 
     ``raw = linspace(max_raw_t, max_raw_t * f / (n - 1 + f), n)`` (float32, f
-    = 0.6, ``max_raw_t`` 0.93 for 2 steps and 0.96 for 4) and ``sigma =
+    = ``final_step_size_scale``; both values are the choice's,
+    ``h3_pih3_format.PI_H3_VARIANTS``: v1.0 ``max_raw_t`` 0.93 for 2 steps and
+    0.96 for 4 with f = 0.6, v1.5 1.0 with f = 0.5) and ``sigma =
     s r / (1 + (s - 1) r)`` of each raw value, with the terminal 0 of
     :func:`sigma_schedule`'s contract. Only 2 and 4 steps exist (the
     distilled files are made for those); any other count is refused. The
@@ -67,12 +70,12 @@ def pi_h3_sigma_schedule(n_steps: int, shift: float) -> torch.Tensor:
     3e-8 of the closed form in float64). :func:`sigma_schedule` is unchanged.
     """
     n = int(n_steps)
-    if n not in PI_H3_MAX_RAW_T:
+    if n not in (2, 4):
         raise ValueError(f"pi-H3 のシグマの列は 2 ステップと 4 ステップだけです（{n_steps}）")
     s = float(shift)
     if not s > 0.0:
         raise ValueError(f"shift は正の値にしてください（{shift}）")
-    max_t, min_t, f = PI_H3_MAX_RAW_T[n], PI_H3_MIN_RAW_T, PI_H3_FINAL_STEP_SIZE_SCALE
+    max_t, min_t, f = float(max_raw_t), PI_H3_MIN_RAW_T, float(final_step_size_scale)
     raw = torch.linspace(max_t, (max_t - min_t) * f / (n - 1 + f) + min_t, n)
     sig = []
     for t in raw.tolist():

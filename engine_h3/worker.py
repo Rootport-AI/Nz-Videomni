@@ -90,9 +90,12 @@ Protocol (one JSON object per line; parent -> worker):
       ``outpaint``'s; ``engine_h3.pipeline_h3.H3InpaintInput``). Not with
       ``outpaint`` / ``images`` / ``source_audio`` / ``references``. Unknown
       inner keys are logged once and ignored.
-      ``pi_h3`` (VERIFICATION_LOG §223): absent / null = not a pi-H3 job, else
-      ``{"steps", "path"}`` (``steps`` 4 or 2, equal to ``num_inference_steps``;
-      ``path`` the pi-H3 file; ``engine_h3.pipeline_h3.H3PiH3Input``). Unknown
+      ``pi_h3`` (VERIFICATION_LOG §223; Docs/MINIMAX_H3_DESIGN.md 裁定 118): absent / null = not a
+      pi-H3 job, else ``{"steps", "path", [choice]}`` (``steps`` 4 or 2, equal to
+      ``num_inference_steps``; ``path`` the pi-H3 file; ``choice`` absent / null = the
+      v1.0 choice of ``steps`` ("4steps" / "2steps"), else a string, a choice of
+      ``h3_pih3_format.PI_H3_VARIANTS`` whose step count is ``steps`` -- the app
+      sends it for v1.5 only; ``engine_h3.pipeline_h3.H3PiH3Input``). Unknown
       inner keys are logged once and ignored. A chain takes it too (every clip).
       ``sol_vae`` (``engine_h3.sol_vae``): absent / null = not a Sol-H3-VAE
       job, else ``{"path"}`` (a string, empty allowed: no file there = the
@@ -191,7 +194,8 @@ Events (worker -> parent; STDOUT, ``@@LTX@@`` + compact JSON):
              block_swap_prefetch_used, keep_resident_used, vram16_mode_used,
              images_used, [pi_h3_used], [sol_vae_used], [spark_h3_used], h3: {phases, quant_backends, [loras],
              [a2v], [references], [vsf], [outpaint], [inpaint], [pi_h3], [sol_vae], [spark_h3]}}
-            (``pi_h3_used`` "4steps" / "2steps" and ``h3.pi_h3`` only for a pi-H3 job)
+            (``pi_h3_used`` the choice, "4steps" / "2steps" / "v15_4steps" / "v15_2steps", and
+            ``h3.pi_h3`` only for a pi-H3 job)
             (``sol_vae_used`` "on" / "on->off" and ``h3.sol_vae`` only for a Sol-H3-VAE job:
             ``pipeline_h3.sol_record``)
             (``spark_h3_used`` "on" (some evaluation was sparse) / "on->off" and
@@ -382,8 +386,8 @@ _OUTPAINT_FIELDS = frozenset({
 })
 #: The keys of ``inpaint`` this engine reads (台帳 §1-124; the canvas is the job's ``width`` / ``height``).
 _INPAINT_FIELDS = frozenset({"source_path", "mask_path", "audio_strength", "feather_px"})
-#: The keys of ``pi_h3`` this engine reads (VERIFICATION_LOG §223).
-_PI_H3_FIELDS = frozenset({"steps", "path"})
+#: The keys of ``pi_h3`` this engine reads (VERIFICATION_LOG §223; ``choice``: 裁定 118 ③).
+_PI_H3_FIELDS = frozenset({"steps", "path", "choice"})
 #: The keys of ``sol_vae`` this engine reads (``engine_h3.sol_vae``).
 _SOL_VAE_FIELDS = frozenset({"path"})
 #: The keys of ``spark_h3`` this engine reads (Docs/MINIMAX_H3_DESIGN.md §6.11).
@@ -729,9 +733,12 @@ def _references(msg: dict) -> tuple[tuple, list[str]]:
 def _pi_h3(msg: dict) -> tuple:
     """``pi_h3`` -> ``(H3PiH3Input | None, ignored inner keys)``.
 
-    Absent / null = not a pi-H3 job. Else ``{"steps", "path"}``: ``steps`` an
-    integer (4 or 2 is the pipeline's ``validate_request``, with the match of
-    ``num_inference_steps`` and the file itself), ``path`` a non-empty string.
+    Absent / null = not a pi-H3 job. Else ``{"steps", "path", [choice]}``:
+    ``steps`` an integer (4 or 2 is the pipeline's ``validate_request``, with
+    the match of ``num_inference_steps`` and the file itself), ``path`` a
+    non-empty string, ``choice`` absent / null (the v1.0 choice of ``steps``)
+    or a string (that it is a choice of the table with that step count is
+    ``validate_request``'s too).
     """
     from engine_h3.pipeline_h3 import H3PiH3Input  # noqa: PLC0415
 
@@ -740,12 +747,15 @@ def _pi_h3(msg: dict) -> tuple:
         return None, []
     if not isinstance(raw, dict):
         raise ValueError(f"pi_h3 は steps と path を持つオブジェクトで渡してください（{type(raw).__name__}）")
-    steps, path = raw.get("steps"), raw.get("path")
+    steps, path, choice = raw.get("steps"), raw.get("path"), raw.get("choice")
     if isinstance(steps, bool) or not isinstance(steps, int):
         raise ValueError(f"pi_h3 の steps は整数で渡してください（{steps!r}）")
     if not isinstance(path, str) or not path.strip():
         raise ValueError(f"pi_h3 の path は空でない文字列で渡してください（{path!r}）")
-    return H3PiH3Input(steps=steps, path=path), sorted(k for k in raw if k not in _PI_H3_FIELDS)
+    if choice is not None and not isinstance(choice, str):
+        raise ValueError(f"pi_h3 の choice は文字列で渡してください（{choice!r}）")
+    return (H3PiH3Input(steps=steps, path=path, choice=choice),
+            sorted(k for k in raw if k not in _PI_H3_FIELDS))
 
 
 def _sol_vae(msg: dict) -> tuple:
@@ -799,6 +809,12 @@ def _spark_h3_summary(spark) -> str:
 def _sol_vae_summary(sol) -> str:
     """The log's ``sol_vae=``: the file name, or ``(no path)``."""
     return Path(sol.path).name if sol.path.strip() else "(no path)"
+
+
+def _pi_h3_summary(pi) -> str:
+    """The log's ``pi_h3=``: ``(steps, file name)``, the choice in between when one was sent (v1.5)."""
+    name = Path(pi.path).name
+    return f"({pi.steps}, {name})" if pi.choice is None else f"({pi.steps}, {pi.choice}, {name})"
 
 
 def _generate_request(
@@ -942,7 +958,7 @@ def _do_generate(msg: dict) -> None:
             if req.inpaint is not None else ""
         )
         + (
-            f"pi_h3=({req.pi_h3.steps}, {Path(req.pi_h3.path).name}) "
+            f"pi_h3={_pi_h3_summary(req.pi_h3)} "
             if req.pi_h3 is not None else ""
         )
         + (f"sol_vae={_sol_vae_summary(req.sol_vae)} " if req.sol_vae is not None else "")
@@ -1169,7 +1185,7 @@ def _do_generate_chain(msg: dict) -> None:
         + (f"source={(Path(source.path).name, source.context_frames)} " if source is not None else "")
         + (f"retake={(Path(retake.path).name, retake.audio_strength)} " if retake is not None else "")
         + (f"latent_anchor={_latent_anchor_summary(latent_anchor)} " if latent_anchor is not None else "")
-        + (f"pi_h3=({base.pi_h3.steps}, {Path(base.pi_h3.path).name}) " if base.pi_h3 is not None else "")
+        + (f"pi_h3={_pi_h3_summary(base.pi_h3)} " if base.pi_h3 is not None else "")
         + (f"sol_vae={_sol_vae_summary(base.sol_vae)} " if base.sol_vae is not None else "")
         + (f"spark_h3={_spark_h3_summary(base.spark_h3)} " if base.spark_h3 is not None else "")
         + (f"neg=vsf(scale={base.vsf_scale}) " if base.negative_prompt else "neg=off ")

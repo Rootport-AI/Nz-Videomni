@@ -765,7 +765,8 @@ class GenerationOutcome:
     # ("off" | "on"). Same relay discipline as ``block_swap_prefetch_used``.
     # Always None on LTX (the field is refused there) and on the mock backend.
     vram16_mode_used: str | None = None
-    # Acceleration, MiniMax H3 ONLY: which pi-H3 ran ("4steps" | "2steps"),
+    # Acceleration, MiniMax H3 ONLY: which pi-H3 ran (the choice: "4steps" |
+    # "2steps" for v1.0, "v15_4steps" | "v15_2steps" for v1.5),
     # reported by the worker's ``done`` event for a pi-H3 job only (the H3 mock
     # echoes the request's choice). None for every other job, and then
     # metadata.json carries no ``pi_h3_used`` key at all.

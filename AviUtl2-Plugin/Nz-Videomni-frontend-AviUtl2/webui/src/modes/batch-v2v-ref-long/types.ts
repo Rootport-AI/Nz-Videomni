@@ -1,5 +1,6 @@
 /**
- * Batch v2v-ref-long: the types every part of the feature shares.
+ * Batch v2v-ref-long (shown as "Batch Chained: MiniMax H3", 裁定 119): the
+ * types every part of the feature shares.
  *
  * Numbering: rows, clips and frames are 0-based indices everywhere in code
  * (`V2vRow.index`, `clipEdits` keys, `BaseField.frame`, the clip lists the
@@ -57,6 +58,17 @@ export interface ScannedFile {
   durationSec: number | null;
 }
 
+/** The kind of a start source file. The values are upload kinds
+ * (`buildPayload.ts`'s `UploadKind`), so no mapping is needed. */
+export type OpeningKind = "video" | "image";
+
+/** A start source file. Its kind is decided once, at the scan, by the listing
+ * that picked it up (`allowed_video_extensions` → video,
+ * `allowed_image_extensions` → image); everything after only reads it. */
+export interface OpeningFile extends ScannedFile {
+  kind: OpeningKind;
+}
+
 /** One filled field's listing (natural name order). */
 export interface ScannedField {
   kind: ReferenceKind;
@@ -69,8 +81,9 @@ export interface ScannedField {
 export interface ScanResult {
   /** A copy of the inputs the scan used. */
   inputs: ScanInputs;
-  /** The opening videos (natural name order); `[]` without a video folder. */
-  source: ScannedFile[];
+  /** The start source files — opening videos and opening images together, in
+   * one natural name order; `[]` without a start source folder. */
+  source: OpeningFile[];
   /** Per frame (0-based), the filled fields in the frame's field order. */
   frames: ScannedField[][];
   rules: ReferenceRules;
@@ -154,13 +167,17 @@ export interface V2vRefLongChainSource {
   common: { frameRate: number };
   hasSourceAudio: boolean;
   validityReasons: readonly ChainValidityReason[];
+  /** 台帳 §1-121: the opening image goes out without `strength` (MiniMax H3).
+   * An image row reads it at Start (frozen with the run, as Batch i2v-long). */
+  omitStartImageStrength: boolean;
 }
 
 // --- what the runner gets per row -------------------------------------------------
 
 export interface RowPlan {
   index: number;
-  sourcePath: string | null;
+  /** The row's start source and its kind; `null` = none. */
+  source: { path: string; kind: OpeningKind } | null;
   mainPrompt: string;
   /** Clips 0..N-1 of the run's clip count. */
   clips: ResolvedClip[];
@@ -174,8 +191,9 @@ export interface V2vRowView {
   row: V2vRow;
   /** The base folder's file name for this row (the table's name column). */
   baseFileName: string | null;
-  /** The row has an opening video (🎬). */
-  hasSource: boolean;
+  /** The kind of the row's start source (the *2V column: 🎬 video, 🖼 image);
+   * `null` = the row has none (blank). */
+  sourceKind: OpeningKind | null;
   /** Non-empty = 🚫 (only shown on Waiting/Failed rows). */
   blockReasons: readonly V2vRowBlockReason[];
   /** 0-based clips (within the clip count) with a greyed card = ⚠. */
@@ -203,7 +221,7 @@ export interface UseV2vRefLongFormResult {
   /** The clip count shown ("Chained clips: N") and used for the row cards —
    * the frozen one while running, else the Chain form's current one. */
   clipCount: number;
-  /** Scanned fields (and the opening-video field) with no usable file. */
+  /** Scanned fields (and the start source field) with no usable file. */
   emptyFields: readonly BaseField[];
   /** A scan was made and no folder had a usable file. */
   allFieldsEmpty: boolean;

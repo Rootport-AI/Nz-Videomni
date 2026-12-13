@@ -30,6 +30,7 @@
 - **概要**: Dynamic Prompts（軽量自前実装）の基本機能・ワイルドカード・`<lora:...>` 選択構文・循環参照 422・メタデータ記録・設定永続化は実機確認済み（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §248）。使用頻度の低い残り 3 観点の実機確認を実用の中で追認する。
 - **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §248、フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §193
 - [ ] **Batch での Dynamic Prompts 展開**: Batch A2V / I2V・Batch i2v-long・Batch v2v-ref-long の追加 / 置換プロンプトにワイルドカードや `{a|b}` を入れて実行 → 行ごとに独立展開され、走行中に設定変更しても凍結設定が維持されること
+  - **注記（2026-12-13）**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 119（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-312）の後は、Batch i2v-long は MiniMax H3 では出ない（LTX だけ）。Batch v2v-ref-long の画面の名前は「バッチChained: MiniMax H3」になる。
 - [ ] **ネガティブプロンプトでの Dynamic Prompts 展開**: NAG / VSF 有効時のネガティブプロンプト欄にワイルドカードや `{a|b}`（および無視される `<lora:...>`）を入れて実行 → 展開されたネガティブプロンプトが適用され、`<lora:...>` はノイズ除去されて LoRA 適用されないこと
 - [ ] **シード連動（On / Off）の再現性切替**: `Toolbox > Prompts` でシード連動を On にして固定シードで 2 回生成すると同一の展開結果が再現し、Off にして同じ固定シードで生成すると毎回別パターンへ展開されること
 

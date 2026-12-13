@@ -22,7 +22,13 @@ const RULES: ReferenceRules = {
   clipMinSec: 1,
 };
 
-const SETTINGS: RowRequestSettings = { mainPromptMode: "add", contextFrames: 22, rules: RULES, role: "ref2va" };
+const SETTINGS: RowRequestSettings = {
+  mainPromptMode: "add",
+  contextFrames: 22,
+  rules: RULES,
+  role: "ref2va",
+  omitStrength: false,
+};
 
 function base(): GenerateChainRequest {
   return {
@@ -64,7 +70,7 @@ function refsWith(cards: { kind: ReferenceKind; slot: number; path: string; dura
 function plan(patch: Partial<RowPlan> = {}): RowPlan {
   return {
     index: 0,
-    sourcePath: "D:\\v\\a.mp4",
+    source: { path: "D:\\v\\a.mp4", kind: "video" },
     mainPrompt: "",
     clips: [
       { promptMode: "add", prompt: "", refs: refsWith([{ kind: "picture", slot: 1, path: "D:\\p\\1.png" }]) },
@@ -104,7 +110,7 @@ describe("upload keys", () => {
   it("carry the kind: the same file as Video and as Audio is two uploads", () => {
     expect(uploadKey("video", "D:\\x.mp4")).not.toBe(uploadKey("audio", "D:\\x.mp4"));
     const p = plan({
-      sourcePath: "D:\\x.mp4",
+      source: { path: "D:\\x.mp4", kind: "video" },
       clips: [
         {
           promptMode: "add",
@@ -198,7 +204,7 @@ describe("buildRowRequest", () => {
     const ids = idsFor(p);
     const req = buildRowRequest(template, p, ids, SETTINGS);
     expect(req.source_video).toEqual({ video_id: ids.get(uploadKey("video", "D:\\v\\a.mp4")), context_frames: 22 });
-    const none = plan({ sourcePath: null });
+    const none = plan({ source: null });
     expect(buildRowRequest(template, none, idsFor(none), SETTINGS)).not.toHaveProperty("source_video");
   });
 
@@ -233,7 +239,7 @@ describe("buildRowRequest", () => {
         source_audio: { audio_id: "screen-a", strength: 0.5, offset_frames: 0 },
       })),
     };
-    const p = plan({ sourcePath: null, clips: [] });
+    const p = plan({ source: null, clips: [] });
     const req = buildRowRequest(template, p, idsFor(p), SETTINGS);
     for (const clip of req.clips) {
       expect(clip).not.toHaveProperty("references");
@@ -253,5 +259,70 @@ describe("buildRowRequest", () => {
     buildRowRequest(template, p, idsFor(p), SETTINGS);
     buildRowRequest(template, p, idsFor(p), SETTINGS);
     expect(JSON.stringify(template)).toBe(before);
+  });
+});
+
+describe("buildRowRequest — an image row (i2v, 裁定 119)", () => {
+  const IMAGE = "D:\\v\\a.png";
+  const imagePlan = (patch: Partial<RowPlan> = {}) => plan({ source: { path: IMAGE, kind: "image" }, ...patch });
+
+  it("uploads the opening image as an image; the same file as a Picture card is one upload", () => {
+    expect(rowUploadTargets(imagePlan(), RULES).map((t) => [t.uploadKind, t.path])).toEqual([
+      ["image", IMAGE],
+      ["image", "D:\\p\\1.png"],
+    ]);
+    const shared = imagePlan({
+      clips: [
+        { promptMode: "add", prompt: "", refs: refsWith([{ kind: "picture", slot: 1, path: IMAGE }]) },
+        { promptMode: "add", prompt: "", refs: createInitialState(RULES) },
+      ],
+    });
+    expect(rowUploadTargets(shared, RULES).map((t) => t.key)).toEqual([uploadKey("image", IMAGE)]);
+  });
+
+  it("clip 0 carries the image at frame 0 — no strength key under omitStrength, else 1.0 — and no source_video", () => {
+    const template = buildV2vRefLongTemplate(base());
+    const p = imagePlan();
+    const ids = idsFor(p);
+    const imageId = ids.get(uploadKey("image", IMAGE));
+    const omitted = buildRowRequest(template, p, ids, { ...SETTINGS, omitStrength: true });
+    expect(omitted.clips[0]?.conditioning_images).toEqual([{ image_id: imageId, frame_idx: 0 }]);
+    expect(omitted.clips[0]?.conditioning_images?.[0]).not.toHaveProperty("strength");
+    const full = buildRowRequest(template, p, ids, SETTINGS);
+    expect(full.clips[0]?.conditioning_images).toEqual([{ image_id: imageId, frame_idx: 0, strength: 1.0 }]);
+    for (const req of [omitted, full]) {
+      expect(req).not.toHaveProperty("source_video");
+      expect(req.clips[1]).not.toHaveProperty("conditioning_images");
+    }
+    // A video row's clip 0 takes no image.
+    const videoRow = plan();
+    expect(buildRowRequest(template, videoRow, idsFor(videoRow), SETTINGS).clips[0]).not.toHaveProperty("conditioning_images");
+  });
+
+  it("clip 0's references go out together with the image", () => {
+    const template = buildV2vRefLongTemplate(base());
+    const p = imagePlan();
+    const ids = idsFor(p);
+    const req = buildRowRequest(template, p, ids, { ...SETTINGS, omitStrength: true });
+    expect(req.clips[0]?.conditioning_images).toHaveLength(1);
+    expect(req.clips[0]?.references).toEqual([{ kind: "picture", id: ids.get(uploadKey("image", "D:\\p\\1.png")), slot: 1 }]);
+  });
+
+  it("throws when the opening image has no upload id", () => {
+    const template = buildV2vRefLongTemplate(base());
+    const p = imagePlan();
+    const ids = idsFor(p);
+    ids.delete(uploadKey("image", IMAGE));
+    expect(() => buildRowRequest(template, p, ids, SETTINGS)).toThrow();
+  });
+
+  it("never mutates the template (its clip 0 stays without an image)", () => {
+    const template = buildV2vRefLongTemplate(base());
+    const before = JSON.stringify(template);
+    const p = imagePlan({ mainPrompt: "x" });
+    buildRowRequest(template, p, idsFor(p), SETTINGS);
+    buildRowRequest(template, p, idsFor(p), { ...SETTINGS, omitStrength: true });
+    expect(JSON.stringify(template)).toBe(before);
+    expect(template.clips[0]).not.toHaveProperty("conditioning_images");
   });
 });

@@ -33,9 +33,10 @@ a LoRA browser — model management lives in the settings panel's `ModelsPanel`,
 not here) — plus three batch panels (all stateless and folder-scan-driven, with
 no CSV manifest: the batch panel on the Single screen makes one video per
 audio file, or one video per image when only an image folder is given, the
-batch i2v-long panel on the Chained screen makes one long clip chain per
-image, and the batch v2v-ref-long panel on the Chained screen (MiniMax H3
-only) makes one clip chain per row of an opening video and per-clip
+batch i2v-long panel on the Chained screen (not on MiniMax H3) makes one long
+clip chain per image, and the Batch Chained: MiniMax H3 panel on the Chained
+screen (MiniMax H3 only; formerly batch v2v-ref-long) makes one clip chain per
+row of a start source — an opening video or an opening image — and per-clip
 reference files) and a job ledger (a table of all jobs shown
 next to the Generate button; there
 is no separate job lane or reservation queue — the backend runs one job at a
@@ -134,10 +135,12 @@ webui/
                         #   (LoRAs apply from the shared prompt only, not Unique prompt)
       batch/            # Batch panel (Single screen): folder scan, in-memory row list
                         #   (stateless), batch runner
-      batch-i2v-long/   # Batch i2v-long panel (Chained screen): one long clip chain per image
+      batch-i2v-long/   # Batch i2v-long panel (Chained screen, not on MiniMax H3): one long
+                        #   clip chain per image
       batch-v2v-ref-long/
-                        # Batch v2v-ref-long panel (Chained screen, MiniMax H3): one chain
-                        #   per row of opening video + per-clip reference folders
+                        # Batch Chained: MiniMax H3 panel (Chained screen, MiniMax H3; the
+                        #   folder keeps the former name): one chain per row of start source
+                        #   (opening video or image) + per-clip reference folders
       edit/             # Edit screen: EditSubTabs + the Retake, Outpainting,
                         #   Inpainting and Alpha Gen panels
       inventory/        # Inventory screen: job history, LoRA browser

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LANG, DICTIONARIES, en, ja } from "./strings";
+import { DEFAULT_LANG, DICTIONARIES, OPENING_IMAGE_ICON, en, ja } from "./strings";
 
 /** Recursively collects every leaf's dotted path (a leaf being a string or a
  * function — never descends into a function's internals). Object properties
@@ -134,10 +134,21 @@ describe("i18n dictionaries (en/ja)", () => {
     expect(t.ignoredClips([1])).toBe("クリップ 1 に使われない参照ファイルがあります。");
     expect(t.ignoredClips([1, 2])).toBe("クリップ 1、2 に使われない参照ファイルがあります。");
     expect(t.stat.skip).toBe("Skip");
-    expect(t.rowBlockReasons.noSourceSingleClip).toBe("冒頭動画がない場合、2つ以上のクリップが必要です。");
     expect(t.blockReasons.fl2vaLoaded).toBe(
       "Ref2VA モデルまたは Hybrid モデルをロードしてください。現在ロードされているFL2VA モデルでは、Referenceは使えません。",
     );
+  });
+
+  // 裁定 119 (Batch Chained: MiniMax H3): the owner's Japanese copy, verbatim
+  // (Q1, Q2'). The 🖼 is the table's constant, variation selector included.
+  it("batchV2vRefLong: the owner-specified Japanese copy of 裁定 119", () => {
+    const t = ja.batchV2vRefLong;
+    expect(t.heading).toBe("バッチChained: MiniMax H3");
+    expect(t.videoDir.label).toBe("冒頭素材フォルダ");
+    expect(t.videoDir.none).toBe("冒頭素材のフォルダが指定されていません。");
+    expect(t.table.v2v).toBe("*2V");
+    expect(t.table.v2vTitle).toBe(`🎬＝v2v、動画の続きを生成／${OPENING_IMAGE_ICON}＝i2v、画像から動画を生成`);
+    expect(t.rowBlockReasons.noSourceSingleClip).toBe("2つ以上のクリップが必要です（v2vを除く）。");
   });
 
   it("DICTIONARIES exposes both languages, and DEFAULT_LANG is 'en'", () => {

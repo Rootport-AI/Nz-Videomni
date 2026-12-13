@@ -43,6 +43,7 @@ function scanWithRows(count: number): ScanResult {
     path: `C:\\src\\s${i}.mp4`,
     sizeBytes: 1,
     durationSec: 5,
+    kind: "video" as const,
   }));
   return { inputs: { videoDir: "C:\\src", frames: [] }, source, frames: [], rules: RULES };
 }
@@ -52,7 +53,13 @@ function clip(): ResolvedClip {
 }
 
 function plan(index: number): RowPlan {
-  return { index, sourcePath: `C:\\src\\s${index}.mp4`, mainPrompt: "", clips: [clip(), clip()], outFileName: `s${index}.mp4` };
+  return {
+    index,
+    source: { path: `C:\\src\\s${index}.mp4`, kind: "video" },
+    mainPrompt: "",
+    clips: [clip(), clip()],
+    outFileName: `s${index}.mp4`,
+  };
 }
 
 function params(patch: Partial<RunV2vRefLongParams> = {}): RunV2vRefLongParams {
@@ -64,6 +71,7 @@ function params(patch: Partial<RunV2vRefLongParams> = {}): RunV2vRefLongParams {
       contextFrames: 22,
       rules: RULES,
       role: "ref2va",
+      omitStrength: true,
       joined: false,
       joinFailedText: (m) => m,
     },

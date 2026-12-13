@@ -84,7 +84,7 @@ const t = en.chained.latentAnchor;
 function scanWithOpeningVideo(): ScanResult {
   return {
     inputs: { videoDir: "C:\\src", frames: [] },
-    source: [{ name: "s0.mp4", path: "C:\\src\\s0.mp4", sizeBytes: 1, durationSec: 5 }],
+    source: [{ name: "s0.mp4", path: "C:\\src\\s0.mp4", sizeBytes: 1, durationSec: 5, kind: "video" }],
     frames: [],
     rules: H3_WITH_REFERENCE.reference!,
   };

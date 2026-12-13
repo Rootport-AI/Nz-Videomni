@@ -70,7 +70,12 @@ describe("scanFolders", () => {
     const bridge = createMockBridge({ delayMs: 0, fs });
     const result = await run(bridge, { videoDir: "C:\\mix", frames: [frame(1, { p1: "C:\\mix", v1: "C:\\mix", a1: "C:\\mix" })] });
 
-    expect(result.source.map((f) => f.name)).toEqual(["b.mp4"]);
+    // The start source takes the videos and the images, each with its kind.
+    expect(result.source.map((f) => [f.name, f.kind])).toEqual([
+      ["a.png", "image"],
+      ["b.mp4", "video"],
+      ["e.JPG", "image"],
+    ]);
     const [pic, vid, aud] = result.frames[0] ?? [];
     expect(pic).toMatchObject({ kind: "picture", slot: 1, path: "C:\\mix" });
     expect(pic?.files.map((f) => f.name)).toEqual(["a.png", "e.JPG"]);
@@ -86,7 +91,7 @@ describe("scanFolders", () => {
     expect(result.frames[0]?.[0]?.files[0]).toEqual({ name: "img1.png", path: "C:\\p\\img1.png", sizeBytes: 1000, durationSec: null });
   });
 
-  it("lists each (folder, kind) once; the opening video and Video share one listing", async () => {
+  it("lists each (folder, kind) once; the start source and Video share one listing", async () => {
     const fs = createMockFs({ folders: { "C:\\v": [entry("a.mp4", 4)], "C:\\p": [entry("x.png")] } });
     const { wrapped, calls } = spy(createMockBridge({ delayMs: 0, fs }));
     const result = await run(wrapped, {
@@ -94,8 +99,10 @@ describe("scanFolders", () => {
       frames: [frame(1, { p1: "C:\\p", p2: "C:\\p", v1: "C:\\v", a1: "C:\\v" }), frame(2, { p1: "C:\\p" })],
     });
     const listings = calls.filter((c) => c.method === "fs.listFiles").map((c) => c.params as { folderPath: string; extensions: string[] });
-    expect(listings).toHaveLength(3);
+    expect(listings).toHaveLength(4);
     expect(listings).toContainEqual({ folderPath: "C:\\v", extensions: UPLOAD.allowed_video_extensions });
+    // The start source folder is listed for images too.
+    expect(listings).toContainEqual({ folderPath: "C:\\v", extensions: UPLOAD.allowed_image_extensions });
     expect(listings).toContainEqual({ folderPath: "C:\\v", extensions: UPLOAD.allowed_audio_extensions });
     expect(listings).toContainEqual({ folderPath: "C:\\p", extensions: UPLOAD.allowed_image_extensions });
     // Every field still gets its own entry, with its slot.
@@ -106,6 +113,62 @@ describe("scanFolders", () => {
       ["audio", 1],
     ]);
     expect(result.frames[1]?.map((f) => [f.kind, f.slot])).toEqual([["picture", 1]]);
+  });
+
+  it("a mixed start source folder is one natural name order with kinds; the shared listings are left as they were", async () => {
+    const fs = createMockFs({
+      folders: { "C:\\mix": [entry("2.png"), entry("10.mp4", 4), entry("1.mp4", 3), entry("3.jpg")] },
+    });
+    const result = await run(createMockBridge({ delayMs: 0, fs }), {
+      videoDir: "C:\\mix",
+      frames: [frame(1, { p1: "C:\\mix", v1: "C:\\mix" })],
+    });
+    expect(result.source.map((f) => [f.name, f.kind])).toEqual([
+      ["1.mp4", "video"],
+      ["2.png", "image"],
+      ["3.jpg", "image"],
+      ["10.mp4", "video"],
+    ]);
+    // The Picture and Video fields read the same listings: one kind each, no `kind` key.
+    const [pic, vid] = result.frames[0] ?? [];
+    expect(pic?.files).toEqual([
+      { name: "2.png", path: "C:\\mix\\2.png", sizeBytes: 1000, durationSec: null },
+      { name: "3.jpg", path: "C:\\mix\\3.jpg", sizeBytes: 1000, durationSec: null },
+    ]);
+    expect(vid?.files).toEqual([
+      { name: "1.mp4", path: "C:\\mix\\1.mp4", sizeBytes: 1000, durationSec: 3 },
+      { name: "10.mp4", path: "C:\\mix\\10.mp4", sizeBytes: 1000, durationSec: 4 },
+    ]);
+  });
+
+  it("the start source folder and a Picture field on the same folder share one image listing", async () => {
+    const fs = createMockFs({ folders: { "C:\\mix": [entry("a.mp4", 4), entry("x.png")] } });
+    const { wrapped, calls } = spy(createMockBridge({ delayMs: 0, fs }));
+    const result = await run(wrapped, { videoDir: "C:\\mix", frames: [frame(1, { p1: "C:\\mix" })] });
+    const listings = calls.filter((c) => c.method === "fs.listFiles").map((c) => c.params as { folderPath: string; extensions: string[] });
+    expect(listings).toEqual([
+      { folderPath: "C:\\mix", extensions: UPLOAD.allowed_video_extensions },
+      { folderPath: "C:\\mix", extensions: UPLOAD.allowed_image_extensions },
+    ]);
+    expect(result.source.map((f) => f.name)).toEqual(["a.mp4", "x.png"]);
+    expect(result.frames[0]?.[0]?.files.map((f) => f.name)).toEqual(["x.png"]);
+  });
+
+  it("of the start source, only the videos are measured (an image keeps a null length)", async () => {
+    const fs = createMockFs({ folders: { "C:\\mix": [entry("a.mp4", 4), entry("b.png", 9)] } });
+    const { wrapped, calls } = spy(createMockBridge({ delayMs: 0, fs }));
+    const progress: Array<[number, number]> = [];
+    const result = await run(wrapped, { videoDir: "C:\\mix", frames: [frame(1, {})] }, progress);
+    const probed = calls.filter((c) => c.method === "fs.probeMediaInfo").map((c) => (c.params as { filePath: string }).filePath);
+    expect(probed).toEqual(["C:\\mix\\a.mp4"]);
+    expect(progress).toEqual([
+      [0, 1],
+      [1, 1],
+    ]);
+    expect(result.source).toEqual([
+      { name: "a.mp4", path: "C:\\mix\\a.mp4", sizeBytes: 1000, durationSec: 4, kind: "video" },
+      { name: "b.png", path: "C:\\mix\\b.png", sizeBytes: 1000, durationSec: null, kind: "image" },
+    ]);
   });
 
   it("measures only videos and audios, once per path, and reports progress", async () => {

@@ -57,7 +57,10 @@ function scannedState(withPicture = true): V2vRefLongState {
   const inputs = { ...base.inputs, videoDir: "V", frames, outDir: "V_out" };
   const scan: ScanResult = {
     inputs: { videoDir: inputs.videoDir, frames: inputs.frames },
-    source: [f("V", "a.mp4"), f("V", "b.mp4")],
+    source: [
+      { ...f("V", "a.mp4"), kind: "video" },
+      { ...f("V", "b.mp4"), kind: "video" },
+    ],
     frames: [withPicture ? [{ kind: "picture", slot: 1, path: "P", files: [f("P", "1.png")] }] : []],
     rules: RULES,
   };

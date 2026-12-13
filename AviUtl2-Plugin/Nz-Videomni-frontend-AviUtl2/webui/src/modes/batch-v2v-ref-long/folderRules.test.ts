@@ -19,7 +19,7 @@ import {
   uploadRuleOf,
   withAddedField,
 } from "./folderRules";
-import type { FolderFrame, ScanInputs, ScanResult, ScannedField, ScannedFile } from "./types";
+import type { FolderFrame, OpeningFile, OpeningKind, ScanInputs, ScanResult, ScannedField, ScannedFile } from "./types";
 
 const RULES: ReferenceRules = {
   maxImages: 9,
@@ -39,10 +39,16 @@ function field(kind: ScannedField["kind"], slot: number, path: string, names: st
   return { kind, slot, path, files: files(path, names) };
 }
 
-function scanOf(source: string[], frames: ScannedField[][], videoDir = "D:\\src"): ScanResult {
+/** Start source files of one kind (opening videos by default). */
+function openings(dir: string, names: string[], kind: OpeningKind = "video"): OpeningFile[] {
+  return files(dir, names).map((f) => ({ ...f, kind }));
+}
+
+/** A bare name in `source` is an opening video. */
+function scanOf(source: readonly (string | OpeningFile)[], frames: ScannedField[][], videoDir = "D:\\src"): ScanResult {
   return {
     inputs: { videoDir, frames: [] },
-    source: files(videoDir, source),
+    source: source.map((f) => (typeof f === "string" ? openings(videoDir, [f])[0]! : f)),
     frames,
     rules: RULES,
   };
@@ -158,6 +164,19 @@ describe("folderRules: the base field and the row count", () => {
     expect(rowCountOf(scan)).toBe(3);
   });
 
+  it("a start source mixing videos and images counts as one field (it can be the base)", () => {
+    const source = [
+      ...openings("D:\\src", ["a.mp4"]),
+      ...openings("D:\\src", ["b.png"], "image"),
+      ...openings("D:\\src", ["c.mp4"]),
+    ];
+    const scan = scanOf(source, [[field("picture", 1, "P1", ["1.png", "2.png"])]]);
+    expect(pickBaseField(scan)).toEqual({ type: "source" });
+    expect(rowCountOf(scan)).toBe(3);
+    expect(baseFolderPath(scan)).toBe("D:\\src");
+    expect([0, 1, 2].map((i) => outFileNameOf(scan, i))).toEqual(["a.mp4", "b.mp4", "c.mp4"]);
+  });
+
   it("every field empty: no base, no rows", () => {
     const scan = scanOf([], [[field("picture", 1, "P", [])]]);
     expect(pickBaseField(scan)).toBeNull();
@@ -180,6 +199,12 @@ describe("folderRules: output names", () => {
     expect(outFileNameOf(scan, 0)).toBe("clip.a.mp4");
     expect(outFileNameOf(scan, 1)).toBe("b.mp4");
     expect(outFileNameOf(scan, 2)).toBeNull();
+  });
+
+  it("a start source a.mp4 and a.png both name a.mp4 (the save's noClobber adds the _2)", () => {
+    const scan = scanOf([...openings("D:\\src", ["a.mp4"]), ...openings("D:\\src", ["a.png"], "image")], []);
+    expect(outFileNameOf(scan, 0)).toBe("a.mp4");
+    expect(outFileNameOf(scan, 1)).toBe("a.mp4");
   });
 
   it("the output folder is a `_out` sibling of the base folder", () => {
@@ -248,7 +273,6 @@ describe("folderRules: uploadRuleOf", () => {
     allowed_audio_extensions: [".wav", ".mp4"],
   };
   it("maps each field kind to its upload list and cap", () => {
-    expect(uploadRuleOf("source", upload)).toEqual({ extensions: [".mp4"], maxMb: 200 });
     expect(uploadRuleOf("video", upload)).toEqual({ extensions: [".mp4"], maxMb: 200 });
     expect(uploadRuleOf("picture", upload)).toEqual({ extensions: [".png"], maxMb: 20 });
     expect(uploadRuleOf("audio", upload)).toEqual({ extensions: [".wav", ".mp4"], maxMb: 150 });

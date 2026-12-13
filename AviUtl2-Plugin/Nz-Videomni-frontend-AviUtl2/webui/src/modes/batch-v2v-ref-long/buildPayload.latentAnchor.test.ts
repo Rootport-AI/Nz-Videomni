@@ -10,7 +10,8 @@ import type { RowPlan } from "./types";
 // form's `buildRequest()`, so it may carry `latent_anchor`. A row that adds
 // `source_video` (an opening video, V2V) drops it — the correction cannot be
 // used with an input video and the server answers the pair with a 422 — while
-// a row without one keeps it exactly as built.
+// a row without one keeps it exactly as built. 裁定 119: an image row (i2v) is
+// a row without an opening video, so it keeps it too.
 
 const RULES: ReferenceRules = {
   maxImages: 9,
@@ -22,7 +23,13 @@ const RULES: ReferenceRules = {
   clipMinSec: 1,
 };
 
-const SETTINGS: RowRequestSettings = { mainPromptMode: "add", contextFrames: 22, rules: RULES, role: "ref2va" };
+const SETTINGS: RowRequestSettings = {
+  mainPromptMode: "add",
+  contextFrames: 22,
+  rules: RULES,
+  role: "ref2va",
+  omitStrength: true,
+};
 
 const LATENT_ANCHOR = {
   strength: 0.6,
@@ -45,10 +52,10 @@ function base(withAnchor: boolean): GenerateChainRequest {
   };
 }
 
-function plan(sourcePath: string | null): RowPlan {
+function plan(source: RowPlan["source"]): RowPlan {
   return {
     index: 0,
-    sourcePath,
+    source,
     mainPrompt: "",
     clips: [
       { promptMode: "add", prompt: "", refs: createInitialState(RULES) },
@@ -65,7 +72,7 @@ function idsFor(p: RowPlan): Map<string, string> {
 describe("buildRowRequest — Latent anchor (台帳 §1-308)", () => {
   it("a row with an opening video sends source_video and no latent_anchor", () => {
     const template = buildV2vRefLongTemplate(base(true));
-    const p = plan("D:\\v\\a.mp4");
+    const p = plan({ path: "D:\\v\\a.mp4", kind: "video" });
     const ids = idsFor(p);
     const req = buildRowRequest(template, p, ids, SETTINGS);
     expect(req.source_video).toEqual({ video_id: ids.get(uploadKey("video", "D:\\v\\a.mp4")), context_frames: 22 });
@@ -83,11 +90,23 @@ describe("buildRowRequest — Latent anchor (台帳 §1-308)", () => {
     expect(req.latent_anchor).toBe(template.latent_anchor);
   });
 
-  it("a template without latent_anchor stays without it, with or without an opening video", () => {
+  it("an image row keeps the template's latent_anchor exactly (the same object), next to its clip-0 image", () => {
+    const template = buildV2vRefLongTemplate(base(true));
+    const p = plan({ path: "D:\\v\\a.png", kind: "image" });
+    const ids = idsFor(p);
+    const req = buildRowRequest(template, p, ids, SETTINGS);
+    expect(req).not.toHaveProperty("source_video");
+    expect(req.latent_anchor).toBe(template.latent_anchor);
+    expect(req.latent_anchor).toEqual(LATENT_ANCHOR);
+    expect(req.clips[0]?.conditioning_images).toEqual([{ image_id: ids.get(uploadKey("image", "D:\\v\\a.png")), frame_idx: 0 }]);
+  });
+
+  it("a template without latent_anchor stays without it, whatever the start source", () => {
     const template = buildV2vRefLongTemplate(base(false));
     expect(template).not.toHaveProperty("latent_anchor");
-    for (const sourcePath of ["D:\\v\\a.mp4", null]) {
-      const p = plan(sourcePath);
+    const sources: RowPlan["source"][] = [{ path: "D:\\v\\a.mp4", kind: "video" }, { path: "D:\\v\\a.png", kind: "image" }, null];
+    for (const source of sources) {
+      const p = plan(source);
       expect(buildRowRequest(template, p, idsFor(p), SETTINGS)).not.toHaveProperty("latent_anchor");
     }
   });

@@ -121,7 +121,7 @@ describe("ChainedScreen — fixed-overlap mode (§1-106)", () => {
     expect(container.querySelector(".size-marker")).toBeNull();
   });
 
-  it("台帳 §1-121: opens the SOURCE card (image or video, no strength slider), keeps Batch i2v-long, hides End source and IC-LoRA", async () => {
+  it("台帳 §1-121: opens the SOURCE card (image or video, no strength slider), hides End source and IC-LoRA; an H3 serving no reference rules (an older server) keeps Batch i2v-long", async () => {
     const { container } = renderChain(H3_PROPS);
     await screen.findByText(/^clip 1$/i, {}, { timeout: 5_000 });
     expect(screen.queryByText(en.chained.unavailableOnBaseModel.startImage)).not.toBeInTheDocument();
@@ -130,7 +130,11 @@ describe("ChainedScreen — fixed-overlap mode (§1-106)", () => {
     expect(within(source).getByRole("button", { name: en.chained.sourceInput.chooseButton })).toBeEnabled();
     expect(within(source).queryByText(en.chained.sourceInput.strengthLabel)).not.toBeInTheDocument();
     expect(source.querySelector("input[type='range']")).toBeNull();
+    // 裁定 119: this fixture serves no `constraints.reference` (never the case
+    // on the real H3 server), so Batch Chained: MiniMax H3 is not drawn and
+    // Batch i2v-long is — the one batch that takes images either way.
     expect(screen.getByText(en.batchI2vLong.heading)).toBeInTheDocument();
+    expect(screen.queryByText(en.batchV2vRefLong.heading)).toBeNull();
     // Hidden, not greyed: no accordion, no reason line.
     expect(screen.queryByText(en.chained.endSource.heading)).not.toBeInTheDocument();
     expect(screen.queryByText(en.chained.referenceVideo.heading)).not.toBeInTheDocument();
@@ -240,7 +244,8 @@ describe("ChainedScreen — fixed-overlap mode (§1-106)", () => {
 
     rerender(screenWith(nativeBridge, { ...H3_PROPS, v2vUnavailable: true, startImageUnavailable: true }));
     const reason = en.chained.generateReasons.materialInClosedPanel;
-    // Under Generate and in Batch i2v-long's own list (the section is open on H3).
+    // Under Generate and in Batch i2v-long's own list (the section is drawn on
+    // this H3 fixture, which serves no reference rules — an older server).
     await waitFor(() => expect(screen.getAllByText(reason).length).toBeGreaterThan(0));
     expect(screen.getByRole("button", { name: /^generate$/i })).toBeDisabled();
     // Adding is closed, clearing is not.

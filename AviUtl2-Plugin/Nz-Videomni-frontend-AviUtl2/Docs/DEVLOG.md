@@ -7820,7 +7820,7 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
   | pi-H3(v1.5) 2s | `"v15_2steps"` | 「pi-H3 v1.5 の 2 ステップ版で生成します。」 | 「pi-H3 v1.5 2steps model.」 |
 
   pi-H3 の 4 つでは、今までどおり説明文の段落に普通の文字の 1 文と赤い太字の注意書きが続きます（`acceleration.piH3 !== "off"` のとき。v1.0 と v1.5 で同じ）。
-- **灰色の条件**: 新しい関数 `piH3ChoiceUnavailable(status, choice)`（`shell/accelerationSettings.ts`。`sparkH3Availability` の隣）が `true` のときだけです。`true` になるのは `status?.pi_h3?.available?.[choice] === false` のときだけで、`/status` が無い（確認中・オフライン）、塊が無い（古いサーバー）、`available` が無い、鍵が無い、真偽値でない、はすべて「分からない」で押せます。Off と Sol は灰色にしません。ホバーの説明は「この版の pi-H3 は導入されていません。」（英語は「This pi-H3 version is not installed.」）です。
+- **灰色の条件**: 新しい関数 `piH3ChoiceUnavailable(status, choice)`（`shell/accelerationSettings.ts`。`sparkH3Availability` の隣）が `true` のときだけです。`true` になるのは `status?.pi_h3?.available?.[choice] === false` のときだけで、`/status` が無い（確認中・オフライン）、塊が無い（古いサーバー）、`available` が無い、鍵が無い、真偽値でない、はすべて「分からない」で押せます。Off と Sol は灰色にしません。ホバーの説明は「このバージョンの pi-H3 は導入されていません。」（英語は「This pi-H3 version is not installed.」）です。（2026-12-13 追記: 日本語の文言は、オーナーの判断で「この版の pi-H3 は導入されていません。」から変更しました。）
 - **案内の 1 行**: 灰色のボタンが 1 つでもあれば、行（`.field`）のすぐ下、説明文の段落より前に、普通の注記（`<p className="field-hint">`。赤ではない）を 1 つだけ出します。
   - 日本語: 「灰色の版は導入されていません。install-MiniMaxH3-pi-H3.bat で追加できます。」
   - 英語: 「Greyed-out versions are not installed. Add them with install-MiniMaxH3-pi-H3.bat.」
@@ -7881,3 +7881,4 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - 配布用の写し `AviUtl2-Plugin/NzVideomni.aux2` は 1,703,936 バイト、SHA-256 `59F2767E622582180075A465E5E4DF0EE13017AD1D38A9D8EF4ED4BC9B9F486B` です（最終の門で作り直したもの。更新前は 1,701,888 バイト、`4C36E6F308CDEDB819A97FA497E5A02EC2A802C0F1919B29AAB3ADC23318779D`）。埋め込まれた操作パネルに「pi-H3(v1.5) 4s」と「install-MiniMaxH3-pi-H3.bat」が入り、古いラベル「pi-H3_4s」が無いことを確かめました。
 - 配布用の aux2 は、コミット `27847baf` に含めました。
 - オーナーの実機での確認（計画の「画面」、約 10 分）は未了です。項目は、3 段に並びボタンの中で文字が折り返さないこと、v1.5 が入っていない状態で該当の 2 つが灰色で押せず案内の 1 行が出ること、導入から約 10 秒で押せるようになること、前に保存した `4steps` が押された状態で出ること、v1.5 4s で生成できステップ数と shift が固定されること、LTX では行ごと隠れること、です。
+- 2026-12-13: 無効のときの案内（`accelFastVaePiH3UnavailableTooltip`）の文言を「このバージョンの pi-H3 は導入されていません。」に直したあと、型検査・lint（エラー 0 件、警告 40 件）・build と、全件 223 ファイル・4,382 件合格（0 件失敗、10 件スキップ）、doctest 402 件合格（assertions 2,090/2,090）で作り直しました。配布用の `AviUtl2-Plugin/NzVideomni.aux2` は 1,704,448 バイト、SHA-256 `069477867F4AB91D7AFC4EEFB38E22492AD8B7E06517FF2B072C31977E188698` です（埋め込みの操作パネルに新しい文言が入り、古い「この版の」は入っていません）。

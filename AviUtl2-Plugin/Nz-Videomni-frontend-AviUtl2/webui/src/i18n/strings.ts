@@ -4363,7 +4363,7 @@ export const ja: Strings = {
     accelFastVaePiH3V15FourSteps: "pi-H3(v1.5) 4s",
     accelFastVaePiH3V15TwoSteps: "pi-H3(v1.5) 2s",
     accelFastVaeSol: "Sol",
-    accelFastVaePiH3UnavailableTooltip: "この版の pi-H3 は導入されていません。",
+    accelFastVaePiH3UnavailableTooltip: "このバージョンの pi-H3 は導入されていません。",
     accelFastVaePiH3NotInstalledNote: "灰色の版は導入されていません。install-MiniMaxH3-pi-H3.bat で追加できます。",
     accelFastVaePiH3FourStepsNote: "pi-H3 v1.0 の 4 ステップ版で生成します。",
     accelFastVaePiH3TwoStepsNote: "pi-H3 v1.0 の 2 ステップ版で生成します。",

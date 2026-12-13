@@ -219,7 +219,7 @@ const FAST_VAE_LABELS: readonly string[] = FAST_VAE_ROWS.flat();
 const PI_H3_NOT_INSTALLED_EN = "Greyed-out versions are not installed. Add them with install-MiniMaxH3-pi-H3.bat.";
 const PI_H3_NOT_INSTALLED_JA = "灰色の版は導入されていません。install-MiniMaxH3-pi-H3.bat で追加できます。";
 const PI_H3_UNAVAILABLE_TOOLTIP_EN = "This pi-H3 version is not installed.";
-const PI_H3_UNAVAILABLE_TOOLTIP_JA = "この版の pi-H3 は導入されていません。";
+const PI_H3_UNAVAILABLE_TOOLTIP_JA = "このバージョンの pi-H3 は導入されていません。";
 
 const KEEP_REFERENCE_LATENTS_LABEL = "Keep reference latents resident (MiniMax H3)";
 const KEEP_REFERENCE_LATENTS_NOTE_EN =

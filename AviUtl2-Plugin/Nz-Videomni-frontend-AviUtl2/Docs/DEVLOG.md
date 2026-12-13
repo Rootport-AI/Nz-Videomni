@@ -7931,7 +7931,7 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
   | `rowBlockReasons.noSourceSingleClip` | 2つ以上のクリップが必要です（v2vを除く）。 | 2 or more clips are needed (except for v2v). |
   | `rowBlockReasons.noMaterial` | …（冒頭素材も参照も割り振られていません）。 | …(neither a start source nor any reference is assigned). |
 
-  `sourceTooShort`・`clip0TooShort` は動画の行だけの文なので「冒頭動画」（英語は「opening video」）のままです。空欄の注意「〈欄の名前〉：対応する形式のファイルがありません…」とフォルダ選択のダイアログの題は、上の鍵から自動で新しい文になります。英語の 2 文（ホバーと `noSourceSingleClip`）は監督の訳で、オーナーの確認を受けます。
+  `sourceTooShort`・`clip0TooShort` は動画の行だけの文なので「冒頭動画」（英語は「opening video」）のままです。空欄の注意「〈欄の名前〉：対応する形式のファイルがありません…」とフォルダ選択のダイアログの題は、上の鍵から自動で新しい文になります。英語の 2 文（ホバーと `noSourceSingleClip`）は監督の訳で、オーナーが了承しました。
 - **出す条件**（`ChainedScreen.tsx`）: `mergedBatchShown = liveReferenceRules !== null && fixedOverlap` を 1 つの真偽値にし、まとめたバッチはこの値で、バッチ i2v-long は `!batchI2vLongUnavailable && !mergedBatchShown` のときだけ出します。判定は配られた能力で、モデルの名前では見ません。2 つが同時に出ることはありません。`chain_start_image` がバッチ i2v-long を閉じるときを除けば、ちょうど 1 つが出ます（今、これを配る系統はありません）。
 - **Chained のクリップの下限**: スキャンした冒頭素材に動画があるときだけ、クリップを 1 本まで減らせます（`batchHasOpeningVideo` は `scan.source.some((f) => f.kind === "video")`）。画像だけのスキャンでは下限は 2 のままです。
 

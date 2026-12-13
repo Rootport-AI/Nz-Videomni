@@ -41,6 +41,20 @@
   flex-wrap: wrap;
 }
 
+/* Fast VAE (ruling 118 ⑥): the one `role="group"` holds three rows of buttons
+ * (each a `.settings-lang-toggle`), stacked with the 4px gap the Attention /
+ * Spark-H3 field's two rows get from `.field`. The labels never wrap inside a
+ * button: the longest row is about 250px, within the panel's 326px. */
+.settings-fast-vae {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-fast-vae .mode-tab {
+  white-space: nowrap;
+}
+
 /* Y2: the X6 shared heading over the size/fps prefill-policy toggles sits
  * directly in `.settings-panel`'s flex column (not inside a `.field`), so
  * the column's own `gap: 14px` alone put it equidistant from THEME above

@@ -244,7 +244,7 @@ MiniMax H3 ────→ h3         （engine_h3/ + .venv-engine-h3）
 補足が3点ある。
 
 - **`default_selection` の値は、レジストリの登録名か予約センチネル `"default"` のいずれかでなければならない。** レジストリの走査は、既定パスと同一実体を指すファイルにスキャンで別名を作らない（既定パスと同じファイルは常に `"default"` という名前だけで参照する設計である）。ファイル名ベースで直接書くとその名前がレジストリに存在せず、`resolve()` が 404 を返す。ファイル名で指定したい場合は、config の明示登録map（`model.*_names` 相当）側にも同じ名前で登録しておく必要がある。
-- **`assets` の内容は系統ごとに違う。** LTX 2.5 側の `assets` は空間アップスケーラ1つだけである——tokenizer とプロセッサのメタデータは**テキストエンコーダのGGUFの中**にあり、`engine25/assets_export.py` がそれをGGUFの隣へ書き出すためで、LTX 2.3 の `gemma_root` や text projection に相当するものは存在しない。MiniMax H3 の `assets` は Qwen3-VL の tokenizer のフォルダ（`tokenizer_dir`）1つである。**音声VAEはワーカーに必須だが `assets` へは入れない**（カテゴリ軸で届くので、二重に宣言すると整合先が2箇所になる）。
+- **`assets` の内容は系統ごとに違う。** LTX 2.5 側の `assets` は空間アップスケーラ1つだけである——tokenizer とプロセッサのメタデータは**テキストエンコーダのGGUFの中**にあり、`engine25/assets_export.py` がそれをGGUFの隣へ書き出すためで、LTX 2.3 の `gemma_root` や text projection に相当するものは存在しない。MiniMax H3 の `assets` は、Qwen3-VL の tokenizer のフォルダ（`tokenizer_dir`）・Sol-H3-VAE（`sol_vae_path`）・pi-H3 の 4 本（`pi_h3_4steps_path`・`pi_h3_2steps_path`・`pi_h3_v15_4steps_path`・`pi_h3_v15_2steps_path`）の 6 つである。**音声VAEはワーカーに必須だが `assets` へは入れない**（カテゴリ軸で届くので、二重に宣言すると整合先が2箇所になる）。
 - 記述ファイルは既存のものにならって **UTF-8（BOM 付き）** で保存する。Python 側は `encoding="utf-8-sig"` で読む。
 - **任意の最上位キー `known_weights`（既知の配布物の一覧）**。いまは MiniMax H3 の記述子だけが持つ。形は `[{"path": "<models/ 相対>", "size": <バイト数>, "sha256": "<16 進 64 文字>", "role": "<名前>"}]` で、H3 では FL2VA（`"fl2va"`）と Ref2VA（`"ref2va"`）の 2 行である。サーバーはこれを読み（`services/base_models.py` の `KnownWeight`。形が壊れていれば起動時に止める）、選択中の transformer のファイル全体の SHA-256 と照合して `GET /models` の `transformer_role` を出す（照合とキャッシュは `services/weight_identity.py`、意味は [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.2）。インストーラは取得したファイルを同じ値で照合して、違えば警告する（失敗にはしない）。`path` は `downloads[].files[].path` のどれかと一致しなければならない（インストーラの記述子の形の検査が確かめる）。
   - **サーバーは `downloads` を読まないが `known_weights` は読む。** `downloads` はインストーラ専用の取得手順で、サーバーが中身を当てにしない約束である（取得手順の書き換えがサーバーの挙動を変えないようにするため）。既知の SHA-256 はサーバーが判定に使う事実なので、`downloads[].files[]` の中には書かず、独立した最上位の節に置いた。値の正本はこの 1 箇所で、インストーラの照合もここを読む。
@@ -658,6 +658,10 @@ LoRA は**モデルの読み込み時ではなくジョブごとに適用され�
 > **ベースモデルでないものも、同じ規約の導入バッチで足せる。** 物体追尾（`install-UETrack.bat`）がその例で、記述子は「任意導入である」という印を持つだけでエンジン系統を宣言しない——ドロップダウンには現れず、本節のガード(2)の対象にもならない。詳細は [`OBJECT_TRACKING_DESIGN.md`](OBJECT_TRACKING_DESIGN.md) を参照。
 >
 > **別の系統のベースモデルは、導入バッチが仮想環境も作る。** MiniMax H3（`install-MiniMaxH3.bat`）がその例である。H3 は torch の版が既存の系統と同居できない別の系統（§3.3）なので、`setup.bat` は H3 の仮想環境 `.venv-engine-h3` を作らない。`install-MiniMaxH3.bat` は `install-LTX25.bat` と同じく `install_model.ps1` を経て `install_ltx.ps1 -BaseModel MiniMaxH3 -SkipVenv -SkipMigrate` を呼び、`install_ltx.ps1` は H3 の記述子が選ばれたときに限り、`-SkipVenv` を越えて H3 の仮想環境を作る（物体追尾の `.venv-utils` と同じ形。`setup.bat` が作った仮想環境には触れない）。その後に重みを取る。このため **`git pull` のあとの `setup.bat` の再実行では H3 の仮想環境は当て直されず**、H3 の依存が変わったときは `install-MiniMaxH3.bat` を再実行する。重みは再ホストせず、公開元（`Comfy-Org/MiniMax-H3` と `MiniMaxAI/MiniMax-H3`）から直接取る。H3 固有の取り決めは [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §10。
+>
+> **「`install-<ID>.bat` の `ID` は記述子の `id`」には、例外が 1 つある。** `install-MiniMaxH3-pi-H3.bat` が渡す `MiniMaxH3-pi-H3` は、記述子の無いメニュー用の名前である。`install_model.ps1` はこの名前を受けると、ロックと記録の前に版のメニューを出し、選ばれた番号を 2 つの記述子の `id`（`MiniMaxH3-pi-H3-v1.0`・`MiniMaxH3-pi-H3-v1.5`。どちらも物体追尾と同じ任意導入の記述子）のどちらかに置き換えてから先へ進む（ベースモデルではないので、ガード(2) の文面には関わらない。[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 118 ⑤。2026-12-12）。
+>
+> **記述子の `assets` の検査だけは、全部の記述子の `downloads` を相手にする。** `install_ltx.ps1` の `Test-BaseModelShape` は、`assets` の値が「いずれかの記述子の `downloads[].files[].path`」であることを確かめる。H3 の記述子の `assets` が、上の 2 つの記述子が取る pi-H3 のファイルを指すためで、`default_file` と `known_weights` の検査は、これまでどおり同じ記述子の `downloads` だけを相手にする。
 
 ### 6.3 切り替えたとき、Settings のモデル選択欄に何が入るか
 

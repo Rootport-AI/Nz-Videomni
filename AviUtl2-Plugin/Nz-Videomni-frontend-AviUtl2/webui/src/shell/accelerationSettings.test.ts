@@ -12,9 +12,11 @@ import {
   effectiveAccelerationFields,
   fastVaeChoice,
   fastVaeSettings,
+  piH3ChoiceUnavailable,
   withServerDefaults,
   type AccelerationSettings,
 } from "./accelerationSettings";
+import type { StatusResponse } from "../api/types";
 
 /** Every toggle on — `attentionBackend: "sage"`, `vaeMode: "prune_vaed"` and,
  * since 台帳 §3-114, `keepResidentEmbeddings: true` are the three that DIFFER
@@ -281,10 +283,18 @@ describe("piH3 (ruling 107)", () => {
   it("sends pi_h3 only while a choice is selected", () => {
     expect(accelerationRequestFields({ ...ACCELERATION_DEFAULTS, piH3: "4steps" })).toEqual({ pi_h3: "4steps" });
     expect(accelerationRequestFields({ ...ACCELERATION_DEFAULTS, piH3: "2steps" })).toEqual({ pi_h3: "2steps" });
+    // Ruling 118: the two v1.5 values go out verbatim, and nothing else.
+    expect(accelerationRequestFields({ ...ACCELERATION_DEFAULTS, piH3: "v15_4steps" })).toEqual({
+      pi_h3: "v15_4steps",
+    });
+    expect(accelerationRequestFields({ ...ACCELERATION_DEFAULTS, piH3: "v15_2steps" })).toEqual({
+      pi_h3: "v15_2steps",
+    });
   });
 
   it("effectiveAccelerationFields carries the choice", () => {
     expect(effectiveAccelerationFields(makeAllOn({ piH3: "2steps" }), true).pi_h3).toBe("2steps");
+    expect(effectiveAccelerationFields(makeAllOn({ piH3: "v15_4steps" }), true).pi_h3).toBe("v15_4steps");
   });
 
   it("withServerDefaults writes it back to off (the feature-scope reset on LTX)", () => {
@@ -298,10 +308,17 @@ describe("piH3 (ruling 107)", () => {
       window.localStorage.clear();
     });
 
-    it("writes and reads back each of the three values", () => {
-      for (const piH3 of ["off", "4steps", "2steps"] as const) {
+    it("writes and reads back each of the five values (v1.5 since ruling 118)", () => {
+      for (const piH3 of ["off", "4steps", "2steps", "v15_4steps", "v15_2steps"] as const) {
         writeStoredAcceleration({ ...ACCELERATION_DEFAULTS, piH3 });
         expect(JSON.parse(window.localStorage.getItem(ACCELERATION_STORAGE_KEY)!).piH3).toBe(piH3);
+        expect(readStoredAcceleration().piH3).toBe(piH3);
+      }
+    });
+
+    it("reads a v1.0 choice saved before ruling 118 back unchanged", () => {
+      for (const piH3 of ["4steps", "2steps"]) {
+        window.localStorage.setItem(ACCELERATION_STORAGE_KEY, JSON.stringify({ attentionBackend: "sage", piH3 }));
         expect(readStoredAcceleration().piH3).toBe(piH3);
       }
     });
@@ -318,11 +335,62 @@ describe("piH3 (ruling 107)", () => {
     });
 
     it("reads an unknown value as off", () => {
-      for (const bad of ["8steps", "4", true, 4, null, "OFF"]) {
+      for (const bad of ["8steps", "4", true, 4, null, "OFF", "v15", "v15_8steps", "V15_4STEPS", "v1.5_4steps", "sol"]) {
         window.localStorage.setItem(ACCELERATION_STORAGE_KEY, JSON.stringify({ piH3: bad }));
         expect(readStoredAcceleration().piH3).toBe("off");
       }
     });
+  });
+});
+
+/** Ruling 118 ④・⑥: whether `/status`'s TOP-LEVEL `pi_h3.available` reports a
+ * choice's file as missing — `true` only on an explicit `false`. */
+describe("piH3ChoiceUnavailable (ruling 118)", () => {
+  const CHOICES = ["4steps", "2steps", "v15_4steps", "v15_2steps"] as const;
+
+  function status(extra: Partial<StatusResponse>): StatusResponse {
+    return {
+      server: "running",
+      version: "0.4.0-test",
+      host: "127.0.0.1",
+      port: 18620,
+      pipeline_loaded: false,
+      pipeline_type: null,
+      gpu: { available: true, name: "test", vram_total_mb: 16000, vram_used_mb: 0, vram_free_mb: 16000 },
+      queue: { mode: "single_job_in_memory", pending: 0, running: 0, completed: 0, failed: 0 },
+      ...extra,
+    };
+  }
+
+  it("is true only for the choices reported false", () => {
+    const s = status({ pi_h3: { available: { "4steps": true, "2steps": true, v15_4steps: false, v15_2steps: false } } });
+    expect(CHOICES.map((c) => piH3ChoiceUnavailable(s, c))).toEqual([false, false, true, true]);
+    const v10Missing = status({ pi_h3: { available: { "4steps": false, "2steps": true, v15_4steps: true, v15_2steps: true } } });
+    expect(CHOICES.map((c) => piH3ChoiceUnavailable(v10Missing, c))).toEqual([true, false, false, false]);
+  });
+
+  it("is false while unknown: no status, no block, no map, a missing key, or a non-boolean", () => {
+    const unknowns: Array<StatusResponse | null | undefined> = [
+      null,
+      undefined,
+      status({}),
+      status({ pi_h3: {} }),
+      status({ pi_h3: { available: {} } }),
+      // A value of the wrong type from a misbehaving server is "unknown" too.
+      status({ pi_h3: { available: { v15_4steps: "no" as unknown as boolean, v15_2steps: 0 as unknown as boolean } } }),
+    ];
+    for (const s of unknowns) {
+      for (const c of CHOICES) expect(piH3ChoiceUnavailable(s, c)).toBe(false);
+    }
+  });
+
+  it("does not read the acceleration block — the flag lives at the top level", () => {
+    const misplaced = status({
+      acceleration: { sage_available: true, pi_h3: { available: { v15_4steps: false } } } as NonNullable<
+        StatusResponse["acceleration"]
+      >,
+    });
+    expect(piH3ChoiceUnavailable(misplaced, "v15_4steps")).toBe(false);
   });
 });
 
@@ -554,6 +622,8 @@ describe("solVae (Sol-H3-VAE) and the Fast VAE row", () => {
     expect(fastVaeSettings("sol")).toEqual({ piH3: "off", solVae: true });
     expect(fastVaeSettings("4steps")).toEqual({ piH3: "4steps", solVae: false });
     expect(fastVaeSettings("2steps")).toEqual({ piH3: "2steps", solVae: false });
+    expect(fastVaeSettings("v15_4steps")).toEqual({ piH3: "v15_4steps", solVae: false });
+    expect(fastVaeSettings("v15_2steps")).toEqual({ piH3: "v15_2steps", solVae: false });
     expect(fastVaeSettings("off")).toEqual({ piH3: "off", solVae: false });
   });
 
@@ -561,13 +631,16 @@ describe("solVae (Sol-H3-VAE) and the Fast VAE row", () => {
     expect(fastVaeChoice({ piH3: "off", solVae: false })).toBe("off");
     expect(fastVaeChoice({ piH3: "4steps", solVae: false })).toBe("4steps");
     expect(fastVaeChoice({ piH3: "2steps", solVae: false })).toBe("2steps");
+    expect(fastVaeChoice({ piH3: "v15_4steps", solVae: false })).toBe("v15_4steps");
+    expect(fastVaeChoice({ piH3: "v15_2steps", solVae: false })).toBe("v15_2steps");
     expect(fastVaeChoice({ piH3: "off", solVae: true })).toBe("sol");
     // A pair the row cannot write: the pi-H3 choice is what shows.
     expect(fastVaeChoice({ piH3: "2steps", solVae: true })).toBe("2steps");
+    expect(fastVaeChoice({ piH3: "v15_2steps", solVae: true })).toBe("v15_2steps");
   });
 
   it("fastVaeChoice reads back what fastVaeSettings wrote, for every choice", () => {
-    for (const choice of ["off", "4steps", "2steps", "sol"] as const) {
+    for (const choice of ["off", "sol", "4steps", "2steps", "v15_4steps", "v15_2steps"] as const) {
       expect(fastVaeChoice(fastVaeSettings(choice))).toBe(choice);
     }
   });
@@ -604,7 +677,7 @@ describe("solVae (Sol-H3-VAE) and the Fast VAE row", () => {
     });
 
     it("folds a stored pi-H3 choice + Sol pair to the pi-H3 choice with Sol off", () => {
-      for (const piH3 of ["4steps", "2steps"] as const) {
+      for (const piH3 of ["4steps", "2steps", "v15_4steps", "v15_2steps"] as const) {
         window.localStorage.setItem(ACCELERATION_STORAGE_KEY, JSON.stringify({ piH3, solVae: true }));
         const stored = readStoredAcceleration();
         expect(stored.piH3).toBe(piH3);

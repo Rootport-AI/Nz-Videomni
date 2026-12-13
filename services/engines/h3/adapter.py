@@ -19,7 +19,8 @@ facts that are genuinely different:
 * the chain (``POST /generate/chain``, 裁定 84): its own four tables, the
   numeric check :func:`validate_chain` (the geometry is the repository-root
   ``h3_chain_math``, shared with the engine), the ``generate_chain`` worker op
-  and the published ``constraints["chain"]`` (the fixed 22-frame overlap).
+  and the published ``constraints["chain"]`` (the fixed 22-frame overlap, a
+  clip's own A2V Strength and the latent anchor's rule, 台帳 §1-308).
 
 THE THIRD FAMILY DOES NOT YET EARN THE GENERALISATIONS
 Docs/MULTI_ENGINE_DESIGN.md §8.1 deferred to it (a generic runner, a shared
@@ -38,9 +39,9 @@ worker's own default is off, the app's is on), ``source_audio``
 (``{path, strength}``; single-generate A2V only — an absent key is "no source
 audio"), ``references`` (``{kind, path, slot, max_sec?}``; Ref2VA only — an
 absent key is "no references"), ``nag`` (``{negative_prompt, method,
-vsf_scale}``; VSF only), ``pi_h3`` (``{steps, path}``; a pi-H3 job only —
-an absent key is off), ``sol_vae`` (``{path}``; a Sol-H3-VAE job only — an
-absent key is off), ``spark_h3`` (``{topk_ratio, full_steps}``; a Spark-H3
+vsf_scale}``; VSF only), ``pi_h3`` (``{steps, path}``, plus ``choice`` for
+v1.5; a pi-H3 job only — an absent key is off), ``sol_vae`` (``{path}``; a
+Sol-H3-VAE job only — an absent key is off), ``spark_h3`` (``{topk_ratio, full_steps}``; a Spark-H3
 job only — an absent key is off), ``keep_reference_latents`` (the bool ``True``; only
 when asked for — an absent key is off), ``keep_text_conditioning`` (the bool
 ``True``; only when asked for — an absent key is off), ``te_combined_read`` (the
@@ -55,9 +56,15 @@ reader does not know holds the bar where it is.
 images?, references?, source_audio?}]``; clip 0's ``images`` and a clip's ``references``
 are the single op's shapes and ride only on a clip that has some — an
 absent key is "none") and, for a V2V chain, ``source`` (``{path,
-context_frames}``, the input video's tail the app cut);
+context_frames}``, the input video's tail the app cut), and, for a latent
+anchor chain (台帳 §1-308), ``latent_anchor`` (``{strength, ramp_end_frame,
+anchor_start_frame, anchor_end_frame, cap_contrast_pct, cap_color_pct}``, every
+value resolved by :func:`validate_chain`; after ``te_combined_read``, before
+``keep_resident`` — an absent key is off);
 its ``done`` is the generate one (``num_frames`` = the whole timeline) plus
-``chain`` (with ``v2v`` for a V2V chain), and its progress events add ``outer_index`` / ``outer_total`` (the
+``chain`` (with ``v2v`` for a V2V chain; with a latent anchor, ``h3.latent_anchor``
+and, from clip 1 on, ``chain.clips[i].latent_anchor`` / ``raw_latents_sha256``),
+and its progress events add ``outer_index`` / ``outer_total`` (the
 clip) to ``encode`` and ``stage1_denoise``, read as the one-band chain
 (``_read_chain_events(one_stage=True)``).
 
@@ -101,6 +108,7 @@ from services.engines.ltx.adapter import (
 from services.engines.ltx.request_rules import (
     FRAME_RATE_MAX,
     NUM_FRAMES_MAX,
+    LatentAnchorLimits,
     ReferenceLimits,
     RequestRules,
     SamplingRange,
@@ -159,12 +167,11 @@ H3_FRAMES_MAX = (NUM_FRAMES_MAX - H3_FRAMES_OFFSET) // H3_FRAMES_STEP * H3_FRAME
 
 #: pi-H3 (``request.pi_h3``): each choice other than "off" -> the descriptor
 #: ``assets`` key of its file (``models/MiniMaxH3/VAE/pi-H3/``, one file per
-#: step count). Resolved like 2.3's PrunaVAED (``assets``, not a category: the
+#: version and step count), ``pi_h3_<choice>_path`` for every choice of the
+#: table ``h3_pih3_format.PI_H3_CHOICES`` (v1.0 and v1.5; Docs/MINIMAX_H3_DESIGN.md
+#: 裁定 118 ②). Resolved like 2.3's PrunaVAED (``assets``, not a category: the
 #: video VAE scan does not walk into the sub-folder).
-PI_H3_ASSETS: dict[str, str] = {
-    "4steps": "pi_h3_4steps_path",
-    "2steps": "pi_h3_2steps_path",
-}
+PI_H3_ASSETS: dict[str, str] = {choice: f"pi_h3_{choice}_path" for choice in h3_pih3_format.PI_H3_CHOICES}
 
 #: Sol-H3-VAE (``request.sol_vae``): the descriptor ``assets`` key of its file
 #: (``models/MiniMaxH3/VAE/Sol/``). Resolved like pi-H3's, but never required:
@@ -259,6 +266,31 @@ REQUEST_RULES = RequestRules(
     # Published as constraints["chain"]["source_audio"]: the operation panel's
     # signal to open the long audio's distribution.
     chain_source_audio_strength=SamplingRange(min=0.0, max=1.0, step=0.05, default=0.5),
+    # The chain's latent anchor (``chain.latent_anchor``, 台帳 §1-308), published
+    # as constraints["chain"]["latent_anchor"]: the operation panel shows its
+    # accordion on it. Every number is h3_chain_math's (validate_chain checks
+    # the same rule with h3_chain_math.latent_anchor_violation); the two
+    # slider steps (0.1 and 1 %) are the screens' only.
+    chain_latent_anchor=LatentAnchorLimits(
+        strength=SamplingRange(
+            min=0.0, max=1.0, step=0.1, default=h3_chain_math.LATENT_ANCHOR_DEFAULT_STRENGTH,
+        ),
+        cap_contrast_pct=SamplingRange(
+            min=0, max=h3_chain_math.LATENT_ANCHOR_MAX_CAP_CONTRAST_PCT, step=1,
+            default=h3_chain_math.LATENT_ANCHOR_DEFAULT_CAP_CONTRAST_PCT,
+        ),
+        cap_color_pct=SamplingRange(
+            min=0, max=h3_chain_math.LATENT_ANCHOR_MAX_CAP_COLOR_PCT, step=1,
+            default=h3_chain_math.LATENT_ANCHOR_DEFAULT_CAP_COLOR_PCT,
+        ),
+        ramp_min=h3_chain_math.LATENT_ANCHOR_RAMP_MIN_FRAME,
+        ramp_default=h3_chain_math.LATENT_ANCHOR_DEFAULT_RAMP_END_FRAME,
+        ramp_max_margin=h3_chain_math.H3_CHAIN_OVERLAP_FRAMES,
+        window_step=h3_chain_math.LATENT_ANCHOR_WINDOW_STEP,
+        window_min_frames=h3_chain_math.LATENT_ANCHOR_WINDOW_MIN_FRAMES,
+        window_fixed_below=h3_chain_math.LATENT_ANCHOR_WINDOW_FIXED_BELOW,
+        formula_version=h3_chain_math.LATENT_ANCHOR_FORMULA_VERSION,
+    ),
     # Outpainting (台帳 §1-125), published together as constraints["outpaint"];
     # an omitted value becomes the default (validate_request). The source
     # audio's Strength has Retake's meaning (mask value 1 - s on the source's
@@ -389,8 +421,9 @@ HONOURED_FIELDS: frozenset[str] = frozenset(
         "neg_method",
         "vsf_scale",
         # pi-H3 (the low-step delta + DWD): the choice's step count and the
-        # file's path reach the worker as the ``pi_h3`` payload key, only when
-        # it is not "off" (:func:`prefill_request` holds the steps / shifts,
+        # file's path (and, for v1.5, the choice) reach the worker as the
+        # ``pi_h3`` payload key, only when it is not "off"
+        # (:func:`prefill_request` holds the steps / shifts,
         # :func:`preflight_request` the file).
         "pi_h3",
         # Sol-H3-VAE (the distilled video decoder): the asset's path reaches
@@ -445,7 +478,9 @@ GOVERNED_FIELDS: dict[str, str] = {
 # §1-123); the end source and the top-level audio source are refused (a
 # clip's own ``source_audio`` rides in ``clips``), and so is a key
 # frame's strength (H3 has none; a clip's own references, 裁定 87, ride inside
-# ``clips``). The same four tables as the LTX 2.5 adapter's chain tables, held
+# ``clips``). The latent anchor (台帳 §1-308) corrects the later clips' colour
+# creep on a chain of 2+ clips without an input video, a retake or pi-H3
+# (those conflicts are :func:`validate_chain`'s 422). The same four tables as the LTX 2.5 adapter's chain tables, held
 # against ``GenerateChainRequest.model_fields`` by tests/test_engine_h3_adapter.py.
 
 
@@ -499,7 +534,9 @@ CHAIN_IGNORED_FIELDS: dict[str, str] = {
 #: app-side recipe embed). ``clips`` also carries each clip's own
 #: ``source_audio`` (a clip's A2V, 台帳 §1-120): it becomes that clip's
 #: ``source_audio`` ``{path, strength, offset_frames}``; the top-level
-#: ``source_audio`` stays refused (``a2v`` above).
+#: ``source_audio`` stays refused (``a2v`` above). ``latent_anchor`` becomes
+#: the top-level ``latent_anchor`` with the six settings
+#: :func:`validate_chain` resolved (台帳 §1-308).
 CHAIN_HONOURED_FIELDS: frozenset[str] = frozenset(
     {
         "prompt",
@@ -524,7 +561,7 @@ CHAIN_HONOURED_FIELDS: frozenset[str] = frozenset(
         "negative_prompt",
         "neg_method",
         "vsf_scale",
-        # pi-H3: the single path's ``pi_h3`` payload key ({steps, path}), only
+        # pi-H3: the single path's ``pi_h3`` payload key ({steps, path[, choice]}), only
         # when it is not "off" (validate_chain fills the steps / shifts).
         "pi_h3",
         # Sol-H3-VAE: the single path's ``sol_vae`` payload key ({path}), only
@@ -544,6 +581,10 @@ CHAIN_HONOURED_FIELDS: frozenset[str] = frozenset(
         # te_combined_read: the single path's payload key (``True``), only when
         # it is true.
         "te_combined_read",
+        # latent_anchor (台帳 §1-308): the chain-only ``latent_anchor`` payload
+        # key (the six settings, :func:`validate_chain` resolves them), only
+        # when the field is set.
+        "latent_anchor",
         "crop_output",
         "embed_mp4_metadata",
         # Dynamic Prompts: app-side preprocessing before validation / runner dispatch.
@@ -683,7 +724,9 @@ def validate_chain(request: GenerateChainRequest) -> None:
     ``tail_px`` (the same 22 rule), ``regenerate_audio`` (false refused) and
     ``audio_strength`` (the published default written back when omitted), then
     the timeline (clips[i], i >= 1 — and clip 0 too with an input video — at
-    least 39 frames; a retake is exactly one clip of at least 73).
+    least 39 frames; a retake is exactly one clip of at least 73), then the
+    latent anchor (:func:`_validate_latent_anchor`: its conflicts and ranges,
+    its defaults written back).
     """
     if "num_inference_steps" not in request.model_fields_set:
         request.num_inference_steps = None
@@ -750,8 +793,56 @@ def validate_chain(request: GenerateChainRequest) -> None:
         source_video=request.source_video is not None,
         retake=retake is not None,
     )
+    _validate_latent_anchor(request)
     for spec in request.loras:
         spec.audio_strength = None
+
+
+def _latent_anchor_settings(request: GenerateChainRequest) -> dict:
+    """``request.latent_anchor``'s six settings with each None replaced by its
+    default (``h3_chain_math.resolve_latent_anchor_defaults``, in
+    ``LATENT_ANCHOR_FIELDS`` order); after :func:`validate_chain` they are the
+    request's own values. ``request.latent_anchor`` must be set."""
+    anchor = request.latent_anchor
+    return h3_chain_math.resolve_latent_anchor_defaults(
+        [clip.num_frames for clip in request.clips],
+        **{name: getattr(anchor, name) for name in h3_chain_math.LATENT_ANCHOR_FIELDS},
+    )
+
+
+def _latent_anchor_typed(settings: dict) -> dict:
+    """The settings as the worker reads them: ``strength`` a float, the rest ints."""
+    return {name: float(v) if name == "strength" else int(v) for name, v in settings.items()}
+
+
+def _validate_latent_anchor(request: GenerateChainRequest) -> None:
+    """The latent anchor (台帳 §1-308); raises ``ValueError``. None = off,
+    nothing to check.
+
+    The defaults first (:func:`_latent_anchor_settings`), then
+    ``h3_chain_math.latent_anchor_violation`` (the engine's ``_check_spec``
+    runs it again): a retake, an input video (V2V), pi-H3 (any choice other
+    than "off") and a single clip, in that order, then the ranges (the ramp's
+    ``[23, max(23, F - 22)]``; the window's 17-frame grid and 51-frame least
+    length, ``[1, F1]`` alone when clip 0 is under 56 frames; the caps). Its
+    English message is the 422's. On success every value is written back into
+    ``request.latent_anchor``, so ``metadata.request`` records what was used.
+    """
+    anchor = request.latent_anchor
+    if anchor is None:
+        return
+    settings = _latent_anchor_settings(request)
+    message = h3_chain_math.latent_anchor_violation(
+        [clip.num_frames for clip in request.clips],
+        settings,
+        retake=request.retake is not None,
+        source_video=request.source_video is not None,
+        pi_h3=request.pi_h3 != "off",
+    )
+    if message is not None:
+        raise ValueError(message)
+    for name, value in settings.items():
+        setattr(anchor, name, value)
 
 
 def validate_request(request: GenerateRequest) -> None:
@@ -1179,12 +1270,17 @@ class _RealBackendH3(_RealBackend):
     def _pi_h3_payload(self, choice: str) -> dict:
         """The ``pi_h3`` payload key of a pi-H3 job (single or chain):
         ``{"steps": the choice's step count, "path": the file's absolute
-        path}``. The path is the descriptor's asset (the PrunaVAED route) and
-        must exist: the API checked it, this is the backstop."""
-        return {
-            "steps": int(h3_pih3_format.PI_H3_CHOICES[choice]),
-            "path": self._require_asset(PI_H3_ASSETS[choice]),
-        }
+        path}``, plus ``"choice"`` only for a choice that is not the v1.0
+        one of its step count (``h3_pih3_format.choice_for_steps``, which the
+        worker reads an absent ``choice`` as): a v1.0 payload stays today's
+        (the additive contract; Docs/MINIMAX_H3_DESIGN.md 裁定 118 ③). The path
+        is the descriptor's asset (the PrunaVAED route) and must exist: the
+        API checked it, this is the backstop."""
+        steps = int(h3_pih3_format.PI_H3_CHOICES[choice])
+        payload = {"steps": steps, "path": self._require_asset(PI_H3_ASSETS[choice])}
+        if choice != h3_pih3_format.choice_for_steps(steps):
+            payload["choice"] = choice
+        return payload
 
     def _sol_vae_payload(self) -> dict:
         """The ``sol_vae`` payload key of a Sol-H3-VAE job (single or chain):
@@ -1327,8 +1423,9 @@ class _RealBackendH3(_RealBackend):
 
         # pi_h3: the choice's step count and the file's absolute path (the
         # descriptor's asset, the PrunaVAED route; must exist — the API checked
-        # it, this is the backstop). The step count and the shifts are already
-        # the choice's in the request (prefill_request).
+        # it, this is the backstop), and the choice for v1.5 (_pi_h3_payload).
+        # The step count and the shifts are already the choice's in the
+        # request (prefill_request).
         pi_h3: dict | None = None
         if request.pi_h3 != "off":
             pi_h3 = self._pi_h3_payload(request.pi_h3)
@@ -1379,7 +1476,7 @@ class _RealBackendH3(_RealBackend):
                 "method": request.neg_method,
                 "vsf_scale": float(request.vsf_scale),
             }
-        # pi_h3: only for a pi-H3 job (an absent key = off), {steps, path}.
+        # pi_h3: only for a pi-H3 job (an absent key = off), {steps, path[, choice]}.
         if pi_h3 is not None:
             payload["pi_h3"] = pi_h3
         # sol_vae: only for a Sol-H3-VAE job (an absent key = off), {path}.
@@ -1448,7 +1545,7 @@ class _RealBackendH3(_RealBackend):
             block_swap_prefetch_used=event.get("block_swap_prefetch_used"),
             keep_resident_used=event.get("keep_resident_used"),
             vram16_mode_used=event.get("vram16_mode_used"),
-            # A pi-H3 job only ("4steps" / "2steps"); absent otherwise -> None.
+            # A pi-H3 job only (the choice, "4steps" ... "v15_2steps"); absent otherwise -> None.
             pi_h3_used=event.get("pi_h3_used"),
             # A Sol-H3-VAE job only ("on" / "on->off"); absent otherwise -> None.
             sol_vae_used=event.get("sol_vae_used"),
@@ -1517,7 +1614,11 @@ class _RealBackendH3(_RealBackend):
         with a retake it carries ``retake`` (``{path, audio_strength}``; the
         app-cut window, :class:`PipelineManager`'s ``_retake_window.mp4``).
         ``nag`` rides only with ``nag_enabled``; :func:`reject_chain` has
-        already held ``neg_method`` to "vsf".
+        already held ``neg_method`` to "vsf". ``latent_anchor`` (台帳 §1-308;
+        the six settings ``{strength, ramp_end_frame, anchor_start_frame,
+        anchor_end_frame, cap_contrast_pct, cap_color_pct}``, resolved) rides
+        only with ``chain.latent_anchor``, after ``te_combined_read`` and
+        before ``keep_resident``; without it the payload is unchanged.
         Key set and order are pinned by ``GOLDEN_CHAIN_KEYS_H3`` (and its V2V,
         key-frame and Retake (``GOLDEN_CHAIN_KEYS_H3_RETAKE``) variants) in tests/test_engine_h3_adapter.py.
         """
@@ -1625,7 +1726,7 @@ class _RealBackendH3(_RealBackend):
                 "vsf_scale": float(chain.vsf_scale),
             }
         # pi_h3: only for a pi-H3 chain (an absent key = off), the single
-        # op's {steps, path}; the steps / shifts are already the choice's
+        # op's {steps, path[, choice]}; the steps / shifts are already the choice's
         # (validate_chain).
         if chain.pi_h3 != "off":
             payload["pi_h3"] = self._pi_h3_payload(chain.pi_h3)
@@ -1650,6 +1751,11 @@ class _RealBackendH3(_RealBackend):
         # te_combined_read: only when true (an absent key = off).
         if chain.te_combined_read:
             payload["te_combined_read"] = True
+        # latent_anchor: only for a latent anchor chain (an absent key = off,
+        # 台帳 §1-308), the six settings validate_chain resolved and wrote
+        # back (resolved again here: the same values).
+        if chain.latent_anchor is not None:
+            payload["latent_anchor"] = _latent_anchor_typed(_latent_anchor_settings(chain))
         # keep_resident: the LTX contract — the key rides only when True, and
         # an absent key IS the release request.
         if chain.keep_resident:
@@ -1692,7 +1798,7 @@ class _RealBackendH3(_RealBackend):
             block_swap_prefetch_used=event.get("block_swap_prefetch_used"),
             keep_resident_used=event.get("keep_resident_used"),
             vram16_mode_used=event.get("vram16_mode_used"),
-            # A pi-H3 chain only ("4steps" / "2steps"); absent otherwise -> None.
+            # A pi-H3 chain only (the choice, "4steps" ... "v15_2steps"); absent otherwise -> None.
             pi_h3_used=event.get("pi_h3_used"),
             # A Sol-H3-VAE chain only ("on" / "on->off"); absent otherwise -> None.
             sol_vae_used=event.get("sol_vae_used"),
@@ -1874,6 +1980,46 @@ def _mock_pi_h3_record(request) -> dict:
     }
 
 
+#: The statistics of the engine's per-clip latent anchor record
+#: (``engine_h3/latent_anchor.py`` ``apply_latent_anchor``'s record, in its
+#: order; tests/test_h3_latent_anchor_api.py reads them back from the source):
+#: what only real latents can tell, ``None`` in the mock's record.
+MOCK_LATENT_ANCHOR_CLIP_STATS: tuple[str, ...] = (
+    "gain_raw_min", "gain_raw_max", "gain_min", "gain_max",
+    "cap_hits_contrast", "cap_hits_color",
+    "delta_ratio_raw_max", "delta_ratio_max",
+    "mu", "sigma", "gain", "delta",
+)
+
+
+def _mock_latent_anchor_records(chain: GenerateChainRequest) -> tuple[dict, dict]:
+    """The mock's latent anchor records (台帳 §1-308): ``(h3 record, per-clip
+    record)``, the real engine's shapes (``engine_h3/chain_h3.py``) plus
+    ``mock: true``. What the settings decide is given (the resolved settings,
+    the window in frames and latents, ``N``, ``applied``); the statistics
+    (``mu0`` / ``sigma0``, every per-clip number) are ``None``: the mock never
+    fabricates them (the pi-H3 precedent)."""
+    settings = _latent_anchor_typed(_latent_anchor_settings(chain))
+    geometry = h3_chain_math.latent_anchor_geometry(settings)
+    whole = {
+        "formula_version": h3_chain_math.LATENT_ANCHOR_FORMULA_VERSION,
+        "settings": settings,
+        "anchor_frames": [settings["anchor_start_frame"], settings["anchor_end_frame"]],
+        "anchor_latents": [int(x) for x in geometry.anchor_latents],
+        "mu0": None,
+        "sigma0": None,
+        "applied": h3_chain_math.latent_anchor_applies(settings),
+        "mock": True,
+    }
+    clip = {
+        "N": int(geometry.ramp_latents),
+        "ramp_end_frame": settings["ramp_end_frame"],
+        **{key: None for key in MOCK_LATENT_ANCHOR_CLIP_STATS},
+        "mock": True,
+    }
+    return whole, clip
+
+
 class _MockBackendH3(_MockBackend):
     """2.3's synthetic-clip mock plus the H3-only inputs: ``source_audio`` and
     ``references``.
@@ -1915,6 +2061,11 @@ class _MockBackendH3(_MockBackend):
     A Spark-H3 job (``request.spark_h3`` true) gets the same clip; the mock
     always reports ``spark_h3_used`` "on->off" (:data:`MOCK_SPARK_H3_USED`:
     it runs no kernel, and its ``/status`` says ``spark_h3_available`` false).
+
+    A latent anchor chain (``chain.latent_anchor``, 台帳 §1-308) gets the same
+    clip; the mock adds the engine's records with ``None`` statistics and
+    ``mock: true`` (:func:`_mock_latent_anchor_records`), which land in
+    ``metadata["h3"]["latent_anchor"]`` and ``metadata["h3"]["clips"][i]``.
     """
 
     #: The base model whose ``assets`` a Sol-H3-VAE job's file comes from
@@ -2057,7 +2208,12 @@ class _MockBackendH3(_MockBackend):
         (``mask_value``, ``audio_latents``, ``fixed_head_latents``,
         ``start_sample``, ``required_samples``), ``channels_used`` from an
         ffprobe of the upload (once per file), ``None`` for what only a real
-        encode can tell, ``audio_output: "decoded"`` and ``mock: true``."""
+        encode can tell, ``audio_output: "decoded"`` and ``mock: true``.
+        A latent anchor chain (``chain.latent_anchor``, 台帳 §1-308) records the
+        engine's ``h3.latent_anchor`` and, from clip 1 on,
+        ``done.chain.clips[i].latent_anchor`` / ``raw_latents_sha256``
+        (:func:`_mock_latent_anchor_records`: the settings' facts, ``None``
+        statistics, ``mock: true``); the clip itself is unchanged."""
         if not self._loaded:
             self.load()
 
@@ -2214,6 +2370,17 @@ class _MockBackendH3(_MockBackend):
         # ``pi_h3_used`` echo.
         if chain.pi_h3 != "off":
             mock_facts["pi_h3"] = _mock_pi_h3_record(chain)
+        # A latent anchor chain (台帳 §1-308): the real worker's
+        # ``done.h3.latent_anchor`` (merged into ``chain.h3`` ->
+        # metadata["h3"]["latent_anchor"]) and, from clip 1 on, each clip's
+        # ``raw_latents_sha256`` (None, as the mock's ``latents_sha256``) and
+        # ``latent_anchor``; the statistics are None.
+        if chain.latent_anchor is not None:
+            anchor_whole, anchor_clip = _mock_latent_anchor_records(chain)
+            for record in done_chain["clips"][1:]:
+                record["raw_latents_sha256"] = None
+                record["latent_anchor"] = dict(anchor_clip)
+            mock_facts["latent_anchor"] = anchor_whole
         chain_metadata = _chain_metadata({"chain": done_chain}, mock_facts)
         return GenerationOutcome(
             output_path=output_path,

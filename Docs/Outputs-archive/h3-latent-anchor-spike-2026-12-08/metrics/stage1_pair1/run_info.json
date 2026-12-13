@@ -1,0 +1,130 @@
+{
+ "name": "stage1_pair1",
+ "clip_frames": [
+  243,
+  243
+ ],
+ "regions": [
+  [
+   0,
+   243
+  ],
+  [
+   243,
+   464
+  ]
+ ],
+ "seams_px": [
+  242
+ ],
+ "new_starts": [
+  243
+ ],
+ "videos": {
+  "k0_N0": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\offline\\stage1\\pair1_k0_N0.mp4",
+   "width": 576,
+   "height": 800,
+   "nb_frames": 464,
+   "audio_rate": null,
+   "frames_read": 464,
+   "seconds_video": 30.8,
+   "seconds_audio": 0.1
+  },
+  "k0.5_N0": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\offline\\stage1\\pair1_k0.5_N0.mp4",
+   "width": 576,
+   "height": 800,
+   "nb_frames": 464,
+   "audio_rate": null,
+   "frames_read": 464,
+   "seconds_video": 30.1,
+   "seconds_audio": 0.0
+  },
+  "k0.5_N7": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\offline\\stage1\\pair1_k0.5_N7.mp4",
+   "width": 576,
+   "height": 800,
+   "nb_frames": 464,
+   "audio_rate": null,
+   "frames_read": 464,
+   "seconds_video": 29.9,
+   "seconds_audio": 0.0
+  },
+  "k0.5_N14": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\offline\\stage1\\pair1_k0.5_N14.mp4",
+   "width": 576,
+   "height": 800,
+   "nb_frames": 464,
+   "audio_rate": null,
+   "frames_read": 464,
+   "seconds_video": 29.8,
+   "seconds_audio": 0.0
+  },
+  "k0.75_N0": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\offline\\stage1\\pair1_k0.75_N0.mp4",
+   "width": 576,
+   "height": 800,
+   "nb_frames": 464,
+   "audio_rate": null,
+   "frames_read": 464,
+   "seconds_video": 29.7,
+   "seconds_audio": 0.0
+  },
+  "k0.75_N7": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\offline\\stage1\\pair1_k0.75_N7.mp4",
+   "width": 576,
+   "height": 800,
+   "nb_frames": 464,
+   "audio_rate": null,
+   "frames_read": 464,
+   "seconds_video": 29.7,
+   "seconds_audio": 0.0
+  },
+  "k0.75_N14": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\offline\\stage1\\pair1_k0.75_N14.mp4",
+   "width": 576,
+   "height": 800,
+   "nb_frames": 464,
+   "audio_rate": null,
+   "frames_read": 464,
+   "seconds_video": 29.7,
+   "seconds_audio": 0.0
+  },
+  "k1_N0": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\offline\\stage1\\pair1_k1_N0.mp4",
+   "width": 576,
+   "height": 800,
+   "nb_frames": 464,
+   "audio_rate": null,
+   "frames_read": 464,
+   "seconds_video": 29.7,
+   "seconds_audio": 0.0
+  },
+  "k1_N7": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\offline\\stage1\\pair1_k1_N7.mp4",
+   "width": 576,
+   "height": 800,
+   "nb_frames": 464,
+   "audio_rate": null,
+   "frames_read": 464,
+   "seconds_video": 29.7,
+   "seconds_audio": 0.0
+  },
+  "k1_N14": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\offline\\stage1\\pair1_k1_N14.mp4",
+   "width": 576,
+   "height": 800,
+   "nb_frames": 464,
+   "audio_rate": null,
+   "frames_read": 464,
+   "seconds_video": 29.6,
+   "seconds_audio": 0.0
+  }
+ },
+ "latents": [],
+ "seconds": 300.1,
+ "peak_rss_mib": 82.7,
+ "written_at": "2026-12-08T02:04:18+0900",
+ "max_frames": null
+}

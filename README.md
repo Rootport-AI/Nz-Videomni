@@ -242,7 +242,7 @@ git clone https://github.com/Rootport-AI/Nz-Videomni.git
 | GPU ドライバ | **R570 以上を推奨**（Blackwell では必須）。CUDA 12.x のマイナーバージョン互換だけを見れば Windows では 525 以上が下限ですが、本プロジェクトは cu128 ビルドの torch を使うため R570 以上を勧めます。**MiniMax H3 を使う場合は R580 以上が必須**です（H3 の仮想環境は CUDA 13 系の torch を使うため、これより古いドライバでは動きません） |
 | メインメモリ | **32GB 以上、かつページファイルを有効にしておくこと**（下の「メインメモリとページファイル」が最重要）。**モデル骨格の常駐（`keep_resident`）を使う場合は 64GB 以上を推奨**します（LTX 2.3 では約 20GB、LTX 2.5 では約 7.7GiB を常時占有するため。既定は off なので、使わないかぎりこの要件は増えません。§5「モデル骨格の常駐（`keep_resident`）」）。**LTX 2.5 を使う場合も 64GB 以上を推奨**します——2.5 のワーカーは仕上げ工程のために重みをメインメモリへ持ち続ける設計（`cache_weights`、既定 on）で、**生成中のメインメモリの山が実測で約 26GiB** あるためです。この既定を off にすれば常駐は減りますが、そのぶん仕上げ工程の作り直しに時間がかかります。**LTX 2.5 でモデル骨格の常駐も同時に on にする場合は、安全側の見積りとして合計 約 34GiB を見ておいてください**（内訳は連結生成の OFF ピーク 26.33GiB ＋ 常駐増分 7.68GiB ≒ 34.0GiB。[`Docs/VERIFICATION_LOG.md`](Docs/VERIFICATION_LOG.md) §69.19・§76.2(3)・**§76.8(3)**）。**さらに埋め込み処理器の常駐（`keep_resident_embeddings`。LTX 2.5 専用の項目です）も on にする場合は、合計 約 39GiB を見ておいてください**（同じ式に常駐増分 4.66GiB を足したもので、26.33 ＋ 7.68 ＋ 4.66 ≒ 38.7GiB。出所は同 **§92**。§5「[埋め込み処理器の常駐](#keep-resident-embeddings)」）。**MiniMax H3 を使う場合は 64GB を推奨します。** 32GB でも、ページファイルが「システム管理」なら短い動画の生成を確認済みです（コミット量の山がメインメモリ 32GB を超えるためページファイルに頼ることになり、遅くなる場合があります。§7.6） |
 | ストレージ | **このフォルダを置くドライブに約 50GB**（`setup.bat`のみ＝LTX 2.3を導入した場合の必要空き容量。内訳は下の「必要な空き容量の内訳」参照）。**これとは別に**、ページファイルを置いたドライブに 60GB 以上の空き |
-| ストレージ（ベースモデルを追加する場合） | **LTX 2.5：追加で約 30GB**（`install-LTX25.bat`。下の「LTX 2.5 を追加する」参照）／**MiniMax H3：追加で約 87GB**（重み 約 81GB（FL2VA 版と Ref2VA 版の DiT と、高速化 pi-H3 の 2 本と Sol-H3-VAE の 1 本を含む）＋ 専用の仮想環境 約 3.4GB ＋ 余裕。`install-MiniMaxH3.bat`。下の「MiniMax H3 を追加する」参照） |
+| ストレージ（ベースモデルを追加する場合） | **LTX 2.5：追加で約 30GB**（`install-LTX25.bat`。下の「LTX 2.5 を追加する」参照）／**MiniMax H3：追加で約 82GB**（重み 約 77GB（FL2VA 版と Ref2VA 版の DiT と、高速化 Sol-H3-VAE の 1 本を含む）＋ 専用の仮想環境 約 3.4GB ＋ 余裕。`install-MiniMaxH3.bat`。下の「MiniMax H3 を追加する」参照）／**高速化 pi-H3（MiniMax H3 専用）：版ごとに追加で約 4.4GB**（`install-MiniMaxH3-pi-H3.bat`。下の「[pi-H3 を追加する](#install-pi-h3)」参照） |
 | attention（注意機構の計算方法） | 既定は全世代で **SDPA**（PyTorch 標準の実装）。**生成のたびに SageAttention へ切り替えられます**（§5「生成の高速化（Acceleration）」）。xformers・flash-attn は導入も使用もしません |
 
 #### 対応する GPU 世代
@@ -431,7 +431,7 @@ models/
     ├─ TextEncoder/          テキストエンコーダ（int8 ConvRot の safetensors）
     │   └─ qwen3vl_tokenizer/ tokenizer 一式（重みは含まない）
     ├─ VAE/                  映像 VAE・音声 VAE
-    │   ├─ pi-H3/            高速化 pi-H3 の 2 本（動画VAE の一覧には出ない）
+    │   ├─ pi-H3/            高速化 pi-H3（v1.0・v1.5 の各 2 本。install-MiniMaxH3-pi-H3.bat が置く。動画VAE の一覧には出ない）
     │   └─ Sol/              高速化 Sol-H3-VAE の 1 本（動画VAE の一覧には出ない）
     ├─ LoRA/                 利用者が用意する LoRA（install-MiniMaxH3.bat が空のフォルダを作る）
     └─ LICENSE               MiniMax H3 のライセンスの写し
@@ -472,20 +472,20 @@ models/
 
 ### MiniMax H3 を追加する（`install-MiniMaxH3.bat`）
 
-**MiniMax H3 は、映像と音声を 1 つのモデルで同時に作る、3 つ目のベースモデルです（α版）。** α版で使える範囲と制限は §7.6 にまとめてあります。導入の前に、上の「ハードウェア要件の詳細」にある MiniMax H3 の条件（NVIDIA ドライバ R580 以上・RTX 20 シリーズ以降・メインメモリ 64GB 推奨・追加で約 87GB の空き容量）を確かめてください。
+**MiniMax H3 は、映像と音声を 1 つのモデルで同時に作る、3 つ目のベースモデルです（α版）。** α版で使える範囲と制限は §7.6 にまとめてあります。導入の前に、上の「ハードウェア要件の詳細」にある MiniMax H3 の条件（NVIDIA ドライバ R580 以上・RTX 20 シリーズ以降・メインメモリ 64GB 推奨・追加で約 82GB の空き容量）を確かめてください。
 
 **ドライバの版は、バッチが確かめてくれません。** 先にコマンドプロンプトで `nvidia-smi` と入力して実行し、表示の右上にある `Driver Version` が 580 以上であることを確かめてください（古いドライバのままだと、ダウンロードと準備が全部終わったあと、生成の時点で初めて止まります）。
 
 **先に最新版へ更新し、`setup.bat` を済ませてください。** 古い版には `install-MiniMaxH3.bat` そのものがありません。§1「更新のしかた」の手順（`git pull` → `setup.bat` → AviUtl2 から使う場合は `AviUtl2-Plugin\NzVideomni.aux2` のドロップし直し）を済ませてから進んでください。操作パネルが古いままだと、MiniMax H3 を選べても規則に合わない値が送られて生成が止まります。`install-MiniMaxH3.bat` は、アプリの Python 環境とダウンロード道具を `setup.bat` が用意した前提で動きます（済んでいないときは、その場でそう案内して止まります）。
 
-**実行する前に、下の「[ライセンス](#ライセンス)」の MiniMax H3 の段落を読み、利用できる地域と条件に当てはまることを確かめてください。** バッチも取得の前にライセンスの注意と本文の URL を表示しますが、何かを入力する必要はなく、そのまま次へ進みます（止めたいときは黒い画面を閉じれば止まります）。
+**実行する前に、下の「[ライセンス](#ライセンス)」の MiniMax H3 の段落を読み、利用できる地域と条件に当てはまることを確かめてください。** バッチも取得の前にライセンスの注意と本文の URL を表示しますが、何かを入力する必要はなく、そのまま次へ進みます（止めたいときは黒い画面を閉じれば止まります）。ただし、高速化 pi-H3 を入れる `install-MiniMaxH3-pi-H3.bat` だけは、最初に版の番号を入力します（下の「[pi-H3 を追加する](#install-pi-h3)」）。
 
-準備ができたら、**リポジトリ直下の `install-MiniMaxH3.bat` をダブルクリックしてください。** LTX 2.5 のバッチと違い、**MiniMax H3 専用の Python 環境（`./.venv-engine-h3`、CUDA 13 系の torch）もこのバッチが作ります**。そのあと下表のファイルが `models/MiniMaxH3/` の下の各フォルダへ置かれます。終わったら、画面上部のベースモデルの一覧から「MiniMax H3」を選べるようになります。**AviUtl2 で使う場合は AviUtl2 を再起動してください**（操作パネルを開いたままだと、未導入のままに見えます）。ブラウザの画面（Gradio UI）で使う場合は、ページを開き直してください。
+準備ができたら、**リポジトリ直下の `install-MiniMaxH3.bat` をダブルクリックしてください。** LTX 2.5 のバッチと違い、**MiniMax H3 専用の Python 環境（`./.venv-engine-h3`、CUDA 13 系の torch）もこのバッチが作ります**。そのあと下表のファイルが `models/MiniMaxH3/` の下の各フォルダへ置かれます。終わったら、画面上部のベースモデルの一覧から「MiniMax H3」を選べるようになります。**AviUtl2 で使う場合は AviUtl2 を再起動してください**（操作パネルを開いたままだと、未導入のままに見えます）。ブラウザの画面（Gradio UI）で使う場合は、ページを開き直してください。高速化 pi-H3 は、このバッチでは入りません。使うときは、このあとで `install-MiniMaxH3-pi-H3.bat` を実行してください（下の「[pi-H3 を追加する](#install-pi-h3)」）。
 
-- **ダウンロードの量は、重みだけでおよそ 81GB**（FL2VA 版と Ref2VA 版の DiT と、高速化 pi-H3 の 2 本〔計 約 4.4GB〕と Sol-H3-VAE の 1 本〔約 2.0GB〕を含みます。1GB＝10 億バイトで数えた値）あり、ほかに仮想環境のためのパッケージも取得します。回線によっては数時間かかります。途中でスリープしない設定にしておくと確実です。バッチ自身も実行前に「必要: 約 ○ GB」と空き容量の目安を表示します。この数は、重みの大きさに余裕を見込んで切り上げた安全側の目安なので、ここに書いた 81GB より大きい数になります。ただし重みの分だけで、仮想環境の分は含まないので、空き容量は上表の「追加で約 87GB」を目安にしてください。画面の「取得するファイル」の数は tokenizer のフォルダを 1 つと数えるので、下表のファイル数より少なく出ます。
+- **ダウンロードの量は、重みだけでおよそ 77GB**（FL2VA 版と Ref2VA 版の DiT と、高速化 Sol-H3-VAE の 1 本〔約 2.0GB〕を含みます。高速化 pi-H3 は含みません。1GB＝10 億バイトで数えた値）あり、ほかに仮想環境のためのパッケージも取得します。回線によっては数時間かかります。途中でスリープしない設定にしておくと確実です。バッチ自身も実行前に「必要: 約 ○ GB」と空き容量の目安を表示します。この数は、重みの大きさに余裕を見込んで切り上げた安全側の目安なので、ここに書いた 77GB より大きい数になります。ただし重みの分だけで、仮想環境の分は含まないので、空き容量は上表の「追加で約 82GB」を目安にしてください。画面の「取得するファイル」の数は tokenizer のフォルダを 1 つと数えるので、下表のファイル数より少なく出ます。
 - **揃っているものは取り直しません。** 仮想環境も重みも、揃っていれば飛ばします。途中で失敗しても、もう一度ダブルクリックすれば続きから再開します。
 - 実行の記録は `logs\install_MiniMaxH3_<日時>.log` に残ります。うまくいかないときは、この記録を見てください。
-- **DiT（FL2VA 版と Ref2VA 版）は、取得の直後に SHA-256（ファイルの指紋）を確かめます**（1 本あたり数分かかることがあります。pi-H3 の 2 本と Sol-H3-VAE の 1 本は大きさだけを確かめ、SHA-256 は確かめません）。「SHA-256 が記述子の値と一致しません」という警告が出ても、インストールは失敗ではなく、生成もできます。取得元のファイルが更新されたなどの理由で指紋が変わったという意味で、その重みを読み込んだときに、操作パネルの FL2VA／Ref2VA の注意（§7.6 の「参照素材からの生成（Ref2VA）」）が出なくなるだけです。警告は最後にもう一度まとめて表示されます。
+- **DiT（FL2VA 版と Ref2VA 版）は、取得の直後に SHA-256（ファイルの指紋）を確かめます**（1 本あたり数分かかることがあります。Sol-H3-VAE の 1 本は大きさだけを確かめ、SHA-256 は確かめません）。「SHA-256 が記述子の値と一致しません」という警告が出ても、インストールは失敗ではなく、生成もできます。取得元のファイルが更新されたなどの理由で指紋が変わったという意味で、その重みを読み込んだときに、操作パネルの FL2VA／Ref2VA の注意（§7.6 の「参照素材からの生成（Ref2VA）」）が出なくなるだけです。警告は最後にもう一度まとめて表示されます。
 - 検証の表で MISSING と出て終わったときは、**MISSING と出た行のファイルを 1 つだけ消して**（tokenizer の行なら、そのフォルダの中身を消して）もう一度実行してください。`models\MiniMaxH3` をフォルダごと消さないでください。**MISSING の表が出ないまま止まったとき**（Python 環境の構築やダウンロードの途中で止まったとき）は、**何も消さずに**もう一度実行してください。
 - **`git pull` と `setup.bat` による更新では、MiniMax H3 の仮想環境は当て直されません。** 更新で H3 の依存が変わったときは、このバッチをもう一度実行してください（§1「更新のしかた」）。
 - **高速化の Spark-H3 の部品も、このバッチが入れます**（§5 の「[Spark-H3](#spark-h3)」）。仮想環境を整えたあとに GPU の世代を調べ、合う部品を 1 つ、作者の GitHub の Releases から直接取得して入れます（ZIP 1 つで約 9〜18MB。本プロジェクトは再ホストしていません）。
@@ -505,13 +505,30 @@ models/
 | 音声 VAE | `MiniMaxH3/VAE/minimax_h3_audio_vae_fp32.safetensors` | [`Comfy-Org/MiniMax-H3`](https://huggingface.co/Comfy-Org/MiniMax-H3) |
 | tokenizer 一式（6 ファイル。重みは含まない） | `MiniMaxH3/TextEncoder/qwen3vl_tokenizer/` の `config.json`・`merges.txt`・`preprocessor_config.json`・`tokenizer.json`・`tokenizer_config.json`・`vocab.json` | [`MiniMaxAI/MiniMax-H3`](https://huggingface.co/MiniMaxAI/MiniMax-H3)（リポジトリ内の `FL2VA/text_encoder/` から、この 6 ファイルだけ） |
 | ライセンスの写し | `MiniMaxH3/LICENSE` | [`MiniMaxAI/MiniMax-H3`](https://huggingface.co/MiniMaxAI/MiniMax-H3) |
-| 高速化 pi-H3（4 ステップ用。§5 の「[pi-H3](#pi-h3)」） | `MiniMaxH3/VAE/pi-H3/pi_h3_4step_dwd_adapter_int8_convrot.safetensors` | [`Lakonik/pi-H3`](https://huggingface.co/Lakonik/pi-H3) |
-| 高速化 pi-H3（2 ステップ用） | `MiniMaxH3/VAE/pi-H3/pi_h3_2step_dwd_adapter_int8_convrot.safetensors` | [`Lakonik/pi-H3`](https://huggingface.co/Lakonik/pi-H3) |
 | 高速化 Sol-H3-VAE（INT8 ConvRot 版。§5 の「[Sol-H3-VAE](#sol-h3-vae)」） | `MiniMaxH3/VAE/Sol/minimax_h3_sol_vae_int8_convrot.safetensors` | [`Comfy-Org/MiniMax-H3`](https://huggingface.co/Comfy-Org/MiniMax-H3)（リポジトリ内の `vae/` から、この 1 ファイルだけ） |
 
-**Comfy-Org と MiniMaxAI の 2 つのリポジトリは Public かつ非 Gated** なので、HuggingFace のアカウントもアクセストークンも要りません。**本プロジェクトは MiniMax H3 の重みも、pi-H3 と Sol-H3-VAE の重みも再ホストしていません。** ライセンスに利用できる地域の条項があるため、重みは公開元（ComfyUI の開発元の Comfy-Org と、モデルの開発元の MiniMaxAI と、pi-H3 の配布元の Lakonik/pi-H3）のリポジトリから、お使いのパソコンが直接取得します。**MiniMax H3 のライセンスは、本プロジェクト（Apache-2.0）とも LTX とも違います。使う前に必ず下の「[ライセンス](#ライセンス)」の MiniMax H3 の段落を読んでください。**
+**Comfy-Org と MiniMaxAI の 2 つのリポジトリは Public かつ非 Gated** なので、HuggingFace のアカウントもアクセストークンも要りません。**本プロジェクトは MiniMax H3 の重みも、Sol-H3-VAE の重みも再ホストしていません。** ライセンスに利用できる地域の条項があるため、重みは公開元（ComfyUI の開発元の Comfy-Org と、モデルの開発元の MiniMaxAI）のリポジトリから、お使いのパソコンが直接取得します。**MiniMax H3 のライセンスは、本プロジェクト（Apache-2.0）とも LTX とも違います。使う前に必ず下の「[ライセンス](#ライセンス)」の MiniMax H3 の段落を読んでください。**
 
 > **`install-MiniMaxH3.bat` を実行するまで、MiniMax H3 は「選べるが未導入」として画面に出ます。** LTX 2.3・LTX 2.5 だけを使うぶんには何の影響もありません。
+
+#### <a id="install-pi-h3"></a>pi-H3 を追加する（`install-MiniMaxH3-pi-H3.bat`）
+
+**高速化 pi-H3（§5 の「[pi-H3](#pi-h3)」）の重みは、専用の `install-MiniMaxH3-pi-H3.bat` で足します。** 先に `install-MiniMaxH3.bat` を済ませてください（MiniMax H3 の Python 環境と重みのフォルダが無いときは、その場でそう案内して止まります）。pi-H3 には v1.0 と v1.5 の 2 つの版があり、両方を並べて置けます。
+
+- **このバッチは、最初に版の番号を入力します。** ダブルクリックすると「インストールする pi-H3 のバージョンを選んでください。」と出るので、`1`（Ver 1.0）か `2`（Ver 1.5）を入力して Enter を押してください。ほかの入力では聞き直します。やめたいときは Ctrl+C を押してください（何も変わりません）。
+- **1 回の実行で入るのは 1 つの版です。** 両方を使うときは、もう一度実行して、もう一方の番号を選んでください。揃っている版を選んだときは、取り直さずに終わります。
+- **ダウンロードの量は、版ごとに約 4.4GB**（4 ステップ用と 2 ステップ用の 2 本）です。取得のあとは大きさだけを確かめ、SHA-256 は確かめません。
+- 実行の記録は `logs\install_MiniMaxH3-pi-H3-v1.0_<日時>.log`（v1.5 なら `-v1.5`）に残ります。
+- 取得の前に、ライセンスの注意と本文の URL（[`Lakonik/pi-H3` の `LICENSE.md`](https://huggingface.co/Lakonik/pi-H3/blob/main/LICENSE.md)）を表示します。pi-H3 は MiniMax H3 Community License の下の派生物として公開されていて、利用できる地域は MiniMax H3 と同じです（同意の入力は求めません）。
+
+| 役割 | 期待するパスとファイル名 | 取得元リポジトリ |
+|------|--------------------------|------------------|
+| pi-H3 v1.0（4 ステップ用） | `MiniMaxH3/VAE/pi-H3/pi_h3_4step_dwd_adapter_int8_convrot.safetensors` | [`Lakonik/pi-H3`](https://huggingface.co/Lakonik/pi-H3) |
+| pi-H3 v1.0（2 ステップ用） | `MiniMaxH3/VAE/pi-H3/pi_h3_2step_dwd_adapter_int8_convrot.safetensors` | [`Lakonik/pi-H3`](https://huggingface.co/Lakonik/pi-H3) |
+| pi-H3 v1.5（4 ステップ用） | `MiniMaxH3/VAE/pi-H3/pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors` | [`Lakonik/pi-H3`](https://huggingface.co/Lakonik/pi-H3) |
+| pi-H3 v1.5（2 ステップ用） | `MiniMaxH3/VAE/pi-H3/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors` | [`Lakonik/pi-H3`](https://huggingface.co/Lakonik/pi-H3) |
+
+記述子は `scripts/manifests/41-minimaxh3-pih3-v10.json`（v1.0）と `42-minimaxh3-pih3-v15.json`（v1.5）です。4 本とも、公開元のリポジトリの最上位にあるファイルで、手で置く場合は上表の場所へ同じファイル名で置いてください。**本プロジェクトは pi-H3 の重みを再ホストしていません。** 重みは配布元の `Lakonik/pi-H3` から、お使いのパソコンが直接取得します。
 
 ### 物体追尾を追加する（`install-UETrack.bat`）
 
@@ -745,7 +762,7 @@ $env:PYTHONPATH = (Get-Location).Path
 
 `/ui` を開き、画像なしで「生成」→ T2V、画像1枚を指定して「生成」→ 最小I2V です。
 
-**pi-H3 と Sol-H3-VAE（MiniMax H3）**: Settings タブの「生成の高速化」の区画の最後に「Fast VAE」の切り替え（Off・pi-H3_4s・pi-H3_2s・Sol）があります。効くのは **Generate タブの単発だけ**で、Clip Chain タブ・A2V・バッチには効きません。**選択は保存されず**、ページを開き直すと Off に戻ります（中身は §5 の「[pi-H3](#pi-h3)」と「[Sol-H3-VAE](#sol-h3-vae)」）。
+**pi-H3 と Sol-H3-VAE（MiniMax H3）**: Settings タブの「生成の高速化」の区画の最後に「Fast VAE」の切り替え（Off・Sol・pi-H3(v1) 4s・pi-H3(v1) 2s・pi-H3(v1.5) 4s・pi-H3(v1.5) 2s）があります。導入されていない pi-H3 の版は、選択肢に出ません。効くのは **Generate タブの単発だけ**で、Clip Chain タブ・A2V・バッチには効きません。**選択は保存されず**、ページを開き直すと Off に戻ります（中身は §5 の「[pi-H3](#pi-h3)」と「[Sol-H3-VAE](#sol-h3-vae)」）。
 
 **Spark-H3（MiniMax H3）**: Settings タブの「生成の高速化」の区画の Attention のすぐ下に、「Spark-H3」のチェックボックスと 2 本のスライダーがあります（中身は §5 の「[Spark-H3](#spark-h3)」）。**選択は保存されず**、ページを開き直すと既定に戻ります。
 
@@ -795,7 +812,7 @@ API フィールド・メタデータ構造・エラーコードの正本は [`V
 | 埋め込み処理器の常駐（keep_resident_embeddings） | Off / On | **この項目はありません**。**AviUtl2 の操作パネルでも Gradio UI の Settings タブでも、この行そのものが見えません**。API へ指定すると **422** | **実装済み**。既定は off | LTX 2.3 と同じく**この項目はなく**、行は見えません。API へ指定すると **422** |
 | VAE（映像の復元処理） | Default / PrunaVAED | **実装済み**。既定は Default（＝off） | Default のみ。PrunaVAED は **422**。**AviUtl2 の操作パネルでも Gradio UI の Settings タブでも、この行そのものが見えません** | LTX 2.5 と同じく Default のみで、行は見えません。PrunaVAED は **422** |
 | VRAM 16GB mode（ノイズ除去の計算の分割） | Off / On | **この項目はありません**。行は見えません。API へ `true` を指定すると **422** | LTX 2.3 と同じく**この項目はなく**、行は見えません。API へ `true` を指定すると **422** | **実装済み**。既定は on（中身は §7.6） |
-| pi-H3（少ないステップの生成。Gradio UI では Generate タブの単発だけ） | off / 4steps / 2steps（両方の UI とも「Fast VAE」の行の pi-H3_4s・pi-H3_2s） | **この項目はありません**。行は見えません。API へ off 以外を指定すると **422** | LTX 2.3 と同じく**この項目はなく**、行は見えません。API へ off 以外を指定すると **422** | **実装済み**。既定は off（中身は下の「[pi-H3](#pi-h3)」） |
+| pi-H3（少ないステップの生成。Gradio UI では Generate タブの単発だけ） | off / 4steps / 2steps / v15_4steps / v15_2steps（4steps と 2steps が v1.0、`v15_` の 2 つが v1.5。両方の UI とも「Fast VAE」の行の pi-H3(v1) 4s・pi-H3(v1) 2s・pi-H3(v1.5) 4s・pi-H3(v1.5) 2s） | **この項目はありません**。行は見えません。API へ off 以外を指定すると **422** | LTX 2.3 と同じく**この項目はなく**、行は見えません。API へ off 以外を指定すると **422** | **実装済み**。既定は off（中身は下の「[pi-H3](#pi-h3)」） |
 | Sol-H3-VAE（軽量化した映像の復元処理。Gradio UI では Generate タブの単発だけ） | off / on（両方の UI とも「Fast VAE」の行の Sol） | **この項目はありません**。行は見えません。API へ `true` を指定すると **422** | LTX 2.3 と同じく**この項目はなく**、行は見えません。API へ `true` を指定すると **422** | **実装済み**。既定は off（中身は下の「[Sol-H3-VAE](#sol-h3-vae)」） |
 | Spark-H3（注意の計算を間引く） | Off / Spark-H3（操作パネル）・チェックボックス（Gradio UI）。オンのときだけスライダー 2 本が効く | **この項目はありません**。行は見えません。API へ `true` を指定すると **422** | LTX 2.3 と同じく**この項目はなく**、行は見えません。API へ `true` を指定すると **422** | **実装済み**。既定は off（中身は下の「[Spark-H3](#spark-h3)」） |
 | 参照素材の潜在の常駐（keep_reference_latents。AviUtl2 の操作パネルだけ） | Off / On | **この項目はありません**。行は見えません。API へ `true` を指定すると **422** | LTX 2.3 と同じく**この項目はなく**、行は見えません。API へ `true` を指定すると **422** | **実装済み**。既定は off（中身は下の「[参照素材の潜在の常駐](#keep-reference-latents)」） |
@@ -911,22 +928,24 @@ GGUF ファイルの中で圧縮された形で持っている重みを計算に
 
 ### <a id="pi-h3"></a>pi-H3（MiniMax H3 の少ないステップの生成・`pi_h3`）
 
-MiniMax H3 を、4 ステップまたは 2 ステップで生成する高速化です。少ないステップで仕上がるように学習し直した差分を本体の重みに当て、最後の映像の復元も専用の軽い仕組みで行います。AviUtl2 の操作パネルの Settings の「生成の高速化」にある **Fast VAE** の行の pi-H3_4s / pi-H3_2s（使わないときは Off）で、他の項目と同じくジョブ単位で切り替えられます。**既定は off です。** 選んだ内容は保存され、AviUtl2 を起動し直しても保たれます。重みは `models\MiniMaxH3\VAE\pi-H3\` に置きます。
+MiniMax H3 を、4 ステップまたは 2 ステップで生成する高速化です。少ないステップで仕上がるように学習し直した差分を本体の重みに当て、最後の映像の復元も専用の軽い仕組みで行います。**配布元の pi-H3 には v1.0 と v1.5 の 2 つの版があり、両方を並べて置いて、ジョブごとにどちらかを選べます。** AviUtl2 の操作パネルの Settings の「生成の高速化」にある **Fast VAE** の行の pi-H3(v1) 4s / pi-H3(v1) 2s / pi-H3(v1.5) 4s / pi-H3(v1.5) 2s（使わないときは Off）で、他の項目と同じくジョブ単位で切り替えられます。この行のボタンは 3 段で、1 段目が Off と Sol、2 段目が v1.0、3 段目が v1.5 です。**既定は off です。** 選んだ内容は保存され、AviUtl2 を起動し直しても保たれます。重みは `models\MiniMaxH3\VAE\pi-H3\` に置きます。
 
-- **4steps か 2steps を選んでいるあいだ、ステップ数と Shift（映像・音声）のスライダーは、選んだ方式の値で固定され、動かせません。** マウスを乗せると理由が出ます。off に戻すと、この 3 つは既定値に戻ります。Single・Chained・Edit（Retake・Outpainting・Inpainting）のどれでも同じです。
+- **v1.5 について**: 配布元（[`Lakonik/pi-H3`](https://huggingface.co/Lakonik/pi-H3)）のモデルカードによると、v1.5 は v1.0 より画像から動画を作るときの一貫性が上がり、ちらつきもわずかに減っていますが、プロンプトの影響を受けやすく、詳しいプロンプトが勧められています。同じプロンプトと seed でも、v1.0 と v1.5 では結果が変わります。
+- **pi-H3 のどれかを選んでいるあいだ、ステップ数と Shift（映像・音声）のスライダーは、選んだ方式の値で固定され、動かせません。** 値は、4s（v1.0・v1.5）がステップ数 4・映像の Shift 12・音声の Shift 3、2s（v1.0・v1.5）が 2・12・3 です。マウスを乗せると理由が出ます。off に戻すと、この 3 つは既定値に戻ります。Single・Chained・Edit（Retake・Outpainting・Inpainting）のどれでも同じです。
+- **導入されていない版のボタンは、灰色で押せません。** 灰色のボタンがあるあいだは、行の下に「灰色の版は導入されていません。install-MiniMaxH3-pi-H3.bat で追加できます。」と 1 行出ます。起動中に導入したときは、約 10 秒で押せるようになります。前に選んで保存した版のファイルが無いときは、押された状態のまま灰色になり、そのまま生成すると断られます。
 - **LTX 2.3・LTX 2.5 を選んでいるあいだは、この行が見えません。** 選択は off へ戻ります（H3 に戻しても off のままです）。
 - **断られたときは**、「生成」の下に、サーバーが返した説明の文が 1 行足されて出ます（たとえば重みのファイルが無いときは、ファイル名の入った文）。
-- **Gradio UI**: Settings タブの「生成の高速化」の区画の最後にある「Fast VAE」の pi-H3_4s か pi-H3_2s で選びます。効くのは **Generate タブの単発だけ**です。選んでいるあいだ、Generate タブのステップ数と Shift のスライダーは固定され、下に固定の理由の 1 行が出ます。**選択は保存されません**（ページを開き直すと off に戻ります）。
-- **MCP**: `submit_generate` と `submit_chain` の引数 `pi_h3`（`"off"`〔既定〕・`"4steps"`・`"2steps"`）で選びます。選んだときは、ステップ数と shift を指定しないでください（選んだ方式の値で動きます）。
-- **API**: `POST /generate` と `POST /generate/chain` の `pi_h3` です（正本は [`Videomni_Backend_Specification.md`](Videomni_Backend_Specification.md) §6.2・§6.2b (i)）。実際に使われたかは、メタデータの `pi_h3_used` で分かります（pi-H3 のジョブにだけ入ります）。
-- **重み**: `install-MiniMaxH3.bat` が取得します（§1 の「MiniMax H3 を追加する」の表）。
+- **Gradio UI**: Settings タブの「生成の高速化」の区画の最後にある「Fast VAE」の pi-H3(v1) 4s・pi-H3(v1) 2s・pi-H3(v1.5) 4s・pi-H3(v1.5) 2s から選びます。導入されていない版は、選択肢に出ません（導入したあとは、Settings タブの「モデル一覧を更新」を押すか、ページを開き直すと出ます）。効くのは **Generate タブの単発だけ**です。選んでいるあいだ、Generate タブのステップ数と Shift のスライダーは固定され、下に固定の理由の 1 行が出ます。**選択は保存されません**（ページを開き直すと off に戻ります）。
+- **MCP**: `submit_generate` と `submit_chain` の引数 `pi_h3`（`"off"`〔既定〕・`"4steps"`・`"2steps"`〔この 2 つが v1.0〕・`"v15_4steps"`・`"v15_2steps"`〔この 2 つが v1.5〕）で選びます。選んだときは、ステップ数と shift を指定しないでください（選んだ方式の値で動きます）。どの版が導入されているかは、`backend_status` の `status.pi_h3.available` で分かります（導入されていない版を選ぶと **422**）。
+- **API**: `POST /generate` と `POST /generate/chain` の `pi_h3` です（値は `"off"`・`"4steps"`・`"2steps"`・`"v15_4steps"`・`"v15_2steps"` の 5 つ。正本は [`Videomni_Backend_Specification.md`](Videomni_Backend_Specification.md) §6.2・§6.2b (i)）。どの版が導入されているか（ファイルがあり、大きさの下限を満たすか）は、`GET /status` の最上位の `pi_h3.available` に、選択ごとの真偽値で載ります。実際に使われたかは、メタデータの `pi_h3_used` で分かります（pi-H3 のジョブにだけ入り、選んだ値が入ります）。
+- **重み**: 版ごとに `install-MiniMaxH3-pi-H3.bat` で取得します（§1 の「[pi-H3 を追加する](#install-pi-h3)」）。`install-MiniMaxH3.bat` では入りません。
 
 > **⚠ 使う前に知っておいてほしいこと**
-> - **Turbo LoRA や Turbo モデルとの併用は非推奨です。** 4steps か 2steps を選んでいるあいだ、行の下に赤い文で同じ注意が出ます（注意だけで、生成は止まりません）。
+> - **Turbo LoRA や Turbo モデルとの併用は非推奨です。** pi-H3 のどれか（v1.5 を含む）を選んでいるあいだ、行の下に赤い文で同じ注意が出ます（注意だけで、生成は止まりません）。
 > - **2steps は品質に課題があります**（4steps より細部が潰れたり、収束しきらない靄が残ったりします）。
 > - **先頭に置いた絵から、数コマかけて絵柄や背景が変わることがあります**（特にイラストの絵。pi-H3 の性質として受け入れています）。
 >
-> 設計の判断の正本は [`Docs/MINIMAX_H3_DESIGN.md`](Docs/MINIMAX_H3_DESIGN.md) の裁定 107 と §6.7 です。
+> 設計の判断の正本は [`Docs/MINIMAX_H3_DESIGN.md`](Docs/MINIMAX_H3_DESIGN.md) の裁定 107・裁定 118 と §6.7 です。
 
 ### <a id="sol-h3-vae"></a>Sol-H3-VAE（MiniMax H3 の軽量化した映像の復元処理・`sol_vae`）
 
@@ -1030,6 +1049,31 @@ MiniMax H3 で、プロンプトが複数あるとき（Chained の各クリッ�
 - **API**: `POST /generate` と `POST /generate/chain` の `te_combined_read` です（正本は [`Videomni_Backend_Specification.md`](Videomni_Backend_Specification.md) §6.2・§6.2b (n)）。LTX 2.3・LTX 2.5 で `true` を指定すると **422** です。まとめて処理した生成にだけ、メタデータの `h3.phases.encode.te_combined`（Chained は 1 本目のクリップの `h3.phases.clips[0].encode.te_combined`）が入ります。参照素材の部分の読み取りを 1 回にしたクリップは `shared` に、しなかったクリップは `not_shared` に、判定した事実と一緒に載ります。
 
 > 設計の判断の正本は [`Docs/MINIMAX_H3_DESIGN.md`](Docs/MINIMAX_H3_DESIGN.md) の裁定 115 と §6.12 です。
+
+### <a id="latent-anchor"></a>Latent anchor（MiniMax H3 の Chained の色調の補正・`latent_anchor`）
+
+MiniMax H3 の Chained で、クリップを繋ぐほどコントラストと彩度が少しずつ濃くなっていく現象を補正する機能です。2 本目以降の各クリップが新しく作った部分の内部表現（潜在）を、1 本目のクリップの色調（チャンネルごとの平均と標準偏差）へ寄せます。補正した結果は、そのクリップの出力にも、次のクリップへの引き継ぎにも使われるので、何本繋いでも 1 本目の色調から離れにくくなります。継ぎ目では補正の強さを 0 から立ち上げ、色調が急に変わらないようにします。音声は補正しません。**AviUtl2 の操作パネルでは既定でオンです**（API と MCP の既定はオフです）。Chained は長いワンカットを作るためのもので、カット（場面の切り替え）を挟む使い方は対象にしていません（カットは Single で作り、AviUtl2 でつないでください）。最適な値は素材によって変わるので、既定値から試して調整してください。
+
+- **AviUtl2 の操作パネル**: Chained タブの SHIFT（音声）のスライダーのすぐ下（素材（冒頭）のカードより上）にある、アコーディオン「Latent anchor」です。MiniMax H3 を選んでいるときだけ出ます。最初は閉じています。見出しの左のチェックボックスで使うかどうかを切り替え（既定はオン）、見出しの文字を押すと開閉します（チェックボックスを押しても開閉しません）。見出しの文字と各項目にマウスを乗せると、説明が出ます。
+  - **補正の強さ**（0〜1.0。既定 1.0）: クリップ 1 の色調にどれだけ近づけるかです。強くするほど、細部がボヤけることがあります。
+  - **なじませ区間**（既定 70）: 各クリップの先頭から数えて、補正の強さが最大になるフレームの位置です。継ぎ目での色調の急変を防ぎます。23 は「立ち上げなし」（継ぎ目の直後から最大の強さ）です。選べるのは 23 から「2 本目以降で最も短いクリップのフレーム数 − 22」までで、既定の 70 がこれを超えるときは上限の値になります。つまみを離すと（数値の欄では Enter を押すか欄から離れると）、内部表現の刻みに合う値に寄ります（その位置を含む刻みの先頭へ。たとえば 73 は 70 に。22 以下は 23 に、上限を超えた値は上限に）。キーボードの矢印や数値の欄の上下ボタンで 1 つ上げたときは、次の刻みへ進みます。2 本目以降に 39 フレームのクリップがあるときは、23 に固定されて灰色になります。
+  - **色調の基準区間**（既定はクリップ 1 の全体）: クリップ 1 のうち、どの区間の色調を基準にするかです。2 つのつまみで、17 フレーム刻み（終点はクリップ 1 の最後のフレームも選べます）・最短 51 フレームで選びます。横に「1〜243」のように区間が出ます。終点を最後のフレームにしておくと、クリップ 1 の長さを変えても区間が追従します。クリップ 1 を縮めて区間が収まらなくなったときは、収まる区間に直して送ります（クリップ 1 の長さを戻すと、選んだ区間に戻ります）。クリップ 1 が 56 フレーム未満のときは全体に固定されて灰色になります（補正そのものは使えます）。
+  - **補正の上限**の **濃さ**（0〜100%。既定 20%）と **色味**（0〜200%。既定 100%）: 補正の効きすぎを防ぐ上限です。濃さはコントラストと彩度、色味は明るさと色合いの補正にかかります。0% にすると、その部分は補正しません。
+  - **使えないとき**: 次のときは、チェックが外れた表示で灰色になり、アコーディオンを開くと、中のいちばん上に理由が 1 行で出ます（例:「pi-H3 がオンのときは使えません。」）。素材（冒頭）が動画のとき（動画の続き〔V2V〕）・Settings の Fast VAE で pi-H3 を選んでいるとき（pi-H3 は補正した内部表現から映像を作らないので、補正が画に出ません）・クリップが 1 つのとき（素材（冒頭）が空のまま Chained タブのクリップが 1 つになるのは、バッチ v2v-ref-long でクリップを 1 つまで減らしたときだけです）。条件が解けると、元のチェックと値に戻ります。
+  - **送るもの**: チェックがオンで使えるときだけ、6 つの値をすべて要求に載せます。チェックがオフのときと使えないときは何も載せず、要求はこの機能が入る前と同じです。
+  - **値の保存**: 値は保存されません（AviUtl2 を起動し直すと既定に戻ります。Chained のほかの設定と同じです）。ベースモデルを切り替えたときも、既定（チェックはオン）に戻ります。
+  - **バッチ**: Chained タブのバッチ i2v-long は、Chained タブの設定をそのまま使います（Chained タブで補正が効く設定なら、全部の行が補正つきで生成されます）。バッチ v2v-ref-long は、冒頭の動画のある行では補正を送りません（動画の続きとは一緒に使えないため）。冒頭の動画の無い行は、Chained タブの設定のとおりです。
+- **Gradio UI**: この項目はありません（Gradio UI の Chain タブは LTX 専用で、MiniMax H3 の Chained の画面がありません）。
+- **MCP**: `submit_chain` の引数 `latent_anchor`（`True` / `False`〔既定〕）と、6 つの値 `latent_anchor_strength`（既定 1.0）・`latent_anchor_ramp_end_frame`・`latent_anchor_start_frame`・`latent_anchor_end_frame`（この 3 つは省略するとサーバーがクリップの長さから決めます）・`latent_anchor_cap_contrast_pct`（既定 20）・`latent_anchor_cap_color_pct`（既定 100）で使います。**MCP の既定はオフで、操作パネルの既定（オン）とは違います。** 範囲と既定の正本は `list_models` の `constraints.chain.latent_anchor` です。単発の `submit_generate` にはありません。
+- **API**: `POST /generate/chain` の `latent_anchor`（6 つの値のオブジェクト。省略〔`null`〕はオフ）です（正本は [`Videomni_Backend_Specification.md`](Videomni_Backend_Specification.md) §6.2・§6.2b (o)）。LTX 2.3・LTX 2.5 で指定すると **422** `FEATURE_UNSUPPORTED` です。MiniMax H3 でも、撮り直し（Retake）・動画の続き（V2V）・pi-H3 と一緒に指定すると **422** `VALIDATION_ERROR` です。省略した値はサーバーが既定で埋め、実際に使った値が `metadata.json` の `request.latent_anchor` に残ります。補正の記録は `h3.latent_anchor`（連結の全体）と `h3.clips[i].latent_anchor`（2 本目以降のクリップごと。上限が効いたかどうかを含む）です。
+
+> **⚠ 使う前に知っておいてほしいこと**
+> - **更新すると、MiniMax H3 の Chained の出力が変わります。** 操作パネルでは既定でオンなので、更新の前と同じ設定・同じ seed で生成しても、以前と同じ動画にはなりません。バッチ i2v-long も Chained タブの設定を引き継ぐので、同じく変わります。補正なしで生成したいときは、見出しのチェックを外してください。
+> - **細部が少し甘くなることがあります。** 色調と細部のボヤけはトレードオフです。気になるときは、補正の強さを下げてください。
+> - **内容（場面転換など）が変わることがあります。** 補正した結果が次のクリップへ引き継がれるので、後ろのクリップの中身も変わります。開発中の試験では、補正なしではクロスフェードの場面転換があった生成で、その場面転換が消えた例がありました。
+> - **連結のジョブ（LTX を含むすべて）の `metadata.json` の `request` と、mp4 に書き込む生成条件に、`"latent_anchor"` の鍵が増えます**（補正を使わないジョブは `null`）。
+>
+> 設計の判断の正本は [`Docs/MINIMAX_H3_DESIGN.md`](Docs/MINIMAX_H3_DESIGN.md) の裁定 117 と §6.13 です。
 
 ---
 
@@ -1146,6 +1190,7 @@ pytest は **アプリ venv（`./.venv`, torch 無し）** で動きます。`te
 - **クリップの連結（Chained）**。前のクリップの最後の 22 フレームを次のクリップの先頭に引き継いで、複数のクリップを 1 本の動画につなぎます（重なりは 22 フレームで固定です）。各クリップの長さは 17n+5 で、2 本目以降は 39 フレーム以上です。ステップ数と shift は Single と同じスライダーで選べ、LoRA（Turbo など）も使えます。継ぎ目の位置によっては音声がわずかにずれることがあり、操作パネルがクリップ長の下に一行で知らせます。Ref2VA の重みを読み込んでいるときは、クリップごとに参照素材も付けられます（下の「参照付きの連結」）。MCP の `submit_chain` では、ステップ数と shift を引数 `num_inference_steps`・`shift_video`・`shift_audio` で指定でき、Turbo LoRA の 4 ステップの連結も流せます（省略すると MiniMax H3 の既定の 20 ステップ・shift 12／3 で動きます。引数 `pi_h3` を選んだときは、ステップ数と shift を指定せず、選んだ方式の値で動きます）。Gradio UI の Chain タブは LTX 専用です。
   - **動画の続き（V2V）**: 素材（冒頭）に動画を置くと、その動画の最後の 22 フレームを引き継いで続きを作ります（引き継ぐ長さは 22 フレームで固定で、スライダーは出ません。動画は 22 フレーム以上が必要で、1 本目のクリップは 39 フレーム以上になります）。動画に音声があれば音声も引き継ぎ、無ければ音声も新しく作ります。出力は続きの部分だけで、元の動画と 1 本につなぐときは Join を使います（継ぎ目の音声はクロスフェードでつながります）。クリップ 1 本でも使えます。右クリックの「この動画の続きを生成」も使えます。MCP の `submit_chain` では `source_video_context_frames=22` を指定してください（既定の 73 のままでは断られます）。Gradio UI からは使えません。
   - **冒頭の画像から始める**: 素材（冒頭）に画像を置くと、1 本目のクリップのキーフレームになります（Single と同じく強度はありません）。バッチ i2v-long も使えます。動画の続きと同時には使えません。
+  - **色調の補正（Latent anchor）**: クリップを繋ぐほどコントラストと彩度が濃くなっていくのを、1 本目のクリップの色調へ寄せて補正します。Chained タブの SHIFT（音声）のスライダーのすぐ下のアコーディオン「Latent anchor」で、操作パネルでは既定でオンです。**更新の前と同じ seed でも、出力が変わります。** 使い方と注意は §5 の「[Latent anchor](#latent-anchor)」です。
   - **長い音声から口の動きを合わせる（A2V）**: Chained の A2V アコーディオンに長い音声を 1 本入れて「各クリップに割り当て」を押すと、各クリップの Reference アコーディオンの Audios カードに同じ音声が入り（音声は切りません）、カードに担当区間が出ます。クリップが音声より短ければ約 10 秒のクリップが足され、長ければ後ろから縮みます（自分で長さを変えたクリップを縮める・消すときだけ確認が出ます）。右クリックの「この音声から long a2v」でも同じように入ります。Strength はカードのスライダーで選べ（既定 0.5）、クリップごとにも変えられますが、1.0 にしても動画の音声はモデルが作り直したものになります（Single と違い、元の音声はそのまま入りません）。Reference のチェックはオンのままにしてください（オフにすると生成が止まります）。音声を付けたクリップでは、ほかの参照素材は使われません。動画の続き（V2V）と同時には使えません。MCP と Gradio UI からは使えません。
 - **撮り直し（Retake）**。動画の選んだ区間だけを描き直します。Edit タブの Retake で使え、タイムラインの動画で範囲を選んで右クリックの「選択範囲を撮り直す (Retake)」からも送れます。区間の頭と尾の 22 フレームは元の動画のまま残り、その間だけが新しくなります。出力は区間まるごとなので、タイムラインで元の動画の上に重ねて使います。音声は「音声の Strength」のスライダーで選び、0 で区間の真ん中の音声を作り直し、1 で元の音声のままにします（既定は 0.5）。音声の無い動画では Strength を 0 にしてください（0 より大きいと、元の音声が無いので断られます。画面には「この動画には音声トラックがありません」の黄色の注意が出ます）。区間の長さは 17n+5 のフレーム数にそろえられ、最短は LTX と同じです。MCP の `submit_chain` では `retake_audio_strength` で Strength を渡し、のりしろの `retake_head_px`／`retake_tail_px` は指定しません。Gradio UI からは使えません。
 - **画角拡張（Outpainting）**。動画の外側へキャンバスを広げて描き足します（2026-11-10 から）。元の動画は拡大縮小せずにそのまま残し、広げた部分だけを作ります。出力はキャンバスの大きさの動画 1 本なので、LTX と同じくタイムラインで元の動画の上に重ねて使います。LTX と違って In-Outpainting の LoRA は使わず、スタイル LoRA と Turbo LoRA はプロンプトの LoRA タグで使えます。キャンバスの縦横は 32 の倍数、フレーム数は 17n+5、24fps です。元の動画の縦横は偶数である必要があります（奇数だと断られます）。元の動画との境目は「マスクブラー」で内側の帯を混ぜてなじませます（既定は 1 段で、1920 幅のキャンバスでおよそ 30 ピクセル。0 にすると元の動画が一切混ざらずに残り、境目は硬くなります）。音声は「音声の Strength」のスライダーで選び、0 で作り直し、1 で元の音声のままにします（既定は 0.5）。音声の無い動画では Strength を 0 にしてください（0 より大きいと断られ、画面には黄色の注意が出ます）。API では `POST /generate` の `outpaint`（元の動画は `outpaint.source_video_id`。LTX の `reference_video_id` ではありません）、MCP では `submit_generate` の `outpaint_*` の引数です（下の「MCP サーバー」）。Gradio UI からは使えません。**操作パネルの Edit タブの Outpainting を H3 で使う形は、GPU での確認（快適上限の測定）が済んでから配布します。** 仕組みは [`Docs/MINIMAX_H3_DESIGN.md`](Docs/MINIMAX_H3_DESIGN.md) §3.6、API の形は [`Videomni_Backend_Specification.md`](Videomni_Backend_Specification.md) §6.3 の OutpaintSpec です。
@@ -1306,7 +1351,7 @@ Claude Code 以外の MCP クライアントでは、`.mcp.json` と同じ内容
 | `upload_video` | ローカルの動画ファイルをアップロードする（V2V・参照動画用）。`max_frames` を渡すと**尺（フレーム数）とフレームレートを実測して返す**ので、撮り直しの窓の開始秒を決める下調べに使える（先頭Nフレームだけ残す切り詰めも兼ねる引数なので、測るだけのときは元の尺より確実に大きい値を渡してください） |
 | `upload_audio` | ローカルの音声ファイル（動画ファイルの音声トラックも可）をアップロードする（A2V用） |
 | `submit_generate` | 単発の動画生成ジョブを登録する（T2V/I2V、`POST /generate`。MiniMax H3 では単発の A2V も〔`source_audio_id`・`source_audio_strength`〕）。`attention_backend` ほか生成の高速化7項目（`vram16_mode` は MiniMax H3 専用）と MiniMax H3 専用の `pi_h3`・`sol_vae`・`spark_h3`（と 2 つの数 `spark_h3_topk_ratio`・`spark_h3_full_steps`）・`keep_reference_latents`・`te_combined_read`、3 つのベースモデルで使える `keep_text_conditioning` に加え、**画角拡張（Outpainting）の7引数**も指定できる（送り方は選択中のベースモデルに合わせて自動で切り替わる。MiniMax H3 では元の動画を `outpaint.source_video_id` で送り、`in-outpainting` の LoRA を足さない。音声は `outpaint_audio_strength` で、`outpaint_freeze_source_audio` は H3 では指定しない）。MiniMax H3 では参照素材からの生成（Ref2VA）の `references`（`upload_image`・`upload_video`・`upload_audio` で上げた ID と、プロンプトの札 `<Picture 1>` などの番号）も指定できる |
-| `submit_chain` | クリップチェーン生成ジョブを登録する（V2V/A2V/連結、`POST /generate/chain`）。生成の高速化のうち `vram16_mode` を除く6項目（`submit_chain` には `vram16_mode` の引数を置いていないため。MiniMax H3 の連結は既定の on で動く）と MiniMax H3 専用の `pi_h3`・`sol_vae`・`spark_h3`（と 2 つの数）・`keep_reference_latents`・`te_combined_read`、3 つのベースモデルで使える `keep_text_conditioning`、MiniMax H3 のステップ数と shift（`num_inference_steps`・`shift_video`・`shift_audio`。連結全体に 1 つの値で、省略すると既定値）に加え、**撮り直し（Retake）の6引数**（`retake_audio_strength` は MiniMax H3 専用）と、**Stage-2 の窓（`stage2_window`。16 名から選ぶ。既定 `standard`）**も指定できる。MiniMax H3 では各クリップの参照素材（`clips[i].references`。形は `submit_generate` と同じ）も指定できる |
+| `submit_chain` | クリップチェーン生成ジョブを登録する（V2V/A2V/連結、`POST /generate/chain`）。生成の高速化のうち `vram16_mode` を除く6項目（`submit_chain` には `vram16_mode` の引数を置いていないため。MiniMax H3 の連結は既定の on で動く）と MiniMax H3 専用の `pi_h3`・`sol_vae`・`spark_h3`（と 2 つの数）・`keep_reference_latents`・`te_combined_read`、3 つのベースモデルで使える `keep_text_conditioning`、MiniMax H3 のステップ数と shift（`num_inference_steps`・`shift_video`・`shift_audio`。連結全体に 1 つの値で、省略すると既定値）に加え、**撮り直し（Retake）の6引数**（`retake_audio_strength` は MiniMax H3 専用）と、**Stage-2 の窓（`stage2_window`。16 名から選ぶ。既定 `standard`）**も指定できる。MiniMax H3 では各クリップの参照素材（`clips[i].references`。形は `submit_generate` と同じ）と、**色調の補正 Latent anchor の 7 引数**（`latent_anchor`〔既定 `False`。操作パネルの既定のオンとは違う〕と、6 つの値 `latent_anchor_strength`・`latent_anchor_ramp_end_frame`・`latent_anchor_start_frame`・`latent_anchor_end_frame`・`latent_anchor_cap_contrast_pct`・`latent_anchor_cap_color_pct`。§5「[Latent anchor](#latent-anchor)」）も指定できる |
 | `submit_alpha_gen` | Alpha Gen（動画から白黒のマット動画を作る）のジョブを登録する（`POST /generate/alpha`）。**LTX 2.5 専用**。1 段原寸モードが既定で、`light_mode` で軽量モード（既存の 2 段の経路）になる |
 | `job_status` | 1件のジョブの詳細を取得する（全文） |
 | `list_jobs` | 全ジョブの一覧を要約付きで取得する |
@@ -1353,7 +1398,7 @@ Claude Code 以外の MCP クライアントでは、`.mcp.json` と同じ内容
 - **`wait_for_job` は最大45秒でタイムアウト**します。エラーにはならず `timed_out: true` とその時点の進捗を返すので、終端状態になるまで繰り返し呼んでください。
 - **`config.yaml` を変更した場合は MCPサーバーの再起動が必要**です（設定は起動時に1回だけ読み込みます）。MCPサーバーは Claude Code のプロセス内で管理されるサブプロセスなので、**Claude Code 自体を再起動**すれば再読み込みされます。
 - 生成された動画は base64 等で埋め込まれず、**常にローカルの絶対パス**で返されます（`save_job_video` で任意のフォルダへコピーも可能）。パスは MCP サーバーを動かしているマシン上のものです。
-- **「生成の高速化（Acceleration）」の7項目は、すべて MCP のツールに公開しています**（`attention_backend` / `block_swap_prefetch` / `keep_resident` / `fused_gguf_dequant_kernel` / `vae_mode` / `keep_resident_embeddings` / `vram16_mode`。`vram16_mode` は `submit_generate` だけ）。**`vram16_mode=True` は MiniMax H3 専用で、LTX 2.3・LTX 2.5 では 422 になります。** それを除くと、**LTX 2.5 で 422 になるのは `vae_mode`（PrunaVAED）の1つだけ**、**LTX 2.3 で 422 になるのは `keep_resident_embeddings`（LTX 2.5 専用）の1つだけ**、**MiniMax H3 ではこの 2 つがどちらも 422 になり、`fused_gguf_dequant_kernel` は一覧に載りますが 422 にはならず、無視されます**（§7.1・§7.6。ツール側からは `list_models` の `base_models[].unsupported_features` でも確認できます）。`attention_backend="sage"` は選ぶと絵の細部が変わり（[注意書き](#sage-seed-note)）、`vae_mode="prune_vaed"` も同様です（[注意書き](#prunavaed-quality-note)）。実際に使われた方式はメタデータの `attention_used` / `vae_mode_used` に記録されます。**MiniMax H3 専用の `pi_h3`（`submit_generate` と `submit_chain` の両方）は、`"off"` 以外を指定すると LTX 2.3・LTX 2.5 では 422 になります。** 使われたかはメタデータの `pi_h3_used` に記録されます。**MiniMax H3 専用の `sol_vae`（`submit_generate` と `submit_chain` の両方）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります。** 実際に使われたか、通常の VAE に切り替わったかは、メタデータの `sol_vae_used`（`"on"` / `"on->off"`）に記録されます。**MiniMax H3 専用の `spark_h3`（`submit_generate` と `submit_chain` の両方）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります。** 間引いて計算したか、一度も間引かなかったかは、メタデータの `spark_h3_used`（`"on"` / `"on->off"`）に記録されます（§5「[Spark-H3](#spark-h3)」）。**MiniMax H3 専用の `keep_reference_latents`（`submit_generate` と `submit_chain` の両方）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります。** 使い回したかは、メタデータの参照ごとの `latent_cache` に記録されます（§5「[参照素材の潜在の常駐](#keep-reference-latents)」）。**MiniMax H3 専用の `te_combined_read`（`submit_generate` と `submit_chain` の両方）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります。** まとめて処理したかは、メタデータの `h3.phases.encode.te_combined`（Chained は 1 本目のクリップの分）に記録されます（§5「[テキストエンコーダーのまとめ読み](#te-combined-read)」）。**`keep_text_conditioning`（`submit_generate` と `submit_chain` の両方）は、MiniMax H3・LTX 2.3・LTX 2.5 のどれでも使えます。** 使い回したかは、メタデータの `h3.phases.encode.te_cache`（MiniMax H3。Chained はクリップごと）、`ltx23.te_cache`（LTX 2.3）、`ltx25.te_cache`（LTX 2.5）に記録されます（§5「[テキストエンコーダーの条件付けのキャッシュ](#keep-text-conditioning)」）。
+- **「生成の高速化（Acceleration）」の7項目は、すべて MCP のツールに公開しています**（`attention_backend` / `block_swap_prefetch` / `keep_resident` / `fused_gguf_dequant_kernel` / `vae_mode` / `keep_resident_embeddings` / `vram16_mode`。`vram16_mode` は `submit_generate` だけ）。**`vram16_mode=True` は MiniMax H3 専用で、LTX 2.3・LTX 2.5 では 422 になります。** それを除くと、**LTX 2.5 で 422 になるのは `vae_mode`（PrunaVAED）の1つだけ**、**LTX 2.3 で 422 になるのは `keep_resident_embeddings`（LTX 2.5 専用）の1つだけ**、**MiniMax H3 ではこの 2 つがどちらも 422 になり、`fused_gguf_dequant_kernel` は一覧に載りますが 422 にはならず、無視されます**（§7.1・§7.6。ツール側からは `list_models` の `base_models[].unsupported_features` でも確認できます）。`attention_backend="sage"` は選ぶと絵の細部が変わり（[注意書き](#sage-seed-note)）、`vae_mode="prune_vaed"` も同様です（[注意書き](#prunavaed-quality-note)）。実際に使われた方式はメタデータの `attention_used` / `vae_mode_used` に記録されます。**MiniMax H3 専用の `pi_h3`（`submit_generate` と `submit_chain` の両方）は、`"off"` 以外を指定すると LTX 2.3・LTX 2.5 では 422 になります。** 使われたかはメタデータの `pi_h3_used` に記録されます。**MiniMax H3 専用の `sol_vae`（`submit_generate` と `submit_chain` の両方）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります。** 実際に使われたか、通常の VAE に切り替わったかは、メタデータの `sol_vae_used`（`"on"` / `"on->off"`）に記録されます。**MiniMax H3 専用の `spark_h3`（`submit_generate` と `submit_chain` の両方）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります。** 間引いて計算したか、一度も間引かなかったかは、メタデータの `spark_h3_used`（`"on"` / `"on->off"`）に記録されます（§5「[Spark-H3](#spark-h3)」）。**MiniMax H3 専用の `keep_reference_latents`（`submit_generate` と `submit_chain` の両方）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります。** 使い回したかは、メタデータの参照ごとの `latent_cache` に記録されます（§5「[参照素材の潜在の常駐](#keep-reference-latents)」）。**MiniMax H3 専用の `te_combined_read`（`submit_generate` と `submit_chain` の両方）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります。** まとめて処理したかは、メタデータの `h3.phases.encode.te_combined`（Chained は 1 本目のクリップの分）に記録されます（§5「[テキストエンコーダーのまとめ読み](#te-combined-read)」）。**MiniMax H3 専用の `latent_anchor`（`submit_chain` だけ）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります**（MiniMax H3 でも、pi-H3・動画の続き〔V2V〕・撮り直し〔Retake〕と一緒に指定すると 422 です）。**既定は `False` で、操作パネルの既定（オン）とは違います。** 補正の記録は、メタデータの `h3.latent_anchor` と `h3.clips[i].latent_anchor` に残ります（§5「[Latent anchor](#latent-anchor)」）。**`keep_text_conditioning`（`submit_generate` と `submit_chain` の両方）は、MiniMax H3・LTX 2.3・LTX 2.5 のどれでも使えます。** 使い回したかは、メタデータの `h3.phases.encode.te_cache`（MiniMax H3。Chained はクリップごと）、`ltx23.te_cache`（LTX 2.3）、`ltx25.te_cache`（LTX 2.5）に記録されます（§5「[テキストエンコーダーの条件付けのキャッシュ](#keep-text-conditioning)」）。
 - **`submit_generate` / `submit_chain` には引数 `embed_mp4_metadata`（既定 `True`）があります。** `False` にすると、完成した mp4 に生成条件を書き込みません（§5「[生成条件を mp4 に記録する](#mp4-recipe)」）。
 
 ---
@@ -1362,6 +1407,6 @@ Claude Code 以外の MCP クライアントでは、`.mcp.json` と同じ内容
 
 本リポジトリは **Apache-2.0** です（[LICENSE](LICENSE) を参照してください）。`engine/` は LTX-2 / LTX-Desktop 由来の派生コードを含むため、再配布時は上流の帰属表示を保持してください（[`engine/VENDOR_NOTICE.md`](engine/VENDOR_NOTICE.md)）。モデルウェイトは LTX-2 Community License に従ってください。
 
-**MiniMax H3 を導入する場合は、そのモデルに別のライセンスが適用されます。** ライセンスの名称は **MiniMax H3 COMMUNITY LICENSE AGREEMENT** で、本文は [`https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE`](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE) にあります（`install-MiniMaxH3.bat` が同じ本文の写しを `models/MiniMaxH3/LICENSE` に置きます）。**このモデルを利用できる地域は、EU・英国・韓国・米国を除く全世界です。** 本プロジェクトは MiniMax H3 の重みを再ホストしておらず、`install-MiniMaxH3.bat` は公開元のリポジトリからお使いのパソコンへ直接ダウンロードするだけです。高速化の Sol-H3-VAE の重み（`Comfy-Org/MiniMax-H3` の配布物）にも、このライセンスが適用されます（Sol-H3-VAE の復元処理のコードは、NVIDIA が Apache-2.0 で公開した実装を読んで本プロジェクトが書いたものです）。**ライセンスの条件を確かめ、守るのは、モデルを取得して使う方ご自身の責任です。** 使う前に必ず本文を読んでください。
+**MiniMax H3 を導入する場合は、そのモデルに別のライセンスが適用されます。** ライセンスの名称は **MiniMax H3 COMMUNITY LICENSE AGREEMENT** で、本文は [`https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE`](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE) にあります（`install-MiniMaxH3.bat` が同じ本文の写しを `models/MiniMaxH3/LICENSE` に置きます）。**このモデルを利用できる地域は、EU・英国・韓国・米国を除く全世界です。** 本プロジェクトは MiniMax H3 の重みを再ホストしておらず、`install-MiniMaxH3.bat` は公開元のリポジトリからお使いのパソコンへ直接ダウンロードするだけです。高速化の Sol-H3-VAE の重み（`Comfy-Org/MiniMax-H3` の配布物）にも、このライセンスが適用されます（Sol-H3-VAE の復元処理のコードは、NVIDIA が Apache-2.0 で公開した実装を読んで本プロジェクトが書いたものです）。高速化の pi-H3 の重み（`Lakonik/pi-H3` の配布物）は、MiniMax H3 Community License の下の派生物（Model Derivative）として公開されていて、利用できる地域の条項も同じです（本文は [`https://huggingface.co/Lakonik/pi-H3/blob/main/LICENSE.md`](https://huggingface.co/Lakonik/pi-H3/blob/main/LICENSE.md)）。本プロジェクトは pi-H3 の重みも再ホストしておらず、`install-MiniMaxH3-pi-H3.bat` は配布元のリポジトリからお使いのパソコンへ直接ダウンロードするだけです。**ライセンスの条件を確かめ、守るのは、モデルを取得して使う方ご自身の責任です。** 使う前に必ず本文を読んでください。
 
 **MiniMax H3 の高速化 Spark-H3** は、作者（GitHub の [`zechengtang/Spark-H3`](https://github.com/zechengtang/Spark-H3)）が **Apache-2.0** で公開しているものです。本プロジェクトは、作者の配布物のうち製品が使う Python のファイルを、作者の `LICENSE` と一緒に、1 バイトも変えずに [`engine_h3/third_party/spark_h3/`](engine_h3/third_party/spark_h3/) に置いています（出どころとファイルごとの SHA-256 は、同じフォルダの `README.md`）。組み立て済みの部品（`spark-h3-kitchen`。作者の `LICENSE` と `NOTICE` が付いています）は、`install-MiniMaxH3.bat` が導入のときに作者の GitHub の Releases から直接取得するもので、本プロジェクトは再ホストしていません。

@@ -47,6 +47,14 @@ the start (``pipeline_h3.spark_start``); every clip's ``_denoise`` makes and
 closes its own ``SparkClip`` (its dense steps counted from 0). The records come
 from ``pipeline_h3.spark_record``: ``chain.clips[i].spark_h3`` per clip and
 ``h3.spark_h3`` for the chain. Without it the chain is unchanged.
+
+Latent anchor (``H3ChainSpec.latent_anchor``, 台帳 §1-308): clip 0's anchor
+statistics are taken from its latents right after their shape check; from clip 1
+on, the new latents ``[7:T')`` are corrected (``engine_h3.latent_anchor``) after
+the fixed head's self-check and before the clip's record, so the joined latents
+(the decode) and the next clip's fixed head both get the corrected tensor. The
+records are ``chain.clips[i].latent_anchor`` / ``raw_latents_sha256`` (i >= 1)
+and ``h3.latent_anchor``. Without it the chain is unchanged.
 """
 
 from __future__ import annotations
@@ -63,13 +71,20 @@ from pathlib import Path
 
 import torch
 
+from engine_h3 import latent_anchor as LA
 from engine_h3 import pipeline_h3 as P
 from h3_chain_math import (
     H3_AUDIO_SAMPLES_PER_FRAME,
     H3_CHAIN_OVERLAP_FRAMES,
+    LATENT_ANCHOR_FIELDS,
+    LATENT_ANCHOR_FORMULA_VERSION,
     H3ChainLayout,
     clip_audio_start_sample,
     compute_h3_chain_layout,
+    latent_anchor_applies,
+    latent_anchor_geometry,
+    latent_anchor_violation,
+    resolve_latent_anchor_defaults,
 )
 
 #: The video fixed rows' injection coefficient (裁定 84-2: the latents themselves).
@@ -121,6 +136,20 @@ class H3ChainRetake:
     audio_strength: float
 
 
+@dataclass(frozen=True)
+class H3ChainLatentAnchor:
+    """The latent anchor's settings (台帳 §1-308), as sent: 1-based pixel frames,
+    inclusive. None = the default (``h3_chain_math.resolve_latent_anchor_defaults``,
+    which needs the clips' lengths); the range is the chain's ``_check_spec``."""
+
+    strength: float | None = None
+    ramp_end_frame: int | None = None
+    anchor_start_frame: int | None = None
+    anchor_end_frame: int | None = None
+    cap_contrast_pct: int | None = None
+    cap_color_pct: int | None = None
+
+
 @dataclass
 class H3ChainSpec:
     """``base``: the settings every clip shares; its ``prompt`` / ``num_frames``
@@ -129,13 +158,15 @@ class H3ChainSpec:
     and references are its own, ``H3ChainClipSpec``). ``source``: the input
     video whose tail is clip 0's fixed head (None = the chain starts from text,
     or from clip 0's key frames). ``retake``: the window whose head and tail
-    are fixed and whose middle is redrawn (None = no retake; one clip only)."""
+    are fixed and whose middle is redrawn (None = no retake; one clip only).
+    ``latent_anchor``: the colour-creep correction's settings (None = off)."""
 
     base: P.H3GenerateRequest
     clips: tuple[H3ChainClipSpec, ...]
     seed: int
     source: H3ChainSource | None = None
     retake: H3ChainRetake | None = None
+    latent_anchor: H3ChainLatentAnchor | None = None
 
 
 def _sha_text(text: str) -> str:
@@ -317,14 +348,38 @@ def _check_spec(spec: H3ChainSpec) -> None:
         if isinstance(s, bool) or not isinstance(s, (int, float)) or not (math.isfinite(s) and 0.0 <= s <= 1.0):
             raise ValueError(f"Retake の audio_strength は 0〜1 の数値で渡してください（{s!r}）")
     source = spec.source
-    if source is None:
+    if source is not None:
+        if spec.clips and spec.clips[0].images:
+            raise ValueError("入力動画の続き（V2V）とクリップ 0 のキーフレームは同時には使えません")
+        if int(source.context_frames) != H3_CHAIN_OVERLAP_FRAMES:
+            raise ValueError(
+                f"入力動画から引き継ぐフレーム数は {H3_CHAIN_OVERLAP_FRAMES} 固定です（{source.context_frames}）"
+            )
+    _check_latent_anchor(spec)
+
+
+def _latent_anchor_settings(spec: H3ChainSpec) -> dict:
+    """The latent anchor's settings with the defaults filled in (``LATENT_ANCHOR_FIELDS`` order)."""
+    anchor = spec.latent_anchor
+    return resolve_latent_anchor_defaults(
+        [c.num_frames for c in spec.clips], **{name: getattr(anchor, name) for name in LATENT_ANCHOR_FIELDS},
+    )
+
+
+def _check_latent_anchor(spec: H3ChainSpec) -> None:
+    """The app's check again (``h3_chain_math.latent_anchor_violation``, English): a
+    retake, an input video, pi-H3 or a single clip, then the ranges. As in the app,
+    the layout's own refusals come first. None = off, nothing to check."""
+    if spec.latent_anchor is None:
         return
-    if spec.clips and spec.clips[0].images:
-        raise ValueError("入力動画の続き（V2V）とクリップ 0 のキーフレームは同時には使えません")
-    if int(source.context_frames) != H3_CHAIN_OVERLAP_FRAMES:
-        raise ValueError(
-            f"入力動画から引き継ぐフレーム数は {H3_CHAIN_OVERLAP_FRAMES} 固定です（{source.context_frames}）"
-        )
+    frames = [c.num_frames for c in spec.clips]
+    compute_h3_chain_layout(frames, source_video=spec.source is not None, retake=spec.retake is not None)
+    problem = latent_anchor_violation(
+        frames, _latent_anchor_settings(spec), retake=spec.retake is not None, source_video=spec.source is not None,
+        pi_h3=spec.base.pi_h3 is not None,
+    )
+    if problem is not None:
+        raise ValueError(problem)
 
 
 def _check_clip_audio(spec: H3ChainSpec, i: int, audio: H3ChainClipAudio | None) -> None:
@@ -515,11 +570,21 @@ def run_chain_h3(
     te_others: list = []
     te_prepared: list = []
     combined = bool(base.te_combined_read)
+    # Latent anchor (台帳 §1-308): the resolved settings, their latents, clip 0's statistics.
+    anchor = spec.latent_anchor
+    anchor_settings: dict | None = None
+    anchor_geo = None
+    anchor_mu0 = anchor_sigma0 = None
     try:
         _check_spec(spec)
         layout = compute_h3_chain_layout(
             [c.num_frames for c in spec.clips], source_video=source is not None, retake=retake is not None,
         )
+        if anchor is not None:
+            anchor_settings = _latent_anchor_settings(spec)
+            anchor_geo = latent_anchor_geometry(anchor_settings)
+            log(f"chain: latent anchor {anchor_settings} N={anchor_geo.ramp_latents} "
+                f"anchor_latents={list(anchor_geo.anchor_latents)} applied={latent_anchor_applies(anchor_settings)}")
         requests = clip_requests(spec)
         pi = base.pi_h3
         # ``dit_path``: a pi-H3 chain's file is matched against this DiT's header
@@ -795,6 +860,9 @@ def run_chain_h3(
                     f"chain: clip {i + 1} latents {list(video.shape)} / {list(audio.shape)}, expected "
                     f"{layout.clip_latent_frames[i]} video / {layout.clip_audio_latents[i]} audio latents"
                 )
+            if anchor is not None and i == 0:
+                # Clip 0's anchor statistics, from its own latents (never corrected).
+                anchor_mu0, anchor_sigma0 = LA.anchor_stats(video, *anchor_geo.anchor_latents)
             head_equal = None
             if i or from_source:
                 # Self-check: the fixed head must come back as the previous tail (or the
@@ -809,6 +877,22 @@ def run_chain_h3(
             if from_retake:
                 _check_retake_fixed(video, audio, retake_fixed[0], retake_fixed[1], layout, retake_fixed[2])
                 retake_fixed = None
+            anchor_record = raw_video_sha = None
+            if anchor is not None and i:
+                # From here on ``video`` is the corrected clip: its record, the joined
+                # latents and the next clip's fixed head all take it ([0:7] untouched).
+                raw_video_sha = latents_sha256(video)
+                video, stats = LA.apply_latent_anchor(
+                    video, anchor_mu0, anchor_sigma0, strength=float(anchor_settings["strength"]),
+                    ramp_latents=anchor_geo.ramp_latents, cap_contrast_pct=int(anchor_settings["cap_contrast_pct"]),
+                    cap_color_pct=int(anchor_settings["cap_color_pct"]), frozen=k,
+                )
+                anchor_record = {"N": int(anchor_geo.ramp_latents),
+                                 "ramp_end_frame": int(anchor_settings["ramp_end_frame"]), **stats}
+                log(f"chain: latent anchor clip {i + 1}: gain [{stats['gain_min']:.4f}, {stats['gain_max']:.4f}] "
+                    f"(before the cap [{stats['gain_raw_min']:.4f}, {stats['gain_raw_max']:.4f}]) "
+                    f"cap hits contrast={stats['cap_hits_contrast']} color={stats['cap_hits_color']}")
+                del stats
             seconds = {"encode": phases.data.get("encode", {}).get("seconds")}
             for name in ("image_encode", "source_encode"):
                 if name in phases.data:   # only for a clip with key frames / the input video
@@ -842,6 +926,11 @@ def run_chain_h3(
             if spark is not None:
                 # Only for a Spark-H3 chain: the clip's own h3.spark_h3 (the single job's function).
                 record["spark_h3"] = P.spark_record(spark, [spark_clip_records[i]])[1]
+            if anchor_record is not None:
+                # Only for a latent anchor chain, from clip 1 on: ``latents_sha256`` above is
+                # the corrected clip's, this the denoise's own (the video only: the audio is not corrected).
+                record["raw_latents_sha256"] = {"video": raw_video_sha}
+                record["latent_anchor"] = anchor_record
             clip_records.append(record)
             if i == 0:
                 video_cat, audio_cat = video, audio   # with a source: its head is already in it
@@ -937,6 +1026,18 @@ def run_chain_h3(
         # Only for a Spark-H3 chain: "on" when any clip ran a sparse evaluation; each clip's
         # own value is in chain.clips[i].spark_h3.
         extra["spark_h3_used"], h3["spark_h3"] = P.spark_record(spark, spark_clip_records, whole_chain=True)
+    if anchor is not None:
+        # Only for a latent anchor chain (metadata h3.latent_anchor); each clip's own
+        # values are in chain.clips[i].latent_anchor (i >= 1).
+        h3["latent_anchor"] = {
+            "formula_version": LATENT_ANCHOR_FORMULA_VERSION,
+            "settings": {name: float(v) if name == "strength" else int(v) for name, v in anchor_settings.items()},
+            "anchor_frames": [int(anchor_settings["anchor_start_frame"]), int(anchor_settings["anchor_end_frame"])],
+            "anchor_latents": [int(x) for x in anchor_geo.anchor_latents],
+            "mu0": LA.as_floats(anchor_mu0),
+            "sigma0": LA.as_floats(anchor_sigma0),
+            "applied": latent_anchor_applies(anchor_settings),
+        }
     chain = layout.to_dict()
     v2v_layout = chain.pop("v2v", None)
     retake_layout = chain.pop("retake", None)

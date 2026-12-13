@@ -388,6 +388,8 @@ describe("EditScreen — Outpainting（MiniMax H3）の pi-H3（裁定 107）", 
     pi_h3: {
       "4steps": { num_inference_steps: 4, shift_video: 12, shift_audio: 3 },
       "2steps": { num_inference_steps: 2, shift_video: 12, shift_audio: 3 },
+      v15_4steps: { num_inference_steps: 4, shift_video: 12, shift_audio: 3 },
+      v15_2steps: { num_inference_steps: 2, shift_video: 12, shift_audio: 3 },
     },
   });
 
@@ -433,6 +435,13 @@ describe("EditScreen — Outpainting（MiniMax H3）の pi-H3（裁定 107）", 
     expect(body).not.toHaveProperty("num_inference_steps");
     expect(body).not.toHaveProperty("shift_video");
     expect(body).not.toHaveProperty("shift_audio");
+  });
+
+  it("v1.5 の選択（裁定 118）: スライダーはその選択の配信値で固定される", () => {
+    renderPi({ ...ACCELERATION_DEFAULTS, piH3: "v15_2steps" });
+    expect(stepsSlider().value).toBe("2");
+    expect(stepsSlider()).toBeDisabled();
+    expect(stepsSlider().closest("label")).toHaveAttribute("title", en.single.sampling.fixedTooltip);
   });
 
   it("off: スライダーは今日どおり動かせ、ツールチップは無く、body に pi_h3 が無く 3 項目がある", async () => {

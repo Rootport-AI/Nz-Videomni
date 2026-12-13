@@ -1,0 +1,64 @@
+{
+ "name": "ramp_marine",
+ "labels": [
+  "U",
+  "R7",
+  "R14",
+  "Z14",
+  "C14",
+  "k0"
+ ],
+ "base": "U",
+ "new_starts": [
+  243,
+  464,
+  685,
+  906,
+  1127
+ ],
+ "denominators": {
+  "y_mean_N7": {
+   "step_p95": 0.5237947395869674,
+   "slope_p95": 0.21949599098493747,
+   "n_step_positions": 980,
+   "n_slope_positions": 966,
+   "exclude_half": 35
+  },
+  "y_mean_N14": {
+   "step_p95": 0.5237947395869674,
+   "slope_p95": 0.2291766534989121,
+   "n_step_positions": 700,
+   "n_slope_positions": 658,
+   "exclude_half": 63
+  },
+  "ok_chroma_N7": {
+   "step_p95": 0.00034706792461550515,
+   "slope_p95": 0.00011469458306812834,
+   "n_step_positions": 980,
+   "n_slope_positions": 966,
+   "exclude_half": 35
+  },
+  "ok_chroma_N14": {
+   "step_p95": 0.00031024720519781315,
+   "slope_p95": 0.00010889367751079477,
+   "n_step_positions": 700,
+   "n_slope_positions": 658,
+   "exclude_half": 63
+  },
+  "y_std_N7": {
+   "step_p95": 0.2128601391281627,
+   "slope_p95": 0.10147677511261309,
+   "n_step_positions": 980,
+   "n_slope_positions": 966,
+   "exclude_half": 35
+  },
+  "y_std_N14": {
+   "step_p95": 0.22393097230025133,
+   "slope_p95": 0.10385373697767171,
+   "n_step_positions": 700,
+   "n_slope_positions": 658,
+   "exclude_half": 63
+  }
+ },
+ "seams_csv_mismatches": []
+}

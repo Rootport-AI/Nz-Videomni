@@ -105,6 +105,54 @@ class ReferenceLimits:
 
 
 @dataclass(frozen=True)
+class LatentAnchorLimits:
+    """The latent anchor's settings (``POST /generate/chain``'s ``latent_anchor``,
+    MiniMax H3, 台帳 §1-308), published as ``constraints["chain"]["latent_anchor"]``.
+
+    ``strength`` / ``cap_contrast_pct`` / ``cap_color_pct`` are fixed ranges
+    (sliders). The other two depend on the clips, so only their rule is
+    published: ``ramp_end_frame`` runs from ``ramp_min`` to ``F - ramp_max_margin``
+    (F = the shortest clip from ``clips[1]`` on, or ``clips[0]`` alone; never
+    below ``ramp_min``), its default ``ramp_default`` clamped into that range;
+    the anchor window sits on ``window_step`` frames of ``clips[0]`` (its end
+    may also be the clip's last frame), is at least ``window_min_frames``
+    long, and is the whole clip when ``clips[0]`` is under
+    ``window_fixed_below`` frames. ``formula_version`` is the correction's
+    formula (``metadata.h3.latent_anchor.formula_version``). The adapter
+    builds it from ``h3_chain_math``'s constants, the rule it enforces.
+    """
+
+    strength: SamplingRange
+    cap_contrast_pct: SamplingRange
+    cap_color_pct: SamplingRange
+    ramp_min: int
+    ramp_default: int
+    ramp_max_margin: int
+    window_step: int
+    window_min_frames: int
+    window_fixed_below: int
+    formula_version: int
+
+    def as_dict(self) -> dict:
+        return {
+            "strength": self.strength.as_dict(),
+            "cap_contrast_pct": self.cap_contrast_pct.as_dict(),
+            "cap_color_pct": self.cap_color_pct.as_dict(),
+            "ramp_end_frame": {
+                "min": self.ramp_min,
+                "default": self.ramp_default,
+                "max_margin": self.ramp_max_margin,
+            },
+            "anchor_window": {
+                "step": self.window_step,
+                "min_frames": self.window_min_frames,
+                "fixed_below": self.window_fixed_below,
+            },
+            "formula_version": self.formula_version,
+        }
+
+
+@dataclass(frozen=True)
 class RequestRules:
     """One family's numeric rules for a single ``POST /generate``.
 
@@ -159,6 +207,13 @@ class RequestRules:
     台帳 §1-120), published inside the chain key as
     ``constraints["chain"]["source_audio"]``. ``None`` for a family without
     it (LTX refuses the field), and then the inner key is left out.
+    ``chain_latent_anchor`` is the rule of ``POST /generate/chain``'s
+    ``latent_anchor`` (MiniMax H3's colour-creep correction, 台帳 §1-308;
+    :class:`LatentAnchorLimits`), published inside the chain key as
+    ``constraints["chain"]["latent_anchor"]``: the operation panel shows its
+    accordion only when the key is there. Not applied here (the family's chain
+    validation is). ``None`` for a family without it (LTX refuses the field),
+    and then the inner key is left out.
     ``outpaint_audio_strength`` / ``outpaint_blend_dilation`` are the ranges of
     a single ``POST /generate``'s ``outpaint.audio_strength`` and
     ``outpaint.blend_dilation_stage1`` (MiniMax H3's Outpainting, 台帳 §1-125),
@@ -204,6 +259,7 @@ class RequestRules:
     chain_overlap_frames: int | None = None
     retake_audio_strength: SamplingRange | None = None
     chain_source_audio_strength: SamplingRange | None = None
+    chain_latent_anchor: LatentAnchorLimits | None = None
     outpaint_audio_strength: SamplingRange | None = None
     outpaint_blend_dilation: SamplingRange | None = None
     inpaint_audio_strength: SamplingRange | None = None
@@ -245,6 +301,10 @@ class RequestRules:
             # adds the inner key: the operation panel opens its distribution on it.
             if self.chain_source_audio_strength is not None:
                 chain["source_audio"] = {"strength": self.chain_source_audio_strength.as_dict()}
+            # Only a family with the latent anchor (MiniMax H3) adds this inner
+            # key: the operation panel shows its accordion on it.
+            if self.chain_latent_anchor is not None:
+                chain["latent_anchor"] = self.chain_latent_anchor.as_dict()
             published["chain"] = chain
         # Only a family whose retake takes an audio Strength (MiniMax H3)
         # publishes the key, so LTX publishes the same block as before.

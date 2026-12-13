@@ -4543,6 +4543,8 @@ _H3_PI_CONSTRAINTS = {
     "pi_h3": {
         "4steps": {"num_inference_steps": 4, "shift_video": 12.0, "shift_audio": 3.0},
         "2steps": {"num_inference_steps": 2, "shift_video": 12.0, "shift_audio": 3.0},
+        "v15_4steps": {"num_inference_steps": 4, "shift_video": 12.0, "shift_audio": 3.0},
+        "v15_2steps": {"num_inference_steps": 2, "shift_video": 12.0, "shift_audio": 3.0},
     },
 }
 
@@ -4564,7 +4566,7 @@ def _captured_h3_generate(**kw) -> dict:
     return captured
 
 
-@pytest.mark.parametrize("choice", ["4steps", "2steps"])
+@pytest.mark.parametrize("choice", ["4steps", "2steps", "v15_4steps", "v15_2steps"])
 def test_generate_handler_pi_h3_sends_the_choice_last_and_no_sampling(choice):
     captured = _captured_h3_generate(pi_h3=choice, vram16_mode=False)
     assert captured["pi_h3"] == choice
@@ -4593,9 +4595,10 @@ def test_generate_handler_sol_vae_rides_only_when_on():
     assert _captured_h3_generate(sol_vae=False) == _captured_h3_generate()
 
 
-def test_generate_handler_pi_h3_without_served_values_is_todays_request():
+@pytest.mark.parametrize("choice", ["4steps", "v15_4steps"])
+def test_generate_handler_pi_h3_without_served_values_is_todays_request(choice):
     # LTX scope (no sampling, no pi_h3 block): the key never rides.
-    captured = _captured_generate(pi_h3="4steps")
+    captured = _captured_generate(pi_h3=choice)
     assert "pi_h3" not in captured
     assert captured == _captured_generate()
 
@@ -4648,7 +4651,8 @@ def test_build_a2v_chain_payload_spark_h3_rides_last_only_when_on():
     assert (on["spark_h3_topk_ratio"], on["spark_h3_full_steps"]) == (0.2, 2)
 
 
-def test_generate_handler_a2v_never_carries_pi_h3(tmp_path):
+@pytest.mark.parametrize("choice", ["4steps", "v15_4steps"])
+def test_generate_handler_a2v_never_carries_pi_h3(tmp_path, choice):
     aud = tmp_path / "a.wav"
     aud.write_bytes(b"RIFF....WAVEfmt ")
     captured = {}
@@ -4663,7 +4667,7 @@ def test_generate_handler_a2v_never_carries_pi_h3(tmp_path):
 
     generate = make_generate_handler(_make_client(handler))
     gen = generate("a singer", "", _kf_args(), 640, 384, False, 0, 0, 124, 24.0, -1,
-                   src_audio=str(aud), constraints=_H3_PI_CONSTRAINTS, pi_h3="4steps")
+                   src_audio=str(aud), constraints=_H3_PI_CONSTRAINTS, pi_h3=choice)
     # The A2V branch yields an upload message first; stop once the job started.
     for out in gen:
         if out[1]:

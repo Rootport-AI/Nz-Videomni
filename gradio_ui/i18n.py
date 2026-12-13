@@ -140,7 +140,12 @@ LABELS: dict[str, dict[str, str]] = {
         # Sol-H3-VAE), its pi-H3 warning (the owner's wording, verbatim) and
         # the Generate tab's lock caption.
         "accel_lbl_pi_h3": "Fast VAE",
-        "accel_info_pi_h3": ("pi-H3_4s / 2s: generates with the 4-step / 2-step pi-H3. "
+        # The pi-H3 versions that are not installed are left out of the radio
+        # (裁定 118 ⑦), hence the sentence after the two pi-H3 ones.
+        "accel_info_pi_h3": ("pi-H3(v1) 4s / 2s: generates with the 4-step / 2-step pi-H3 v1.0. "
+                             "pi-H3(v1.5) 4s / 2s: generates with the 4-step / 2-step pi-H3 v1.5. "
+                             "Versions that are not installed are not listed. "
+                             "Add them with install-MiniMaxH3-pi-H3.bat. "
                              "Sol: a lightweight decoder (Sol-H3-VAE) speeds up generation. "
                              "Output quality may be slightly reduced. "
                              "When Sol cannot be used (e.g. the video is too long), the standard VAE is used instead."),
@@ -726,7 +731,9 @@ LABELS: dict[str, dict[str, str]] = {
         "accel_info_vram16": ("MiniMax H3 専用。ノイズ除去の計算を分割して "
                               "VRAM 16GB に収めます。精度は変えません。"),
         "accel_lbl_pi_h3": "Fast VAE",
-        "accel_info_pi_h3": ("pi-H3_4s／2s: pi-H3 の 4／2 ステップ版で生成します。"
+        "accel_info_pi_h3": ("pi-H3(v1) 4s／2s: pi-H3 v1.0 の 4／2 ステップ版で生成します。"
+                             "pi-H3(v1.5) 4s／2s: pi-H3 v1.5 の 4／2 ステップ版で生成します。"
+                             "未導入の版は表示されません。install-MiniMaxH3-pi-H3.bat で追加できます。"
                              "Sol: 軽量化した復元処理（Sol-H3-VAE）で生成を高速化します。"
                              "出力品質がわずかに低下する可能性があります。"
                              "Solを使えない場合（動画が長すぎる等）には、代わりに通常のVAEが使われます。"),

@@ -10,7 +10,8 @@ MiniMax H3 には CFG そのものが無いため。``num_inference_steps`` と 
 MiniMax H3 では利用者の選ぶ値なので、``submit_generate`` と ``submit_chain`` の
 両方で任意引数として公開する（既定 ``None`` は送らない＝ベースモデルの既定値。
 LTX では 8 以外は 422。H3 の連結は、送らなければ H3 の既定の 20 ステップ・shift 12 / 3、
-``pi_h3`` を選んだときは選択の値〔4steps は 4・12・3、2steps は 2・12・3〕で動く）。
+``pi_h3`` を選んだときは選択の値〔4steps と v15_4steps は 4・12・3、2steps と v15_2steps は
+2・12・3〕で動く）。
 API の連結の既定は 8 で、H3 は「送られたかどうか」で見分けるため、MCP は ``None`` の
 ときキー自体を送らない（``Docs/MCP_SERVER_DESIGN.md`` §2 の D41）。
 一方で Acceleration 機能の引数（``GenerateRequest`` の Acceleration の
@@ -48,10 +49,12 @@ VERIFICATION_LOG §52。公開はオーナー裁定で、``Docs/PRUNAVAED_WORKOR
 LTX では ``True`` が 422。``submit_chain`` には出さない（H3 の連結生成では
 送らないので既定の on で動く）。``Docs/MCP_SERVER_DESIGN.md`` §2 の D28）。
 
-``pi_h3``（MiniMax H3 の高速化 pi-H3。``"off"`` / ``"4steps"`` / ``"2steps"``）は
+``pi_h3``（MiniMax H3 の高速化 pi-H3。``"off"`` / ``"4steps"`` / ``"2steps"`` /
+``"v15_4steps"`` / ``"v15_2steps"``。``"4steps"``・``"2steps"`` は v1.0、``v15_*`` は v1.5）は
 ``submit_generate`` と ``submit_chain`` の引数の最後に置き、``"off"`` 以外のときだけ
-送る（``vae_mode`` と同じ規則）。ステップ数・shift との食い違いは送る前に検査せず、
-サーバーの 422 に任せる。LTX では ``"off"`` 以外が 422。
+送る（``vae_mode`` と同じ規則）。ステップ数・shift との食い違いも、版が導入されているか
+（``GET /status`` の ``pi_h3.available``）も送る前に検査せず、サーバーの 422 に任せる。
+LTX では ``"off"`` 以外が 422（``Docs/MCP_SERVER_DESIGN.md`` §2 の D37・D47）。
 
 ``sol_vae``（MiniMax H3 の高速化 Sol-H3-VAE。真偽値）は ``pi_h3`` の後ろに置き、
 ``True`` のときだけ送る。``pi_h3`` との同時指定は送る前に検査せず、サーバーの 422 に
@@ -72,8 +75,23 @@ LTX 2.3・LTX 2.5 で使える。
 ``spark_h3_used`` が ``"on->off"`` になる（``Docs/MCP_SERVER_DESIGN.md`` §2 の D44）。
 
 ``te_combined_read``（MiniMax H3 のテキストエンコーダーのまとめ読み。真偽値）は
-``spark_h3_full_steps`` の後ろ（引数の並びのいちばん後ろ）に置き、``True`` のときだけ
-送る。LTX では ``True`` が 422。
+``spark_h3_full_steps`` の後ろに置き、``True`` のときだけ送る（``submit_generate`` では
+引数の並びのいちばん後ろ）。LTX では ``True`` が 422。
+
+``latent_anchor``（MiniMax H3 の連結の色調補正 Latent anchor。真偽値）と、その 6 つの値
+``latent_anchor_strength``（0〜1、既定 1.0）・``latent_anchor_ramp_end_frame``・
+``latent_anchor_start_frame``・``latent_anchor_end_frame``（3 つとも 1 始まりのフレーム番号。
+既定 ``None`` は送らない＝クリップの長さで決まるサーバーの既定）・
+``latent_anchor_cap_contrast_pct``（0〜100、既定 20）・``latent_anchor_cap_color_pct``
+（0〜200、既定 100）は ``submit_chain`` だけにあり（単発には連結が無い）、
+``te_combined_read`` の後ろ（引数の並びのいちばん後ろ）に置く。``latent_anchor`` が
+``True`` のときだけ入れ子の ``latent_anchor`` を送り（強さと 2 つの上限は必ず、3 つの
+フレーム番号は ``None`` でないときだけ）、``False`` ならどの鍵も送らない（D44 と同じ規則）。
+範囲・使えない条件（pi-H3・V2V・クリップが 1 つ・撮り直しは 422 VALIDATION_ERROR）・
+LTX の 422 FEATURE_UNSUPPORTED は送る前に検査せず、サーバーに任せる（D15・D22）。
+オンにすると出力が変わり、細部が少し甘くなることや、内容（場面転換など）が変わることが
+ある。MCP の既定は ``False`` でサーバーの既定と同じ、操作パネルの既定（オン）とは違う
+（``Docs/MCP_SERVER_DESIGN.md`` §2 の D46）。
 
 ``submit_generate`` と ``submit_chain`` は ``embed_mp4_metadata``（既定は
 ``EMBED_MP4_METADATA_DEFAULT``。既定と
@@ -273,7 +291,7 @@ async def submit_generate(
     vram16_mode: bool | None = None,
     source_audio_id: str | None = None,
     source_audio_strength: float | None = None,
-    pi_h3: Literal["off", "4steps", "2steps"] = "off",
+    pi_h3: Literal["off", "4steps", "2steps", "v15_4steps", "v15_2steps"] = "off",
     sol_vae: bool = False,
     keep_reference_latents: bool = False,
     references: list[ReferenceArg] | None = None,
@@ -352,8 +370,8 @@ async def submit_generate(
       * ``num_inference_steps`` / ``shift_video`` / ``shift_audio`` は省略
         （``None``）すると送らず、ベースモデルの既定値になります（H3 は
         20 / 12 / 3。範囲は ``constraints.sampling`` の各 ``min``〜``max``）。
-        ``pi_h3`` を ``"off"`` 以外にしたときは、選択の値（4steps は 4 / 12 / 3、
-        2steps は 2 / 12 / 3）になります（下の ``pi_h3`` の項）。
+        ``pi_h3`` を ``"off"`` 以外にしたときは、選択の値（4steps と v15_4steps は
+        4 / 12 / 3、2steps と v15_2steps は 2 / 12 / 3）になります（下の ``pi_h3`` の項）。
       * LTX（``sampling`` が null）ではステップ数は distilled の 8 に固定で、
         8 以外を送ると 422 になります。shift は LTX には無い概念で、送っても
         無視されます。
@@ -702,20 +720,26 @@ async def submit_generate(
             ``source_audio_id`` なしで指定すると POST 前に ToolError。
         pi_h3: MiniMax H3 の高速化 pi-H3（少ないステップで仕上がるように蒸留した
             差分と、動画VAE の復号器を使わずに画素を出す復号）。``"off"``（既定）・
-            ``"4steps"``・``"2steps"``。**既定の ``"off"`` のままならキーは
+            ``"4steps"``・``"2steps"``（pi-H3 v1.0）・``"v15_4steps"``・
+            ``"v15_2steps"``（pi-H3 v1.5）。v1.0 と v1.5 は共存し、ジョブごとに
+            選べます。**既定の ``"off"`` のままならキーは
             サーバーへ送られません。** **MiniMax H3 専用で、LTX 2.3 / LTX 2.5 で
             ``"off"`` 以外を指定すると 422 FEATURE_UNSUPPORTED になります。**
             **有効のあいだは ``num_inference_steps`` / ``shift_video`` /
             ``shift_audio`` を指定しないでください**（選択の値で動きます。
-            4steps は 4・12・3、2steps は 2・12・3。正本は ``list_models`` の
-            ``constraints.pi_h3``。違う値を明示すると 422 VALIDATION_ERROR）。
+            4steps と v15_4steps は 4・12・3、2steps と v15_2steps は 2・12・3。
+            正本は ``list_models`` の ``constraints.pi_h3``。違う値を明示すると
+            422 VALIDATION_ERROR）。
             **Turbo LoRA や Turbo モデルとの併用は非推奨です**（断られは
             しません）。**2steps は品質に課題があります**（細部が潰れたり、
             収束しきらない靄が残ったりします）。先頭に置いた絵から、絵柄や背景が
             変わることがあります。
             重みのファイルが無いと 422 MODEL_FILE_MISSING
-            （``install-MiniMaxH3.bat`` で取得します）、本体の重みと合わないと
-            422 MODEL_INCOMPATIBLE です。実際に使われたかは、ジョブ完了後の
+            （``install-MiniMaxH3-pi-H3.bat`` で版を選んで取得します。両方の版を
+            入れるときは、もう一度実行します）、本体の重みと合わないと
+            422 MODEL_INCOMPATIBLE です。どの版が導入されているかは
+            ``backend_status`` の ``status.pi_h3.available`` で分かります（送る前には
+            確かめません。正本はこの 422 です）。実際に使われたかは、ジョブ完了後の
             メタデータの ``pi_h3_used``（pi-H3 のジョブにだけ入ります）。
         sol_vae: MiniMax H3 の高速化 Sol-H3-VAE（動画VAE の復号器を軽量化した
             版で復号します）。既定の ``False`` ならキーは送られません。復号だけを
@@ -906,7 +930,8 @@ async def submit_generate(
         payload["embed_mp4_metadata"] = embed_mp4_metadata
     # pi_h3 (MiniMax H3): the vae_mode rule, against the "off" literal (the
     # server declares it inline, GenerateRequest.pi_h3). No check against the
-    # step count / shifts here: the server's 422 is the source of truth.
+    # step count / shifts, nor whether the chosen version is installed
+    # (/status pi_h3.available, D47): the server's 422 is the source of truth.
     if pi_h3 != "off":
         payload["pi_h3"] = pi_h3
     # sol_vae (MiniMax H3): sent only when True (the server's default is
@@ -1123,7 +1148,7 @@ async def submit_chain(
         "w25", "w28", "w31", "w34", "w37", "w40", "w43",
         "w46", "w49", "w52", "w55", "w58", "w61",
     ] = "standard",
-    pi_h3: Literal["off", "4steps", "2steps"] = "off",
+    pi_h3: Literal["off", "4steps", "2steps", "v15_4steps", "v15_2steps"] = "off",
     sol_vae: bool = False,
     keep_reference_latents: bool = False,
     num_inference_steps: int | None = None,
@@ -1134,6 +1159,13 @@ async def submit_chain(
     spark_h3_topk_ratio: float = 0.2,
     spark_h3_full_steps: int = 2,
     te_combined_read: bool = False,
+    latent_anchor: bool = False,
+    latent_anchor_strength: float = 1.0,
+    latent_anchor_ramp_end_frame: int | None = None,
+    latent_anchor_start_frame: int | None = None,
+    latent_anchor_end_frame: int | None = None,
+    latent_anchor_cap_contrast_pct: int = 20,
+    latent_anchor_cap_color_pct: int = 100,
 ) -> dict[str, Any]:
     """クリップチェーン生成ジョブを登録します（POST /generate/chain）。
 
@@ -1157,7 +1189,8 @@ async def submit_chain(
     なります: ``vae_mode``。これを使いたい場合は ``load_pipeline``
     で LTX 2.3 に切り替えてください。MiniMax H3 専用の ``pi_h3`` も、
     ``"off"`` 以外にすると LTX 2.3 / LTX 2.5 の両方で 422 FEATURE_UNSUPPORTED です
-    （``sol_vae=True``・``spark_h3=True``・``keep_reference_latents=True``・``te_combined_read=True`` も同じです）。
+    （``sol_vae=True``・``spark_h3=True``・``keep_reference_latents=True``・``te_combined_read=True``・
+    ``latent_anchor=True`` も同じです）。
     **``keep_resident`` は LTX 2.5 の連結生成でも使えます**（既定off。2.5 が
     常駐させるのはテキストエンコーダの重み1つだけです）。
     ``keep_resident_embeddings``（埋め込み処理器のジョブ間常駐）は
@@ -1181,7 +1214,8 @@ async def submit_chain(
     すると送らず、ベースモデルの既定値になります（H3 は 20 / 12 / 3。範囲は
     ``list_models`` の ``constraints.sampling``）。連結の全クリップに同じ値が効きます。
     Turbo LoRA の 4 ステップなどはここで指定します。``pi_h3`` を ``"off"`` 以外に
-    したときは、選択の値（4steps は 4・12・3、2steps は 2・12・3）で動きます。
+    したときは、選択の値（4steps と v15_4steps は 4・12・3、2steps と v15_2steps は
+    2・12・3）で動きます。
     LTX ではステップ数は distilled の 8 に固定で、8 以外を送ると 422、shift は
     LTX には無い概念で、送っても無視されます。**VRAM 16GB mode はこのツールに
     引数が無く、H3 の既定の on で動きます。** ``overlap_frames`` / ``overlap_strength`` /
@@ -1358,6 +1392,32 @@ async def submit_chain(
         ``clips[0].conditioning_images`` とは**すべて排他**です（いずれも1本の
         クリップの端を取り合うため）。
 
+    Latent anchor（MiniMax H3 の連結の色調補正）:
+      * 連結するクリップが増えると、色調（コントラスト・彩度）が濃くなっていく
+        ことがあります。``latent_anchor=True`` にすると、2 本目以降のクリップで
+        新しく作った部分を、クリップ 1 の色調（基準区間の平均と標準偏差）へ
+        寄せて補正します。補正した結果は出力にも、次のクリップへの引き継ぎにも
+        使われます。継ぎ目では強さ 0 から始め、``latent_anchor_ramp_end_frame``
+        で最大になります。
+      * **オンにすると出力が変わります。** 細部が少し甘くなることや、内容
+        （場面転換など）が変わることがあります。
+      * **MCP の既定は ``False``（オフ）です。** サーバー（API）の既定と同じで、
+        操作パネルの既定（オン）とは違います。
+      * **MiniMax H3 専用で、LTX 2.3 / LTX 2.5 で ``True`` を指定すると 422
+        FEATURE_UNSUPPORTED になります。** pi-H3（``pi_h3`` が ``"off"`` 以外）・
+        V2V（``source_video_id``）・撮り直し（``retake_video_id``）・クリップが
+        1 つのときは使えず、422 VALIDATION_ERROR です。値の範囲もサーバーが
+        検査します（このツールは送る前に検査しません）。範囲と既定値は
+        ``list_models`` の ``constraints.chain.latent_anchor`` が正本です。
+      * ``True`` のときだけ、入れ子の ``latent_anchor`` を送ります（強さと 2 つの
+        上限は必ず、3 つのフレーム番号は指定したときだけ）。``False`` のときは、
+        ほかの ``latent_anchor_*`` を変えても何も送りません。
+      * 使った値（省略した値はサーバーが決めた値）はメタデータの
+        ``request.latent_anchor`` に、補正の記録は ``h3.latent_anchor``（全体）と
+        ``h3.clips[i].latent_anchor``（2 本目以降のクリップごと。上限が効いた
+        チャンネル数を含みます）に残ります。強さ 0、または上限が両方 0 のときは
+        何も変わらず、``h3.latent_anchor.applied`` が ``false`` になります。
+
     その他:
       * ``loras`` はチェーン全体・全ステージに一律で効きます（クリップごとの
         強度指定はありません）。
@@ -1485,19 +1545,23 @@ async def submit_chain(
         stage2_window: Stage-2 の窓の名前（上の「Stage-2 の窓」の節。既定
             ``"standard"`` のときは送信しません）。
         pi_h3: submit_generate と同じ意味（MiniMax H3 の高速化 pi-H3。
-            ``"off"``（既定）・``"4steps"``・``"2steps"``。**既定のままなら
+            ``"off"``（既定）・``"4steps"``・``"2steps"``（pi-H3 v1.0）・
+            ``"v15_4steps"``・``"v15_2steps"``（pi-H3 v1.5）。**既定のままなら
             キーは送りません。** 連結・V2V・撮り直しの全クリップに 1 つの選択が
             効きます）。**MiniMax H3 専用で、LTX 2.3 / LTX 2.5 で ``"off"`` 以外を
             指定すると 422 FEATURE_UNSUPPORTED になります。** **有効のあいだは
             ``num_inference_steps`` / ``shift_video`` / ``shift_audio`` を省略して
-            ください**（選択の値で動きます。4steps は 4・12・3、2steps は 2・12・3。
+            ください**（選択の値で動きます。4steps と v15_4steps は 4・12・3、
+            2steps と v15_2steps は 2・12・3。
             正本は ``list_models`` の ``constraints.pi_h3``。違う値を指定すると
             422）。**Turbo LoRA や Turbo モデルとの
             併用は非推奨です**（断られはしません）。**2steps は品質に課題が
             あります**（細部が潰れたり、収束しきらない靄が残ったりします）。
             先頭に置いた絵から、絵柄や背景が変わることがあります。重みの
-            ファイルが無いと 422 MODEL_FILE_MISSING（``install-MiniMaxH3.bat``
-            で取得します）、本体の重みと合わないと 422 MODEL_INCOMPATIBLE です。
+            ファイルが無いと 422 MODEL_FILE_MISSING（``install-MiniMaxH3-pi-H3.bat``
+            で版を選んで取得します）、本体の重みと合わないと 422 MODEL_INCOMPATIBLE
+            です。どの版が導入されているかは ``backend_status`` の
+            ``status.pi_h3.available`` で分かります（送る前には確かめません）。
             実際に使われたかは、ジョブ完了後のメタデータの ``pi_h3_used``
             （pi-H3 のジョブにだけ入ります）。
         sol_vae: submit_generate と同じ意味（MiniMax H3 の高速化 Sol-H3-VAE。
@@ -1563,6 +1627,43 @@ async def submit_chain(
             変わりません。実験的な機能で、実機で確かめてあるのは RTX 4070 Ti SUPER
             だけです。**MiniMax H3 専用で、LTX 2.3 / LTX 2.5 で ``True`` を指定すると
             422 FEATURE_UNSUPPORTED になります。**
+        latent_anchor: MiniMax H3 の連結の色調補正 Latent anchor（上の
+            「Latent anchor」の節）。既定の ``False`` なら、``latent_anchor`` の鍵は
+            送りません（ほかの ``latent_anchor_*`` を変えても同じ）。``True`` の
+            ときだけ、入れ子の ``latent_anchor`` を送ります。**MCP の既定はオフで、
+            操作パネルの既定（オン）とは違います。** **オンにすると出力が変わり、
+            細部が少し甘くなることや、内容（場面転換など）が変わることがあります。**
+            **MiniMax H3 専用で、LTX 2.3 / LTX 2.5 で ``True`` を指定すると 422
+            FEATURE_UNSUPPORTED になります。** pi-H3・V2V（``source_video_id``）・
+            撮り直し（``retake_video_id``）・クリップが 1 つのときは 422
+            VALIDATION_ERROR です。
+        latent_anchor_strength: 補正の強さ（0〜1.0、既定 1.0。操作パネルは
+            0.1 刻み）。クリップ 1 の色調にどれだけ近づけるかです。強くするほど
+            細部がボヤけることがあります。``latent_anchor`` が ``True`` のときは
+            必ず送ります。
+        latent_anchor_ramp_end_frame: なじませ区間。各クリップの先頭から数えた
+            フレーム番号（1 始まり）で、補正の強さが最大になる位置です。継ぎ目での
+            色調の急変を防ぎます。23 なら「ランプなし」。範囲は 23〜F−22（F は
+            2 本目以降で最も短いクリップの長さ。F−22 が 23 未満なら 23 だけ）。
+            省略（``None``）すると送らず、サーバーが ``max(23, min(70, F−22))`` に
+            します。値はエンジンで潜在の刻みに丸められます。
+        latent_anchor_start_frame: 色調の基準区間の開始（クリップ 1 のフレーム
+            番号、1 始まり）。17m+1（1, 18, 35, …）のどれかです。省略
+            （``None``）すると送らず、1 になります。
+        latent_anchor_end_frame: 色調の基準区間の終点（クリップ 1 のフレーム
+            番号、1 始まりで端を含む）。17 の倍数か、クリップ 1 の最終フレーム
+            です。区間は 51 フレーム以上必要で、クリップ 1 が 56 フレーム未満の
+            ときは 1〜最終フレーム（クリップ 1 全体）だけを受け付けます。省略
+            （``None``）すると送らず、クリップ 1 の最終フレームになります。
+        latent_anchor_cap_contrast_pct: 補正の上限・濃さ（0〜100%、既定 20）。
+            コントラスト・彩度の補正の効きすぎを防ぎます（倍率を 1/(1+p)〜1+p、
+            p = 値/100 に収めます）。``latent_anchor`` が ``True`` のときは必ず
+            送ります。
+        latent_anchor_cap_color_pct: 補正の上限・色味（0〜200%、既定 100）。
+            明るさ・色合いの補正の効きすぎを防ぎます（平均のずれを、クリップ 1
+            の標準偏差の 値/100 倍までに収めます）。``latent_anchor`` が ``True``
+            のときは必ず送ります。強さ 0、または 2 つの上限が両方 0 のときは、
+            何も変わりません（記録の ``applied`` が ``false``）。
 
     Returns:
         job_id, status, created_at, num_clips, next（次に呼ぶべきツールの案内文）。
@@ -1684,6 +1785,24 @@ async def submit_chain(
     # te_combined_read: same rule as submit_generate (sent only when True).
     if te_combined_read:
         payload["te_combined_read"] = True
+    # latent_anchor (MiniMax H3, D46): the nested object only when True — the
+    # strength and both caps always, the three frames only when not None (None
+    # = the server's default for the clips). False sends none of these keys
+    # (D44's rule). No pre-check: the ranges, the conflicts (pi-H3, V2V, a
+    # single clip, retake) and LTX's 422 are the server's (D15 / D22).
+    if latent_anchor:
+        anchor: dict[str, Any] = {
+            "strength": latent_anchor_strength,
+            "cap_contrast_pct": latent_anchor_cap_contrast_pct,
+            "cap_color_pct": latent_anchor_cap_color_pct,
+        }
+        if latent_anchor_ramp_end_frame is not None:
+            anchor["ramp_end_frame"] = latent_anchor_ramp_end_frame
+        if latent_anchor_start_frame is not None:
+            anchor["anchor_start_frame"] = latent_anchor_start_frame
+        if latent_anchor_end_frame is not None:
+            anchor["anchor_end_frame"] = latent_anchor_end_frame
+        payload["latent_anchor"] = anchor
     # stage2_window: same rule as vae_mode (sent only when it differs from the
     # server default "standard"). No pre-check here: the server's 422 is the
     # single source of truth (full_length shape / V2V context / retake window).

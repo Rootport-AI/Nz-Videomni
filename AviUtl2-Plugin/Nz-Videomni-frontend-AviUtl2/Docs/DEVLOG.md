@@ -7629,3 +7629,257 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - 機械の門の数値と物差し（WebUI 型検査・Lint・単体テスト、バックエンド／Gradio 自動テスト、配布用 `AviUtl2-Plugin/NzVideomni.aux2` のサイズと SHA-256、計画の敵対的レビュー要点）は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §248 に記載しています。
 - 実機確認チェックリストと追跡記録はバックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 `1-307` を参照してください。
 - オーナーの実機確認（2026-12-06〜2026-12-07、AviUtl2 操作パネル）: チェック項目 1〜8（`Toolbox > Prompts` の UI と `localStorage` 永続化、`PromptBar` 右肩の青字ボールド `Dynamic` バッジ、インライン選択・ワイルドカード展開・シード連動および独立展開、メタデータ `dynamic_prompts` 記録、循環参照 422、動的 `<lora:...>` 展開後適用・個別／ネガティブの `<lora:...>` 無視＆除去、方針 β 局所最小除去、項目 4 の追加 5 回確認を含む）のすべてに合格しました。
+
+## 194. MiniMax H3 の Chained に Latent anchor のアコーディオンを足す — SHIFT（音声）の直下・見出しのチェック（既定オン）・項目 5 つとつまみ 2 個のスライダー・使えない 3 条件の灰色と復帰・モデル切り替えで既定へ・バッチ i2v-long は引き継ぎ、バッチ v2v-ref-long は冒頭の動画のある行で外す（設計正本 裁定 117・§6.13。2026-12-10〜2026-12-11）
+
+### 194.1 結論
+
+- **Chained タブの SHIFT（音声）のスライダーの直下、警告の帯と「素材（冒頭）」のカードより前に、アコーディオン「Latent anchor」を置きました**（`modes/chained/LatentAnchorAccordion.tsx`）。MiniMax H3 の連結で、Clip 2 以降の新しい映像の潜在を Clip 1 の色調（チャンネルごとの平均と標準偏差）へ寄せる補正の画面です。出すのは、読み込んだベースモデルが `GET /models` の `constraints.chain.latent_anchor` を配るときだけです（いまは MiniMax H3 だけ。LTX と古いサーバーには鍵が無く、アコーディオンを出さず、鍵も送らない）。最初は閉じています。
+- **見出しの左にチェックボックスを置き、既定はオンです。** API と MCP の既定はオフで、操作パネルが欄を付けて送ることで既定のオンを作ります（裁定 117 ⑦）。
+- **項目は 5 つです**: 補正の強さ・なじませ区間・色調の基準区間（つまみ 2 個）・補正の上限の濃さと色味。値の規則は 194.2。
+- **要求に `latent_anchor` を載せるのは、配信があり、チェックがオンで、使えるときだけです。** 載せるときは 6 つの値をすべて明示し、要求のいちばん後ろの鍵にします。それ以外のときは鍵ごと送らず、要求はこの欄が入る前と 1 バイトも変わりません。
+- **使えないとき**（素材（冒頭）が動画・pi-H3 がオン・クリップが 1 つ）は、チェックを外した表示で灰色にし、理由をホバーで出します（§195 で変更。理由はアコーディオンの中の最上段に文字で出す）。利用者の値は残し、条件が解けたら戻します。ベースモデルを切り替えたら、値を既定に戻します（チェックはオン）。値は保存しません（Chained のほかの設定と同じ）。
+- **バッチ i2v-long は Chained の設定をそのまま引き継ぎます。バッチ v2v-ref-long は、冒頭の動画のある行だけ `latent_anchor` を外します**（オーナー裁定 2026-12-11、案 A。裁定 117 ⑬）。
+- 動き・文言・条件の正本はバックエンド [`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) 裁定 117・§6.13、API の契約は仕様書 [`Videomni_Backend_Specification.md`](../../../Videomni_Backend_Specification.md) §6.2・§6.2b (o)、要求の形と配信の読み方は [`API_REFERENCE.md`](API_REFERENCE.md) §5.2 の **LatentAnchorSpec** で、本節には写しません（文言の正本は `i18n/strings.ts`）。**本節は実装の形・採った選択と、将来の改修者への注意（194.5）の正本です。**
+- エンジン・サーバー・MCP は先に入っています（dev の `9079fde8`・`2b66f55c`・`a42d627d`）。本節は操作パネルだけで、コミットは `3293b1f0` です。
+
+### 194.2 画面の形と値の規則
+
+記号: F は Clip 2 以降で最も短いクリップのフレーム数（クリップが 1 つなら Clip 1 のフレーム数）、F1 は Clip 1 のフレーム数。フレームは 1 始まりで、端を含みます。範囲・既定・23・22・17・51・56 は、すべて配信（`constraints.chain.latent_anchor`）から読みます。
+
+| 項目（見出しの中の順） | 部品 | 範囲と既定 | 寄せ方・灰色 |
+|---|---|---|---|
+| 補正の強さ | `FloatSliderField`（スライダーと数値） | 0〜1、スライダーの刻み 0.1、既定 1.0 | 打ち込んだ値は範囲に収めるだけで、0.1 には丸めない（NAG のスライダーと同じ） |
+| なじませ区間 | 新しい `RampEndField`（0〜F のスライダーと数値） | [23, max(23, F−22)]、既定 max(23, min(70, F−22)) | 下の「なじませ区間」 |
+| 色調の基準区間 | 新しい `shell/RangeSlider.tsx`（つまみ 2 個）と、横の区間の表示（日本語は「1〜243」、英語は「1–243」） | 開始は 17m+1、終点は 17 の倍数か F1、最短 51 フレーム、既定は Clip 1 の全体 | 下の「色調の基準区間」 |
+| 補正の上限・濃さ | `FloatSliderField` と「%」 | 0〜100、刻み 1、既定 20 | 整数の % に丸めて範囲に収める |
+| 補正の上限・色味 | `FloatSliderField` と「%」 | 0〜200、刻み 1、既定 100 | 同上 |
+
+- **見出し**: チェックボックスが見出しの文字より前にあります。チェックボックスは `<label>` で包まない単独の input で、`aria-label`（「Latent anchor を使う」）を持ちます。チェックボックスを押しても `<details>` は開閉せず、見出しの文字を押すと開閉します（チェックボックスの上の Enter と、チェックボックスを包む span の縁のクリックも、開閉に届かないように止める）。見出しの文字のホバーは裁定 117 ⑥の文です。
+- **灰色**: 5 つの項目は、チェックがオフのとき・使えないとき・送信中に灰色になります。なじませ区間は F−22 < 23（Clip 2 以降に 39 フレームのクリップがある）とき 23 に固定して灰色、基準区間は F1 < 56 のとき [1, F1] に固定して灰色です（どちらのときも、補正そのものは使える）。
+- **なじませ区間**: つまみを動かしているあいだ（数値を打っているあいだ）は、その値をそのまま見せます。つまみを離したとき（pointer up・keyup・フォーカスが外れたとき）と、数値の Enter・フォーカスが外れたときに、`latentAnchor.snapRampEndFrame` を通した値を保存します。
+  - 22 以下は 23、F−22 以上は F−22（寄せずにそのまま見せる）、それ以外は、その値を含む潜在の最初のフレーム（73 → 70、70 → 70、100 → 99。計画のお伺い 1・3）。
+  - キーボードの矢印と数値の上下ボタンで 1 つ上げたときは、次の潜在の最初のフレームへ進めます（71 → 74）。上の規則のままだと、上げた値が同じ潜在の先頭へ戻ってしまい、動かせないためです。1 つ下げたときは上の規則のままです（73 → 70）。
+  - 何も動かさずにフォーカスが通っただけ（Tab）のときは、何も保存しません（クリップの長さで収めて見せている値を、利用者の値に書き戻さないため）。
+- **色調の基準区間**: つまみは境目の列 [0, 17, …, 17a, F1]（`latent_anchor_window_stops` と同じ）の番号の上を動きます。開始は左のつまみの境目 + 1、終点は右のつまみの境目です。つまみのあいだは、番号ではなくフレームで 51 以上を保ちます（最後の間隔は 17 でなくてよい）。各つまみの `aria-valuetext` はフレーム番号（「フレーム 188」）です。右のつまみが右端のときは「最終フレーム」として持ち、Clip 1 の長さに追従します。
+  - Clip 1 が縮んだとき: 終点が F1 を超えたら最終フレームにし、開始は長さ 51 を保てる最大の境目にします（例: 243 フレームで 188〜238 を選んでから 226 フレームにすると 171〜226）。選んだ値そのものは残すので、長さを戻すと 188〜238 に戻ります。
+- **使えない条件**（`latentAnchor.latentAnchorUnavailableReason`）: 素材（冒頭）が動画（アップロード中・完了・エラーのどれでも、動画を付けた状態）→ pi-H3 がオン（`piH3 !== PI_H3_DEFAULT`。`accelerationRequestFields` が `pi_h3` を送るのと同じ条件）→ クリップが 1 つ、の順に調べ、最初の 1 件の理由を出します。サーバーの順（retake → V2V → pi-H3 → クリップが 1 つ）のうち、Chained の画面から来るものと同じ並びです（retake は Chained の画面から来ない）。
+  - 見た目: チェックは外れた表示で灰色になり、理由は、チェックボックスを包む（label でない）span の `title` と、`aria-describedby` で読む隠れた span に入ります。文は裁定 117 ⑥（計画のお伺い 4）のとおりです（§195 で変更。理由はアコーディオンの本体の最初の行 `p.latent-anchor-reason` に出し、`aria-describedby` はその行を指す）。
+  - クリップが 1 つになるのは、Chained の画面では、バッチ v2v-ref-long がクリップを削除できる下限を 1 に緩めたときだけです（素材（冒頭）の動画で 1 つになったときは、先に V2V の理由が出る）。
+  - 利用者のチェックと値は内部に残し、条件が解けたら戻します。チェックを外してから使えなくなった場合は、解けても外れたままです。クリップの長さで収めて見せている値も同じで、F = 56 で 34 に見えていたなじませ区間の 70 は、F = 243 に戻すと 70 です。
+- **ベースモデルの切り替え**: `useChainForm` の `appliedRulesRef` の effect（サンプリングのスライダーを既定へ戻すのと同じ所）で、`latentAnchorInitialSettings` に戻します（チェックはオン、区間は Clip 1 の全体）。
+- **送り方**（`chainUtils.buildChainRequest` の `latentAnchor`）: `useChainForm` は、配信があり・チェックがオンで・使えるときだけ 6 つの値を渡し、`buildChainRequest` がそれを写して要求の最後の鍵 `latent_anchor` にします（並びはサーバーの `LATENT_ANCHOR_FIELDS` と同じ。呼び出し元のオブジェクトは共有しない）。強さ 0 や上限が両方 0 でも送ります（サーバーは受けて `applied: false` を記録する。計画のお伺い 5）。
+
+### 194.3 変えたファイル
+
+置き場所は `webui/src/`。テストのファイルは 194.6 に書きます。
+
+| ファイル | 要旨 |
+|---|---|
+| `modes/chained/latentAnchor.ts`（新規） | React を使わない純関数。フレームと潜在の写像（`h3LatentOfFrame`・`h3LatentFirstFrame`。バックエンドの `h3_chain_math.py` の写し）・F（`latentAnchorRampBasis`）・範囲（`latentAnchorRampRange`）・境目の列（`latentAnchorWindowStops`）・既定（`resolveLatentAnchorDefaults`）・なじませ区間の寄せ（`snapRampEndFrame`）・基準区間を Clip 1 の長さに収める処理（`fitLatentAnchorWindow`）・使えない理由・画面の値（`latentAnchorView`）・要求の値（`latentAnchorRequestOf`） |
+| `modes/chained/LatentAnchorAccordion.tsx`・`.css`（新規） | アコーディオン（`NagAccordion` と `formAccordion.css` に倣う）。値はすべて `view` から読み、変更はすべて `controls` に渡す。自分で持つ状態は、なじませ区間の動かしている途中の値だけ |
+| `shell/RangeSlider.tsx`・`.css`（新規） | つまみ 2 個のスライダー。2 本の `<input type="range">` を境目の番号の上で重ね、最小の幅はフレームで判定する。`jobs/ThresholdRange.tsx`（Alpha Gen）の並べ方と CSS の考え方を写したもので、そちらには触れていない |
+| `modes/chained/useChainForm.ts` | 利用者の設定（`LatentAnchorSettings`）・画面の値 `latentAnchor`（配信が無ければ `null`）・変更の関数 `latentAnchorControls`・モデル切り替えでの既定への復帰・`buildRequest` への受け渡し |
+| `modes/chained/chainUtils.ts` | `BuildChainRequestParams.latentAnchor` と、要求の最後の鍵 `latent_anchor` |
+| `modes/chained/ChainedScreen.tsx` | 置き場所（`SamplingFields` の直後、警告の帯の前）と、送信中の灰色 |
+| `modes/batch-v2v-ref-long/buildPayload.ts` | `buildRowRequest`: 冒頭の動画のある行（`source_video` を付ける行）だけ、テンプレートの `latent_anchor` を消す |
+| `shell/generationConstraints.ts` | `constraints.chain` を写す関数 `flattenChain`（`chain.latentAnchor`。配られない中の鍵は写さない） |
+| `api/types.ts` | `GenerateChainRequest.latent_anchor`・`LatentAnchorSpec`・`LatentAnchorConstraint`・`BaseModelConstraints.chain.latent_anchor` |
+| `i18n/strings.ts` | `chained.latentAnchor.*`（英語と日本語） |
+| `bridge/mockBridge.ts` | 開発用の模擬の MiniMax H3 に、実際の `GET /models` と同じ `constraints.chain.latent_anchor` |
+
+- バッチ i2v-long（`modes/batch-i2v-long/buildI2vLongPayload.ts`）のコードは変えていません。テンプレートが Chained の `buildRequest()` を写すので、この欄も写ります（試験を足した）。
+- **配布物**: `AviUtl2-Plugin/NzVideomni.aux2`（Release で作り直した。194.7）。
+
+### 194.4 採った選択と理由
+
+- **(a) 出すかどうかは、配信の鍵の有無だけで決めました**（`unsupported_features` では決めない）。古いサーバーに対して「オン」と見えて実際には効かない、という事態を防げるためです（計画「工学上の決定」6）。
+- **(b) 効くかどうかは「チェックあり かつ 使える」で決め、使えないあいだも利用者の値は残しました。** 条件が一時的に変わっただけ（pi-H3 を試す、素材（冒頭）を付け替える）で設定が消えないようにするためです。
+- **(c) 6 つの値は、既定のままでも全部明示して送ります。** 要求の写しが、画面に出ていた値そのものになるためです（サーバーは省略した値を書き戻すので、`metadata.request` の中身は同じ）。
+- **(d) 鍵は要求のいちばん後ろに足しました。** 送るときも既存の鍵の並びを動かさないためです（送らないときは鍵ごと無いので、要求はこの欄が入る前と同じ）。
+- **(e) なじませ区間を寄せるのは、つまみを離したときです**（オーナーの仕様。配線は `DurationField` の onCommit に倣った）。
+- **(f) つまみ 2 個のスライダーは新しく作り、`jobs/ThresholdRange.tsx` を共用しませんでした。** Alpha Gen の DOM とクラス名をそのまま守るためです。
+- **(g) 強さは範囲に収めるだけ、上限は整数に丸めます。** サーバーの上限は整数（`cap_contrast_pct`・`cap_color_pct` は int）で、強さは数です。
+- **(h) バッチ i2v-long は、Chained の設定をそのまま引き継ぎます**（計画「工学上の決定」6）。各行のテンプレートは開始の時点の `buildRequest()` で、i2v-long は素材（冒頭）の動画を使わないので、そのまま通ります。
+- **(i) バッチ v2v-ref-long は、冒頭の動画のある行だけ `latent_anchor` を外します**（オーナー裁定 2026-12-11、案 A）。V2V との同時指定はサーバーが 422 で断るので、外さないとその行が失敗するためです。冒頭の動画の無い行は、Chained の画面が作ったとおりに送ります。
+- **(j) 英語の文言は実装担当の案で、オーナーが案のまま承認しました**（「Correction strength」「Blend-in span」「Colour reference range」「Correction limits」の「Intensity」「Tint」など）。日本語は、見出しのホバー・項目のホバー・使えない理由まで、オーナーの表記のままです。
+
+### 194.5 将来の改修者への注意
+
+- **(a)** `latentAnchor.ts` の写像は、バックエンドの `h3_chain_math.py` の写しです。`latentAnchor.test.ts` が、バックエンドの試験 `tests/test_h3_chain_math.py` の表（`LATENT_ANCHOR_TABLE`。22・39・56・73・243・481 フレーム）と同じ値で照合します。写像を変えるときは、両方を同時に変えてください。サーバーが判定の正本で（422 の文は `latent_anchor_violation`）、この写しは、サーバーが受ける値だけを画面に出して送るためのものです。
+- **(b)** 規則の数（23・22・17・51・56・既定）は、配信から読みます。TS が自分で持つのは、H3 の映像 VAE の形（17 フレームが潜在 5 個で、最初の潜在が 1 フレーム、残りの 4 個が 4 フレームずつ）だけです。`formula_version` は写していますが、画面では使っていません。
+- **(c)** pi-H3 の判定は、`accelerationRequestFields` が `pi_h3` を送る条件（`piH3 !== PI_H3_DEFAULT`）と同じでなければなりません。ずれると、`pi_h3` と `latent_anchor` を同時に送って 422 になります。
+- **(d)** 見出しのチェックボックスを `<label>` で包まないこと。包むと、チェックボックスのクリックが `<summary>` に届いて開閉します。
+- **(e)** バッチの 2 つは、開始の時点の Chained の `buildRequest()` をテンプレートにします。そのため、Chained の画面そのものが使えない状態（素材（冒頭）に動画・pi-H3 がオン・クリップが 1 つ）で開始すると、どの行にも `latent_anchor` は載りません（i2v-long の行は素材（冒頭）の動画を外して送るが、補正も載らない）。Chained の画面で見えているとおりの結果です。
+
+### 194.6 テスト
+
+- `modes/chained/latentAnchor.test.ts`（新設）: 写像のバックエンドの点の値と、17a+5（a = 1〜30）の総当たりの一貫性、負や小数の拒否。バックエンドの表との照合。243 フレームの境目が …、238、243 で終わり、188〜243 は選べて 205〜243 は選べないこと。F の決め方。なじませ区間の寄せ（22 以下 → 23、F−22 より上 → F−22、潜在の最初のフレーム〔70 はそのまま〕、F = 39 で 23 に固定、1 つ上げると次の潜在・下げると下の潜在）。基準区間を Clip 1 の長さに収める処理（既定が長さに追従・終点が超えたら最終フレーム・51 を保てない開始は保てる最大へ・56 未満は全体に固定・最後の境目は「最終フレーム」で持つ）。使えない理由の順（V2V → pi-H3 → クリップが 1 つ）。チェックがオフか使えないときは何も送らず、強さ 0 と上限 0 でもオブジェクトを送ること。
+- `shell/RangeSlider.test.tsx`（新設）: 番号の上で動き、フレーム番号を読み上げること。最小の幅をフレームで保つこと（開始は、終点から 51 フレーム以上離れた最後の境目で止まり、終点は、開始から 51 フレーム以上離れた最初の境目で止まる。243 フレームの最後の間隔は、その長さの 5 フレームで数える）。灰色。
+- `modes/chained/LatentAnchorAccordion.test.tsx`（新設）: チェックボックスでは開閉せず、見出しの文字では開閉すること。ホバー。日本語のラベルとホバーがオーナーの表記のままであること。243 フレームの既定。境目が …、238、243 で終わること。つまみを離したときの寄せ（22 → 23、F−21 → F−22、73 → 70、打った 100 → Enter で 99、打った 5 → フォーカスが外れて 23）。フォーカスが通っただけでは何も保存しないこと。1 つ上げると次の潜在へ進むこと（スライダーの矢印と数値の上下ボタン）。Clip 2 に 39 フレームで 23 に固定・灰色、Clip 1 が 56 フレーム未満で区間が全体に固定・灰色（チェックは使える）。クリップが 1 つで、チェックが外れた表示・灰色・理由が label でない span とアクセシブルな説明にあること。（理由の行となじませ区間のホバーの検査は、§195 で直しました。§195.5）
+- `modes/chained/ChainedScreen.latentAnchor.test.tsx`（新設）: DOM の順（SHIFT（音声）の直下、警告の帯と素材（冒頭）のカードより前）。配信があるときだけ出ること。6 × 243 フレームの既定で、6 つの既定値を要求の最後の鍵として送ること。チェックを外すと鍵が無いこと。pi-H3・クリップが 1 つ・素材（冒頭）の動画で灰色になって理由が出て鍵が無く、解けると利用者の値が戻ること（外したチェックは外れたまま）。モデルを切り替えると既定に戻ること。Clip 1 が縮んだとき（188〜238 が 226 フレームで 171〜226 になって送られ、39 フレームで 1〜39 に固定・灰色）。
+- `modes/chained/chainUtils.test.ts`: `buildChainRequest` が、渡されないか `null` のとき鍵を付けず、渡されたとき 6 つの値をこの順で、鍵を 1 つだけ増やして最後に付け、呼び出し元のオブジェクトを共有しないこと。強さ 0・上限 0 も送ること。
+- `modes/batch-i2v-long/buildI2vLongPayload.latentAnchor.test.ts`（新設）: 各行に Chained の `latent_anchor` がそのまま載ること。Chained が送らないとき（チェックがオフ）は、どの行にも無いこと。
+- `modes/batch-v2v-ref-long/buildPayload.latentAnchor.test.ts`（新設）: 冒頭の動画のある行は `source_video` を送って `latent_anchor` を送らないこと。冒頭の動画の無い行はテンプレートの `latent_anchor` をそのまま送ること。テンプレートに無ければ、どちらの行にも無いこと。
+- `bridge/mockBridge.h3.test.ts`: 模擬の MiniMax H3 の `constraints.chain` に、実際の `GET /models` と同じ `latent_anchor` があること。
+
+### 194.7 機械の門・配置・実機の門
+
+- 型検査（`npm run typecheck`）はエラーがなく、lint（`npm run lint`）もエラーがありませんでした（警告 40 件は既存のファイルのもので、この節で足したファイルにはありません。2026-12-11 に文書の担当が改めて流した結果）。
+- 操作パネルの試験の全件は、222 ファイル・4,345 件が合格しました。全件の実行で `App.chained.test.tsx` の 1 件が時間切れで落ち、単独で流すと合格しました（件数は、試験を回した担当の報告による）。
+- `scripts\build.ps1 -Config Release -RunTests` で作り直しました（中で `npm run build:single` を流す）。ネイティブの試験（doctest）は 402 件が合格、7 件がスキップでした。
+- 配布用の写し `AviUtl2-Plugin/NzVideomni.aux2` は 1,701,888 バイト、SHA-256 `EDEA3441461F8C53E31FCE43F8D0A51E302F35335B2D08B484E15B2EEF26DF4D` です（更新前は 1,688,576 バイト、`E55BE761E267B11D60F87F174331046A7FACB06E70C67585BF604CFA16BAE99D`）。コミット `3293b1f0` に含めました。
+- 実機の通しの確認（2 クリップ × 56 フレームの短い生成と、WebView2 での置き場所・開閉・寄せ・使えない状態・モデル切り替えの確認）と、GPU での確認・オーナーの目視は未了です。確認の項目の正本はバックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 の 1-308 で、結果は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §249 に書きます。（その後、GPU での確認とオーナーの目視は合格しました。実機の確認の結果は、使えない理由のホバーが出なかった指摘を含めて記録簿 §249.6 で、完了の記録はバックエンドの [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 1-308 です。指摘は §195 で直し、その実機での再確認も 2026-12-11 に合格しました。完了の記録はバックエンドの [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 1-309 です）
+
+## 195. Latent anchor の使えない理由を、アコーディオンの中の最上段に文字で出す — 灰色のチェックボックスのホバーをやめる・なじませ区間のホバーをオーナーの文言にする（設計正本 裁定 117 ⑭。2026-12-11）
+
+### 195.1 結論
+
+- **使えないとき（素材（冒頭）が動画・pi-H3 がオン・クリップが 1 つ）の理由を、ホバーではなく、アコーディオンの本体の最初の行に文字で出すようにしました**（`<p className="latent-anchor-reason">`）。チェックボックスの `aria-describedby` はこの行を指します。
+- **理由**: オーナーの実機の確認（2026-12-11）で、灰色になったチェックボックスにマウスを乗せても理由が出ませんでした。理由の `title` を付けていたのは、チェックボックスを包む幅 13px ほどの span だけで、灰色になったチェックボックスの上ではホバーが出ないことがあり、ほかの場所では見出しや各項目の `title` が出ます。オーナーの指示は「理由は、ホバーではなく、アコーディオンの中の最上段に文字で出す」です。
+- **なじませ区間のホバーを、オーナーの文言にしました**: 「補正の強さが最大になるまでの区間を指定します。クリップの繋ぎ目での色調の急変を防ぎ、自然になじませます。（冒頭と末尾の22フレームは指定できません）」。
+- 決めた形の正本はバックエンド [`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) 裁定 117 ⑭（⑥のうち、理由の出し方となじませ区間のホバーを置き換えた）で、本節は作りと将来の改修者への注意（195.4）の正本です。§194 のうち、ここに書かないことは §194 のままです。
+- コミットは `8bae1386` です（配布用の aux2 を含む）。
+
+### 195.2 画面の形
+
+- **理由の行**: 使えないときだけ、`.form-accordion-body` の最初の子として 1 行の `<p className="latent-anchor-reason">` を置きます。使えるときは DOM に置きません。対象は 3 つの理由すべてで、文言と優先順位（`latentAnchor.latentAnchorUnavailableReason`。§194.2 の「使えない条件」）は変えていません。
+  - 行を出す条件は `view.unavailableReason !== null` だけです。フォーム全体が送信中で灰色になっている（`disabled`）だけのときは、行を出しません。理由があって、しかも送信中のときは出します。
+  - 見た目は `.batch-notice`（`modes/batch/BatchSection.css`）に倣った枠付きの注記です。余白 8px／10px、角丸 6px、背景 `var(--bg)`、枠 `1px solid var(--border)`、文字 12px、`margin: 0`。文字色は `var(--text)` で、`--text-muted` は使いません（灰色になった項目と見分けるため）。クラスは `LatentAnchorAccordion.css` に置き、`BatchSection.css` は import しません。
+- **ホバーでの理由の表示をやめた**: チェックボックスを包む span（`latent-anchor-toggle`）の `title` と、`aria-describedby` で読んでいた隠れた span（`hidden`）を消しました。span の縁のクリックで開閉しないための `onClick` は残しています。見出しの文字のホバー（`headingHint`）は今までどおりです。
+- **読み上げ**: チェックボックスの `aria-describedby` は、見える `<p>` の id（今までの `useId` を流用）を指します。閉じた `<details>` の中でも参照できます。
+- **開閉**: 今までどおり閉じた状態で始まり、自動では開きません。閉じたままのときは、開くまで理由は見えません（オーナーの指示は「内部の最上段」）。
+- **なじませ区間のホバー**（`chained.latentAnchor.rampHint`）: 文字列ではなく関数 `rampHint(frames)` にしました。呼ぶ側（`LatentAnchorAccordion.tsx`）は、公開されたなじませ区間の最小値から 1 を引いた値（`view.rampRange.min - 1`。今は 22）を渡します。今の制約では、オーナーの文言と 1 バイトも違わない表示になります。
+  - 日本語: 「補正の強さが最大になるまでの区間を指定します。クリップの繋ぎ目での色調の急変を防ぎ、自然になじませます。（冒頭と末尾の22フレームは指定できません）」
+  - 英語: 「The span until the correction reaches full strength. Prevents sudden colour-tone changes at the clip seams and blends them in naturally. (The first and last 22 frames cannot be selected.)」
+
+### 195.3 変えたファイル
+
+置き場所は `webui/src/`。
+
+| ファイル | 要旨 |
+|---|---|
+| `modes/chained/LatentAnchorAccordion.tsx` | 理由の行（本体の最初の子の `<p>`）を足し、toggle span の `title` と隠れた span を消した。`aria-describedby` は `<p>` の id を指す。なじませ区間の `title` は `t.rampHint(view.rampRange.min - 1)`。doc comment を新しい形に合わせた |
+| `modes/chained/LatentAnchorAccordion.css` | `.latent-anchor-reason` |
+| `i18n/strings.ts` | 英語と日本語の `rampHint` を関数にした。コメント 2 か所（英語は「the English was approved by the owner」、`unavailable` は「The line shown at the top of the accordion body while it cannot be used」） |
+| `modes/chained/LatentAnchorAccordion.test.tsx` | 195.5 |
+| `modes/chained/ChainedScreen.latentAnchor.test.tsx` | 195.5 |
+
+- **配布物**: `AviUtl2-Plugin/NzVideomni.aux2`（Release で作り直した。195.6）。
+
+### 195.4 将来の改修者への注意
+
+- **(a)** 「22フレーム」は、オーナーの表記のままです。近くの文言は「クリップが 1 つ」のように数字の前後に空白を入れていますが、ここに空白を入れて整える直しをしないこと（前例は §189.4 (c)・§190.2）。
+- **(b)** `rampHint` の数は文字列に直接書かず、公開されたなじませ区間の制約（`constraints.chain.latent_anchor` の `ramp_end_frame.min`）から 1 を引いて読みます。§194.5 (b) の「規則の数は配信から読む」に従うためで、台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §4-44（連結の重なりを選べるようにする案）が入ると、22 が変わりうるためです。
+- **(c)** 理由の行を出すかどうかは `view.unavailableReason` だけで決め、項目を灰色にする条件（`!view.active || disabled`）とは結び付けないこと。送信中は理由が無くても灰色になり、理由があるときは送信中でも行を出します（195.5 の「送信中」の試験が確かめる）。
+
+### 195.5 テスト
+
+- `modes/chained/LatentAnchorAccordion.test.tsx`:
+  - 試験用の `Harness` に、`view` の上書きと `disabled` を渡せるようにしました。3 つの理由は `view` で与えます（`{ unavailableReason: "piH3", active: false }` のように）。
+  - 3 つの理由それぞれで、本体の最初の要素が `p.latent-anchor-reason` で文言が一致し、チェックボックスのアクセシブルな説明がその文と一致し、どの要素の `title` にも理由の文字列が入っていないこと。
+  - 元に戻ったとき（クリップを 2 つに戻す・`view` を戻す）、理由の行もチェックボックスのアクセシブルな説明も無くなること。
+  - 送信中: 使える状態のまま `disabled` のときは理由の行が出ず、理由があって送信中のときは出ること。
+  - なじませ区間のホバー: 英語は `t.rampHint(22)` で照合し、公開された最小値が 30 なら `t.rampHint(29)` になること（数が直書きでないこと）。日本語はオーナーの新しい文言のままであること。
+  - 既存の検査（チェックボックスでは開閉しないこと・見出しの文字で開閉すること・利用者の `enabled` が保たれること）はそのまま通ります。
+- `modes/chained/ChainedScreen.latentAnchor.test.tsx`: pi-H3 で灰色になる検査の、`[title=…]` で理由を探していた所を、本体の最初の子が `p.latent-anchor-reason` で文言が一致することの確認に替え、元に戻ったときに理由の行が無くなる確認を 1 つ足しました。統合の試験は 1 本 20〜30 秒かかるので、これ以上は足していません。
+- **既知の限界**: jsdom では、閉じた `<details>` の中を指す説明が、Chromium（WebView2）で本当に読み上げられるかまでは確かめられません。仕様（accname の 2B）では読まれるので、危険は小さいと判断しました（計画の敵対的レビューで不採用にした確認。記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §249.3）。
+
+### 195.6 機械の門・配置・実機の門
+
+- 型検査（`npm run typecheck`）はエラーがなく、lint（`npm run lint`）もエラーがありませんでした（警告 40 件は既存のもので、変えたファイルにはありません）。build（`npm run build`）も合格しました。
+- 操作パネルの試験の全件は、223 ファイル・4,363 件のうち 4,352 件が合格、1 件が失敗、10 件がスキップでした。失敗は `modes/single/SingleScreen.reference.test.tsx` の「✒ appends the card's tag to the prompt with one space, and a right-clicked video opens the accordion」（5 秒の `waitFor` の時間切れ）で、全件の直後に単独で流すともう 1 回落ち、そのあと単独で 2 回続けて合格しました（17/17）。Single の画面の試験で、今回の変更とは関係がありません。変えた試験の 2 ファイルだけでは 26/26 が合格しました（件数は、試験を回した担当の報告による）。
+- `scripts\build.ps1 -Config Release -RunTests` で作り直しました。ネイティブの試験（doctest）は 402 件が合格、0 件が失敗、7 件がスキップで、assertions は 2,090/2,090 でした。
+- 配布用の写し `AviUtl2-Plugin/NzVideomni.aux2` は 1,701,888 バイト、SHA-256 `4C36E6F308CDEDB819A97FA497E5A02EC2A802C0F1919B29AAB3ADC23318779D` です（更新前は 1,701,888 バイト、`EDEA3441461F8C53E31FCE43F8D0A51E302F35335B2D08B484E15B2EEF26DF4D`）。コミット `8bae1386` に含めました。
+- オーナーの実機での再確認（約 2 分）は未了です。オーナーが不在で、オーナーの承認を得て、コミットと文書を先に進めました。確認の項目の正本はバックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 の 1-309 で、§194 の分を含む確認の結果は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §249 です。（その後、2026-12-11 に合格しました。記録簿 §249.6、完了の記録はバックエンドの [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 1-309）
+
+## 196. Settings の「Fast VAE」の行に pi-H3 v1.5 の 2 つを足して 3 段にする — 導入されていない版は灰色で押せず、行の下に 1 行の案内を出す・保存値は書き換えない（設計正本 裁定 118 ⑥・⑨。2026-12-12）
+
+### 196.1 結論
+
+- **Settings の「Fast VAE」の行を、6 つのボタンの 3 段にしました**。1 段目が「Off」「Sol」、2 段目が「pi-H3(v1) 4s」「pi-H3(v1) 2s」、3 段目が「pi-H3(v1.5) 4s」「pi-H3(v1.5) 2s」です（オーナーの指定の順とラベル。日本語でも英語でも同じ文字列）。§179 の 4 つのボタン（「Off」「pi-H3_4s」「pi-H3_2s」「Sol」）を置き換えます。
+- **送る値**: `pi_h3` に `"v15_4steps"`・`"v15_2steps"` を足しました（5 つの値）。`"4steps"`・`"2steps"` は pi-H3 v1.0 のことで、値も意味も変えていません。前に保存した `"4steps"`・`"2steps"` は、そのまま読めます。
+- **導入されていない版**: `GET /status` の最上位に加わる `pi_h3.available` が `false` の版のボタンは、灰色にして押せなくし（`disabled`）、ホバーの説明（`title`）を付けます。灰色のボタンが 1 つでもあれば、行の下に 1 行の案内を出します（理由をホバーに頼らない。§195 の流儀）。値が分からない（`/status` がまだ無い・古いサーバー）ときは押せます（Sage・Spark-H3 と同じ三値の規則）。
+- **保存値（オーナー裁定）**: 保存済みの選択のファイルが無いときも、保存値は書き換えません。ボタンは押された状態のまま灰色になり、案内の 1 行が出ます。そのまま生成すると、サーバーが 422（ファイルが無いときは `MODEL_FILE_MISSING`、途中までの小さいファイルはヘッダーの照合の 422）で断ります。
+- **説明文（オーナー裁定）**: v1.0 の 2 つに「v1.0」を入れ、v1.5 の 2 つを足しました。赤い注意書きは v1.0 と共用で、文言は変えていません（裁定 118 ⑨）。
+- 決めた形の正本はバックエンド [`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) 裁定 118 ⑥・⑨ で、本節は作りと将来の改修者への注意（196.4）の正本です。サーバーの側（`/status` の `pi_h3` の塊・`constraints.pi_h3` の 4 つの選択・送信のときの 422）は同じ計画の別のコミットで、本節には書きません。
+- コミットは `27847baf` です（配布用の aux2 を含む）。
+
+### 196.2 画面の形と値の規則
+
+- **3 段**: 1 つの `role="group"`（名前は「Fast VAE」のまま）の中に、段ごとの `.settings-lang-toggle` を 3 つ置きました。group の要素は新しいクラス `.settings-fast-vae`（`SettingsPanel.css`）で、3 段を縦に積みます。段の間は 4px で、Attention の行と Spark-H3 の行（1 つの `.field` の中の 2 段）と同じ間隔です。この行のボタンだけ `white-space: nowrap` にし、ボタンの中で文字を折り返しません（いちばん長い段で約 250px。パネルの中身は 326px）。
+- **ラベルと説明文**:
+
+  | ボタン | 送る値 | 説明文（日本語） | 説明文（英語） |
+  |---|---|---|---|
+  | Off | （送らない） | なし | なし |
+  | Sol | `sol_vae: true` | 今までどおり | 今までどおり |
+  | pi-H3(v1) 4s | `"4steps"` | 「pi-H3 v1.0 の 4 ステップ版で生成します。」 | 「pi-H3 v1.0 4steps model.」 |
+  | pi-H3(v1) 2s | `"2steps"` | 「pi-H3 v1.0 の 2 ステップ版で生成します。」 | 「pi-H3 v1.0 2steps model.」 |
+  | pi-H3(v1.5) 4s | `"v15_4steps"` | 「pi-H3 v1.5 の 4 ステップ版で生成します。」 | 「pi-H3 v1.5 4steps model.」 |
+  | pi-H3(v1.5) 2s | `"v15_2steps"` | 「pi-H3 v1.5 の 2 ステップ版で生成します。」 | 「pi-H3 v1.5 2steps model.」 |
+
+  pi-H3 の 4 つでは、今までどおり説明文の段落に普通の文字の 1 文と赤い太字の注意書きが続きます（`acceleration.piH3 !== "off"` のとき。v1.0 と v1.5 で同じ）。
+- **灰色の条件**: 新しい関数 `piH3ChoiceUnavailable(status, choice)`（`shell/accelerationSettings.ts`。`sparkH3Availability` の隣）が `true` のときだけです。`true` になるのは `status?.pi_h3?.available?.[choice] === false` のときだけで、`/status` が無い（確認中・オフライン）、塊が無い（古いサーバー）、`available` が無い、鍵が無い、真偽値でない、はすべて「分からない」で押せます。Off と Sol は灰色にしません。ホバーの説明は「このバージョンの pi-H3 は導入されていません。」（英語は「This pi-H3 version is not installed.」）です。（2026-12-13 追記: 日本語の文言は、オーナーの判断で「この版の pi-H3 は導入されていません。」から変更しました。）
+- **案内の 1 行**: 灰色のボタンが 1 つでもあれば、行（`.field`）のすぐ下、説明文の段落より前に、普通の注記（`<p className="field-hint">`。赤ではない）を 1 つだけ出します。
+  - 日本語: 「灰色の版は導入されていません。install-MiniMaxH3-pi-H3.bat で追加できます。」
+  - 英語: 「Greyed-out versions are not installed. Add them with install-MiniMaxH3-pi-H3.bat.」
+- **押された状態のまま灰色**: 保存済みの選択の版が `false` のとき、そのボタンは `aria-pressed="true"` と `mode-tab--active` を残したまま `disabled` になります（見た目は既存の `.mode-tab:disabled` の薄さ。CSS は足していません）。説明文と赤い注意書きも出たままです。押しても何も起きず、Off・Sol・ほかの版へは移れます。
+- **読み直し**: `/status` は 10 秒ごとに読み直されるので、起動中に `install-MiniMaxH3-pi-H3.bat` で導入すると、約 10 秒でボタンが押せるようになります（WebUI 側の追加の仕組みはありません）。
+- **行ごと隠すかどうか**は今までどおり `unsupported_features`（`shell/featureScope.ts`）だけで決めます（LTX 2.3／2.5 では行ごと消え、保存値は `"off"` に書き戻る）。ボタンごとの灰色は、Sage・Spark-H3 と同じく、`SettingsPanel` が受け取っている `/status` の本体（`statusBody`）から読みます。
+- **送信は変えていない**: `accelerationRequestFields()` は `/status` を見ません。灰色の版でも、保存値なら `pi_h3` に載ります（→ 422）。有効のあいだサンプリングの 3 項目を落とす規則（`samplingRequestFields`）、スライダーを選択の配信値で固定する規則（`piH3FixedSampling`）、選択が変わったら既定へ戻す規則（`usePiH3SamplingReset`）、Chained の Latent anchor が使えない条件（`pi_h3` が `"off"` 以外）は、v1.5 の 2 つにもそのまま効きます。どれも閉じた集合を広げただけで、規則のコードは変えていません。
+
+### 196.3 変えたファイル
+
+置き場所は `webui/src/`。
+
+| ファイル | 要旨 |
+|---|---|
+| `shell/accelerationSettings.ts` | `PiH3Mode` を 5 つの値に広げた（`FastVaeChoice` は 6 つになる）。保存値の許可リストに v1.5 の 2 つを足した。`piH3ChoiceUnavailable` を足した。冒頭の説明・フィールドの説明・送信のコメントを直した |
+| `api/types.ts` | `GenerateRequest.pi_h3`・`GenerateChainRequest.pi_h3` を 5 つの値に、`BaseModelConstraints.pi_h3` の鍵を 4 つに広げた。`StatusResponse` に最上位の `pi_h3?: { available?: … }` を足した |
+| `shell/generationConstraints.ts` | `GenerationConstraints.piH3` の鍵を 4 つに広げ、`flattenPiH3` が 4 つの選択を読むようにした |
+| `bridge/mockBridge.ts` | `constraints.pi_h3` を 4 つにした（v1.5 の 2 つは 4・12・3 と 2・12・3）。受付の検査の型の変換を 4 つにした。`/status` に `pi_h3: {available: {4 つとも true}}` を足した |
+| `shell/SettingsPanel.tsx` | Fast VAE の行を 3 段にし、ボタンごとの `disabled`・`title`、案内の 1 行、説明文の 6 つの鍵。props と JSX の説明を直した |
+| `shell/SettingsPanel.css` | `.settings-fast-vae`（縦に積む・4px）と、その中のボタンの `white-space: nowrap` |
+| `i18n/strings.ts` | ラベル `accelFastVaePiH3FourSteps`・`TwoSteps` を「pi-H3(v1) 4s」「pi-H3(v1) 2s」にし、`accelFastVaePiH3V15FourSteps`・`V15TwoSteps`、説明文 `accelFastVaePiH3V15FourStepsNote`・`V15TwoStepsNote`（v1.0 の 2 つの文も直した）、`accelFastVaePiH3NotInstalledNote`、`accelFastVaePiH3UnavailableTooltip` を足した（英語と日本語）。「the six button labels」の説明を直した |
+| 試験 | 196.5 |
+
+- **配布物**: `AviUtl2-Plugin/NzVideomni.aux2`（Release で作り直した。196.6）。
+
+### 196.4 将来の改修者への注意
+
+- **(a)** 灰色にするのは、明示の `false` のときだけです。値が無いこと（`null`・塊や鍵が無い）を「導入されていない」と読まないこと。読むと、`/status` の初回が届く前や古いサーバーで、pi-H3 のボタンが全部押せなくなります。
+- **(b)** 灰色の版の保存値を書き戻さないこと（オーナー裁定）。`withServerDefaults`／`resetToServerDefaults` は、LTX で行を隠すときの片付けで、版の有無には使いません。送信側でも鍵を落としません（422 が正本）。
+- **(c)** `/status` の `pi_h3` は最上位の塊で、`acceleration` の中ではありません（あちらは環境の能力だけを載せる場所。裁定 118 ④）。読み手は `piH3ChoiceUnavailable` の 1 つだけです。
+- **(d)** 閉じた集合は、計画どおり共有の型に寄せず、その場で広げました（`accelerationSettings.ts` の型と許可リスト、`api/types.ts` の 3 か所と `/status`、`generationConstraints.ts` の型と `flattenPiH3`、`mockBridge.ts` の配信と型の変換）。次に値を足すときも、これらを同時に直します（`"v15_2steps"` で検索すると全部出ます）。
+- **(e)** mock の `/status` は 4 つとも `true` で、版を消す設定は足していません。`AppShell` は `/status` をアプリ共通の bridge から読むので、注入した mock の設定は届かないためです（`tracking` と同じ理由）。灰色の試験は、`SettingsPanel` に `/status` の本体を直接渡しています。
+- **(f)** WebView2 では、灰色のボタンの `title` がホバーで出ないことがあります（計画のリスク）。理由は行の下の 1 行で補うので、ホバーが出なくても合格とします。
+
+### 196.5 テスト
+
+- `shell/SettingsPanel.test.tsx`:
+  - 並び: 6 つのボタンが「Off」「Sol」「pi-H3(v1) 4s」「pi-H3(v1) 2s」「pi-H3(v1.5) 4s」「pi-H3(v1.5) 2s」の順で、group の子が `.settings-lang-toggle` の 3 段（2 つずつ）であること。日本語でもラベルが同じであること。
+  - 6 つを順に押し、それぞれ押された状態・説明文・注意書き・保存値（`piH3`・`solVae`）が合うこと。v1.5 の 2 つも同じ注意書きであること。日本語の説明文（v1.0 4s／2s、v1.5 4s／2s）。
+  - `it.each`（2 つのボタンの行が Off／On の順であることの検査）の Fast VAE の期待を 6 つにした。group の数（17）は変わらない。
+  - 新しい describe「Fast VAE availability (ruling 118)」: `false` の版だけが `disabled` で `title` が付くこと（v1.5 が無いとき・v1.0 の 4s が無いとき）。値が分からない 4 つの場合（`/status` が無い・塊が無い・`available` が無い・空）で全部押せて、`title` も案内も無いこと。4 つとも導入済みなら案内が無いこと。案内が 1 つだけで、行のすぐ下・説明文の前にあること。日本語の案内とホバーの説明。保存済みの `v15_4steps` のファイルが無いとき、押された状態・`mode-tab--active`・`disabled`・説明文と注意書き・案内が出て、押しても保存値が `v15_4steps` のままで、Off へは移れること。
+- `shell/accelerationSettings.test.ts`: 5 つの値の保存の往復、v1.0 の保存値がそのまま読めること、知らない値（`"v15"`・`"v15_8steps"`・`"V15_4STEPS"` など）が `"off"` になること、v1.5 の送信の値、`fastVaeSettings`／`fastVaeChoice` の v1.5、Sol との組の畳み込み、`piH3ChoiceUnavailable`（`false` のときだけ真・分からないときは偽・`acceleration` の中は読まない）。
+- `shell/useAccelerationSettings.test.ts`: `setFastVae` の v1.5 の書き込みと再マウント、`resetToServerDefaults(["piH3"])` が v1.5 も `"off"` に戻すこと。
+- `shell/piH3.paths.test.ts`: Create・Chained・バッチ i2v の 3 つの経路で、v1.5 の値がそのまま載り、サンプリングの 3 項目が無いこと。`piH3FixedSampling` の v1.5、v1.0 だけを配る古いサーバーでは v1.5 を固定しないこと、`resolveGenerationConstraints` が 4 つを平らにすること。
+- `bridge/mockBridge.h3.test.ts`: `constraints.pi_h3` が 4 つ（順も）であること、v1.5 の受付と違うサンプリングの値の 422、Chained の v1.5 の受付と Sol との組の 422、LTX での v1.5 の 422 `FEATURE_UNSUPPORTED`、`/status` の最上位の `pi_h3` の塊。
+- `shell/AppShell.featureScope.test.tsx`: H3 で 6 つのボタンが全部押せて案内が無いこと、v1.5 を押すと保存されること、LTX 2.3 で v1.5 の保存値が `"off"` に戻ること。`shell/AppShell.sparkH3.test.tsx`: ラベルを直し、v1.5 の 2 ステップでも Spark-H3 の注意文が出ること。
+- そのほか、閉じた集合を列挙している試験に v1.5 を足した: `modes/single/usePiH3SamplingReset.test.ts`（版だけが変わっても既定へ戻すこと）、`modes/single/useGenerationForm.h3.test.ts`、`modes/edit/useRetakeForm.test.tsx`、`modes/edit/useInpaintForm.h3.test.tsx`、`modes/edit/OutpaintingPanel.h3.test.tsx`、`modes/batch/useBatchForm.test.ts`。`shell/featureScope.test.ts` は値を列挙していないので変えていない（通ることは確かめた）。
+
+### 196.6 機械の門・配置・実機の門
+
+- 型検査（`npm run typecheck`）はエラーがなく、lint（`npm run lint`）もエラーがありませんでした（警告 40 件は既存のもので、変えたファイルにはありません）。build（`npm run build`）も合格しました。
+- 操作パネルの試験の全件は 4 回流しました（4 回目が最終の門で、型検査・lint・build と合わせて最初から順に流し直したもの）。
+  - 1 回目: 223 ファイル・4,392 件のうち 4,376 件が合格、6 件が失敗、10 件がスキップでした。失敗のうち 5 件は、`shell/AppShell.sparkH3.test.tsx` が古いラベル「pi-H3_2s」「pi-H3_4s」でボタンを探していたためで、ラベルを直しました（196.5）。残る 1 件は `jobs/AlphaControls.test.tsx` の「POSTs the current thresholds and switches to the transparent view with the 💾 note」で、単独で流すと合格しました（Alpha Gen の試験で、今回の変更とは関係がありません）。
+  - 2 回目（直したあと）: 4,381 件が合格、1 件が失敗、10 件がスキップでした。失敗は `modes/single/SingleScreen.prefill.test.tsx` の「R1: passes both trim parameters as toFixed(3) strings for a ribbon that is a window into a longer file」（5 秒の時間切れ）で、単独で流すと合格しました。既知の不安定な `modes/single/SingleScreen.reference.test.tsx` も一緒に単独で流し、合格しました（3 ファイル・42/42）。どちらも Single の画面の試験で、今回の変更とは関係がありません。
+  - 3 回目と 4 回目: どちらも 223 ファイルがすべて合格し、4,392 件のうち 4,382 件が合格、0 件が失敗、10 件がスキップでした。
+  - 変えた試験のファイルだけでは、12 ファイル・519 件が合格しました（`AppShell.featureScope.test.tsx` と `AppShell.sparkH3.test.tsx` は全件の中で合格）。
+- `scripts\build.ps1 -Config Release -RunTests` で作り直しました。ネイティブの試験（doctest）は 402 件が合格、0 件が失敗、7 件がスキップで、assertions は 2,090/2,090 でした。
+- 配布用の写し `AviUtl2-Plugin/NzVideomni.aux2` は 1,703,936 バイト、SHA-256 `59F2767E622582180075A465E5E4DF0EE13017AD1D38A9D8EF4ED4BC9B9F486B` です（最終の門で作り直したもの。更新前は 1,701,888 バイト、`4C36E6F308CDEDB819A97FA497E5A02EC2A802C0F1919B29AAB3ADC23318779D`）。埋め込まれた操作パネルに「pi-H3(v1.5) 4s」と「install-MiniMaxH3-pi-H3.bat」が入り、古いラベル「pi-H3_4s」が無いことを確かめました。
+- 配布用の aux2 は、コミット `27847baf` に含めました。
+- オーナーの実機での確認（計画の「画面」、約 10 分）は未了です。項目は、3 段に並びボタンの中で文字が折り返さないこと、v1.5 が入っていない状態で該当の 2 つが灰色で押せず案内の 1 行が出ること、導入から約 10 秒で押せるようになること、前に保存した `4steps` が押された状態で出ること、v1.5 4s で生成できステップ数と shift が固定されること、LTX では行ごと隠れること、です。
+- 2026-12-13: 無効のときの案内（`accelFastVaePiH3UnavailableTooltip`）の文言を「このバージョンの pi-H3 は導入されていません。」に直したあと、型検査・lint（エラー 0 件、警告 40 件）・build と、全件 223 ファイル・4,382 件合格（0 件失敗、10 件スキップ）、doctest 402 件合格（assertions 2,090/2,090）で作り直しました。配布用の `AviUtl2-Plugin/NzVideomni.aux2` は 1,704,448 バイト、SHA-256 `069477867F4AB91D7AFC4EEFB38E22492AD8B7E06517FF2B072C31977E188698` です（埋め込みの操作パネルに新しい文言が入り、古い「この版の」は入っていません）。
+- （その後、2026-12-13 に全項目合格。台帳 1-311 は閉じた。記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §250.7）

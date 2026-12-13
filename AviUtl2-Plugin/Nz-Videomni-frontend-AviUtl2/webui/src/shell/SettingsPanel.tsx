@@ -26,6 +26,7 @@ import {
   blockSwapPrefetchEffective,
   fastVaeChoice,
   keepResidentEffective,
+  piH3ChoiceUnavailable,
   sageAvailability,
   sparkH3Availability,
 } from "./accelerationSettings";
@@ -123,9 +124,11 @@ export interface SettingsPanelProps {
    * publish the name and hide this row. */
   vram16Unsupported: boolean;
   /** Acceleration (2026-11-24): the "Fast VAE" row (MiniMax H3 only) — pi-H3
-   * (ruling 107) and Sol-H3-VAE as one four-button choice. Wired to
-   * `useAccelerationSettings`'s `setFastVae`, the one setter that writes both
-   * stored fields. No `/status` capability flag. */
+   * (ruling 107) and Sol-H3-VAE as one six-button choice in three rows (ruling
+   * 118 ⑥). Wired to `useAccelerationSettings`'s `setFastVae`, the one setter
+   * that writes both stored fields. A pi-H3 button is greyed out only on an
+   * explicit `false` in `GET /status`'s top-level `pi_h3.available` (read off
+   * {@link serverStatus}, the Sage / Spark-H3 rule); Off and Sol never are. */
   onFastVaeChange: (value: FastVaeChoice) => void;
   /** Whether the LOADED base model's engine refuses `pi_h3` or `sol_vae` —
    * derived by `AppShell` from `GET /models`' `unsupported_features`, never
@@ -198,7 +201,8 @@ export interface SettingsPanelProps {
    * the same reason the comfort MARKER is (`shell/useBaseModels.ts`). */
   engineFamily: string;
   /** `AppShell`'s existing `useServerStatus` state (the same `/status` poll the
-   * header badge reads) — the ONLY source of sage availability. No separate
+   * header badge reads) — the ONLY source of sage availability (and of the
+   * Spark-H3 and per-version pi-H3 availability). No separate
    * capability hook/fetch exists on purpose; see
    * `shell/useAccelerationSettings.ts`. */
   serverStatus: ServerStatusState;
@@ -297,11 +301,60 @@ export function SettingsPanel({
   const fastVae = fastVaeChoice(acceleration);
   const fastVaeNotes: Record<FastVaeChoice, string | null> = {
     off: null,
+    sol: strings.settings.accelFastVaeSolNote,
     "4steps": strings.settings.accelFastVaePiH3FourStepsNote,
     "2steps": strings.settings.accelFastVaePiH3TwoStepsNote,
-    sol: strings.settings.accelFastVaeSolNote,
+    v15_4steps: strings.settings.accelFastVaePiH3V15FourStepsNote,
+    v15_2steps: strings.settings.accelFastVaePiH3V15TwoStepsNote,
   };
   const fastVaeNote = fastVaeNotes[fastVae];
+  // Ruling 118 ⑥: the six buttons in the owner's three rows and labels. A
+  // pi-H3 button is greyed out only on an explicit `false` in `/status`'s
+  // `pi_h3.available` (the Sage / Spark-H3 rule); Off and Sol never are.
+  const fastVaeRows: ReadonlyArray<{
+    key: string;
+    options: ReadonlyArray<{ choice: FastVaeChoice; label: string; unavailable: boolean }>;
+  }> = [
+    {
+      key: "base",
+      options: [
+        { choice: "off", label: strings.settings.accelFastVaeOff, unavailable: false },
+        { choice: "sol", label: strings.settings.accelFastVaeSol, unavailable: false },
+      ],
+    },
+    {
+      key: "piH3V10",
+      options: [
+        {
+          choice: "4steps",
+          label: strings.settings.accelFastVaePiH3FourSteps,
+          unavailable: piH3ChoiceUnavailable(statusBody, "4steps"),
+        },
+        {
+          choice: "2steps",
+          label: strings.settings.accelFastVaePiH3TwoSteps,
+          unavailable: piH3ChoiceUnavailable(statusBody, "2steps"),
+        },
+      ],
+    },
+    {
+      key: "piH3V15",
+      options: [
+        {
+          choice: "v15_4steps",
+          label: strings.settings.accelFastVaePiH3V15FourSteps,
+          unavailable: piH3ChoiceUnavailable(statusBody, "v15_4steps"),
+        },
+        {
+          choice: "v15_2steps",
+          label: strings.settings.accelFastVaePiH3V15TwoSteps,
+          unavailable: piH3ChoiceUnavailable(statusBody, "v15_2steps"),
+        },
+      ],
+    },
+  ];
+  // The one line under the row while any pi-H3 button is greyed out.
+  const fastVaeAnyUnavailable = fastVaeRows.some((row) => row.options.some((option) => option.unavailable));
   const settings = useSettings(nativeBridge);
   // N11/N10: fetched once here and shared by both the comfort-limit table and
   // the raw /config viewer below — `useConfig()` already caches within its
@@ -697,13 +750,25 @@ export function SettingsPanel({
         )}
 
         {/* Fast VAE (2026-11-24) — MiniMax H3 only: pi-H3 (ruling 107) and
-            Sol-H3-VAE as ONE four-button choice over the two stored fields
+            Sol-H3-VAE as ONE choice over the two stored fields
             (`fastVaeChoice` reads the pressed button, `onFastVaeChange` writes
-            both). Right after the PrunaVAED row (which H3 hides, so on H3 it
-            shows directly above VRAM 16GB mode). Under the buttons: the
-            choice's note (none for Off) as ONE paragraph; for the two pi-H3
-            choices only (`piH3 !== "off"`) the same paragraph continues with
-            a sentence in the plain type and ends with the red bold warning. Whether
+            both). Since ruling 118 ⑥ it has six buttons in three rows inside
+            the ONE group ("Off" "Sol" / pi-H3 v1.0's two / pi-H3 v1.5's two),
+            each row its own `.settings-lang-toggle`. Right after the PrunaVAED
+            row (which H3 hides, so on H3 it shows directly above VRAM 16GB
+            mode).
+
+            A pi-H3 button whose file `/status` explicitly reports missing is
+            disabled with a `title`; a STORED choice that is missing stays
+            pressed (and keeps its note and warning) while greyed out — the
+            stored value is never rewritten, and a job sent with it is the
+            server's 422. While any button is grey, ONE line under the row says
+            why (the reason does not rely on the hover).
+
+            Then the choice's note (none for Off) as ONE paragraph; for the
+            pi-H3 choices only (`piH3 !== "off"`) the same paragraph continues
+            with a sentence in the plain type and ends with the red bold
+            warning (the same for v1.0 and v1.5, ruling 118 ⑨). Whether
             Turbo is actually in use is not judged, and nothing stops the job.
             HIDDEN OUTRIGHT, row and notes under the ONE condition, on an engine
             whose `unsupported_features` name `pi_h3` or `sol_vae` (LTX 2.3 /
@@ -712,25 +777,27 @@ export function SettingsPanel({
           <>
             <div className="field">
               <span className="field-label">{strings.settings.accelFastVaeLabel}</span>
-              <div className="settings-lang-toggle" role="group" aria-label={strings.settings.accelFastVaeLabel}>
-                {[
-                  { choice: "off" as const, label: strings.settings.accelFastVaeOff },
-                  { choice: "4steps" as const, label: strings.settings.accelFastVaePiH3FourSteps },
-                  { choice: "2steps" as const, label: strings.settings.accelFastVaePiH3TwoSteps },
-                  { choice: "sol" as const, label: strings.settings.accelFastVaeSol },
-                ].map(({ choice, label }) => (
-                  <button
-                    key={choice}
-                    type="button"
-                    className={`mode-tab${fastVae === choice ? " mode-tab--active" : ""}`}
-                    aria-pressed={fastVae === choice}
-                    onClick={() => onFastVaeChange(choice)}
-                  >
-                    {label}
-                  </button>
+              <div className="settings-fast-vae" role="group" aria-label={strings.settings.accelFastVaeLabel}>
+                {fastVaeRows.map((row) => (
+                  <div key={row.key} className="settings-lang-toggle">
+                    {row.options.map(({ choice, label, unavailable }) => (
+                      <button
+                        key={choice}
+                        type="button"
+                        className={`mode-tab${fastVae === choice ? " mode-tab--active" : ""}`}
+                        aria-pressed={fastVae === choice}
+                        disabled={unavailable}
+                        title={unavailable ? strings.settings.accelFastVaePiH3UnavailableTooltip : undefined}
+                        onClick={() => onFastVaeChange(choice)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 ))}
               </div>
             </div>
+            {fastVaeAnyUnavailable && <p className="field-hint">{strings.settings.accelFastVaePiH3NotInstalledNote}</p>}
             {fastVaeNote !== null && (
               <p className="field-hint">
                 {fastVaeNote}

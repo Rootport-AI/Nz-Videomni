@@ -1,0 +1,64 @@
+{
+ "name": "ramp_atago",
+ "labels": [
+  "U",
+  "R7",
+  "R14",
+  "Z14",
+  "C14",
+  "k0"
+ ],
+ "base": "U",
+ "new_starts": [
+  243,
+  464,
+  685,
+  906,
+  1127
+ ],
+ "denominators": {
+  "y_mean_N7": {
+   "step_p95": 0.5398831571851779,
+   "slope_p95": 0.25759160094529865,
+   "n_step_positions": 980,
+   "n_slope_positions": 966,
+   "exclude_half": 35
+  },
+  "y_mean_N14": {
+   "step_p95": 0.5108035360063972,
+   "slope_p95": 0.19838493750018768,
+   "n_step_positions": 700,
+   "n_slope_positions": 658,
+   "exclude_half": 63
+  },
+  "ok_chroma_N7": {
+   "step_p95": 0.00036383075972222674,
+   "slope_p95": 0.00021755897129575134,
+   "n_step_positions": 980,
+   "n_slope_positions": 966,
+   "exclude_half": 35
+  },
+  "ok_chroma_N14": {
+   "step_p95": 0.0003275772556663037,
+   "slope_p95": 0.00017466849948566653,
+   "n_step_positions": 700,
+   "n_slope_positions": 658,
+   "exclude_half": 63
+  },
+  "y_std_N7": {
+   "step_p95": 0.19489871883668064,
+   "slope_p95": 0.07442389213753009,
+   "n_step_positions": 980,
+   "n_slope_positions": 966,
+   "exclude_half": 35
+  },
+  "y_std_N14": {
+   "step_p95": 0.18425105183160248,
+   "slope_p95": 0.05298263654135615,
+   "n_step_positions": 700,
+   "n_slope_positions": 658,
+   "exclude_half": 63
+  }
+ },
+ "seams_csv_mismatches": []
+}

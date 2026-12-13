@@ -9,6 +9,7 @@ import {
 import type { FrameGrid } from "../modes/single/paramUtils";
 import { MIN_NUM_FRAMES } from "../modes/single/defaultConfig";
 import type { ReferenceRules } from "../modes/single/referenceRules";
+import type { LatentAnchorRules } from "../modes/chained/latentAnchor";
 import type { SamplingValues } from "../modes/single/samplingValues";
 
 /**
@@ -75,10 +76,13 @@ export interface GenerationConstraints {
    * (flattened from `constraints.chain.source_audio`, MiniMax H3) is present
    * only when the server takes a per-clip A2V on the chain; its presence opens
    * the long-audio card's "distribute" mode. The key is left out entirely when
-   * the server does not publish it. */
+   * the server does not publish it. 台帳 §1-308: `latentAnchor` (flattened from
+   * `constraints.chain.latent_anchor`, MiniMax H3) likewise: present only when
+   * published, and its presence alone shows the Latent anchor accordion. */
   chain: {
     overlapFrames: number;
     sourceAudio?: { strength: SamplingParamConstraint };
+    latentAnchor?: LatentAnchorRules;
   } | null;
   /** §1-123: the Retake middle-audio Strength slider (range, step, default),
    * flattened from `constraints.retake`, or `null` when the server publishes
@@ -107,8 +111,9 @@ export interface GenerationConstraints {
    * the server publishes no `pi_h3` block (LTX, fallback). Verbatim from the
    * server — the WebUI holds no number of its own. Read through
    * `modes/single/samplingValues.ts`'s `piH3FixedSampling`. A choice the
-   * server does not publish is simply absent. */
-  piH3: Partial<Record<"4steps" | "2steps", SamplingValues>> | null;
+   * server does not publish is simply absent. Four choices since ruling 118
+   * (v1.0's `4steps` / `2steps`, v1.5's `v15_4steps` / `v15_2steps`). */
+  piH3: Partial<Record<"4steps" | "2steps" | "v15_4steps" | "v15_2steps", SamplingValues>> | null;
 }
 
 /** What the WebUI uses while the server publishes no `constraints` — the LTX
@@ -161,14 +166,7 @@ export function resolveGenerationConstraints(
           clipMinSec: raw.reference.clip_min_sec,
         }
       : null,
-    chain: raw.chain
-      ? raw.chain.source_audio
-        ? {
-            overlapFrames: raw.chain.overlap_frames,
-            sourceAudio: { strength: raw.chain.source_audio.strength },
-          }
-        : { overlapFrames: raw.chain.overlap_frames }
-      : null,
+    chain: raw.chain ? flattenChain(raw.chain) : null,
     retake: raw.retake ? { audioStrength: raw.retake.audio_strength } : null,
     outpaint: raw.outpaint
       ? {
@@ -186,11 +184,39 @@ export function resolveGenerationConstraints(
   };
 }
 
+/** `constraints.chain` in the form's vocabulary (see
+ * {@link GenerationConstraints.chain}): an inner key the server does not
+ * publish stays out of the object. */
+function flattenChain(raw: NonNullable<BaseModelConstraints["chain"]>): NonNullable<GenerationConstraints["chain"]> {
+  const out: NonNullable<GenerationConstraints["chain"]> = { overlapFrames: raw.overlap_frames };
+  if (raw.source_audio) out.sourceAudio = { strength: raw.source_audio.strength };
+  const anchor = raw.latent_anchor;
+  if (anchor) {
+    out.latentAnchor = {
+      strength: anchor.strength,
+      capContrastPct: anchor.cap_contrast_pct,
+      capColorPct: anchor.cap_color_pct,
+      rampEndFrame: {
+        min: anchor.ramp_end_frame.min,
+        default: anchor.ramp_end_frame.default,
+        maxMargin: anchor.ramp_end_frame.max_margin,
+      },
+      anchorWindow: {
+        step: anchor.anchor_window.step,
+        minFrames: anchor.anchor_window.min_frames,
+        fixedBelow: anchor.anchor_window.fixed_below,
+      },
+      formulaVersion: anchor.formula_version,
+    };
+  }
+  return out;
+}
+
 /** `constraints.pi_h3` in the form's vocabulary (see
- * {@link GenerationConstraints.piH3}). */
+ * {@link GenerationConstraints.piH3}), all four choices (ruling 118). */
 function flattenPiH3(raw: NonNullable<BaseModelConstraints["pi_h3"]>): GenerationConstraints["piH3"] {
-  const out: Partial<Record<"4steps" | "2steps", SamplingValues>> = {};
-  for (const choice of ["4steps", "2steps"] as const) {
+  const out: Partial<Record<"4steps" | "2steps" | "v15_4steps" | "v15_2steps", SamplingValues>> = {};
+  for (const choice of ["4steps", "2steps", "v15_4steps", "v15_2steps"] as const) {
     const entry = raw[choice];
     if (entry) {
       out[choice] = {

@@ -909,6 +909,8 @@ describe("useRetakeForm — MiniMax H3（§1-123）", () => {
       pi_h3: {
         "4steps": { num_inference_steps: 4, shift_video: 12, shift_audio: 3 },
         "2steps": { num_inference_steps: 2, shift_video: 12, shift_audio: 3 },
+        v15_4steps: { num_inference_steps: 4, shift_video: 12, shift_audio: 3 },
+        v15_2steps: { num_inference_steps: 2, shift_video: 12, shift_audio: 3 },
       },
     });
     const ON: AccelerationSettings = { ...ACCELERATION_DEFAULTS, piH3: "4steps" };
@@ -931,6 +933,17 @@ describe("useRetakeForm — MiniMax H3（§1-123）", () => {
       expect(body).not.toHaveProperty("shift_video");
       expect(body).not.toHaveProperty("shift_audio");
       expect(result.current.fixedSampling).toEqual({ numInferenceSteps: 4, shiftVideo: 12, shiftAudio: 3 });
+    });
+
+    it("v1.5 の選択（裁定 118）も同じ: 値はそのまま送り、3 項目は送らない。固定の値はその選択の配信値", async () => {
+      const { result } = renderPi({ ...ACCELERATION_DEFAULTS, piH3: "v15_2steps" });
+      await waitReady(result);
+      const body = result.current.buildRequest();
+      expect(body.pi_h3).toBe("v15_2steps");
+      expect(body).not.toHaveProperty("num_inference_steps");
+      expect(body).not.toHaveProperty("shift_video");
+      expect(body).not.toHaveProperty("shift_audio");
+      expect(result.current.fixedSampling).toEqual({ numInferenceSteps: 2, shiftVideo: 12, shiftAudio: 3 });
     });
 
     it("off なら pi_h3 は無く、3 項目は今日どおり。固定の値は null", async () => {

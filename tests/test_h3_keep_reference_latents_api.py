@@ -132,11 +132,13 @@ def test_ltx_refuses_with_the_h3_only_sentence(adapter):
     assert FIELD in adapter.UNSUPPORTED_FEATURES
     # keep_text_conditioning's row came after this one, and went again when the
     # LTX engines learned that field (台帳 §1-299). te_combined_read's row comes
-    # after this one (台帳 1-303).
+    # after this one (台帳 1-303), and on the chain table latent_anchor's
+    # (台帳 §1-308, chain-only) after that.
     assert adapter.REJECT_TABLE[-2][1] == FIELD
-    assert adapter.CHAIN_REJECT_TABLE[-2][1] == FIELD
+    assert adapter.CHAIN_REJECT_TABLE[-3][1] == FIELD
     assert adapter.REJECT_TABLE[-1][1] == "te_combined_read"
-    assert adapter.CHAIN_REJECT_TABLE[-1][1] == "te_combined_read"
+    assert adapter.CHAIN_REJECT_TABLE[-2][1] == "te_combined_read"
+    assert adapter.CHAIN_REJECT_TABLE[-1][1] == "latent_anchor"
 
 
 @pytest.mark.parametrize("base_model", ["LTX23", "LTX25"])

@@ -405,9 +405,19 @@ const MOCK_CONSTRAINTS_BY_FAMILY: Record<string, BaseModelConstraints> = {
     // §1-120: `source_audio` = the per-clip A2V of the chain (the Strength
     // slider's range, step and default), as the real `GET /models` publishes
     // it (`RequestRules.chain_source_audio_strength`).
+    // 台帳 §1-308: the latent anchor's rules (`RequestRules.chain_latent_anchor`),
+    // as the real `GET /models` publishes them. LTX publishes none.
     chain: {
       overlap_frames: 22,
       source_audio: { strength: { min: 0, max: 1, step: 0.05, default: 0.5 } },
+      latent_anchor: {
+        strength: { min: 0, max: 1, step: 0.1, default: 1 },
+        cap_contrast_pct: { min: 0, max: 100, step: 1, default: 20 },
+        cap_color_pct: { min: 0, max: 200, step: 1, default: 100 },
+        ramp_end_frame: { min: 23, default: 70, max_margin: 22 },
+        anchor_window: { step: 17, min_frames: 51, fixed_below: 56 },
+        formula_version: 1,
+      },
     },
     // §1-123: the Retake middle-audio Strength slider, as the real
     // `GET /models` publishes it (`RequestRules.retake_audio_strength`). LTX
@@ -431,10 +441,13 @@ const MOCK_CONSTRAINTS_BY_FAMILY: Record<string, BaseModelConstraints> = {
     },
     // Ruling 107: the sampling values each pi-H3 choice runs with, as the real
     // `GET /models` publishes them (`services/engines/h3/adapter.py`'s
-    // `pi_h3_sampling`). LTX publishes no `pi_h3` block.
+    // `pi_h3_sampling`) — four choices since ruling 118 (v1.0's two, then
+    // v1.5's two, the same values). LTX publishes no `pi_h3` block.
     pi_h3: {
       "4steps": { num_inference_steps: 4, shift_video: 12.0, shift_audio: 3.0 },
       "2steps": { num_inference_steps: 2, shift_video: 12.0, shift_audio: 3.0 },
+      v15_4steps: { num_inference_steps: 4, shift_video: 12.0, shift_audio: 3.0 },
+      v15_2steps: { num_inference_steps: 2, shift_video: 12.0, shift_audio: 3.0 },
     },
   },
 };
@@ -1621,6 +1634,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         // unavailable server stubs that singleton instead — see
         // `App.trackRoute.test.tsx`.
         tracking: { available: true },
+        // Ruling 118 ④: whether each pi-H3 choice's file is installed — a
+        // top-level block in the `tracking` shape. All four INSTALLED, for
+        // `tracking`'s reason (every Fast VAE button selectable), and with no
+        // knob for the same reason as above; the Settings panel's tests that
+        // need a missing version hand the panel their own /status body.
+        pi_h3: { available: { "4steps": true, "2steps": true, v15_4steps: true, v15_2steps: true } },
       },
     };
   }
@@ -2061,7 +2080,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           },
         };
       }
-      const choice = rules.pi_h3?.[piH3 as "4steps" | "2steps"];
+      const choice = rules.pi_h3?.[piH3 as "4steps" | "2steps" | "v15_4steps" | "v15_2steps"];
       if (choice) {
         for (const field of ["num_inference_steps", "shift_video", "shift_audio"] as const) {
           const given = req[field];

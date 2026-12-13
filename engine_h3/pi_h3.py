@@ -24,9 +24,10 @@ replacing product functions at run time, moved here unchanged:
   first sigma (ComfyUI's ``noise * sigma_0``), and on the rows whose mask value
   is strictly between 0 and 1, ``(1 - sigma_0) * clean`` added.
 
-The DiT keeps which pi-H3 it carries (:func:`applied_tag`), so a resident DiT
-is reused only for the same choice (the pipeline rebuilds it otherwise; there
-is no undo).
+The DiT keeps which pi-H3 it carries (:func:`applied_tag`: the choice string,
+the version included), so a resident DiT is reused only for the same choice --
+never a v1.0 one for v1.5 of the same step count (the pipeline rebuilds it
+otherwise; there is no undo; Docs/MINIMAX_H3_DESIGN.md 裁定 118 ③).
 """
 
 from __future__ import annotations
@@ -46,7 +47,7 @@ _TAG = "_pi_h3_applied"
 
 
 def applied_tag(dit) -> str | None:
-    """``"4steps"`` / ``"2steps"`` for a DiT :func:`apply_adapter` changed, else None."""
+    """The choice (``"4steps"``, ``"v15_4steps"`` ...) for a DiT :func:`apply_adapter` changed, else None."""
     return None if dit is None else getattr(dit, _TAG, None)
 
 
@@ -77,7 +78,9 @@ def _set_parent(dit: nn.Module, name: str, new: nn.Module) -> None:
 def apply_adapter(dit: nn.Module, path, choice: str, *, log=None) -> dict:
     """Apply the non-LoRA, non-DWD part of the pi-H3 file ``path`` to ``dit`` (CPU); returns the record.
 
-    ``choice``: ``"4steps"`` / ``"2steps"``, kept on the DiT (:func:`applied_tag`).
+    ``choice``: the choice string, a key of ``h3_pih3_format.PI_H3_VARIANTS``
+    (``"4steps"`` / ``"2steps"`` / ``"v15_4steps"`` / ``"v15_2steps"``), kept on the
+    DiT (:func:`applied_tag`).
     The file is checked first (``h3_pih3_format.inspect_file``); a layer the
     file does not fit raises ``RuntimeError``.
     """

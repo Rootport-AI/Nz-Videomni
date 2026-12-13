@@ -264,15 +264,19 @@ class H3InpaintInput:
 
 @dataclass(frozen=True)
 class H3PiH3Input:
-    """pi-H3 (VERIFICATION_LOG §223; ``engine_h3.pi_h3`` / ``engine_h3.dwd``): the step count and the file.
+    """pi-H3 (VERIFICATION_LOG §223; ``engine_h3.pi_h3`` / ``engine_h3.dwd``): the step count, the file and the choice.
 
     ``steps``: 4 or 2 (``h3_pih3_format.PI_H3_STEPS``); the job's
     ``num_inference_steps`` must equal it. ``path``: the pi-H3 file of that
-    step count.
+    choice. ``choice``: a key of ``h3_pih3_format.PI_H3_VARIANTS`` whose step
+    count is ``steps``; None = the v1.0 choice of ``steps``
+    (``choice_for_steps``), as before v1.5 (Docs/MINIMAX_H3_DESIGN.md 裁定 118 ③;
+    :func:`pi_h3_choice`).
     """
 
     steps: int
     path: str
+    choice: str | None = None
 
 
 @dataclass(frozen=True)
@@ -503,6 +507,14 @@ class H3GenerateRequest:
 # pure helpers (CPU-testable)
 # --------------------------------------------------------------------------- #
 
+def pi_h3_choice(pi: H3PiH3Input) -> str:
+    """The pi-H3 choice a job runs: ``pi.choice``, or (None) the v1.0 choice of
+    ``pi.steps`` (``h3_pih3_format.choice_for_steps``, with its ValueError)."""
+    import h3_pih3_format as PF  # noqa: PLC0415
+
+    return pi.choice if pi.choice is not None else PF.choice_for_steps(pi.steps)
+
+
 def validate_request(req: H3GenerateRequest, *, dit_path: str | None = None) -> None:
     """The request's own constraints, refused in Japanese before anything is loaded.
 
@@ -562,7 +574,14 @@ def validate_request(req: H3GenerateRequest, *, dit_path: str | None = None) -> 
         import h3_pih3_format as PF  # noqa: PLC0415
 
         steps = pi.steps
-        choice = PF.choice_for_steps(steps)   # 4 or 2, else its ValueError
+        if pi.choice is not None:
+            # A choice sent (v1.5): one of the table, of this step count.
+            variant = PF.PI_H3_VARIANTS.get(pi.choice) if isinstance(pi.choice, str) else None
+            if variant is None:
+                raise ValueError(f"pi-H3 の選択は {'・'.join(PF.PI_H3_VARIANTS)} のどれかです（{pi.choice!r}）")
+            if isinstance(steps, bool) or not isinstance(steps, int) or steps != variant.steps:
+                raise ValueError(f"pi-H3 の {pi.choice} の steps が {steps!r} です（{variant.steps} のはず）")
+        choice = pi_h3_choice(pi)   # None: the v1.0 choice of 4 or 2, else its ValueError
         if int(req.num_inference_steps) != steps:
             raise ValueError(
                 f"pi-H3 の {choice} の要求のステップ数が {req.num_inference_steps} です（{steps} のはず）"
@@ -2498,13 +2517,15 @@ class H3Pipeline:
         step-0 measurement ``m_neg`` / ``m_text`` (``engine_h3.vsf.H3VsfProbe``).
 
         pi-H3 (``req.pi_h3``, VERIFICATION_LOG §223; None = none, and the job
-        is the same as before): a kept DiT is reused only when it carries the
-        same pi-H3 (``pi_h3.applied_tag``; otherwise it is dropped and the DiT
+        is the same as before): the choice is :func:`pi_h3_choice`'s (the
+        version included). A kept DiT is reused only when it carries the
+        same choice (``pi_h3.applied_tag``; otherwise it is dropped and the DiT
         is built again -- there is no undo), a built one gets the file's
         non-LoRA part (``pi_h3.apply_adapter``) right after ``_build_dit``; the
         file's LoRA pairs go after the job's own LoRA as one more file at
         strength 1.0 (``lora_report`` keeps the job's own only); the sigma
-        lists are ``pi_h3_sigma_schedule``'s; the initial state is
+        lists are ``pi_h3_sigma_schedule``'s with the choice's values
+        (``h3_pih3_format.PI_H3_VARIANTS``); the initial state is
         ``pi_h3.initial_state`` (after the masks); the last evaluation hands
         the DWD head's inputs to ``pi_capture["features"]``
         (``dwd.DWDFeatures``, on the CPU). ``pi_record``: filled with the
@@ -2564,12 +2585,15 @@ class H3Pipeline:
         ref_audio_n = sum(int(rows.shape[0]) for rows in ref_audio_clean)
 
         pi = req.pi_h3
-        pi_choice = None
+        pi_choice = pi_variant = None
         if pi is not None:
             import h3_pih3_format as _PF  # noqa: PLC0415
             from engine_h3 import pi_h3 as _PI  # noqa: PLC0415
 
-            pi_choice = _PF.choice_for_steps(pi.steps)
+            # The choice (the version included) is the resident DiT's tag, the
+            # adapter's, the record's and the sigma lists' (裁定 118 ③).
+            pi_choice = pi_h3_choice(pi)
+            pi_variant = _PF.PI_H3_VARIANTS[pi_choice]
         resident = self._resident
         if resident is not None and "dit" in resident:
             from engine_h3.pi_h3 import applied_tag  # noqa: PLC0415
@@ -2722,10 +2746,12 @@ class H3Pipeline:
                 sig_v = sigma_schedule(steps, float(req.shift_video))
                 sig_a = sigma_schedule(steps, float(req.shift_audio))
             else:
-                # pi-H3: its own sigma lists, and the initial state scaled by
-                # the first sigma after the masks were built (no new draw).
-                sig_v = pi_h3_sigma_schedule(steps, float(req.shift_video))
-                sig_a = pi_h3_sigma_schedule(steps, float(req.shift_audio))
+                # pi-H3: its own sigma lists (the choice's values), and the initial
+                # state scaled by the first sigma after the masks were built (no new draw).
+                pi_sched = {"max_raw_t": pi_variant.max_raw_t,
+                            "final_step_size_scale": pi_variant.final_step_size_scale}
+                sig_v = pi_h3_sigma_schedule(steps, float(req.shift_video), **pi_sched)
+                sig_a = pi_h3_sigma_schedule(steps, float(req.shift_audio), **pi_sched)
                 video = _PI.initial_state(video, vm, float(sig_v[0]))
                 audio = _PI.initial_state(audio, am, float(sig_a[0]))
                 if pi_record is not None:

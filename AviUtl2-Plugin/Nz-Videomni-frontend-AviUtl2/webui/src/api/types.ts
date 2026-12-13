@@ -338,13 +338,16 @@ export interface GenerateRequest {
    * exclusively by `shell/accelerationSettings.ts`'s
    * `accelerationRequestFields` and spread in — omitted entirely while the
    * server default (`"off"`) is selected, so this key only ever appears as
-   * `"4steps"` / `"2steps"`. While it rides along, the three sampling values
+   * `"4steps"` / `"2steps"` (pi-H3 v1.0) or `"v15_4steps"` / `"v15_2steps"`
+   * (pi-H3 v1.5, ruling 118 ①). While it rides along, the three sampling values
    * are omitted (`modes/single/samplingValues.ts`'s `samplingRequestFields`)
    * and the server fills them with the choice's (`constraints.pi_h3`); an
-   * explicit different value is a 422. LTX 2.3 / 2.5 publish `pi_h3` in
+   * explicit different value is a 422, and so is a choice whose file is not
+   * installed (`MODEL_FILE_MISSING` when the file is absent; the header
+   * check's 422 for a partial file below the size floor). LTX 2.3 / 2.5 publish `pi_h3` in
    * `unsupported_features` and 422 any other value than `"off"`. Mirrored on
    * {@link GenerateChainRequest}. */
-  pi_h3?: "off" | "4steps" | "2steps";
+  pi_h3?: "off" | "4steps" | "2steps" | "v15_4steps" | "v15_2steps";
   /** Acceleration (2026-11-24): Sol-H3-VAE — MiniMax H3 only. Decodes with
    * the lightweight distilled video decoder (the step count and shifts are
    * untouched; the pixels differ slightly). Built exclusively by
@@ -649,9 +652,9 @@ export interface GenerateChainRequest {
    * `false`" rule. */
   vram16_mode?: boolean;
   /** pi-H3 (ruling 107): mirrors {@link GenerateRequest.pi_h3} — same single
-   * builder, same "never sent as `"off"`" rule; one choice covers every clip
-   * (Chained, V2V, Retake). */
-  pi_h3?: "off" | "4steps" | "2steps";
+   * builder, same "never sent as `"off"`" rule, same five values (v1.5 since
+   * ruling 118); one choice covers every clip (Chained, V2V, Retake). */
+  pi_h3?: "off" | "4steps" | "2steps" | "v15_4steps" | "v15_2steps";
   /** Sol-H3-VAE (2026-11-24): mirrors {@link GenerateRequest.sol_vae} — same
    * single builder, same "sent only as `true`" rule; it covers the chain's one
    * decode (Chained, V2V, Retake). */
@@ -815,6 +818,32 @@ export interface GenerateChainRequest {
    * クリップ 1 本のときのみ併用可（2 本以上は 422）。省略時はこれまでと
    * 1 バイトも変わらない（additive 契約）。詳細は {@link EndSourceSpec}。 */
   end_source?: EndSourceSpec | null;
+  /** Latent anchor（台帳 §1-308、MiniMax H3 だけ）: 連結で濃くなっていく色調を
+   * クリップ 1 の統計へ寄せる補正。キーが無ければオフ（API の既定）。操作パネルは
+   * 既定オンで、`constraints.chain.latent_anchor` が配信されていて、チェックが
+   * 入っていて、使える（V2V でない・pi-H3 がオフ・クリップ 2 本以上）ときだけ
+   * 6 項目すべてを付けて送る。詳細は {@link LatentAnchorSpec}。 */
+  latent_anchor?: LatentAnchorSpec | null;
+}
+
+/** `GenerateChainRequest.latent_anchor`（台帳 §1-308）。フレームは 1 始まりで
+ * 端を含む。省略した項目はサーバーが既定値で埋めて `metadata.request` に書き戻す
+ * （操作パネルは 6 項目とも送る）。範囲と衝突はサーバーが正本で、違反は 422
+ * （`h3_chain_math.latent_anchor_violation`）。 */
+export interface LatentAnchorSpec {
+  /** 補正の強さ（0〜1、既定 1.0）。 */
+  strength?: number;
+  /** なじませ区間: 補正の強さが最大になるフレーム（[23, max(23, F−22)]、F は
+   * クリップ 2 以降で最も短いクリップの長さ。23 = ランプなし）。 */
+  ramp_end_frame?: number;
+  /** 色調の基準区間（クリップ 1 の中、17m+1 から 17 の倍数または最終フレームまで、
+   * 51 フレーム以上。クリップ 1 が 56 フレーム未満なら全体だけ）。 */
+  anchor_start_frame?: number;
+  anchor_end_frame?: number;
+  /** 補正の上限・濃さ（整数 %、0〜100、既定 20）。 */
+  cap_contrast_pct?: number;
+  /** 補正の上限・色味（整数 %、0〜200、既定 100）。 */
+  cap_color_pct?: number;
 }
 
 /** `POST /generate/chain`'s 202 response (Docs/API_REFERENCE.md §3.13) —
@@ -1060,6 +1089,21 @@ export interface StatusResponse {
   tracking?: {
     available: boolean;
     reason?: string;
+  };
+  /** Optional (defensive): whether each pi-H3 choice's file is installed
+   * (ruling 118 ④) — `{available: {"4steps": bool, "2steps": bool,
+   * "v15_4steps": bool, "v15_2steps": bool}}`, `true` when the file exists and
+   * meets the size floor. A TOP-LEVEL block in the `tracking` shape, NOT inside
+   * {@link StatusResponse.acceleration} (that block carries only the
+   * environment's capabilities), and on `/status` rather than `GET /models`
+   * because this poll repeats every 10 seconds, so an install while the app is
+   * open reaches the panel on its own. Judged on every request, whichever base
+   * model is loaded. Absent from every older backend; every field is treated as
+   * optional, and "missing" means "unknown", never "not installed" —
+   * `shell/accelerationSettings.ts`'s `piH3ChoiceUnavailable` is the single
+   * reader. */
+  pi_h3?: {
+    available?: Partial<Record<"4steps" | "2steps" | "v15_4steps" | "v15_2steps", boolean>>;
   };
 }
 
@@ -1502,6 +1546,23 @@ export interface SamplingParamConstraint {
   default: number;
 }
 
+/** 台帳 §1-308: `constraints.chain.latent_anchor` as `GET /models` publishes it
+ * (`services/engines/ltx/request_rules.py`'s `LatentAnchorLimits.as_dict`).
+ * The three sliders are fixed ranges; the two clip-dependent settings publish
+ * their rule only: `ramp_end_frame` runs from `min` to `F - max_margin` (never
+ * below `min`), its `default` clamped into that range; the anchor window sits
+ * on `step` frames of clip 1 (its end may also be the clip's last frame), is
+ * at least `min_frames` long, and is the whole clip under `fixed_below`
+ * frames. */
+export interface LatentAnchorConstraint {
+  strength: SamplingParamConstraint;
+  cap_contrast_pct: SamplingParamConstraint;
+  cap_color_pct: SamplingParamConstraint;
+  ramp_end_frame: { min: number; default: number; max_margin: number };
+  anchor_window: { step: number; min_frames: number; fixed_below: number };
+  formula_version: number;
+}
+
 /** The three sampling sliders a non-distilled engine exposes. */
 export interface SamplingConstraints {
   num_inference_steps: SamplingParamConstraint;
@@ -1546,6 +1607,11 @@ export interface BaseModelConstraints {
   chain?: {
     overlap_frames: number;
     source_audio?: { strength: SamplingParamConstraint } | null;
+    /** 台帳 §1-308 (MiniMax H3 only): the latent anchor's rules
+     * ({@link LatentAnchorConstraint}). Its presence alone shows the Chained
+     * screen's Latent anchor accordion; absent = no accordion and the key is
+     * never sent (LTX, or a backend that predates it). */
+    latent_anchor?: LatentAnchorConstraint | null;
   } | null;
   /** §1-123: present only for an engine whose Retake takes a middle-audio
    * Strength (MiniMax H3), with the slider's range, step and default. Its
@@ -1575,11 +1641,17 @@ export interface BaseModelConstraints {
   } | null;
   /** Ruling 107 (2026-11-23): the sampling values each pi-H3 choice runs with
    * (`{"4steps": {num_inference_steps: 4, shift_video: 12, shift_audio: 3},
-   * "2steps": {…}}`). Present only for an engine that runs pi-H3 (MiniMax H3);
+   * "2steps": {…}, "v15_4steps": {…}, "v15_2steps": {…}}` — the two v1.5
+   * entries since ruling 118, 4/12/3 and 2/12/3 like v1.0's). Present only for
+   * an engine that runs pi-H3 (MiniMax H3);
    * absent/`null` = no pi-H3 (LTX, or a backend that predates the key). The
    * screens show these numbers on the locked sliders and hold none of their
-   * own (`shell/generationConstraints.ts` flattens it). */
-  pi_h3?: Partial<Record<"4steps" | "2steps", PiH3SamplingConstraint>> | null;
+   * own (`shell/generationConstraints.ts` flattens it). Every choice is
+   * published whether or not its file is installed — that is `GET /status`'s
+   * {@link StatusResponse.pi_h3}. */
+  pi_h3?: Partial<
+    Record<"4steps" | "2steps" | "v15_4steps" | "v15_2steps", PiH3SamplingConstraint>
+  > | null;
 }
 
 /** One `BaseModelConstraints.pi_h3` entry: the three sampling values a pi-H3

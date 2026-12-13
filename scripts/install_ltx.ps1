@@ -285,6 +285,14 @@ function Resolve-MapTarget {
 #    and inside models/, and every `files[].path` must live under one of that
 #    same download's `map[].to` -- otherwise the remap would drop the file
 #    somewhere the guard never looks and the install would loop forever.
+#
+#    Order: every file is parsed FIRST, then the set of every
+#    downloads[].files[].path across ALL manifests is built, and only then is
+#    each manifest validated. That one cross-manifest set is used by a single
+#    rule -- a base-model descriptor's `assets` (Test-BaseModelShape) -- so a
+#    descriptor can name a file that another, opt-in manifest downloads
+#    (40-minimaxh3.json's pi-H3 assets, fetched by 41-/42-minimaxh3-pih3-*.json
+#    through install-MiniMaxH3-pi-H3.bat; MULTI_ENGINE_DESIGN.md section 6.2).
 # ----------------------------------------------------------------------------
 function Import-ModelManifests {
     param([Parameter(Mandatory)] [string] $Dir)
@@ -304,8 +312,20 @@ function Import-ModelManifests {
         } catch {
             throw "Manifest $($f.Name) is not valid JSON: $($_.Exception.Message)"
         }
-        Test-ManifestShape -Manifest $obj -Name $f.Name
         $loaded += [pscustomobject]@{ Name = $f.Name; Data = $obj }
+    }
+
+    # Every downloads[].files[].path in ANY manifest, for the assets drift check
+    # in Test-BaseModelShape (and for nothing else).
+    $allFilePaths = @{}
+    foreach ($mf in $loaded) {
+        foreach ($dl in @($mf.Data.downloads)) {
+            foreach ($fl in @($dl.files)) { $allFilePaths[[string] $fl.path] = $true }
+        }
+    }
+
+    foreach ($mf in $loaded) {
+        Test-ManifestShape -Manifest $mf.Data -Name $mf.Name -AllFilePaths $allFilePaths
     }
     return $loaded
 }
@@ -313,7 +333,9 @@ function Import-ModelManifests {
 function Test-ManifestShape {
     param(
         [Parameter(Mandatory)] $Manifest,
-        [Parameter(Mandatory)] [string] $Name
+        [Parameter(Mandatory)] [string] $Name,
+        # Every downloads[].files[].path across ALL manifests (Import-ModelManifests).
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [hashtable] $AllFilePaths
     )
     if ($Manifest.schema -ne 1 -and $Manifest.schema -ne 2) {
         throw "Manifest ${Name}: unsupported schema '$($Manifest.schema)' (this installer understands schema 1 or 2)."
@@ -372,7 +394,7 @@ function Test-ManifestShape {
     # no engine_family and is validated by the rules above only). See
     # MULTI_ENGINE_DESIGN.md section 4.2 / section 4.3.
     if ($Manifest.engine_family) {
-        Test-BaseModelShape -Manifest $Manifest -Name $Name
+        Test-BaseModelShape -Manifest $Manifest -Name $Name -AllFilePaths $AllFilePaths
     }
 }
 
@@ -384,7 +406,10 @@ function Test-ManifestShape {
 function Test-BaseModelShape {
     param(
         [Parameter(Mandatory)] $Manifest,
-        [Parameter(Mandatory)] [string] $Name
+        [Parameter(Mandatory)] [string] $Name,
+        # Every downloads[].files[].path across ALL manifests; used by the
+        # assets rule only.
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [hashtable] $AllFilePaths
     )
     if ([string]::IsNullOrWhiteSpace($Manifest.display_name)) {
         throw "Manifest ${Name}: missing 'display_name' (required when 'engine_family' is present)."
@@ -396,10 +421,12 @@ function Test-BaseModelShape {
         throw "Manifest ${Name}: missing 'categories' (required when 'engine_family' is present)."
     }
 
-    # Every downloads[].files[].path in this SAME manifest, for the drift check
-    # below (default_file / assets must name a file the downloads table actually
-    # produces -- otherwise the descriptor and the download table have silently
-    # diverged). Skipped entirely when downloads is empty: a descriptor with an
+    # Every downloads[].files[].path in this SAME manifest, for the drift checks
+    # below (default_file / known_weights must name a file this descriptor's own
+    # downloads table actually produces -- otherwise the descriptor and the
+    # download table have silently diverged). The assets rule alone checks
+    # against $AllFilePaths (any manifest's downloads) instead. Both rules are
+    # skipped when this descriptor's downloads is empty: a descriptor with an
     # empty downloads[] has nothing to drift against.
     $hasDownloads = (@($Manifest.downloads)).Count -gt 0
     $filePaths = @{}
@@ -436,14 +463,18 @@ function Test-BaseModelShape {
         }
     }
 
+    # assets: relaxed to ANY manifest's downloads (not just this one's), because
+    # an asset may be fetched by a separate opt-in manifest -- MiniMax H3's pi-H3
+    # files are downloaded by 41-/42-minimaxh3-pih3-*.json, not by
+    # 40-minimaxh3.json (MULTI_ENGINE_DESIGN.md section 6.2).
     if ($Manifest.assets) {
         foreach ($prop in @($Manifest.assets.PSObject.Properties)) {
             $val = [string] $prop.Value
             if (-not (Test-RelPathSafe $val)) {
                 throw "${Name} assets.$($prop.Name): '$val' is not a safe relative path."
             }
-            if ($hasDownloads -and -not $filePaths.ContainsKey($val)) {
-                throw "${Name} assets.$($prop.Name): '$val' does not match any downloads[].files[].path in $Name -- descriptor drift."
+            if ($hasDownloads -and -not $AllFilePaths.ContainsKey($val)) {
+                throw "${Name} assets.$($prop.Name): '$val' does not match any downloads[].files[].path in any manifest -- descriptor drift."
             }
         }
     }

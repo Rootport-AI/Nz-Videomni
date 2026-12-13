@@ -54,7 +54,7 @@ async function switchTo(id: string) {
 }
 
 /** Opens Settings, presses Spark-H3 and the given Fast VAE choice, closes. */
-async function setInSettings(fastVae: "Off" | "pi-H3_4s" | "pi-H3_2s") {
+async function setInSettings(fastVae: "Off" | "pi-H3(v1) 4s" | "pi-H3(v1) 2s" | "pi-H3(v1.5) 4s" | "pi-H3(v1.5) 2s") {
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "Settings" }));
   const dialog = await screen.findByRole("dialog", { name: "Settings" });
@@ -134,13 +134,18 @@ describe("AppShell — Spark-H3 notes (裁定 113)", () => {
       await waitFor(() => expect(within(visiblePanel()).getByText("Steps")).toBeInTheDocument());
 
       // Spark-H3 on, full-attention steps 2 (the default), pi-H3 2 steps: 2 <= 2.
-      await setInSettings("pi-H3_2s");
+      await setInSettings("pi-H3(v1) 2s");
       const panel = visiblePanel();
       await waitFor(() => expect(within(panel).getByText(STEPS_NOTE)).toBeInTheDocument());
       expect(within(panel).getByText(STEPS_NOTE)).toHaveClass("warning-banner", "warning-banner-mild");
       expect(generateButton()).toBeEnabled();
       // pi-H3 4 steps: 4 > 2, the note goes.
-      await setInSettings("pi-H3_4s");
+      await setInSettings("pi-H3(v1) 4s");
+      await waitFor(() => expect(within(panel).queryByText(STEPS_NOTE)).not.toBeInTheDocument());
+      // Ruling 118: v1.5's 2 steps (from its own served entry) brings it back.
+      await setInSettings("pi-H3(v1.5) 2s");
+      await waitFor(() => expect(within(panel).getByText(STEPS_NOTE)).toBeInTheDocument());
+      await setInSettings("pi-H3(v1) 4s");
       await waitFor(() => expect(within(panel).queryByText(STEPS_NOTE)).not.toBeInTheDocument());
 
       // The shortest clip (22 frames at 1280x768) is below 12,288 rows.
@@ -160,7 +165,7 @@ describe("AppShell — Spark-H3 notes (裁定 113)", () => {
       await renderApp();
       await switchTo("MiniMaxH3");
       await waitFor(() => expect(screen.getByRole("tab", { name: "Chained" })).not.toBeDisabled());
-      await setInSettings("pi-H3_2s");
+      await setInSettings("pi-H3(v1) 2s");
       await userEvent.setup().click(screen.getByRole("tab", { name: "Chained" }));
       await waitFor(() => expect(within(visiblePanel()).getByText("Clips")).toBeInTheDocument());
       const panel = visiblePanel();
@@ -198,7 +203,7 @@ describe("AppShell — Spark-H3 notes (裁定 113)", () => {
         await renderApp(bridge);
         await switchTo("MiniMaxH3");
         await waitFor(() => expect(within(visiblePanel()).getByText("Steps")).toBeInTheDocument());
-        await setInSettings("pi-H3_2s");
+        await setInSettings("pi-H3(v1) 2s");
         act(() => {
           bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action, selection: videoSelection() });
         });

@@ -612,6 +612,51 @@ describe("chainUtils", () => {
         expect(request).not.toHaveProperty("attention_backend");
       });
     });
+
+    // 台帳 §1-308 Latent anchor: the key only when the caller passes values (the
+    // form does so only while the correction applies), all six in the server's
+    // field order, as the last key — every other request stays byte-identical.
+    describe("latent_anchor", () => {
+      const clips = [
+        { id: "c0", prompt: "", numFrames: 243 },
+        { id: "c1", prompt: "", numFrames: 243 },
+      ];
+      const values = {
+        strength: 1,
+        ramp_end_frame: 70,
+        anchor_start_frame: 1,
+        anchor_end_frame: 243,
+        cap_contrast_pct: 20,
+        cap_color_pct: 100,
+      };
+
+      it("is left out when not passed or null", () => {
+        expect(buildChainRequest({ ...base, clips })).not.toHaveProperty("latent_anchor");
+        expect(buildChainRequest({ ...base, clips, latentAnchor: null })).not.toHaveProperty("latent_anchor");
+      });
+
+      it("carries all six values, in order, as exactly one key more", () => {
+        const baseline = buildChainRequest({ ...base, clips, fixedOverlap: true });
+        const request = buildChainRequest({ ...base, clips, fixedOverlap: true, latentAnchor: values });
+        expect(Object.keys(request)).toEqual([...Object.keys(baseline), "latent_anchor"]);
+        expect(request.latent_anchor).toEqual(values);
+        expect(Object.keys(request.latent_anchor!)).toEqual([
+          "strength",
+          "ramp_end_frame",
+          "anchor_start_frame",
+          "anchor_end_frame",
+          "cap_contrast_pct",
+          "cap_color_pct",
+        ]);
+        // A copy: the caller's object is never shared with the request.
+        expect(request.latent_anchor).not.toBe(values);
+      });
+
+      it("sends the identity settings too (strength 0, both caps 0 — the server records applied: false)", () => {
+        const zero = { ...values, strength: 0, cap_contrast_pct: 0, cap_color_pct: 0 };
+        expect(buildChainRequest({ ...base, clips, latentAnchor: zero }).latent_anchor).toEqual(zero);
+      });
+    });
   });
 
   describe("vLatentFrames / pxFromVLatent", () => {

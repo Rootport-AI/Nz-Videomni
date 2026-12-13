@@ -1,0 +1,12 @@
+{
+ "op": "load",
+ "transformer_path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\models\\MiniMaxH3\\Weights\\h3ErosMax_beta5_3178732_int8_TURBO_Hybrid.safetensors",
+ "text_encoder_path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\models\\MiniMaxH3\\TextEncoder\\qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+ "video_vae_path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\models\\MiniMaxH3\\VAE\\minimax_h3_video_vae_fp16.safetensors",
+ "audio_vae_path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\models\\MiniMaxH3\\VAE\\minimax_h3_audio_vae_fp32.safetensors",
+ "tokenizer_dir": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\models\\MiniMaxH3\\TextEncoder\\qwen3vl_tokenizer",
+ "blocks_on_gpu": 8,
+ "attention_backend": "sdpa",
+ "block_swap_prefetch": true,
+ "deterministic": true
+}

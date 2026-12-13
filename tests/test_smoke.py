@@ -36,6 +36,19 @@ def test_status_reports_acceleration(client):
     assert accel["block_swap_prefetch_available"] is False
 
 
+def test_status_reports_pi_h3_as_its_own_block(client):
+    # pi-H3's versions (Docs/MINIMAX_H3_DESIGN.md 裁定 118 ④): a top-level block
+    # in the ``tracking`` shape with all four choices, NOT a key of
+    # ``acceleration`` (environment capabilities only, spec §6.5b). This
+    # client's only descriptor is LTX 2.3 -- no H3 descriptor, so all false.
+    s = client.get("/api/v1/status").json()
+    assert s["pi_h3"] == {
+        "available": {"4steps": False, "2steps": False, "v15_4steps": False, "v15_2steps": False}
+    }
+    assert list(s["pi_h3"]["available"]) == ["4steps", "2steps", "v15_4steps", "v15_2steps"]
+    assert "pi_h3" not in s["acceleration"]
+
+
 def test_status_vram_optimization_key_set_is_unchanged(client):
     # FROZEN contract (spec 7.4): the acceleration feature must NOT smuggle any
     # key into vram_optimization -- it lives in its own top-level block.

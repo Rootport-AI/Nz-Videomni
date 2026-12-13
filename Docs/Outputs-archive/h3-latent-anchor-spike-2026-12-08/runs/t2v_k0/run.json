@@ -1,0 +1,1362 @@
+{
+ "tag": "t2v_k0",
+ "mode": "none",
+ "k": 0.0,
+ "N": 0,
+ "clamp": null,
+ "seed": 831197871,
+ "seed_offset": 0,
+ "load_msg": {
+  "op": "load",
+  "transformer_path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\models\\MiniMaxH3\\Weights\\h3ErosMax_beta5_3178732_int8_TURBO_Hybrid.safetensors",
+  "text_encoder_path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\models\\MiniMaxH3\\TextEncoder\\qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+  "video_vae_path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\models\\MiniMaxH3\\VAE\\minimax_h3_video_vae_fp16.safetensors",
+  "audio_vae_path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\models\\MiniMaxH3\\VAE\\minimax_h3_audio_vae_fp32.safetensors",
+  "tokenizer_dir": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\models\\MiniMaxH3\\TextEncoder\\qwen3vl_tokenizer",
+  "blocks_on_gpu": 8,
+  "attention_backend": "sdpa",
+  "block_swap_prefetch": true,
+  "deterministic": true
+ },
+ "chain_msg": {
+  "op": "generate_chain",
+  "prompt": "integrated_multimodal_description: [Shot 1] Live-action, cinematic, a full-body shot from a stationary camera, with her centered in the frame. The camera holds a static shot throughout. A young Japanese woman in her early twenties (S1) stands in the center of a plain, calm room, gazing quietly at the unseen viewer. She has very long, straight, glossy black hair, with blunt bangs and a high ponytail tied with a large white ribbon bow. She has golden-brown eyes, fair skin and soft pink lips. She wears a white double-breasted military-style jacket with a stand-up collar, gold buttons, gold shoulder epaulettes, gold braid and gold-striped cuffs, a short white pleated skirt, white gloves, sheer black pantyhose and black leather loafers. The room has smooth pale sage-green walls and a plain light-gray floor, with soft, even, diffuse daylight and no visible lamps or windows. She is silent and quiet. At 00:02.000, maintaining her standing posture, she shifts her center of gravity slightly while remaining in the same spot. She is silent and quiet.",
+  "seed": 831197871,
+  "width": 896,
+  "height": 1152,
+  "frame_rate": 24.0,
+  "num_inference_steps": 4,
+  "shift_video": 12.0,
+  "shift_audio": 3.0,
+  "loras": [],
+  "attention_backend": "sage",
+  "block_swap_prefetch": true,
+  "vram16_mode": true,
+  "output_path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-latent-anchor-spike-2026-12-08\\runs\\t2v_k0\\output.mp4",
+  "clips": [
+   {
+    "prompt": "integrated_multimodal_description: [Shot 1] Live-action, cinematic, a full-body shot from a stationary camera, with her centered in the frame. The camera holds a static shot throughout. A young Japanese woman in her early twenties (S1) stands in the center of a plain, calm room, gazing quietly at the unseen viewer. She has very long, straight, glossy black hair, with blunt bangs and a high ponytail tied with a large white ribbon bow. She has golden-brown eyes, fair skin and soft pink lips. She wears a white double-breasted military-style jacket with a stand-up collar, gold buttons, gold shoulder epaulettes, gold braid and gold-striped cuffs, a short white pleated skirt, white gloves, sheer black pantyhose and black leather loafers. The room has smooth pale sage-green walls and a plain light-gray floor, with soft, even, diffuse daylight and no visible lamps or windows. She is silent and quiet. At 00:02.000, maintaining her standing posture, she shifts her center of gravity slightly while remaining in the same spot. She is silent and quiet. At 00:04.000, she moves her arm. She (S1) says: <d>[Japanese]こんにちは。</d>\n\noverall_soundscape: The only sounds to be heard are the girl's breathing and voice.\n\nnon_diegetic_music: N/A",
+    "num_frames": 243
+   },
+   {
+    "prompt": "integrated_multimodal_description: [Shot 1] Live-action, cinematic, a full-body shot from a stationary camera, with her centered in the frame. The camera holds a static shot throughout. A young Japanese woman in her early twenties (S1) stands in the center of a plain, calm room, gazing quietly at the unseen viewer. She has very long, straight, glossy black hair, with blunt bangs and a high ponytail tied with a large white ribbon bow. She has golden-brown eyes, fair skin and soft pink lips. She wears a white double-breasted military-style jacket with a stand-up collar, gold buttons, gold shoulder epaulettes, gold braid and gold-striped cuffs, a short white pleated skirt, white gloves, sheer black pantyhose and black leather loafers. The room has smooth pale sage-green walls and a plain light-gray floor, with soft, even, diffuse daylight and no visible lamps or windows. She is silent and quiet. At 00:02.000, maintaining her standing posture, she shifts her center of gravity slightly while remaining in the same spot. She is silent and quiet. At 00:04.000, she moves her arm. She (S1) says: <d>[Japanese]見えてますか？</d>\n\noverall_soundscape: The only sounds to be heard are the girl's breathing and voice.\n\nnon_diegetic_music: N/A",
+    "num_frames": 243
+   },
+   {
+    "prompt": "integrated_multimodal_description: [Shot 1] Live-action, cinematic, a full-body shot from a stationary camera, with her centered in the frame. The camera holds a static shot throughout. A young Japanese woman in her early twenties (S1) stands in the center of a plain, calm room, gazing quietly at the unseen viewer. She has very long, straight, glossy black hair, with blunt bangs and a high ponytail tied with a large white ribbon bow. She has golden-brown eyes, fair skin and soft pink lips. She wears a white double-breasted military-style jacket with a stand-up collar, gold buttons, gold shoulder epaulettes, gold braid and gold-striped cuffs, a short white pleated skirt, white gloves, sheer black pantyhose and black leather loafers. The room has smooth pale sage-green walls and a plain light-gray floor, with soft, even, diffuse daylight and no visible lamps or windows. She is silent and quiet. At 00:02.000, maintaining her standing posture, she shifts her center of gravity slightly while remaining in the same spot. She is silent and quiet. At 00:04.000, she moves her arm. She (S1) says: <d>[Japanese]嫌いです。</d>\n\noverall_soundscape: The only sounds to be heard are the girl's breathing and voice.\n\nnon_diegetic_music: N/A",
+    "num_frames": 243
+   },
+   {
+    "prompt": "integrated_multimodal_description: [Shot 1] Live-action, cinematic, a full-body shot from a stationary camera, with her centered in the frame. The camera holds a static shot throughout. A young Japanese woman in her early twenties (S1) stands in the center of a plain, calm room, gazing quietly at the unseen viewer. She has very long, straight, glossy black hair, with blunt bangs and a high ponytail tied with a large white ribbon bow. She has golden-brown eyes, fair skin and soft pink lips. She wears a white double-breasted military-style jacket with a stand-up collar, gold buttons, gold shoulder epaulettes, gold braid and gold-striped cuffs, a short white pleated skirt, white gloves, sheer black pantyhose and black leather loafers. The room has smooth pale sage-green walls and a plain light-gray floor, with soft, even, diffuse daylight and no visible lamps or windows. She is silent and quiet. At 00:02.000, maintaining her standing posture, she shifts her center of gravity slightly while remaining in the same spot. She is silent and quiet. At 00:04.000, she moves her arm. She (S1) says: <d>[Japanese]でも、本当は…。</d>\n\noverall_soundscape: The only sounds to be heard are the girl's breathing and voice.\n\nnon_diegetic_music: N/A",
+    "num_frames": 243
+   },
+   {
+    "prompt": "integrated_multimodal_description: [Shot 1] Live-action, cinematic, a full-body shot from a stationary camera, with her centered in the frame. The camera holds a static shot throughout. A young Japanese woman in her early twenties (S1) stands in the center of a plain, calm room, gazing quietly at the unseen viewer. She has very long, straight, glossy black hair, with blunt bangs and a high ponytail tied with a large white ribbon bow. She has golden-brown eyes, fair skin and soft pink lips. She wears a white double-breasted military-style jacket with a stand-up collar, gold buttons, gold shoulder epaulettes, gold braid and gold-striped cuffs, a short white pleated skirt, white gloves, sheer black pantyhose and black leather loafers. The room has smooth pale sage-green walls and a plain light-gray floor, with soft, even, diffuse daylight and no visible lamps or windows. She is silent and quiet. At 00:02.000, maintaining her standing posture, she shifts her center of gravity slightly while remaining in the same spot. She is silent and quiet. At 00:04.000, she moves her arm. She (S1) says: <d>[Japanese]大好きです。</d>\n\noverall_soundscape: The only sounds to be heard are the girl's breathing and voice.\n\nnon_diegetic_music: N/A",
+    "num_frames": 243
+   },
+   {
+    "prompt": "integrated_multimodal_description: [Shot 1] Live-action, cinematic, a full-body shot from a stationary camera, with her centered in the frame. The camera holds a static shot throughout. A young Japanese woman in her early twenties (S1) stands in the center of a plain, calm room, gazing quietly at the unseen viewer. She has very long, straight, glossy black hair, with blunt bangs and a high ponytail tied with a large white ribbon bow. She has golden-brown eyes, fair skin and soft pink lips. She wears a white double-breasted military-style jacket with a stand-up collar, gold buttons, gold shoulder epaulettes, gold braid and gold-striped cuffs, a short white pleated skirt, white gloves, sheer black pantyhose and black leather loafers. The room has smooth pale sage-green walls and a plain light-gray floor, with soft, even, diffuse daylight and no visible lamps or windows. She is silent and quiet. At 00:02.000, maintaining her standing posture, she shifts her center of gravity slightly while remaining in the same spot. She is silent and quiet. At 00:04.000, she moves her arm. She (S1) says: <d>[Japanese]よろしくお願いします。</d>\n\noverall_soundscape: The only sounds to be heard are the girl's breathing and voice.\n\nnon_diegetic_music: N/A",
+    "num_frames": 243
+   }
+  ],
+  "sol_vae": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\models\\MiniMaxH3\\VAE\\Sol\\minimax_h3_sol_vae_int8_convrot.safetensors"
+  },
+  "spark_h3": {
+   "topk_ratio": 0.2,
+   "full_steps": 1
+  },
+  "keep_reference_latents": true,
+  "keep_text_conditioning": true,
+  "te_combined_read": true,
+  "keep_resident": true
+ },
+ "baseline_job": "5778d4e9-f350-47f7-8bcf-5c601b5bf932",
+ "started_at": "2026-12-09T13:06:29+0900",
+ "torch": "2.13.0+cu130",
+ "overrides": {
+  "width": {
+   "baseline": 576,
+   "override": 896
+  },
+  "height": {
+   "baseline": 800,
+   "override": 1152
+  },
+  "prompts_json": {
+   "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\Docs\\Outputs-archive\\h3-latent-anchor-spike-2026-12-08\\prompts_t2v.json",
+   "sha256": "1b719011ff8e38e09fe593b6d0a1679b68695b91253ad88933754f97fef14a3b",
+   "shared": {
+    "baseline_sha256": "6d3f8fdd4c359679580139cb39f4ac4482074c39252a8a7a627d602e0a3ccabb",
+    "override_sha256": "e09a85cd0d949105871341324a90fa67be55150cc70aa61bbbd1b3b32552a8b1"
+   },
+   "clips": [
+    {
+     "clip": 0,
+     "baseline_sha256": "da6b3281922ced830cf3b30dcba2a6f0ad7769194ae4f0ee4cc2b79ebfaf9c35",
+     "override_sha256": "c50b5f3e0db3e2560cb6aa881a4910638189fb18367eb18f5a4815961c1cb0d3"
+    },
+    {
+     "clip": 1,
+     "baseline_sha256": "e6fe283ed64e5b263e33e4d372e7bd6b9a350b0331a3fa98b081c7120145eb92",
+     "override_sha256": "77756fa77b1fda171adfec064bae8f107266c2675d4a853c6f09bd4e90592497"
+    },
+    {
+     "clip": 2,
+     "baseline_sha256": "27193c9183232248e14f34c1cb6685ff0681fdeaf7f05d56513ced7e93e9598e",
+     "override_sha256": "86031cac4b4d8ae8e0f3f8380271b3d03ee75cb65032e240881f951c562ccaba"
+    },
+    {
+     "clip": 3,
+     "baseline_sha256": "69b645c3e8a9e269955db820cd13661844c66981ee75164e870426a0fc701bf0",
+     "override_sha256": "f76286818ca384dc09a23e13ae45ef76700c1a1f633e73a99c2e528f5fad1039"
+    },
+    {
+     "clip": 4,
+     "baseline_sha256": "bfc835f9bb668d8d90ef70e87ba1f77c0d4095e65e8fc5961fce16592881bf60",
+     "override_sha256": "1485b682168d800bd81e2bc8120a0d6851edfa8bcb89fe91fff9400546360a7f"
+    },
+    {
+     "clip": 5,
+     "baseline_sha256": "030be10368fd29d322484a96fc26704c99f81e4cfcd67b9128097358dd1b6ee0",
+     "override_sha256": "a1a00eb83a127b18a5254e2b635749765533b634b13193d42551074e1dbe041d"
+    }
+   ]
+  },
+  "no_reference": {
+   "removed": [
+    {
+     "clip": 0,
+     "slot": 1,
+     "baseline_id": "6cfa0c92-4746-431b-80ef-03e970042a4b"
+    },
+    {
+     "clip": 1,
+     "slot": 1,
+     "baseline_id": "0cf12df6-59f4-417b-a340-c125ad3e73aa"
+    },
+    {
+     "clip": 2,
+     "slot": 1,
+     "baseline_id": "987d0b33-989c-427a-9d47-0fd0eea0bd47"
+    },
+    {
+     "clip": 3,
+     "slot": 1,
+     "baseline_id": "eb4e68e5-b978-49cb-97b6-17ac75eca19c"
+    },
+    {
+     "clip": 4,
+     "slot": 1,
+     "baseline_id": "6607516f-701d-4533-a5a6-1c377e7a94bd"
+    },
+    {
+     "clip": 5,
+     "slot": 1,
+     "baseline_id": "757ace04-1b1f-468e-9508-29bfc35f0a9f"
+    }
+   ]
+  }
+ },
+ "options": {
+  "prompts_json": "Docs/Outputs-archive/h3-latent-anchor-spike-2026-12-08/prompts_t2v.json",
+  "no_reference": true,
+  "begins_only_clip0": false,
+  "drop_begins_all": false
+ },
+ "begins": {
+  "phrase": "The video begins as shown in <Picture 1>. ",
+  "counts": {
+   "with_trailing_space": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "sentence_only": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "expected_counts": null
+ },
+ "ready": [
+  {
+   "event": "ready",
+   "sampler": "euler",
+   "sage_available": true,
+   "spark_h3_available": true
+  }
+ ],
+ "result": {
+  "event": "done",
+  "seed_used": 831197871,
+  "sampler": "euler",
+  "num_inference_steps": 4,
+  "shift_video": 12.0,
+  "shift_audio": 3.0,
+  "peak_vram_mb": 8962,
+  "peak_vram_reserved_mb": 9298,
+  "rss_peak_gib": 22.33,
+  "commit_gib": 33.19,
+  "commit_peak_gib": 41.63,
+  "seconds": 2728.2,
+  "num_frames": 1348,
+  "frame_rate": 24,
+  "width": 896,
+  "height": 1152,
+  "size_bytes": 11567182,
+  "attention_used": "sage",
+  "block_swap_prefetch_used": "on",
+  "keep_resident_used": "on",
+  "vram16_mode_used": "on",
+  "images_used": 0,
+  "sol_vae_used": "on",
+  "spark_h3_used": "on",
+  "h3": {
+   "phases": {
+    "clips": [
+     {
+      "encode": {
+       "te": {
+        "num_layers_file": 50,
+        "num_layers_built": 50,
+        "int8_linears": 350,
+        "tensors_planned": 901,
+        "vision_tensors_in_file": 351,
+        "rope": {
+         "rope_type": "default",
+         "rope_theta": 5000000.0,
+         "mrope_section": [
+          24,
+          20,
+          20
+         ],
+         "mrope_interleaved": true,
+         "head_dim": 128,
+         "num_attention_heads": 64,
+         "num_key_value_heads": 8,
+         "num_hidden_layers": 50,
+         "attn_implementation": "nz_h3_blocked_math"
+        },
+        "extra_special_tokens": {
+         "ids": {
+          "<d>": 151669,
+          "</d>": 151670,
+          "<|cutoff|>": 151671,
+          "<|lyrics_start|>": 151672,
+          "<|lyrics_end|>": 151673,
+          "<|caption_start|>": 151674,
+          "<|caption_end|>": 151675
+         },
+         "added_here": false
+        },
+        "unbuffered_read": "on",
+        "te_prefetch": "on",
+        "seconds": 0.51
+       },
+       "rss_after_load_gib": 1.43,
+       "commit_after_load_gib": 2.62,
+       "rss_after_release_gib": 1.9,
+       "commit_after_release_gib": 3.38,
+       "te_read": {
+        "tokens": 300,
+        "vision_tokens": 0,
+        "vision_tokens_per_image": []
+       },
+       "te_combined": {
+        "items": 6,
+        "read_gib": 24.17,
+        "read_seconds": 4.63,
+        "layers_read": 50,
+        "prefetch_layers": 50,
+        "prefetch_wait_seconds": 2.04,
+        "prefetch_bg_read_seconds": 4.68,
+        "encode_seconds": 7.75,
+        "shared": [],
+        "not_shared": [
+         {
+          "clip": 0,
+          "reason": "no_vision_tokens"
+         },
+         {
+          "clip": 1,
+          "reason": "no_vision_tokens"
+         },
+         {
+          "clip": 2,
+          "reason": "no_vision_tokens"
+         },
+         {
+          "clip": 3,
+          "reason": "no_vision_tokens"
+         },
+         {
+          "clip": 4,
+          "reason": "no_vision_tokens"
+         },
+         {
+          "clip": 5,
+          "reason": "no_vision_tokens"
+         }
+        ]
+       },
+       "te_cache": {
+        "positive": "miss"
+       },
+       "conditioning_sha256": {
+        "positive": "2afaf1d2e8aa573761d78c5b20b96c7d1968242fbb0aba89acd40f20de487f81",
+        "tags": "1ba3f0cd46e5a90512e901ce94c0e58ddd0c5e8b2d5e1269abca28c7d975c2ef"
+       },
+       "text_tokens": 300,
+       "seconds": 22.27,
+       "rss_end_gib": 1.9,
+       "rss_process_peak_gib": 1.96,
+       "commit_end_gib": 3.38,
+       "commit_process_peak_gib": 4.69,
+       "peak_vram_mb": 1496,
+       "peak_vram_reserved_mb": 1510
+      },
+      "denoise": {
+       "dit": {
+        "quant_linears": 200,
+        "loaded_tensors": 732,
+        "loaded_gib": 19.53,
+        "read_seconds": 16.87
+       },
+       "dit_source": "file",
+       "rss_after_load_gib": 11.09,
+       "commit_after_load_gib": 26.98,
+       "rss_after_place_gib": 10.7,
+       "commit_after_place_gib": 29.63,
+       "sequence": {
+        "text": 300,
+        "cond": 0,
+        "audio": 810,
+        "video": 72576,
+        "total": 73686,
+        "latent_frames": 72,
+        "audio_latents": 405,
+        "grid": [
+         36,
+         28
+        ]
+       },
+       "m_per_step": [
+        1,
+        2,
+        2,
+        2
+       ],
+       "block_swap_prefetch_used": "on",
+       "vram16": {
+        "cap_fraction": 0.8663,
+        "cap_mib": 14193,
+        "blocks_on_gpu": 4,
+        "head_group": 8,
+        "row_chunk": 4096,
+        "qkv_quant_shared": true,
+        "text_modules": "cpu",
+        "num_alloc_retries": 0,
+        "num_ooms": 0,
+        "inactive_split_peak_mib": 1462
+       },
+       "dit_parked_tensors": 13,
+       "rss_after_release_gib": 21.02,
+       "commit_after_release_gib": 28.42,
+       "seconds": 449.71,
+       "rss_end_gib": 21.09,
+       "rss_process_peak_gib": 21.12,
+       "commit_end_gib": 28.52,
+       "commit_process_peak_gib": 36.57,
+       "peak_vram_mb": 5805,
+       "peak_vram_reserved_mb": 8786
+      }
+     },
+     {
+      "encode": {
+       "te_read": {
+        "tokens": 303,
+        "vision_tokens": 0,
+        "vision_tokens_per_image": []
+       },
+       "te_cache": {
+        "positive": "miss"
+       },
+       "conditioning_sha256": {
+        "positive": "927b6f0b8630ba73ebd942698bc4732ffdd088331c3fee36a6793b8f2035ae3a",
+        "tags": "871d109f8d8857b1c342dd9d0b75e5ee878f70cdd1d2a586adcd527bc17deec3"
+       },
+       "text_tokens": 303,
+       "seconds": 0.01,
+       "rss_end_gib": 21.15,
+       "rss_process_peak_gib": 21.15,
+       "commit_end_gib": 28.4,
+       "commit_process_peak_gib": 36.57,
+       "peak_vram_mb": 9,
+       "peak_vram_reserved_mb": 26
+      },
+      "denoise": {
+       "dit_source": "resident",
+       "rss_after_load_gib": 21.15,
+       "commit_after_load_gib": 28.4,
+       "rss_after_place_gib": 20.49,
+       "commit_after_place_gib": 31.02,
+       "sequence": {
+        "text": 303,
+        "cond": 0,
+        "audio": 810,
+        "video": 72576,
+        "total": 73689,
+        "latent_frames": 72,
+        "audio_latents": 405,
+        "grid": [
+         36,
+         28
+        ]
+       },
+       "m_per_step": [
+        3,
+        4,
+        4,
+        4
+       ],
+       "block_swap_prefetch_used": "on",
+       "mask": {
+        "audio": {
+         "rows": 810,
+         "min": 0.0,
+         "max": 1.0
+        },
+        "video": {
+         "rows": 72576,
+         "min": 0.0,
+         "max": 1.0,
+         "inject_clean": 1.0
+        }
+       },
+       "vram16": {
+        "cap_fraction": 0.8628,
+        "cap_mib": 14135,
+        "blocks_on_gpu": 4,
+        "head_group": 8,
+        "row_chunk": 4096,
+        "qkv_quant_shared": true,
+        "text_modules": "cpu",
+        "num_alloc_retries": 0,
+        "num_ooms": 0,
+        "inactive_split_peak_mib": 1554
+       },
+       "dit_parked_tensors": 13,
+       "rss_after_release_gib": 21.33,
+       "commit_after_release_gib": 28.77,
+       "seconds": 427.68,
+       "rss_end_gib": 21.31,
+       "rss_process_peak_gib": 21.33,
+       "commit_end_gib": 28.74,
+       "commit_process_peak_gib": 36.85,
+       "peak_vram_mb": 5860,
+       "peak_vram_reserved_mb": 8850
+      }
+     },
+     {
+      "encode": {
+       "te_read": {
+        "tokens": 302,
+        "vision_tokens": 0,
+        "vision_tokens_per_image": []
+       },
+       "te_cache": {
+        "positive": "miss"
+       },
+       "conditioning_sha256": {
+        "positive": "12edd046c667cda3bd196e322ab3eb3a74697f7f2011f522e32430fb6a0a2ed1",
+        "tags": "882d588327bd225f208fad16eb35123c137f7b97f2e5d725267b0fffb9743670"
+       },
+       "text_tokens": 302,
+       "seconds": 0.01,
+       "rss_end_gib": 21.36,
+       "rss_process_peak_gib": 21.38,
+       "commit_end_gib": 28.49,
+       "commit_process_peak_gib": 36.85,
+       "peak_vram_mb": 9,
+       "peak_vram_reserved_mb": 26
+      },
+      "denoise": {
+       "dit_source": "resident",
+       "rss_after_load_gib": 21.36,
+       "commit_after_load_gib": 28.49,
+       "rss_after_place_gib": 19.76,
+       "commit_after_place_gib": 30.29,
+       "sequence": {
+        "text": 302,
+        "cond": 0,
+        "audio": 810,
+        "video": 72576,
+        "total": 73688,
+        "latent_frames": 72,
+        "audio_latents": 405,
+        "grid": [
+         36,
+         28
+        ]
+       },
+       "m_per_step": [
+        3,
+        4,
+        4,
+        4
+       ],
+       "block_swap_prefetch_used": "on",
+       "mask": {
+        "audio": {
+         "rows": 810,
+         "min": 0.0,
+         "max": 1.0
+        },
+        "video": {
+         "rows": 72576,
+         "min": 0.0,
+         "max": 1.0,
+         "inject_clean": 1.0
+        }
+       },
+       "vram16": {
+        "cap_fraction": 0.8628,
+        "cap_mib": 14135,
+        "blocks_on_gpu": 4,
+        "head_group": 8,
+        "row_chunk": 4096,
+        "qkv_quant_shared": true,
+        "text_modules": "cpu",
+        "num_alloc_retries": 0,
+        "num_ooms": 0,
+        "inactive_split_peak_mib": 1554
+       },
+       "dit_parked_tensors": 13,
+       "rss_after_release_gib": 21.29,
+       "commit_after_release_gib": 28.84,
+       "seconds": 424.22,
+       "rss_end_gib": 21.26,
+       "rss_process_peak_gib": 21.38,
+       "commit_end_gib": 28.81,
+       "commit_process_peak_gib": 36.94,
+       "peak_vram_mb": 5860,
+       "peak_vram_reserved_mb": 8850
+      }
+     },
+     {
+      "encode": {
+       "te_read": {
+        "tokens": 304,
+        "vision_tokens": 0,
+        "vision_tokens_per_image": []
+       },
+       "te_cache": {
+        "positive": "miss"
+       },
+       "conditioning_sha256": {
+        "positive": "e844e6fac96e4e97f23bd881984dbf9eef63da4ba8c49bd6fa9cc159c0fed505",
+        "tags": "244987749dd65ba6165599c8f411cbd01e5126baabf80973a810fb9c3d9934c8"
+       },
+       "text_tokens": 304,
+       "seconds": 0.01,
+       "rss_end_gib": 21.36,
+       "rss_process_peak_gib": 21.38,
+       "commit_end_gib": 28.62,
+       "commit_process_peak_gib": 36.94,
+       "peak_vram_mb": 9,
+       "peak_vram_reserved_mb": 26
+      },
+      "denoise": {
+       "dit_source": "resident",
+       "rss_after_load_gib": 21.36,
+       "commit_after_load_gib": 28.62,
+       "rss_after_place_gib": 20.66,
+       "commit_after_place_gib": 31.3,
+       "sequence": {
+        "text": 304,
+        "cond": 0,
+        "audio": 810,
+        "video": 72576,
+        "total": 73690,
+        "latent_frames": 72,
+        "audio_latents": 405,
+        "grid": [
+         36,
+         28
+        ]
+       },
+       "m_per_step": [
+        3,
+        4,
+        4,
+        4
+       ],
+       "block_swap_prefetch_used": "on",
+       "mask": {
+        "audio": {
+         "rows": 810,
+         "min": 0.0,
+         "max": 1.0
+        },
+        "video": {
+         "rows": 72576,
+         "min": 0.0,
+         "max": 1.0,
+         "inject_clean": 1.0
+        }
+       },
+       "vram16": {
+        "cap_fraction": 0.8628,
+        "cap_mib": 14135,
+        "blocks_on_gpu": 4,
+        "head_group": 8,
+        "row_chunk": 4096,
+        "qkv_quant_shared": true,
+        "text_modules": "cpu",
+        "num_alloc_retries": 0,
+        "num_ooms": 0,
+        "inactive_split_peak_mib": 1554
+       },
+       "dit_parked_tensors": 13,
+       "rss_after_release_gib": 21.19,
+       "commit_after_release_gib": 28.88,
+       "seconds": 425.09,
+       "rss_end_gib": 21.17,
+       "rss_process_peak_gib": 21.38,
+       "commit_end_gib": 28.84,
+       "commit_process_peak_gib": 36.97,
+       "peak_vram_mb": 5860,
+       "peak_vram_reserved_mb": 8850
+      }
+     },
+     {
+      "encode": {
+       "te_read": {
+        "tokens": 302,
+        "vision_tokens": 0,
+        "vision_tokens_per_image": []
+       },
+       "te_cache": {
+        "positive": "miss"
+       },
+       "conditioning_sha256": {
+        "positive": "c83a839fd20f2491766b2e1361eab64aba376d42bf879b5dc26735ef44382216",
+        "tags": "882d588327bd225f208fad16eb35123c137f7b97f2e5d725267b0fffb9743670"
+       },
+       "text_tokens": 302,
+       "seconds": 0.01,
+       "rss_end_gib": 21.29,
+       "rss_process_peak_gib": 21.38,
+       "commit_end_gib": 28.69,
+       "commit_process_peak_gib": 36.97,
+       "peak_vram_mb": 9,
+       "peak_vram_reserved_mb": 26
+      },
+      "denoise": {
+       "dit_source": "resident",
+       "rss_after_load_gib": 21.29,
+       "commit_after_load_gib": 28.69,
+       "rss_after_place_gib": 20.56,
+       "commit_after_place_gib": 31.33,
+       "sequence": {
+        "text": 302,
+        "cond": 0,
+        "audio": 810,
+        "video": 72576,
+        "total": 73688,
+        "latent_frames": 72,
+        "audio_latents": 405,
+        "grid": [
+         36,
+         28
+        ]
+       },
+       "m_per_step": [
+        3,
+        4,
+        4,
+        4
+       ],
+       "block_swap_prefetch_used": "on",
+       "mask": {
+        "audio": {
+         "rows": 810,
+         "min": 0.0,
+         "max": 1.0
+        },
+        "video": {
+         "rows": 72576,
+         "min": 0.0,
+         "max": 1.0,
+         "inject_clean": 1.0
+        }
+       },
+       "vram16": {
+        "cap_fraction": 0.8628,
+        "cap_mib": 14135,
+        "blocks_on_gpu": 4,
+        "head_group": 8,
+        "row_chunk": 4096,
+        "qkv_quant_shared": true,
+        "text_modules": "cpu",
+        "num_alloc_retries": 0,
+        "num_ooms": 0,
+        "inactive_split_peak_mib": 1554
+       },
+       "dit_parked_tensors": 13,
+       "rss_after_release_gib": 21.22,
+       "commit_after_release_gib": 28.91,
+       "seconds": 423.12,
+       "rss_end_gib": 21.19,
+       "rss_process_peak_gib": 21.38,
+       "commit_end_gib": 28.88,
+       "commit_process_peak_gib": 37.0,
+       "peak_vram_mb": 5860,
+       "peak_vram_reserved_mb": 8850
+      }
+     },
+     {
+      "encode": {
+       "te_read": {
+        "tokens": 304,
+        "vision_tokens": 0,
+        "vision_tokens_per_image": []
+       },
+       "te_cache": {
+        "positive": "miss"
+       },
+       "conditioning_sha256": {
+        "positive": "70c135ad0dde7a8d8bdc31ecd2925573aced7232abb1557331f67dbe99001e40",
+        "tags": "244987749dd65ba6165599c8f411cbd01e5126baabf80973a810fb9c3d9934c8"
+       },
+       "text_tokens": 304,
+       "seconds": 0.01,
+       "rss_end_gib": 21.34,
+       "rss_process_peak_gib": 21.38,
+       "commit_end_gib": 28.72,
+       "commit_process_peak_gib": 37.0,
+       "peak_vram_mb": 9,
+       "peak_vram_reserved_mb": 26
+      },
+      "denoise": {
+       "dit_source": "resident",
+       "rss_after_load_gib": 21.34,
+       "commit_after_load_gib": 28.72,
+       "rss_after_place_gib": 20.59,
+       "commit_after_place_gib": 31.33,
+       "sequence": {
+        "text": 304,
+        "cond": 0,
+        "audio": 810,
+        "video": 72576,
+        "total": 73690,
+        "latent_frames": 72,
+        "audio_latents": 405,
+        "grid": [
+         36,
+         28
+        ]
+       },
+       "m_per_step": [
+        3,
+        4,
+        4,
+        4
+       ],
+       "block_swap_prefetch_used": "on",
+       "mask": {
+        "audio": {
+         "rows": 810,
+         "min": 0.0,
+         "max": 1.0
+        },
+        "video": {
+         "rows": 72576,
+         "min": 0.0,
+         "max": 1.0,
+         "inject_clean": 1.0
+        }
+       },
+       "vram16": {
+        "cap_fraction": 0.8628,
+        "cap_mib": 14135,
+        "blocks_on_gpu": 4,
+        "head_group": 8,
+        "row_chunk": 4096,
+        "qkv_quant_shared": true,
+        "text_modules": "cpu",
+        "num_alloc_retries": 0,
+        "num_ooms": 0,
+        "inactive_split_peak_mib": 1554
+       },
+       "dit_parked_tensors": 13,
+       "rss_after_release_gib": 21.22,
+       "commit_after_release_gib": 28.87,
+       "seconds": 424.35,
+       "rss_end_gib": 21.24,
+       "rss_process_peak_gib": 21.38,
+       "commit_end_gib": 28.9,
+       "commit_process_peak_gib": 37.0,
+       "peak_vram_mb": 5860,
+       "peak_vram_reserved_mb": 8850
+      }
+     }
+    ],
+    "decode": {
+     "vae_source": "sol",
+     "sol": {
+      "decoder": {
+       "file": "minimax_h3_sol_vae_int8_convrot.safetensors",
+       "int8_layers": 96,
+       "loaded_tensors": 393,
+       "loaded_mib": 1552.2,
+       "seconds": 2.32
+      },
+      "latent_tokens": 1600704,
+      "nonfinite_pixels": 0,
+      "seconds": 103.37
+     },
+     "audio_samples": 1797333,
+     "audio_samples_decoded": 1797600,
+     "frames": 1348,
+     "seconds": 130.04,
+     "rss_end_gib": 9.29,
+     "rss_process_peak_gib": 22.33,
+     "commit_end_gib": 33.19,
+     "commit_process_peak_gib": 41.63,
+     "peak_vram_mb": 8962,
+     "peak_vram_reserved_mb": 9298
+    }
+   },
+   "quant_backends": {
+    "eager": {
+     "available": true,
+     "disabled": true,
+     "int8_linear": true,
+     "w4a8_int8_linear": true,
+     "quantize_per_tensor_fp8": true
+    },
+    "hip": {
+     "available": false,
+     "disabled": false,
+     "int8_linear": false,
+     "w4a8_int8_linear": false,
+     "quantize_per_tensor_fp8": false
+    },
+    "cuda": {
+     "available": true,
+     "disabled": false,
+     "int8_linear": true,
+     "w4a8_int8_linear": true,
+     "quantize_per_tensor_fp8": true
+    },
+    "ascend": {
+     "available": false,
+     "disabled": false,
+     "int8_linear": false,
+     "w4a8_int8_linear": false,
+     "quantize_per_tensor_fp8": false
+    },
+    "triton": {
+     "available": true,
+     "disabled": true,
+     "int8_linear": true,
+     "w4a8_int8_linear": true,
+     "quantize_per_tensor_fp8": true
+    }
+   },
+   "sol_vae": {
+    "used": "on",
+    "decoder": {
+     "file": "minimax_h3_sol_vae_int8_convrot.safetensors",
+     "int8_layers": 96,
+     "loaded_tensors": 393,
+     "loaded_mib": 1552.2,
+     "seconds": 2.32
+    },
+    "latent_tokens": 1600704,
+    "nonfinite_pixels": 0,
+    "seconds": 103.37
+   },
+   "spark_h3": {
+    "used": "on",
+    "topk_ratio": 0.2,
+    "full_steps": 1,
+    "min_tokens": 12288,
+    "kitchen_version": "0.2.37+spark.h3.sm86.cu130.1",
+    "sparse_evaluations": 18,
+    "kernel_calls": 6300
+   }
+  },
+  "chain": {
+   "total_px": 1348,
+   "segment_seam_junctions": [
+    242,
+    463,
+    684,
+    905,
+    1126
+   ],
+   "tile_seam_junctions": [],
+   "all_junctions": [
+    241,
+    242,
+    243,
+    462,
+    463,
+    464,
+    683,
+    684,
+    685,
+    904,
+    905,
+    906,
+    1125,
+    1126,
+    1127
+   ],
+   "n_tiles": 0,
+   "overlap_frames": 22,
+   "overlap_strength": 1.0,
+   "clip_frames": [
+    243,
+    243,
+    243,
+    243,
+    243,
+    243
+   ],
+   "clip_latent_frames": [
+    72,
+    72,
+    72,
+    72,
+    72,
+    72
+   ],
+   "clip_audio_latents": [
+    405,
+    405,
+    405,
+    405,
+    405,
+    405
+   ],
+   "overlap_latents": 7,
+   "seam_start_frames": [
+    221,
+    442,
+    663,
+    884,
+    1105
+   ],
+   "seam_new_frames": [
+    243,
+    464,
+    685,
+    906,
+    1127
+   ],
+   "audio_overlap_latents": [
+    37,
+    36,
+    37,
+    37,
+    36
+   ],
+   "total_latent_frames": 397,
+   "total_audio_latents": 2247,
+   "audio_latents_expected": 2247,
+   "audio_latent_excess": 0,
+   "audio_place_error_latents": [
+    0.3333333333333333,
+    0.3333333333333333,
+    0.0,
+    0.3333333333333333,
+    0.3333333333333333
+   ],
+   "audio_head_shift_latents": [
+    -0.3333333333333333,
+    0.3333333333333333,
+    0.0,
+    -0.3333333333333333,
+    0.3333333333333333
+   ],
+   "audio_drift_flags": [
+    false,
+    true,
+    true,
+    false,
+    true,
+    true
+   ],
+   "seeds": [
+    831197871,
+    831197872,
+    831197873,
+    831197874,
+    831197875,
+    831197876
+   ],
+   "clips": [
+    {
+     "prompt_sha256": "d965bd1d8c6c1c5461f746f7f441e18d40a85ed5cda59140f54422592febff02",
+     "seconds": {
+      "encode": 22.27,
+      "denoise": 449.71
+     },
+     "latents_sha256": {
+      "video": "aa0c90cdc295c23f6e2fe2f1b0e822925ff1fbb7be875be2de8d67ed538491c9",
+      "audio": "0347f4edb418edf08461649c831416e5943bf61a051381510b4eea5c559112df"
+     },
+     "head_equals_prev_tail": null,
+     "spark_h3": {
+      "used": "on",
+      "topk_ratio": 0.2,
+      "full_steps": 1,
+      "min_tokens": 12288,
+      "kitchen_version": "0.2.37+spark.h3.sm86.cu130.1",
+      "steps": 4,
+      "sequence_tokens": 73686,
+      "video_tokens": 72576,
+      "grid": [
+       72,
+       36,
+       28
+      ],
+      "sparse_evaluations": 3,
+      "kernel_calls": 1050,
+      "backend": "comfy-kitchen-spark-global"
+     }
+    },
+    {
+     "prompt_sha256": "70f88a95e36c795245d7942e87de42a6b9a7faa7e589c64d39b54da9481152c3",
+     "seconds": {
+      "encode": 0.01,
+      "denoise": 427.68
+     },
+     "latents_sha256": {
+      "video": "171c3caee5020ad2b247e4c25e79b35bbf41a4848b766e6e2a1cfc75e972967d",
+      "audio": "03e47af05c249c771b67ddc5ffba3af73b40904b40fce2d1fbddb7dcba93ae09"
+     },
+     "head_equals_prev_tail": true,
+     "spark_h3": {
+      "used": "on",
+      "topk_ratio": 0.2,
+      "full_steps": 1,
+      "min_tokens": 12288,
+      "kitchen_version": "0.2.37+spark.h3.sm86.cu130.1",
+      "steps": 4,
+      "sequence_tokens": 73689,
+      "video_tokens": 72576,
+      "grid": [
+       72,
+       36,
+       28
+      ],
+      "sparse_evaluations": 3,
+      "kernel_calls": 1050,
+      "backend": "comfy-kitchen-spark-global"
+     }
+    },
+    {
+     "prompt_sha256": "26108e02514f9e6a5c862f97a33da64bde4f02c77fc6ba4be8c60a9374cf6747",
+     "seconds": {
+      "encode": 0.01,
+      "denoise": 424.22
+     },
+     "latents_sha256": {
+      "video": "ec52b1dc05e26ca82bf2c96848d54766c82c33e9ee48d477ef645877e8207d89",
+      "audio": "00d6b8c88562d793059d7fbec01cd04b5deb875ffb0acaebd498f47268f664fd"
+     },
+     "head_equals_prev_tail": true,
+     "spark_h3": {
+      "used": "on",
+      "topk_ratio": 0.2,
+      "full_steps": 1,
+      "min_tokens": 12288,
+      "kitchen_version": "0.2.37+spark.h3.sm86.cu130.1",
+      "steps": 4,
+      "sequence_tokens": 73688,
+      "video_tokens": 72576,
+      "grid": [
+       72,
+       36,
+       28
+      ],
+      "sparse_evaluations": 3,
+      "kernel_calls": 1050,
+      "backend": "comfy-kitchen-spark-global"
+     }
+    },
+    {
+     "prompt_sha256": "5411dad483880e7e0ebdf6ef15b1c8e4ee30ff7318dee915745e794038796f8b",
+     "seconds": {
+      "encode": 0.01,
+      "denoise": 425.09
+     },
+     "latents_sha256": {
+      "video": "a9f653b66cdd20bb88a8f9689538cd21bc82733ccd9ab7021e33c900f48bbd51",
+      "audio": "e46a81e1521f31825d193a189892d08c779e22de5cf570cd1818860a243c03eb"
+     },
+     "head_equals_prev_tail": true,
+     "spark_h3": {
+      "used": "on",
+      "topk_ratio": 0.2,
+      "full_steps": 1,
+      "min_tokens": 12288,
+      "kitchen_version": "0.2.37+spark.h3.sm86.cu130.1",
+      "steps": 4,
+      "sequence_tokens": 73690,
+      "video_tokens": 72576,
+      "grid": [
+       72,
+       36,
+       28
+      ],
+      "sparse_evaluations": 3,
+      "kernel_calls": 1050,
+      "backend": "comfy-kitchen-spark-global"
+     }
+    },
+    {
+     "prompt_sha256": "9a35210447646d8c84def6077685c9462c9d552e9a9ceddf18c9b894ad862ef9",
+     "seconds": {
+      "encode": 0.01,
+      "denoise": 423.12
+     },
+     "latents_sha256": {
+      "video": "3bbdc6ed13746eadcde373be28d28b8e4a387cac41ca4e2dda37f3cc22db5f0c",
+      "audio": "9cabfd16260b1790437b8251a969bdaf9fa6069b297f9d1185004f3323f431d3"
+     },
+     "head_equals_prev_tail": true,
+     "spark_h3": {
+      "used": "on",
+      "topk_ratio": 0.2,
+      "full_steps": 1,
+      "min_tokens": 12288,
+      "kitchen_version": "0.2.37+spark.h3.sm86.cu130.1",
+      "steps": 4,
+      "sequence_tokens": 73688,
+      "video_tokens": 72576,
+      "grid": [
+       72,
+       36,
+       28
+      ],
+      "sparse_evaluations": 3,
+      "kernel_calls": 1050,
+      "backend": "comfy-kitchen-spark-global"
+     }
+    },
+    {
+     "prompt_sha256": "1293456f969c8744b9af2866be68bc9efd83afdc80352562e484164ba0707305",
+     "seconds": {
+      "encode": 0.01,
+      "denoise": 424.35
+     },
+     "latents_sha256": {
+      "video": "d29a948e3b271685ba27fb868deb1b2bb695c415160031f01369d3f4468d6359",
+      "audio": "91cee54b7f15cb6b3af6419e8a0201734bd6e1c4f077a16fa007c68b9a747810"
+     },
+     "head_equals_prev_tail": true,
+     "spark_h3": {
+      "used": "on",
+      "topk_ratio": 0.2,
+      "full_steps": 1,
+      "min_tokens": 12288,
+      "kitchen_version": "0.2.37+spark.h3.sm86.cu130.1",
+      "steps": 4,
+      "sequence_tokens": 73690,
+      "video_tokens": 72576,
+      "grid": [
+       72,
+       36,
+       28
+      ],
+      "sparse_evaluations": 3,
+      "kernel_calls": 1050,
+      "backend": "comfy-kitchen-spark-global"
+     }
+    }
+   ],
+   "h3": {
+    "overlap_frames": 22,
+    "inject_clean": 1.0,
+    "decode": "once"
+   }
+  }
+ },
+ "sha_vs_baseline": {
+  "rows": [
+   {
+    "clip": 0,
+    "prompt": "not applicable (overridden)",
+    "conditioning_positive": "not applicable (overridden)",
+    "conditioning_tags": "not applicable (overridden)",
+    "latents_video": "not applicable (overridden)",
+    "latents_audio": "not applicable (overridden)",
+    "run": {
+     "conditioning": {
+      "positive": "2afaf1d2e8aa573761d78c5b20b96c7d1968242fbb0aba89acd40f20de487f81",
+      "tags": "1ba3f0cd46e5a90512e901ce94c0e58ddd0c5e8b2d5e1269abca28c7d975c2ef"
+     },
+     "latents": {
+      "video": "aa0c90cdc295c23f6e2fe2f1b0e822925ff1fbb7be875be2de8d67ed538491c9",
+      "audio": "0347f4edb418edf08461649c831416e5943bf61a051381510b4eea5c559112df"
+     }
+    }
+   },
+   {
+    "clip": 1,
+    "prompt": "not applicable (overridden)",
+    "conditioning_positive": "not applicable (overridden)",
+    "conditioning_tags": "not applicable (overridden)",
+    "latents_video": "not applicable (overridden)",
+    "latents_audio": "not applicable (overridden)",
+    "run": {
+     "conditioning": {
+      "positive": "927b6f0b8630ba73ebd942698bc4732ffdd088331c3fee36a6793b8f2035ae3a",
+      "tags": "871d109f8d8857b1c342dd9d0b75e5ee878f70cdd1d2a586adcd527bc17deec3"
+     },
+     "latents": {
+      "video": "171c3caee5020ad2b247e4c25e79b35bbf41a4848b766e6e2a1cfc75e972967d",
+      "audio": "03e47af05c249c771b67ddc5ffba3af73b40904b40fce2d1fbddb7dcba93ae09"
+     }
+    }
+   },
+   {
+    "clip": 2,
+    "prompt": "not applicable (overridden)",
+    "conditioning_positive": "not applicable (overridden)",
+    "conditioning_tags": "not applicable (overridden)",
+    "latents_video": "not applicable (overridden)",
+    "latents_audio": "not applicable (overridden)",
+    "run": {
+     "conditioning": {
+      "positive": "12edd046c667cda3bd196e322ab3eb3a74697f7f2011f522e32430fb6a0a2ed1",
+      "tags": "882d588327bd225f208fad16eb35123c137f7b97f2e5d725267b0fffb9743670"
+     },
+     "latents": {
+      "video": "ec52b1dc05e26ca82bf2c96848d54766c82c33e9ee48d477ef645877e8207d89",
+      "audio": "00d6b8c88562d793059d7fbec01cd04b5deb875ffb0acaebd498f47268f664fd"
+     }
+    }
+   },
+   {
+    "clip": 3,
+    "prompt": "not applicable (overridden)",
+    "conditioning_positive": "not applicable (overridden)",
+    "conditioning_tags": "not applicable (overridden)",
+    "latents_video": "not applicable (overridden)",
+    "latents_audio": "not applicable (overridden)",
+    "run": {
+     "conditioning": {
+      "positive": "e844e6fac96e4e97f23bd881984dbf9eef63da4ba8c49bd6fa9cc159c0fed505",
+      "tags": "244987749dd65ba6165599c8f411cbd01e5126baabf80973a810fb9c3d9934c8"
+     },
+     "latents": {
+      "video": "a9f653b66cdd20bb88a8f9689538cd21bc82733ccd9ab7021e33c900f48bbd51",
+      "audio": "e46a81e1521f31825d193a189892d08c779e22de5cf570cd1818860a243c03eb"
+     }
+    }
+   },
+   {
+    "clip": 4,
+    "prompt": "not applicable (overridden)",
+    "conditioning_positive": "not applicable (overridden)",
+    "conditioning_tags": "not applicable (overridden)",
+    "latents_video": "not applicable (overridden)",
+    "latents_audio": "not applicable (overridden)",
+    "run": {
+     "conditioning": {
+      "positive": "c83a839fd20f2491766b2e1361eab64aba376d42bf879b5dc26735ef44382216",
+      "tags": "882d588327bd225f208fad16eb35123c137f7b97f2e5d725267b0fffb9743670"
+     },
+     "latents": {
+      "video": "3bbdc6ed13746eadcde373be28d28b8e4a387cac41ca4e2dda37f3cc22db5f0c",
+      "audio": "9cabfd16260b1790437b8251a969bdaf9fa6069b297f9d1185004f3323f431d3"
+     }
+    }
+   },
+   {
+    "clip": 5,
+    "prompt": "not applicable (overridden)",
+    "conditioning_positive": "not applicable (overridden)",
+    "conditioning_tags": "not applicable (overridden)",
+    "latents_video": "not applicable (overridden)",
+    "latents_audio": "not applicable (overridden)",
+    "run": {
+     "conditioning": {
+      "positive": "70c135ad0dde7a8d8bdc31ecd2925573aced7232abb1557331f67dbe99001e40",
+      "tags": "244987749dd65ba6165599c8f411cbd01e5126baabf80973a810fb9c3d9934c8"
+     },
+     "latents": {
+      "video": "d29a948e3b271685ba27fb868deb1b2bb695c415160031f01369d3f4468d6359",
+      "audio": "91cee54b7f15cb6b3af6419e8a0201734bd6e1c4f077a16fa007c68b9a747810"
+     }
+    }
+   }
+  ],
+  "first_mismatch": {
+   "prompt": null,
+   "conditioning_positive": "not applicable (overridden)",
+   "conditioning_tags": "not applicable (overridden)",
+   "latents_video": "not applicable (overridden)",
+   "latents_audio": "not applicable (overridden)"
+  },
+  "all_match": null,
+  "overridden": [
+   "width",
+   "height",
+   "prompts",
+   "no_reference"
+  ],
+  "compared": "prompt_sha256 only",
+  "prompt_not_applicable_clips": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5
+  ]
+ },
+ "prompt_sha_vs_sent": [
+  {
+   "clip": 0,
+   "match": true
+  },
+  {
+   "clip": 1,
+   "match": true
+  },
+  {
+   "clip": 2,
+   "match": true
+  },
+  {
+   "clip": 3,
+   "match": true
+  },
+  {
+   "clip": 4,
+   "match": true
+  },
+  {
+   "clip": 5,
+   "match": true
+  }
+ ],
+ "anchor_calls": 6,
+ "seconds": 2733.5,
+ "finished_at": "2026-12-09T13:52:02+0900"
+}

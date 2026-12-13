@@ -308,9 +308,18 @@ H3_CONSTRAINTS = {
     "source_audio": {"strength": {"min": 0.0, "max": 1.0, "step": 0.05, "default": 0.5}},
     # The chain's fixed overlap (台帳 §1-106, 裁定 84-3). H3 only: LTX has no key.
     # ``source_audio``: a chain clip's own A2V Strength (台帳 §1-120).
+    # ``latent_anchor``: the colour-creep correction's rule (台帳 §1-308).
     "chain": {
         "overlap_frames": 22,
         "source_audio": {"strength": {"min": 0.0, "max": 1.0, "step": 0.05, "default": 0.5}},
+        "latent_anchor": {
+            "strength": {"min": 0.0, "max": 1.0, "step": 0.1, "default": 1.0},
+            "cap_contrast_pct": {"min": 0, "max": 100, "step": 1, "default": 20},
+            "cap_color_pct": {"min": 0, "max": 200, "step": 1, "default": 100},
+            "ramp_end_frame": {"min": 23, "default": 70, "max_margin": 22},
+            "anchor_window": {"step": 17, "min_frames": 51, "fixed_below": 56},
+            "formula_version": 1,
+        },
     },
     "prompt_token_limit": None,
     "reference": {
@@ -335,10 +344,12 @@ H3_CONSTRAINTS = {
         "audio_strength": {"min": 0.0, "max": 1.0, "step": 0.05, "default": 0.5},
         "blend_dilation_stage1": {"min": 0, "max": 15, "step": 1, "default": 1},
     },
-    # pi-H3's sampling values per choice. H3 only: LTX has no key.
+    # pi-H3's sampling values per choice (v1.0, then v1.5). H3 only: LTX has no key.
     "pi_h3": {
         "4steps": {"num_inference_steps": 4, "shift_video": 12.0, "shift_audio": 3.0},
         "2steps": {"num_inference_steps": 2, "shift_video": 12.0, "shift_audio": 3.0},
+        "v15_4steps": {"num_inference_steps": 4, "shift_video": 12.0, "shift_audio": 3.0},
+        "v15_2steps": {"num_inference_steps": 2, "shift_video": 12.0, "shift_audio": 3.0},
     },
 }
 LTX_CONSTRAINTS = {

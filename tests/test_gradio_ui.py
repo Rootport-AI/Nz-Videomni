@@ -1586,13 +1586,18 @@ def _pi_h3_parts(demo):
     return radios[0], warning, caption
 
 
-def test_pi_h3_radio_default_hidden_and_wired_into_generate_only():
+def test_fast_vae_radio_six_choices_hidden_and_wired_into_generate_and_model_refresh():
     demo = _demo()
     en = LABELS["en"]
     radio, warning, caption = _pi_h3_parts(demo)
-    # "Fast VAE": pi-H3's two choices and Sol-H3-VAE in one radio.
+    # "Fast VAE": Sol-H3-VAE and pi-H3 v1.0 / v1.5 (two choices each) in one
+    # radio, in the WebUI's order and labels (裁定 118 ⑦). Built with all six;
+    # the model refresh drops the versions that are not installed.
     assert radio.label == en["accel_lbl_pi_h3"] == "Fast VAE"
-    assert radio.choices == [("Off", "off"), ("pi-H3_4s", "4steps"), ("pi-H3_2s", "2steps"), ("Sol", "sol")]
+    assert radio.choices == [("Off", "off"), ("Sol", "sol"),
+                             ("pi-H3(v1) 4s", "4steps"), ("pi-H3(v1) 2s", "2steps"),
+                             ("pi-H3(v1.5) 4s", "v15_4steps"),
+                             ("pi-H3(v1.5) 2s", "v15_2steps")]
     assert radio.value == "off"
     assert radio.visible is False
     assert radio.info == en["accel_info_pi_h3"]
@@ -1601,10 +1606,25 @@ def test_pi_h3_radio_default_hidden_and_wired_into_generate_only():
     names = sorted(getattr(d.fn, "__name__", "")
                    for d in demo.fns.values() if radio in getattr(d, "inputs", []))
     # The single Generate flow's dispatch (no chain_dispatch, no batch), plus
-    # the two pure UI wirings that lock the sliders.
-    assert names == ["dispatch", "on_gen_scope_change", "on_pi_h3_change"]
+    # the two pure UI wirings that lock the sliders, plus the three model
+    # refresh wirings (the Refresh button; the page load and the post-Load
+    # re-pull through the quiet variant), which need the current value to
+    # put it back to "off" when its version is filtered out.
+    assert names == ["dispatch", "on_gen_scope_change", "on_pi_h3_change",
+                     "refresh_model_dropdowns", "refresh_model_dropdowns_quiet",
+                     "refresh_model_dropdowns_quiet"]
     dispatch_dep = next(d for d in demo.fns.values()
                         if getattr(d.fn, "__name__", "") == "dispatch")
+    # Each of the three refresh wirings takes exactly (lang_state, radio), in
+    # that order: the handler's (lang, fast_vae) positionals.
+    lang_state = list(dispatch_dep.inputs)[16]   # dispatch()'s lang_v
+    assert isinstance(lang_state, gr.State)
+    refresh_deps = [d for d in demo.fns.values()
+                    if getattr(d.fn, "__name__", "") in ("refresh_model_dropdowns",
+                                                         "refresh_model_dropdowns_quiet")]
+    assert len(refresh_deps) == 3
+    for d in refresh_deps:
+        assert [c._id for c in d.inputs] == [lang_state._id, radio._id], d.fn.__name__
     vram16 = next(c for c in demo.blocks.values()
                   if isinstance(c, gr.Checkbox) and c.label == en["accel_lbl_vram16"])
     inputs = list(dispatch_dep.inputs)
@@ -1668,9 +1688,11 @@ def test_fast_vae_radio_is_split_into_pi_h3_and_sol_vae_by_dispatch(monkeypatch)
     ]
     tail = [False, 20, 2,  # Spark-H3 toggle, ratio %, steps
             False, 11.0, 2.5, 0.25, "nag", 1.0, "sdpa", False, False, False, "default", False, False]
-    for value in ("off", "4steps", "2steps", "sol", None):
+    for value in ("off", "4steps", "2steps", "v15_4steps", "v15_2steps", "sol", None):
         list(dep.fn(*base, value, *tail))
-    assert seen == [("off", False), ("4steps", False), ("2steps", False), ("off", True), ("off", False)]
+    assert seen == [("off", False), ("4steps", False), ("2steps", False),
+                    ("v15_4steps", False), ("v15_2steps", False),
+                    ("off", True), ("off", False)]
 
 
 def test_pi_h3_texts_switch_language_with_the_owners_wording():
@@ -1687,6 +1709,15 @@ def test_pi_h3_texts_switch_language_with_the_owners_wording():
         "Generation is faster, but video quality is reduced.")
     assert LABELS["ja"]["cap_pi_h3_lock"] == "Settings の pi-H3 が有効のため固定"
     assert LABELS["en"]["cap_pi_h3_lock"] == "Fixed because pi-H3 is enabled in Settings"
+    # The radio's info says that versions not installed are left out, and
+    # where to add them (裁定 118 ⑦), in both languages.
+    idx = next(i for i, (_c, k, a) in enumerate(registry)
+               if k == "accel_info_pi_h3" and a == "info")
+    assert updates[idx]["info"] == LABELS["ja"]["accel_info_pi_h3"]
+    assert "未導入の版は表示されません。install-MiniMaxH3-pi-H3.bat で追加できます。" in (
+        LABELS["ja"]["accel_info_pi_h3"])
+    assert ("Versions that are not installed are not listed. "
+            "Add them with install-MiniMaxH3-pi-H3.bat.") in LABELS["en"]["accel_info_pi_h3"]
 
 
 # --------------------------------------------------------------------------- #

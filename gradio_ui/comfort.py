@@ -1,6 +1,8 @@
 """Stage-2 window dropdown for the Clip Chain tab: the window names,
 the chain comfort budget that applies to the current engine + acceleration
-settings, and the option labels built from it.
+settings, and the option labels built from it. Also the ``GET /status``
+readers the model refresh shares (:func:`status_availability`,
+:func:`pi_h3_availability`).
 
 Every rule here is a port of the WebUI, so the two GUIs show the same label for
 the same inputs (tests/test_gradio_stage2_window.py pins the numbers):
@@ -220,6 +222,20 @@ def status_availability(status_json: dict | None) -> tuple[bool | None, bool | N
     prefetch = accel.get("block_swap_prefetch_available")
     return (sage if isinstance(sage, bool) else None,
             prefetch if isinstance(prefetch, bool) else None)
+
+
+def pi_h3_availability(status_json: dict | None) -> dict[str, bool] | None:
+    """``{choice: installed}`` from a ``GET /status`` body's top-level
+    ``pi_h3.available`` block (MiniMax H3 pi-H3, 裁定 118 ④). ``None`` when the
+    body or the block is missing or not a dict (an older server, a failed
+    fetch) = unknown; an entry that is not a bool is left out (unknown for
+    that choice)."""
+    block = status_json.get("pi_h3") if isinstance(status_json, dict) else None
+    available = block.get("available") if isinstance(block, dict) else None
+    if not isinstance(available, dict):
+        return None
+    return {choice: value for choice, value in available.items()
+            if isinstance(choice, str) and isinstance(value, bool)}
 
 
 def stage2_window_choices_for(lang, config, engine_state, attention_backend,

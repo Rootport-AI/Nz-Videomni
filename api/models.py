@@ -37,6 +37,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from chain_math import ceil64
 from config import LimitsConfig, MAX_CONDITIONING_IMAGES
+from h3_chain_math import LATENT_ANCHOR_MAX_CAP_COLOR_PCT, LATENT_ANCHOR_MAX_CAP_CONTRAST_PCT
 from services.engines.ltx.request_rules import (
     FRAME_RATE_MAX,
     FRAME_RATE_MIN,
@@ -744,23 +745,32 @@ class GenerateRequest(BaseModel):
     # pi_h3: MiniMax H3 の高速化 pi-H3（少ないステップで仕上がるように蒸留した
     # 差分を本体の重みに当て、動画VAE の復号器を使わずに隠れ状態から画素を出す
     # DWD〔Decoding Without a Decoder〕で復号する）。"4steps" / "2steps" は
-    # ステップ数の選択で、既定は "off"（今日の生成と一切変わらない）。
+    # pi-H3 v1.0、"v15_4steps" / "v15_2steps" は v1.5 の、ステップ数の選択で
+    # （v1.0 と v1.5 は共存し、ジョブごとに選ぶ。Docs/MINIMAX_H3_DESIGN.md
+    # 裁定 118）、既定は "off"（今日の生成と一切変わらない）。
     # 【重要】pi-H3 は**生成結果が変わる**（別の重みと別の復号器で作るため）。
     # 有効のときのステップ数と shift は選択で決まる: 省略された
     # num_inference_steps / shift_video / shift_audio は選択の値で埋まり
     # （値の正本は GET /models の constraints.pi_h3）、違う値を明示すると 422
-    # で断る。重みのファイルは記述子の assets（models/MiniMaxH3/VAE/pi-H3/）で、
+    # で断る。重みのファイルは記述子の assets.pi_h3_<選択>_path
+    # （models/MiniMaxH3/VAE/pi-H3/。取得は install-MiniMaxH3-pi-H3.bat）で、
     # 無いとき・読み込み中の本体の重みと名前や形が合わないときも受付で断る
     # （services/engines/h3/adapter.py の preflight_request）。標準の動画VAE への
-    # 格下げはしない。既定と違うときだけワーカーへ送る加算的コントラクトで、
-    # 実際に効いたかどうかは metadata.json の pi_h3_used で確認できる
+    # 格下げはしない。既定と違うときだけワーカーへ送る加算的コントラクトで
+    # （v1.5 のときだけ選択の鍵 choice も足す）、
+    # 実際に効いたかどうかは metadata.json の pi_h3_used（選択の文字列）で確認できる
     # （pi-H3 のジョブだけに入る。off のジョブには無い）。
     # 【エンジン差】H3 専用の機能で、LTX 2.3／2.5 は "off" 以外を 422
     # FEATURE_UNSUPPORTED で断る（各アダプタの REJECT_TABLE）。
     # 連結スキーマにも同じ形で置く（GenerateChainRequest の同名フィールド）。
-    # GET /status には載せない
-    # （vae_mode と同じ規律——重みの有無は「環境の能力」とは性質が違う）。
-    pi_h3: Literal["off", "4steps", "2steps"] = "off"
+    # 選択ごとに導入されているか（ファイルがあり、大きさが下限
+    # h3_pih3_format.PI_H3_MIN_BYTES 以上か）は、GET /status の最上位の
+    # pi_h3.available に載せる（acceleration には入れない——重みの有無は
+    # 「環境の能力」とは性質が違う。Docs/MINIMAX_H3_DESIGN.md 裁定 118 ④）。
+    # これは表示の目安で、受付の 422（ファイルが無ければ MODEL_FILE_MISSING、
+    # 途中まで・本体と合わないファイルはヘッダーの照合の 422
+    # MODEL_INCOMPATIBLE）が正本である。
+    pi_h3: Literal["off", "4steps", "2steps", "v15_4steps", "v15_2steps"] = "off"
 
     # sol_vae: MiniMax H3 の高速化 Sol-H3-VAE（動画VAE の復号器を 24 層に
     # 蒸留した軽量版で復号する）。既定の false は今日の生成と一切変わらない
@@ -778,7 +788,7 @@ class GenerateRequest(BaseModel):
     # true のジョブだけに入る（"on"＝Sol で復号した）。
     # 【エンジン差】H3 専用の機能で、LTX 2.3／2.5 は true を 422
     # FEATURE_UNSUPPORTED で断る（各アダプタの REJECT_TABLE）。
-    # 連結スキーマにも同じ形で置く。GET /status には載せない（pi_h3 と同じ規律）。
+    # 連結スキーマにも同じ形で置く。GET /status には載せない（vae_mode と同じ規律）。
     sol_vae: bool = False
 
     # spark_h3: MiniMax H3 の高速化 Spark-H3（本体の注意の計算を間引く疎な注意。
@@ -1272,6 +1282,48 @@ class RetakeSpec(BaseModel):
     audio_strength: float | None = Field(None, ge=0.0, le=1.0)
 
 
+class LatentAnchorSpec(BaseModel):
+    """Latent anchor — MiniMax H3's chain colour-creep correction (台帳 §1-308).
+
+    From clip 2 on (``clips[1:]``), each clip's newly generated latents are
+    pulled, per channel, toward the mean and standard deviation of clip 1's
+    anchor window; the corrected latents are both the output and what the next
+    clip takes over. The correction starts at strength 0 at the seam and ramps
+    up to full strength at ``ramp_end_frame``.
+
+    The whole object present = on; ``GenerateChainRequest.latent_anchor`` None
+    (the API default) = off, and then nothing changes: no worker payload key, the
+    chain as before. Every field is optional: None = the server default, and the
+    family's chain validation (MiniMax H3's ``validate_chain``) writes the
+    resolved value back, so ``metadata.request`` records what was used
+    (``h3_chain_math.resolve_latent_anchor_defaults``).
+
+    Frame fields are 1-based pixel frames, inclusive; the engine converts them
+    to latents. ``strength`` 0..1 (default 1.0); ``ramp_end_frame`` the frame,
+    counted from a clip's first frame, where the strength reaches its maximum
+    (23 = no ramp; default ``max(23, min(70, F - 22))``, F = the shortest clip
+    from ``clips[1]`` on); ``anchor_start_frame`` / ``anchor_end_frame`` clip
+    1's window the statistics come from (default the whole clip);
+    ``cap_contrast_pct`` 0..100 (default 20) and ``cap_color_pct`` 0..200
+    (default 100) bound how far the contrast / saturation and the brightness /
+    hue may be corrected.
+
+    Only the static bounds are checked here. The clip-dependent ranges (the
+    ramp's ``[23, max(23, F - 22)]``; the window's 17-frame grid, its least 51
+    frames, ``[1, F1]`` alone when clip 1 is under 56 frames) and the conflicts
+    (a retake, an input video, pi-H3, a single clip) are the family's
+    (``h3_chain_math.latent_anchor_violation``, 422 VALIDATION_ERROR). Both LTX
+    families refuse the field (422 FEATURE_UNSUPPORTED).
+    """
+
+    strength: float | None = Field(None, ge=0.0, le=1.0)
+    ramp_end_frame: int | None = Field(None, ge=1)
+    anchor_start_frame: int | None = Field(None, ge=1)
+    anchor_end_frame: int | None = Field(None, ge=1)
+    cap_contrast_pct: int | None = Field(None, ge=0, le=LATENT_ANCHOR_MAX_CAP_CONTRAST_PCT)
+    cap_color_pct: int | None = Field(None, ge=0, le=LATENT_ANCHOR_MAX_CAP_COLOR_PCT)
+
+
 class EndSourceSpec(BaseModel):
     """End source — the chain ENDS with an uploaded video / still image.
 
@@ -1569,7 +1621,7 @@ class GenerateChainRequest(BaseModel):
     # 有無と本体の重みとの照合も単発と同じく受付で行う。LTX 2.3／2.5 は "off"
     # 以外を 422 FEATURE_UNSUPPORTED で断る（各アダプタの CHAIN_REJECT_TABLE）。
     # 実際に効いたかどうかは metadata.json の pi_h3_used（pi-H3 のジョブだけ）。
-    pi_h3: Literal["off", "4steps", "2steps"] = "off"
+    pi_h3: Literal["off", "4steps", "2steps", "v15_4steps", "v15_2steps"] = "off"
     # sol_vae: 詳細は GenerateRequest の同名フィールドを参照（MiniMax H3 の
     # 高速化 Sol-H3-VAE。既定 false は今日の連結と一切変わらない）。連結・V2V・
     # Retake の 1 回の復号に効く（大きさはつないだあとの潜在で数える）。
@@ -1653,6 +1705,14 @@ class GenerateChainRequest(BaseModel):
     # payload — the adapters' payload tests pin the default chain key set).
     # See :class:`EndSourceSpec`.
     end_source: EndSourceSpec | None = None
+
+    # Latent anchor — MiniMax H3's colour-creep correction (optional, 台帳
+    # §1-308; the API default is off). A request omitting this field sends no
+    # "latent_anchor" key in the worker payload — the adapters' payload tests
+    # pin the default chain key set. Its None fields are written back by H3's
+    # validate_chain; both LTX families refuse it (CHAIN_REJECT_TABLE). See
+    # :class:`LatentAnchorSpec`.
+    latent_anchor: LatentAnchorSpec | None = None
 
     # Style/character IC-LoRA (optional). Same ``LoraSpec`` type/validation as
     # ``GenerateRequest.loras``; the strengths apply uniformly to EVERY clip and
@@ -2080,7 +2140,9 @@ class GenerateChainRequest(BaseModel):
         from. A clip's own ``source_audio`` (:class:`ChainClipSourceAudioSpec`)
         is not copied either, for the same reason (the stored record keeps
         ``None``; the chain request holds every clip's).
-        ``end_source`` follows that same precedent for the same reasons.
+        ``end_source`` follows that same precedent for the same reasons, and so
+        does ``latent_anchor`` (MiniMax H3's chain-only correction: a single
+        generate has no later clips to correct).
 
         ``references`` is transcribed from clip ``index``, so the per-clip
         record names what that clip sent. The stored record is built for clip

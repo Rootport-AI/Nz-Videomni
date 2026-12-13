@@ -14,16 +14,24 @@ Pinned here, none of it needing a GPU or a real pi-H3 file:
    ``h3_pih3_format.model_problems`` finds fault with is ``MODEL_INCOMPATIBLE``,
    compared against the selected transformer;
 4. the payload carries ``pi_h3 = {steps, path}`` (path not in the load
-   payload), the ``done`` echo becomes ``outcome.pi_h3_used``;
+   payload), plus ``choice`` for a v1.5 choice only (a v1.0 payload is
+   unchanged; Docs/MINIMAX_H3_DESIGN.md 裁定 118 ③), the ``done`` echo becomes
+   ``outcome.pi_h3_used``;
 5. the mock job runs to the end with ``pi_h3_used`` and ``h3.pi_h3``;
 6. LTX 2.3 / 2.5 refuse it with the H3-only sentence and publish it;
-7. the shipped descriptor: the two assets are downloads' files, under a map, and
-   the video / audio VAE scans do not list them;
+7. the shipped descriptor: the four assets (v1.0 and v1.5) are files some
+   manifest downloads (the opt-in 41 / 42 descriptors, not 40), under a map,
+   and the video / audio VAE scans do not list them;
 8. (段 2) the chain — Chained, V2V, Retake — by the same rules: the field, its
    copy into the stored per-clip request, the steps / shifts (an unsent chain
    step count is the choice's, not LTX's schema 8), the acceptance check, the
    payloads (off = today's goldens), the mock run and its record, the LTX
-   chains' refusal; and the single path's Inpainting / Outpainting with pi-H3.
+   chains' refusal; and the single path's Inpainting / Outpainting with pi-H3;
+9. GET /status's top-level ``pi_h3.available`` block (Docs/MINIMAX_H3_DESIGN.md
+   裁定 118 ④): the four choices in the table's order, each true only for a
+   file the H3 descriptor declares that meets the size floor, judged per
+   request, whatever base model is active, false without a registry / an
+   asset, and never inside ``acceleration``.
 """
 
 from __future__ import annotations
@@ -73,6 +81,12 @@ PI_FILES = {
     "4steps": f"{PI_DIR}/pi_h3_4step_dwd_adapter_int8_convrot.safetensors",
     "2steps": f"{PI_DIR}/pi_h3_2step_dwd_adapter_int8_convrot.safetensors",
 }
+#: pi-H3 v1.5's two files (the H3 descriptor declares them as assets and
+#: 42-minimaxh3-pih3-v15.json downloads them).
+PI_V15_FILES = {
+    "v15_4steps": f"{PI_DIR}/pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors",
+    "v15_2steps": f"{PI_DIR}/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors",
+}
 
 
 # --------------------------------------------------------------------------- #
@@ -80,18 +94,45 @@ PI_FILES = {
 # --------------------------------------------------------------------------- #
 
 
-def test_the_field_defaults_to_off_and_takes_the_two_choices():
+def test_the_field_defaults_to_off_and_takes_the_choices():
     assert GenerateRequest.model_fields["pi_h3"].default == "off"
-    for choice in ("off", "4steps", "2steps"):
+    for choice in ("off", "4steps", "2steps", "v15_4steps", "v15_2steps"):
         assert _request(pi_h3=choice).pi_h3 == choice
-    with pytest.raises(ValueError):
-        _request(pi_h3="3steps")
+    for bad in ("3steps", "v15_3steps", "v10_4steps"):
+        with pytest.raises(ValueError):
+            _request(pi_h3=bad)
 
 
 def test_the_choices_agree_with_the_engine_module():
     assert set(h3.PI_H3_ASSETS) == set(h3_pih3_format.PI_H3_CHOICES)
     literal = set(GenerateRequest.model_fields["pi_h3"].annotation.__args__)
     assert literal == {"off"} | set(h3_pih3_format.PI_H3_CHOICES)
+    # The asset keys are made from the table (裁定 118 ②), in its order.
+    assert h3.PI_H3_ASSETS == {
+        "4steps": "pi_h3_4steps_path",
+        "2steps": "pi_h3_2steps_path",
+        "v15_4steps": "pi_h3_v15_4steps_path",
+        "v15_2steps": "pi_h3_v15_2steps_path",
+    }
+    assert list(h3.PI_H3_ASSETS) == list(h3_pih3_format.PI_H3_CHOICES)
+
+
+def test_the_installed_test_is_a_file_of_the_installers_size_floor(tmp_path, monkeypatch):
+    """``h3_pih3_format.file_installed``: a file there of at least ``PI_H3_MIN_BYTES``
+    (a partly downloaded file is not installed). The floor is lowered here so
+    the test writes no 2 GB file; the real floor is pinned against the
+    installer descriptors below."""
+    monkeypatch.setattr(h3_pih3_format, "PI_H3_MIN_BYTES", 8)
+    full, short = tmp_path / "full.safetensors", tmp_path / "short.safetensors"
+    full.write_bytes(b"x" * 8)
+    short.write_bytes(b"x" * 7)
+    assert h3_pih3_format.file_installed(full) is True
+    assert h3_pih3_format.file_installed(str(full)) is True
+    assert h3_pih3_format.file_installed(short) is False
+    assert h3_pih3_format.file_installed(tmp_path / "missing.safetensors") is False
+    assert h3_pih3_format.file_installed(tmp_path) is False   # a folder
+    assert h3_pih3_format.file_installed("") is False
+    assert h3_pih3_format.file_installed(None) is False
 
 
 def test_h3_honours_it_and_does_not_publish_it():
@@ -110,8 +151,9 @@ def test_constraints_publish_each_choice_from_the_engine_module():
         }
         for choice, steps in h3_pih3_format.PI_H3_CHOICES.items()
     }
-    assert published["4steps"]["num_inference_steps"] == 4
-    assert published["2steps"]["num_inference_steps"] == 2
+    assert list(published) == ["4steps", "2steps", "v15_4steps", "v15_2steps"]
+    assert [published[c]["num_inference_steps"] for c in published] == [4, 2, 4, 2]
+    assert all((v["shift_video"], v["shift_audio"]) == (12.0, 3.0) for v in published.values())
     assert "pi_h3" not in engines.request_constraints("ltx")
     assert "pi_h3" not in engines.request_constraints("ltx25")
 
@@ -127,7 +169,7 @@ def test_off_keeps_the_plain_defaults(overrides):
     assert (req.num_inference_steps, req.shift_video, req.shift_audio) == (20, 12.0, 3.0)
 
 
-@pytest.mark.parametrize("choice, steps", [("4steps", 4), ("2steps", 2)])
+@pytest.mark.parametrize("choice, steps", [("4steps", 4), ("2steps", 2), ("v15_4steps", 4), ("v15_2steps", 2)])
 def test_a_choice_fills_the_omitted_values(choice, steps):
     req = _validated(pi_h3=choice)
     assert (req.num_inference_steps, req.shift_video, req.shift_audio) == (steps, 12.0, 3.0)
@@ -165,6 +207,16 @@ def test_an_explicit_other_value_is_422_stating_the_fact(overrides, message):
     assert err.detail == [{"loc": ["body"], "msg": f"Value error, {message}", "type": "value_error"}]
 
 
+def test_a_v15_choice_states_its_own_name_in_the_422():
+    with pytest.raises(APIError) as ei:
+        _validated(pi_h3="v15_2steps", num_inference_steps=4)
+    err = ei.value
+    assert err.code == "VALIDATION_ERROR" and err.status_code == 422
+    assert err.detail[0]["msg"] == (
+        'Value error, num_inference_steps=4 differs from the value pi_h3="v15_2steps" uses (num_inference_steps=2)'
+    )
+
+
 def test_the_choice_is_written_before_the_defaults():
     # A 2-step job that sends only shift_video: the steps come from the choice,
     # not from the family default 20.
@@ -196,6 +248,19 @@ def test_preflight_missing_file_is_model_file_missing(tmp_path):
     assert str(tmp_path) not in err.detail  # no local folder in the sentence
 
 
+def test_preflight_missing_v15_file_is_model_file_missing(tmp_path):
+    missing = tmp_path / "pi-H3" / "pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors"
+    asked: list[str] = []
+    with pytest.raises(APIError) as ei:
+        h3.preflight_request(
+            _request(pi_h3="v15_4steps"), assets=lambda key: (asked.append(key), missing)[1], transformer=_never
+        )
+    err = ei.value
+    assert err.code == "MODEL_FILE_MISSING" and err.status_code == 422
+    assert err.detail == "pi-H3 のファイルがありません（pi-H3/pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors）。"
+    assert asked == ["pi_h3_v15_4steps_path"]
+
+
 def test_preflight_undeclared_asset_is_model_file_missing():
     def assets(key):
         raise KeyError(key)
@@ -219,7 +284,7 @@ def test_preflight_asks_each_choice_for_its_own_asset(tmp_path, monkeypatch):
             assets=lambda key: (asked.append(key), files[key])[1],
             transformer=lambda: tmp_path / "dit.safetensors",
         )
-    assert asked == ["pi_h3_4steps_path", "pi_h3_2steps_path"]
+    assert asked == ["pi_h3_4steps_path", "pi_h3_2steps_path", "pi_h3_v15_4steps_path", "pi_h3_v15_2steps_path"]
 
 
 def test_preflight_compares_against_the_selected_transformer(tmp_path, monkeypatch):
@@ -295,15 +360,26 @@ def test_off_payload_is_todays_golden(tmp_path, overrides):
     assert outcome.pi_h3_used is None
 
 
-@pytest.mark.parametrize("choice, steps", [("4steps", 4), ("2steps", 2)])
-def test_pi_h3_payload_carries_steps_and_path(tmp_path, choice, steps):
+@pytest.mark.parametrize(
+    "choice, steps, inner",
+    [
+        # v1.0: today's {steps, path}, nothing more (the worker reads no choice as v1.0's)
+        ("4steps", 4, {}),
+        ("2steps", 2, {}),
+        # v1.5: the choice too (裁定 118 ③)
+        ("v15_4steps", 4, {"choice": "v15_4steps"}),
+        ("v15_2steps", 2, {"choice": "v15_2steps"}),
+    ],
+)
+def test_pi_h3_payload_carries_steps_and_path(tmp_path, choice, steps, inner):
     files = {key: str(tmp_path / f"{key}.safetensors") for key in h3.PI_H3_ASSETS.values()}
     captured: list[dict] = []
     be = _capturing_backend(captured, {**DONE_EVENT, "num_inference_steps": steps, "pi_h3_used": choice})
     be._require_asset = lambda key: files[key]  # type: ignore[attr-defined]
     outcome = be.generate(_validated(pi_h3=choice, keep_resident=True), tmp_path / "job", seed=42)
     (payload,) = captured
-    assert payload["pi_h3"] == {"steps": steps, "path": files[h3.PI_H3_ASSETS[choice]]}
+    assert payload["pi_h3"] == {"steps": steps, "path": files[h3.PI_H3_ASSETS[choice]], **inner}
+    assert list(payload["pi_h3"]) == ["steps", "path", *inner]
     assert (payload["num_inference_steps"], payload["shift_video"], payload["shift_audio"]) == (steps, 12.0, 3.0)
     keys = list(payload)
     assert keys[-3:] == ["pi_h3", "output_path", "keep_resident"]
@@ -345,14 +421,14 @@ def test_the_load_payload_has_no_pi_h3_path(tmp_path):
 @pytest.fixture()
 def pih3_client(tmp_path, monkeypatch):
     """``three_family_client``'s LTX 2.3 + MiniMax H3, with the H3 descriptor
-    declaring the two pi-H3 assets and both files present (tiny safetensors;
-    the transformer match is stubbed per test where it must pass)."""
+    declaring the four pi-H3 assets (v1.0 and v1.5) and all files present
+    (tiny safetensors; the transformer match is stubbed per test where it
+    must pass)."""
     ltx = base_model_descriptor()
     h3d = h3_base_model_descriptor()
     h3d["assets"] = {
         **h3d["assets"],
-        "pi_h3_4steps_path": PI_FILES["4steps"],
-        "pi_h3_2steps_path": PI_FILES["2steps"],
+        **{h3.PI_H3_ASSETS[choice]: rel for choice, rel in {**PI_FILES, **PI_V15_FILES}.items()},
     }
     fragment = build_model_layout(tmp_path, [ltx, h3d])
     models_dir = tmp_path / "models"
@@ -361,7 +437,7 @@ def pih3_client(tmp_path, monkeypatch):
         **{"general.architecture": "ltxv", "model_version": "2.3.0"},
     )
     write_h3_model_files(models_dir, h3d, monkeypatch)
-    for rel in PI_FILES.values():
+    for rel in (*PI_FILES.values(), *PI_V15_FILES.values()):
         (models_dir / rel).parent.mkdir(parents=True, exist_ok=True)
         _write(models_dir / rel, {"x": ("F32", (1,))})
     cfg = {
@@ -385,7 +461,7 @@ def _job_count(client) -> int:
     return len(client.get("/api/v1/jobs").json())
 
 
-@pytest.mark.parametrize("choice, steps", [("4steps", 4), ("2steps", 2)])
+@pytest.mark.parametrize("choice, steps", [("4steps", 4), ("2steps", 2), ("v15_4steps", 4), ("v15_2steps", 2)])
 def test_mock_pi_h3_job_runs_and_records(pih3_client, monkeypatch, choice, steps):
     seen: list[tuple] = []
     monkeypatch.setattr(
@@ -405,7 +481,7 @@ def test_mock_pi_h3_job_runs_and_records(pih3_client, monkeypatch, choice, steps
     ) == (steps, 12.0, 3.0)
     # compared once, against the selected (default) transformer
     ((pi, dit),) = seen
-    assert pi.name == Path(PI_FILES[choice]).name and pi.parent.name == "pi-H3"
+    assert pi.name == Path({**PI_FILES, **PI_V15_FILES}[choice]).name and pi.parent.name == "pi-H3"
     assert dit.name == "minimax_h3_dit.safetensors"
 
 
@@ -431,6 +507,23 @@ def test_http_missing_file_is_422_and_no_job(pih3_client):
     assert error["code"] == "MODEL_FILE_MISSING"
     assert error["detail"] == "pi-H3 のファイルがありません（pi-H3/pi_h3_2step_dwd_adapter_int8_convrot.safetensors）。"
     assert _job_count(pih3_client) == before
+
+
+def test_http_missing_v15_file_is_422_and_v10_still_runs(pih3_client, monkeypatch):
+    """Only v1.0 installed: a v1.5 job is 422 MODEL_FILE_MISSING naming the v1.5
+    file; the v1.0 job of the same step count still runs."""
+    _stub_match(monkeypatch)
+    _activate(pih3_client, "MiniMaxH3")
+    (pih3_client.models_dir / PI_V15_FILES["v15_4steps"]).unlink()
+    before = _job_count(pih3_client)
+    r = pih3_client.post("/api/v1/generate", json={**BODY, "pi_h3": "v15_4steps"})
+    assert r.status_code == 422, r.text
+    error = r.json()["error"]
+    assert error["code"] == "MODEL_FILE_MISSING"
+    assert error["detail"] == "pi-H3 のファイルがありません（pi-H3/pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors）。"
+    assert _job_count(pih3_client) == before
+    r = pih3_client.post("/api/v1/generate", json={**BODY, "pi_h3": "4steps"})
+    assert r.status_code == 202, r.text
 
 
 def test_http_header_mismatch_is_422_and_no_job(pih3_client):
@@ -475,12 +568,134 @@ def test_the_vae_scans_do_not_list_the_pi_h3_files(pih3_client):
 
 
 # --------------------------------------------------------------------------- #
+# GET /status: the top-level pi_h3.available block (裁定 118 ④)
+# --------------------------------------------------------------------------- #
+
+ALL_PI_FILES = {**PI_FILES, **PI_V15_FILES}
+#: A size floor the test's stand-in files can meet (the real one is pinned
+#: against the installer descriptors below, so no 2 GB file is written).
+SMALL_FLOOR = 64
+
+
+def _all(value: bool) -> dict[str, bool]:
+    return {choice: value for choice in h3_pih3_format.PI_H3_CHOICES}
+
+
+def _available(client) -> dict[str, bool]:
+    """``pi_h3.available`` of a fresh GET /status (and never inside ``acceleration``)."""
+    status = client.get("/api/v1/status").json()
+    assert "pi_h3" not in status["acceleration"]
+    return status["pi_h3"]["available"]
+
+
+def _installed_at_small_floor(client, monkeypatch) -> None:
+    """Lower the floor and give every pi-H3 file exactly that size."""
+    monkeypatch.setattr(h3_pih3_format, "PI_H3_MIN_BYTES", SMALL_FLOOR)
+    for rel in ALL_PI_FILES.values():
+        (client.models_dir / rel).write_bytes(b"x" * SMALL_FLOOR)
+
+
+def test_status_block_has_the_four_choices_in_the_tables_order(pih3_client):
+    block = pih3_client.get("/api/v1/status").json()["pi_h3"]
+    assert list(block) == ["available"]
+    assert list(block["available"]) == list(h3_pih3_format.PI_H3_CHOICES)
+    assert list(block["available"]) == ["4steps", "2steps", "v15_4steps", "v15_2steps"]
+    assert all(type(value) is bool for value in block["available"].values())
+
+
+def test_status_files_below_the_real_floor_are_not_installed(pih3_client):
+    """The fixture's files are tiny stand-ins, far below ``PI_H3_MIN_BYTES``."""
+    assert h3_pih3_format.PI_H3_MIN_BYTES == 2_100_000_000
+    assert _available(pih3_client) == _all(False)
+
+
+def test_status_a_file_at_the_floor_counts_and_one_byte_short_does_not(pih3_client, monkeypatch):
+    _installed_at_small_floor(pih3_client, monkeypatch)
+    assert _available(pih3_client) == _all(True)
+    (pih3_client.models_dir / PI_V15_FILES["v15_2steps"]).write_bytes(b"x" * (SMALL_FLOOR - 1))
+    assert _available(pih3_client) == {**_all(True), "v15_2steps": False}
+
+
+def test_status_is_judged_per_request(pih3_client, monkeypatch):
+    """A file removed, then installed, while the server runs: the next /status follows."""
+    _installed_at_small_floor(pih3_client, monkeypatch)
+    v15_4 = pih3_client.models_dir / PI_V15_FILES["v15_4steps"]
+    v15_4.unlink()
+    assert _available(pih3_client) == {**_all(True), "v15_4steps": False}
+    v15_4.write_bytes(b"x" * SMALL_FLOOR)
+    assert _available(pih3_client) == _all(True)
+
+
+def test_status_does_not_depend_on_the_active_base_model(pih3_client, monkeypatch):
+    _installed_at_small_floor(pih3_client, monkeypatch)
+    (pih3_client.models_dir / PI_FILES["2steps"]).unlink()
+    expected = {**_all(True), "2steps": False}
+    pm = pih3_client.app_context.pipeline_manager
+    assert pm.active_engine_family == "ltx"  # the fixture starts on LTX 2.3
+    assert _available(pih3_client) == expected
+    _activate(pih3_client, "MiniMaxH3")
+    assert pm.active_engine_family == "h3" and pm.loaded
+    assert _available(pih3_client) == expected
+    assert pih3_client.post("/api/v1/pipeline/unload").status_code == 200
+    assert _available(pih3_client) == expected
+
+
+def test_status_an_asset_the_descriptor_does_not_declare_is_false(pih3_client, monkeypatch):
+    _installed_at_small_floor(pih3_client, monkeypatch)
+    descriptor = pih3_client.app_context.model_registry.base_models["MiniMaxH3"]
+    monkeypatch.delitem(descriptor.assets, h3.PI_H3_ASSETS["v15_2steps"])
+    assert _available(pih3_client) == {**_all(True), "v15_2steps": False}
+
+
+@pytest.mark.parametrize(
+    "error",
+    [ValueError("embedded null byte"), RuntimeError("Symlink loop")],
+    ids=["ValueError", "RuntimeError"],
+)
+def test_status_an_asset_path_that_fails_to_resolve_is_false_not_a_500(pih3_client, monkeypatch, error):
+    """``asset_path`` -> ``Path.resolve`` can raise more than ``KeyError`` (a NUL in
+    the path, a symlink loop): that choice is false and /status stays 200."""
+    _installed_at_small_floor(pih3_client, monkeypatch)
+    registry = pih3_client.app_context.pipeline_manager.model_registry
+    real_asset_path = registry.asset_path
+    broken = {h3.PI_H3_ASSETS["4steps"], h3.PI_H3_ASSETS["v15_4steps"]}
+
+    def asset_path(key, *, base_model=None):
+        if key in broken:
+            raise error
+        return real_asset_path(key, base_model=base_model)
+
+    monkeypatch.setattr(registry, "asset_path", asset_path)
+    r = pih3_client.get("/api/v1/status")
+    assert r.status_code == 200, r.text
+    assert r.json()["pi_h3"]["available"] == {**_all(True), "4steps": False, "v15_4steps": False}
+
+
+def test_status_without_a_model_registry_is_all_false(pih3_client, monkeypatch):
+    _installed_at_small_floor(pih3_client, monkeypatch)
+    assert _available(pih3_client) == _all(True)
+    monkeypatch.setattr(pih3_client.app_context.pipeline_manager, "model_registry", None)
+    assert _available(pih3_client) == _all(False)
+
+
+def test_status_an_h3_descriptor_without_the_assets_is_all_false(three_family_client, monkeypatch):
+    """``three_family_client``'s H3 descriptor declares no pi-H3 asset: files at
+    the usual place do not count (only the descriptor's assets are looked at)."""
+    monkeypatch.setattr(h3_pih3_format, "PI_H3_MIN_BYTES", SMALL_FLOOR)
+    models_dir = three_family_client.app_context.config.models_dir
+    for rel in ALL_PI_FILES.values():
+        (models_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+        (models_dir / rel).write_bytes(b"x" * SMALL_FLOOR)
+    assert _available(three_family_client) == _all(False)
+
+
+# --------------------------------------------------------------------------- #
 # LTX refuses it
 # --------------------------------------------------------------------------- #
 
 
 @pytest.mark.parametrize("adapter", [ltx23, ltx25], ids=["ltx23", "ltx25"])
-@pytest.mark.parametrize("choice", ["4steps", "2steps"])
+@pytest.mark.parametrize("choice", ["4steps", "2steps", "v15_4steps", "v15_2steps"])
 def test_ltx_refuses_with_the_h3_only_sentence(adapter, choice):
     with pytest.raises(APIError) as ei:
         adapter.reject_unsupported(GenerateRequest(prompt=PROMPT, pi_h3=choice))
@@ -507,40 +722,87 @@ def test_ltx_refuses_over_http(three_family_client, base_model):
 # --------------------------------------------------------------------------- #
 
 
-def _shipped_manifest() -> dict:
-    path = AppConfig().manifest_dir / "40-minimaxh3.json"
-    return json.loads(path.read_text(encoding="utf-8-sig"))
+def _shipped_manifests() -> dict[str, dict]:
+    """Every shipped manifest (scripts/manifests/*.json), by file name."""
+    return {
+        path.name: json.loads(path.read_text(encoding="utf-8-sig"))
+        for path in sorted(AppConfig().manifest_dir.glob("*.json"))
+    }
 
 
-def test_shipped_descriptor_declares_the_two_files_as_assets():
+#: The two opt-in pi-H3 descriptors install-MiniMaxH3-pi-H3.bat picks from:
+#: file name -> (id, the files it downloads, their ``files[].key``).
+PI_DESCRIPTORS = {
+    "41-minimaxh3-pih3-v10.json": ("MiniMaxH3-pi-H3-v1.0", PI_FILES, {"pi_h3_4steps", "pi_h3_2steps"}),
+    "42-minimaxh3-pih3-v15.json": ("MiniMaxH3-pi-H3-v1.5", PI_V15_FILES, {"pi_h3_v15_4steps", "pi_h3_v15_2steps"}),
+}
+
+
+def test_shipped_descriptor_declares_the_four_files_as_assets():
     descriptor = load_base_models(AppConfig().manifest_dir)["MiniMaxH3"]
-    assert {key: descriptor.assets[key] for key in h3.PI_H3_ASSETS.values()} == {
+    pi_assets = {key: value for key, value in descriptor.assets.items() if key.startswith("pi_h3_")}
+    assert pi_assets == {
         "pi_h3_4steps_path": PI_FILES["4steps"],
         "pi_h3_2steps_path": PI_FILES["2steps"],
+        "pi_h3_v15_4steps_path": PI_V15_FILES["v15_4steps"],
+        "pi_h3_v15_2steps_path": PI_V15_FILES["v15_2steps"],
     }
-    assert not set(h3.PI_H3_ASSETS.values()) & set(h3.REQUIRED_ASSETS)
+    # Every asset key the adapter reads is one the descriptor declares, and
+    # none of them is required (a missing pi-H3 file never blocks a load).
+    assert set(h3.PI_H3_ASSETS.values()) <= set(pi_assets)
+    assert not set(pi_assets) & set(h3.REQUIRED_ASSETS)
 
 
 def test_shipped_assets_are_download_files_under_a_map():
-    """The installer's drift checks (scripts/install_ltx.ps1): every asset is a
-    ``downloads[].files[].path``, and every file path lies under a ``map[].to``
-    of its own download."""
-    manifest = _shipped_manifest()
-    file_paths = {fl["path"] for dl in manifest["downloads"] for fl in dl["files"]}
-    for key, value in manifest["assets"].items():
+    """The installer's drift checks (scripts/install_ltx.ps1): every asset of the
+    H3 descriptor is a ``downloads[].files[].path`` of SOME manifest (the assets
+    rule is cross-manifest: pi-H3's files are fetched by the opt-in 41 / 42
+    descriptors, not by 40), and every file path lies under a ``map[].to`` of
+    its own download."""
+    manifests = _shipped_manifests()
+    h3_manifest = manifests["40-minimaxh3.json"]
+    file_paths = {
+        fl["path"] for manifest in manifests.values() for dl in manifest.get("downloads", []) for fl in dl["files"]
+    }
+    for key, value in h3_manifest["assets"].items():
         assert value in file_paths, key
-    for dl in manifest["downloads"]:
-        tos = [m["to"] for m in dl["map"]]
-        for fl in dl["files"]:
-            assert any(fl["path"] == to or fl["path"].startswith(to + "/") for to in tos), fl["path"]
-    (pi,) = [dl for dl in manifest["downloads"] if dl["repo"] == "Lakonik/pi-H3"]
-    assert sorted(pi["include"]) == sorted(Path(p).name for p in PI_FILES.values())
-    assert not any("*" in pattern for pattern in pi["include"])  # one file per line
-    for fl in pi["files"]:
-        assert fl["min"] < 2_192_176_240
-    # every downloaded name is claimed by a map entry (top-level files)
-    froms = {m["from"] for m in pi["map"]}
-    assert set(pi["include"]) == froms
+    for manifest in manifests.values():
+        for dl in manifest.get("downloads", []):
+            tos = [m["to"] for m in dl["map"]]
+            for fl in dl["files"]:
+                assert any(fl["path"] == to or fl["path"].startswith(to + "/") for to in tos), fl["path"]
+    # install-MiniMaxH3.bat no longer fetches pi-H3.
+    assert not [dl for dl in h3_manifest["downloads"] if dl["repo"] == "Lakonik/pi-H3"]
+    for name, (ident, files, keys) in PI_DESCRIPTORS.items():
+        manifest = manifests[name]
+        assert manifest["id"] == ident
+        # opt-in, not a base model: the app's loader skips it (schema 1, no
+        # engine_family) and the installer's migrate loop needs the empty array.
+        assert manifest["schema"] == 1
+        assert "engine_family" not in manifest
+        assert manifest["opt_in"] is True
+        assert manifest["migrate"] == []
+        (pi,) = manifest["downloads"]
+        assert pi["repo"] == "Lakonik/pi-H3"
+        assert sorted(pi["include"]) == sorted(Path(p).name for p in files.values())
+        assert not any("*" in pattern for pattern in pi["include"])  # one file per line
+        assert sorted(fl["path"] for fl in pi["files"]) == sorted(files.values())
+        assert {fl["key"] for fl in pi["files"]} == keys
+        for fl in pi["files"]:
+            assert fl["min"] < 2_192_176_240
+        # every downloaded name is claimed by a map entry (top-level files)
+        froms = {m["from"] for m in pi["map"]}
+        assert set(pi["include"]) == froms
+        assert {m["to"] for m in pi["map"]} == set(files.values())
+
+
+def test_the_installed_floor_is_the_installer_descriptors_min():
+    """``h3_pih3_format.PI_H3_MIN_BYTES`` (what counts as installed) is the
+    ``min`` of each of the four files the 41 / 42 descriptors download."""
+    manifests = _shipped_manifests()
+    mins = [fl["min"] for name in PI_DESCRIPTORS for dl in manifests[name]["downloads"] for fl in dl["files"]]
+    assert len(mins) == 4
+    assert set(mins) == {h3_pih3_format.PI_H3_MIN_BYTES} == {2_100_000_000}
 
 
 # =========================================================================== #
@@ -581,7 +843,7 @@ def test_the_chain_field_defaults_to_off_and_is_honoured_on_h3():
     h3.reject_chain(_chain(pi_h3="4steps"))  # no raise
 
 
-@pytest.mark.parametrize("choice", ["off", "4steps", "2steps"])
+@pytest.mark.parametrize("choice", ["off", "4steps", "2steps", "v15_4steps", "v15_2steps"])
 def test_to_clip_request_keeps_the_choice(choice):
     chain = _validated_chain(pi_h3=choice)
     clip = chain.to_clip_request(0)
@@ -600,7 +862,7 @@ def test_off_chain_keeps_the_plain_defaults(overrides):
     assert (chain.num_inference_steps, chain.shift_video, chain.shift_audio) == (20, 12.0, 3.0)
 
 
-@pytest.mark.parametrize("choice, steps", [("4steps", 4), ("2steps", 2)])
+@pytest.mark.parametrize("choice, steps", [("4steps", 4), ("2steps", 2), ("v15_4steps", 4), ("v15_2steps", 2)])
 @pytest.mark.parametrize(
     "shape",
     [
@@ -706,8 +968,12 @@ def test_off_chain_payloads_are_todays_goldens(tmp_path, overrides):
     assert list(captured[-1]) == GOLDEN_CHAIN_KEYS_H3_RETAKE
 
 
-@pytest.mark.parametrize("choice, steps", [("4steps", 4), ("2steps", 2)])
-def test_pi_h3_chain_payload_carries_steps_and_path(tmp_path, choice, steps):
+@pytest.mark.parametrize(
+    "choice, steps, inner",
+    [("4steps", 4, {}), ("2steps", 2, {}), ("v15_4steps", 4, {"choice": "v15_4steps"}),
+     ("v15_2steps", 2, {"choice": "v15_2steps"})],
+)
+def test_pi_h3_chain_payload_carries_steps_and_path(tmp_path, choice, steps, inner):
     captured: list[dict] = []
     be, files = _pi_backend(captured, {**CHAIN_DONE_EVENT, "pi_h3_used": choice}, tmp_path)
     outcome = be.generate_chain(
@@ -715,7 +981,7 @@ def test_pi_h3_chain_payload_carries_steps_and_path(tmp_path, choice, steps):
         tmp_path / "job", seed=42,
     )
     (payload,) = captured
-    assert payload["pi_h3"] == {"steps": steps, "path": files[h3.PI_H3_ASSETS[choice]]}
+    assert payload["pi_h3"] == {"steps": steps, "path": files[h3.PI_H3_ASSETS[choice]], **inner}
     assert (payload["num_inference_steps"], payload["shift_video"], payload["shift_audio"]) == (steps, 12.0, 3.0)
     assert list(payload) == GOLDEN_CHAIN_KEYS_H3 + ["nag", "pi_h3", "keep_resident"]
     assert outcome.pi_h3_used == choice
@@ -761,7 +1027,7 @@ def test_the_chain_relays_the_engine_pi_h3_record(tmp_path):
 
 
 @pytest.mark.parametrize("adapter", [ltx23, ltx25], ids=["ltx23", "ltx25"])
-@pytest.mark.parametrize("choice", ["4steps", "2steps"])
+@pytest.mark.parametrize("choice", ["4steps", "2steps", "v15_4steps", "v15_2steps"])
 def test_ltx_chains_refuse_with_the_h3_only_sentence(adapter, choice):
     with pytest.raises(APIError) as ei:
         adapter.reject_chain(_chain(pi_h3=choice))
@@ -805,7 +1071,7 @@ def _chain_completed(client, body: dict) -> str:
     return job_id
 
 
-@pytest.mark.parametrize("choice, steps", [("4steps", 4), ("2steps", 2)])
+@pytest.mark.parametrize("choice, steps", [("4steps", 4), ("2steps", 2), ("v15_4steps", 4), ("v15_2steps", 2)])
 def test_mock_pi_h3_chain_runs_and_records(pih3_client, monkeypatch, choice, steps):
     seen = _stub_match(monkeypatch)
     _activate(pih3_client, "MiniMaxH3")
@@ -823,7 +1089,7 @@ def test_mock_pi_h3_chain_runs_and_records(pih3_client, monkeypatch, choice, ste
     stored = pih3_client.app_context.job_store.get(job_id).request
     assert (stored.pi_h3, stored.num_inference_steps) == (choice, steps)
     ((pi, dit),) = seen
-    assert pi.name == Path(PI_FILES[choice]).name and dit.name == "minimax_h3_dit.safetensors"
+    assert pi.name == Path({**PI_FILES, **PI_V15_FILES}[choice]).name and dit.name == "minimax_h3_dit.safetensors"
 
 
 @pytest.mark.parametrize("overrides", [{}, {"pi_h3": "off"}], ids=["omitted", "off"])

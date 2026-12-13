@@ -5,8 +5,9 @@ Runs in ``.venv-engine-h3`` through the engine-venv runner, without a GPU::
     CUDA_VISIBLE_DEVICES=-1 .venv-engine-h3/Scripts/python.exe scripts/run_h3_pytest.py tests/test_h3_pih3_engine.py
 
 What is pinned:
-  * the sigma lists against the closed form (2 / 4 steps, video / audio), other counts refused;
-  * ``h3_pih3_format`` on the real pi-H3 files and base weights (skipped when absent)
+  * the sigma lists against the closed form (2 / 4 steps, video / audio; v1.0 and v1.5), v1.0's
+    bit for bit against the values before v1.5 (裁定 118 ②), other counts refused;
+  * ``h3_pih3_format`` on the real pi-H3 files (v1.0 and v1.5) and base weights (skipped when absent)
     and on small synthetic headers (the facts it reports);
   * ``pi_h3.apply_adapter`` on a small 50-block DiT whose blocks 46-49 are int8, float, fp8 or
     w4a8, and a block mixing layer kinds running off and in VRAM 16GB mode;
@@ -16,8 +17,9 @@ What is pinned:
     here only), the chunks with the 4-block margin against one pass, the per-block uint8
     writes, the frame counts, and a head read from a synthetic file;
   * ``H3DiT.forward``'s capture box (off and VRAM 16GB mode);
-  * the pipeline: the resident DiT's tag, an off job touching none of the new code, the records;
-  * the worker's ``pi_h3`` key.
+  * the pipeline: the resident DiT's tag (the version included), an off job touching none of the
+    new code, the records, the choice's validation;
+  * the worker's ``pi_h3`` key (with and without ``choice``), and a v1.5 chain.
 The int8 matmul is faked in float64 (``test_h3_engine._fake_int8``); the synthetic markers are
 ``convrot: false`` for that reason (the real files are ConvRot, checked on their headers).
 """
@@ -56,9 +58,23 @@ ROOT = Path(__file__).resolve().parents[1]
 PI_DIR = ROOT / "models" / "MiniMaxH3" / "VAE" / "pi-H3"
 PI_REAL = {2: PI_DIR / "pi_h3_2step_dwd_adapter_int8_convrot.safetensors",
            4: PI_DIR / "pi_h3_4step_dwd_adapter_int8_convrot.safetensors"}
+#: v1.5's two files (the same layout as v1.0's; 裁定 118).
+PI_REAL_V15 = {2: PI_DIR / "pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors",
+               4: PI_DIR / "pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors"}
 WEIGHTS = ROOT / "models" / "MiniMaxH3" / "Weights"
 BASES = (WEIGHTS / "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
          WEIGHTS / "Sulphur-3_Ref2VA-hybrid_mid_int8_convrot_keepB0-1-49.safetensors")
+
+
+def _real_versions(*also) -> list:
+    """The real pi-H3 files per version (v1.0, v1.5), each case skipped when its files (or ``also``)
+    are not in models/."""
+    what = "the pi-H3 {} files" + (" or the base weights" if also else "")
+    return [
+        pytest.param(files, id=name, marks=pytest.mark.skipif(
+            not all(p.is_file() for p in (*files.values(), *also)), reason=what.format(name) + " are not in models/"))
+        for name, files in (("v1.0", PI_REAL), ("v1.5", PI_REAL_V15))
+    ]
 
 #: A small DWD head for the synthetic files and the CPU checks (the real constants of the
 #: windows / blocks / shifts, tiny widths, a 2-px patch).
@@ -164,12 +180,18 @@ def _closed_form(n: int, s: float) -> list[float]:
     return [s * r / (1 + (s - 1) * r) for r in raw] + [0.0]
 
 
+def _pi_sigmas(choice: str, shift: float):
+    """``pi_h3_sigma_schedule`` with the choice's values from the table (what the pipeline passes)."""
+    from engine_h3.scheduler import pi_h3_sigma_schedule
+
+    v = PF.PI_H3_VARIANTS[choice]
+    return pi_h3_sigma_schedule(v.steps, shift, max_raw_t=v.max_raw_t, final_step_size_scale=v.final_step_size_scale)
+
+
 @pytest.mark.parametrize("n", [2, 4])
 @pytest.mark.parametrize("shift", [12.0, 3.0])
 def test_pi_h3_sigma_lists_match_the_closed_form(n, shift):
-    from engine_h3.scheduler import pi_h3_sigma_schedule
-
-    got = pi_h3_sigma_schedule(n, shift)
+    got = _pi_sigmas(PF.choice_for_steps(n), shift)
     assert got.dtype == torch.float32 and got.shape == (n + 1,) and float(got[-1]) == 0.0
     want = _closed_form(n, shift)
     assert max(abs(float(a) - b) for a, b in zip(got, want)) < 1e-6
@@ -178,21 +200,69 @@ def test_pi_h3_sigma_lists_match_the_closed_form(n, shift):
     assert all(abs(float(a) - b) < 5e-6 for a, b in zip(got, printed))
 
 
+#: v1.0's four sigma lists as ``pi_h3_sigma_schedule(n, shift)`` gave them before v1.5 (0d55363d,
+#: CPU, float32 [n + 1]; each element's ``float.hex()``). 裁定 118 ②: v1.0 stays bit-identical.
+V10_SIGMAS_BEFORE_V15 = {
+    (4, 12.0): ["0x1.fe3a760000000p-1", "0x1.edcc900000000p-1", "0x1.cc70b60000000p-1", "0x1.642c860000000p-1",
+                "0x0.0p+0"],
+    (4, 3.0): ["0x1.f8fc7e0000000p-1", "0x1.be36580000000p-1", "0x1.619c8c0000000p-1", "0x1.745d160000000p-2",
+               "0x0.0p+0"],
+    (2, 12.0): ["0x1.fccefe0000000p-1", "0x1.bb0dd40000000p-1", "0x0.0p+0"],
+    (2, 3.0): ["0x1.f377f20000000p-1", "0x1.3b91e80000000p-1", "0x0.0p+0"],
+}
+
+
+@pytest.mark.parametrize("n, shift", list(V10_SIGMAS_BEFORE_V15))
+def test_v10_sigma_lists_are_bit_identical_to_before_v15(n, shift):
+    got = _pi_sigmas(PF.choice_for_steps(n), shift)
+    want = torch.tensor([float.fromhex(h) for h in V10_SIGMAS_BEFORE_V15[(n, shift)]], dtype=torch.float32)
+    assert got.dtype == torch.float32 and torch.equal(got, want)
+
+
+#: v1.5's sigma lists in closed form (max_raw_t 1.0, final_step_size_scale 0.5: raw t = 1, 5/7, 3/7,
+#: 1/7 for 4 steps and 1, 1/3 for 2), then the terminal 0.
+V15_CLOSED_FORM = {
+    ("v15_4steps", 12.0): [1.0, 30 / 31, 0.9, 2 / 3, 0.0],
+    ("v15_4steps", 3.0): [1.0, 15 / 17, 9 / 13, 1 / 3, 0.0],
+    ("v15_2steps", 12.0): [1.0, 6 / 7, 0.0],
+    ("v15_2steps", 3.0): [1.0, 0.6, 0.0],
+}
+
+
+@pytest.mark.parametrize("choice, shift", list(V15_CLOSED_FORM))
+def test_v15_sigma_lists_match_the_closed_form(choice, shift):
+    got = _pi_sigmas(choice, shift)
+    want = V15_CLOSED_FORM[(choice, shift)]
+    assert got.dtype == torch.float32 and got.shape == (len(want),)
+    assert float(got[0]) == 1.0 and float(got[-1]) == 0.0
+    assert max(abs(float(a) - b) for a, b in zip(got, want)) < 1e-6
+
+
 @pytest.mark.parametrize("n", [1, 3, 5, 8, 20])
 def test_pi_h3_sigma_list_refuses_other_step_counts(n):
     from engine_h3.scheduler import pi_h3_sigma_schedule
 
     with pytest.raises(ValueError, match="2 ステップと 4 ステップだけ"):
-        pi_h3_sigma_schedule(n, 12.0)
+        pi_h3_sigma_schedule(n, 12.0, max_raw_t=1.0, final_step_size_scale=0.5)
 
 
 def test_pi_h3_constants():
-    assert PF.PI_H3_CHOICES == {"4steps": 4, "2steps": 2} and PF.PI_H3_STEPS == (2, 4)
+    assert PF.PI_H3_VARIANTS == {
+        "4steps": PF.PiH3Variant(4, 0.96, 0.6), "2steps": PF.PiH3Variant(2, 0.93, 0.6),
+        "v15_4steps": PF.PiH3Variant(4, 1.0, 0.5), "v15_2steps": PF.PiH3Variant(2, 1.0, 0.5),
+    }
+    assert list(PF.PI_H3_CHOICES.items()) == [("4steps", 4), ("2steps", 2), ("v15_4steps", 4), ("v15_2steps", 2)]
+    assert PF.PI_H3_STEPS == (2, 4)
     assert (PF.PI_H3_SHIFT_VIDEO, PF.PI_H3_SHIFT_AUDIO) == (12.0, 3.0)
     assert PF.choice_for_steps(4) == "4steps" and PF.choice_for_steps(2) == "2steps"
     for bad in (3, True, "4", 4.0):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=r"pi-H3 のステップ数は 2・4 のどれかです"):
             PF.choice_for_steps(bad)
+    # The explicit v1.0 map behind choice_for_steps: one entry per step count, each a choice of
+    # the table with that step count (so it cannot drift from the table).
+    assert set(PF._V10_CHOICE_BY_STEPS) == set(PF.PI_H3_STEPS)
+    for steps, choice in PF._V10_CHOICE_BY_STEPS.items():
+        assert choice in PF.PI_H3_VARIANTS and PF.PI_H3_VARIANTS[choice].steps == steps
 
 
 # --------------------------------------------------------------------------- #
@@ -210,11 +280,11 @@ def test_format_module_is_torch_free():
     assert out.stdout.strip() == "False False"
 
 
-@pytest.mark.skipif(not all(p.is_file() for p in PI_REAL.values()), reason="the pi-H3 files are not in models/")
-def test_real_pi_h3_files_fit_the_layout_and_the_meta_head():
+@pytest.mark.parametrize("files", _real_versions())
+def test_real_pi_h3_files_fit_the_layout_and_the_meta_head(files):
     from engine_h3 import dwd
 
-    for steps, path in PI_REAL.items():
+    for steps, path in files.items():
         assert PF.file_problems(path) == [], steps
         info = PF.inspect_file(path)
         assert info.keys.counts() == PF.EXPECTED_COUNTS and info.keys.other == []
@@ -229,10 +299,9 @@ def test_real_pi_h3_files_fit_the_layout_and_the_meta_head():
         assert all(tuple(sd[k].shape) == shape for k, (_kind, shape) in table.items())
 
 
-@pytest.mark.skipif(not all(p.is_file() for p in (*PI_REAL.values(), *BASES)),
-                    reason="the pi-H3 files or the base weights are not in models/")
-def test_real_pi_h3_files_fit_both_base_weights():
-    for path in PI_REAL.values():
+@pytest.mark.parametrize("files", _real_versions(*BASES))
+def test_real_pi_h3_files_fit_both_base_weights(files):
+    for path in files.values():
         for base in BASES:
             assert PF.model_problems(path, base) == [], (path.name, base.name)
 
@@ -424,12 +493,12 @@ def test_initial_state_with_masks_of_0_and_1_is_the_experiments_scaling():
     step and the same final latents (a fake mixing velocity, the real mask helpers)."""
     from engine_h3 import denoise_mask as DM
     from engine_h3 import pi_h3
-    from engine_h3.scheduler import euler_step, pi_h3_sigma_schedule
+    from engine_h3.scheduler import euler_step
 
     g = torch.Generator().manual_seed(7)
     clean, noise = torch.randn((1, 24, 6, 4, 4), generator=g), torch.randn((1, 24, 6, 4, 4), generator=g)
     vm = DM.video_mask(clean, [0.0, 0.0, 1.0, 1.0, 1.0, 1.0], grid=4, noise=noise, inject_clean=1.0)
-    sig = pi_h3_sigma_schedule(2, 12.0)
+    sig = _pi_sigmas("2steps", 12.0)
 
     def run(product: bool):
         x = noise.clone()
@@ -802,8 +871,11 @@ def _pi_job_pipe(monkeypatch, tmp_path):
     monkeypatch.setattr(AV.H3AudioVAE, "from_file", classmethod(lambda cls, *a, **k: FakeAudio()))
     monkeypatch.setattr(MO, "write_mp4", lambda path, frames, **k: rec["frames"].append(frames.clone()) or 1)
 
-    def job(steps=None, keep=True, vram16=False):
-        pi = None if steps is None else P.H3PiH3Input(steps=steps, path=str(pi4 if steps == 4 else pi2))
+    def job(steps=None, keep=True, vram16=False, choice=None, path=None):
+        # ``choice``: the H3PiH3Input's (None = the v1.0 choice of ``steps``, as the app sends v1.0);
+        # ``path``: another synthetic file (None = pi4 / pi2 by ``steps``; v1.5's layout is v1.0's).
+        pi = None if steps is None else P.H3PiH3Input(
+            steps=steps, path=str(path or (pi4 if steps == 4 else pi2)), choice=choice)
         req = P.H3GenerateRequest(prompt="p", seed=7, width=64, height=64, num_frames=22, output_path="o.mp4",
                                   num_inference_steps=3 if steps is None else steps, keep_resident=keep,
                                   vram16_mode=vram16, pi_h3=pi,
@@ -814,8 +886,6 @@ def _pi_job_pipe(monkeypatch, tmp_path):
 
 
 def test_pi_h3_job_records_and_never_touches_the_video_decoder(monkeypatch, tmp_path):
-    from engine_h3.scheduler import pi_h3_sigma_schedule
-
     pipe, rec, job = _pi_job_pipe(monkeypatch, tmp_path)
     done = job(4, keep=False)
     assert rec["decoders"] == 0 and rec["latents"] == []
@@ -824,7 +894,7 @@ def test_pi_h3_job_records_and_never_touches_the_video_decoder(monkeypatch, tmp_
     r = done["h3"]["pi_h3"]
     assert (r["choice"], r["steps"], r["file"], r["dit_source"]) == ("4steps", 4, "pi4.safetensors", "file")
     assert r["adapter"]["counts"]["quant_layers"] == 12 and r["lora"]["pairs_applied"] == 138
-    assert r["sigmas"]["video"] == [float(s) for s in pi_h3_sigma_schedule(4, 12.0)]
+    assert r["sigmas"]["video"] == [float(s) for s in _pi_sigmas("4steps", 12.0)]
     assert r["initial_state"]["partial_rows"] == {"video": 0, "audio": 0}
     assert r["dwd"]["chunks"] == 1
     decode = done["h3"]["phases"]["decode"]
@@ -859,6 +929,36 @@ def test_resident_dit_is_rebuilt_when_its_pi_h3_tag_differs(monkeypatch, tmp_pat
     job2(4, keep=False, vram16=vram16)
     job2(2, keep=False, vram16=vram16)
     assert torch.equal(rec2["frames"][0], f4a) and torch.equal(rec2["frames"][1], f2)
+
+
+def test_resident_dit_is_rebuilt_when_only_the_version_differs(monkeypatch, tmp_path):
+    """keep_resident on: 4steps -> v15_4steps -> 4steps, the same step count every time (裁定 118 ③),
+    v1.0 sent as the app sends it (no choice) and v1.5 with its own file (other values, the same
+    layout). The tag is the choice, so each job drops the kept DiT and builds it again; the third
+    job gives what the first gave and the second something else (a wrongly reused DiT would show);
+    each job's record and sigma lists are its own choice's."""
+    _pipe, rec, job = _pi_job_pipe(monkeypatch, tmp_path)
+    _dit_path, pi15 = _files(tmp_path, seed=15, name="pi15_4.safetensors")
+    d = []
+    builds = []
+    for choice, path in ((None, None), ("v15_4steps", pi15), (None, None)):
+        d.append(job(4, choice=choice, path=path))
+        builds.append(rec["builds"])
+    assert builds == [1, 2, 3]
+    assert [x["h3"]["phases"]["denoise"]["dit_source"] for x in d] == ["file"] * 3
+    r = [x["h3"]["pi_h3"] for x in d]
+    assert [x.get("resident_dropped", "-") for x in r] == ["-", "4steps", "v15_4steps"]
+    assert [x["pi_h3_used"] for x in d] == [x["choice"] for x in r] == ["4steps", "v15_4steps", "4steps"]
+    assert [(x["steps"], x["file"]) for x in r] == [(4, "pi4.safetensors"), (4, "pi15_4.safetensors"),
+                                                    (4, "pi4.safetensors")]
+    for x in r:
+        assert x["sigmas"] == {"video": [float(s) for s in _pi_sigmas(x["choice"], 12.0)],
+                               "audio": [float(s) for s in _pi_sigmas(x["choice"], 3.0)]}
+    assert r[1]["initial_state"]["sigma0_video"] == 1.0 == r[1]["initial_state"]["sigma0_audio"]
+    assert r[0]["initial_state"]["sigma0_video"] < 1.0
+    f0, f1, f2 = rec["frames"]
+    assert torch.equal(f0, f2)            # v1.0 after v1.5 == v1.0 alone
+    assert not torch.equal(f0, f1)        # v1.5 is its own job, not the kept v1.0 DiT
 
 
 def test_off_job_calls_none_of_the_pi_h3_code(monkeypatch, tmp_path):
@@ -905,6 +1005,23 @@ def test_request_validation_pi_h3(monkeypatch, tmp_path, tiny_head):
     with pytest.raises(ValueError, match="本体の重み（dit3.safetensors）の照合で、合わない所が 1 か所"):
         validate_request(H3GenerateRequest(**base, num_inference_steps=4, pi_h3=H3PiH3Input(4, str(pi_path))),
                          dit_path=str(small))
+    # A choice sent (v1.5; v1.0 named explicitly is accepted too): one of the table, of this step count.
+    for choice, n in (("v15_4steps", 4), ("v15_2steps", 2), ("4steps", 4), ("2steps", 2)):
+        validate_request(H3GenerateRequest(**base, num_inference_steps=n, pi_h3=H3PiH3Input(n, str(pi_path), choice)),
+                         dit_path=str(dit_path))
+    with pytest.raises(ValueError, match="pi-H3 の選択は 4steps・2steps・v15_4steps・v15_2steps のどれかです（'v2_4steps'）"):
+        validate_request(H3GenerateRequest(**base, num_inference_steps=4,
+                                           pi_h3=H3PiH3Input(4, str(pi_path), "v2_4steps")))
+    with pytest.raises(ValueError, match="pi-H3 の選択は 4steps・2steps・v15_4steps・v15_2steps のどれかです（4）"):
+        validate_request(H3GenerateRequest(**base, num_inference_steps=4, pi_h3=H3PiH3Input(4, str(pi_path), 4)))
+    with pytest.raises(ValueError, match="pi-H3 の v15_2steps の steps が 4 です（2 のはず）"):
+        validate_request(H3GenerateRequest(**base, num_inference_steps=4,
+                                           pi_h3=H3PiH3Input(4, str(pi_path), "v15_2steps")))
+    with pytest.raises(ValueError, match="pi-H3 の 4steps の steps が 2 です（4 のはず）"):
+        validate_request(H3GenerateRequest(**base, num_inference_steps=2, pi_h3=H3PiH3Input(2, str(pi_path), "4steps")))
+    with pytest.raises(ValueError, match="v15_4steps の要求のステップ数が 2 です（4 のはず）"):
+        validate_request(H3GenerateRequest(**base, num_inference_steps=2,
+                                           pi_h3=H3PiH3Input(4, str(pi_path), "v15_4steps")))
 
 
 # --------------------------------------------------------------------------- #
@@ -920,11 +1037,19 @@ def test_worker_pi_h3_key(monkeypatch):
     assert worker._generate_request(msg).pi_h3 is None
     assert worker._generate_request({**msg, "pi_h3": None}).pi_h3 is None
     req = worker._generate_request({**msg, "num_inference_steps": 4, "pi_h3": {"steps": 4, "path": "C:/m/pi4.safetensors"}})
-    assert req.pi_h3 == H3PiH3Input(steps=4, path="C:/m/pi4.safetensors")
+    assert req.pi_h3 == H3PiH3Input(steps=4, path="C:/m/pi4.safetensors") and req.pi_h3.choice is None   # v1.0
     assert worker._pi_h3({"pi_h3": {"steps": 2, "path": "p", "extra": 1}})[1] == ["extra"]
-    for bad in ({"steps": "4", "path": "p"}, {"steps": True, "path": "p"}, {"steps": 4, "path": ""}, [4, "p"]):
+    # ``choice`` (v1.5): read as sent, the table and the steps are validate_request's
+    assert worker._pi_h3({"pi_h3": {"steps": 4, "path": "p", "choice": "v15_4steps"}}) == (
+        H3PiH3Input(4, "p", "v15_4steps"), [])
+    assert worker._pi_h3({"pi_h3": {"steps": 4, "path": "p", "choice": None}}) == (H3PiH3Input(4, "p"), [])
+    assert worker._pi_h3({"pi_h3": {"steps": 2, "path": "p", "choice": "v15_2steps", "x": 1}})[1] == ["x"]
+    for bad in ({"steps": "4", "path": "p"}, {"steps": True, "path": "p"}, {"steps": 4, "path": ""}, [4, "p"],
+                {"steps": 4, "path": "p", "choice": 15}, {"steps": 4, "path": "p", "choice": ["v15_4steps"]}):
         with pytest.raises(ValueError, match="pi_h3"):
             worker._pi_h3({"pi_h3": bad})
+    with pytest.raises(ValueError, match="pi_h3 の choice は文字列で渡してください（True）"):
+        worker._pi_h3({"pi_h3": {"steps": 4, "path": "p", "choice": True}})
     assert "pi_h3" in worker._GENERATE_FIELDS and "pi_h3" in worker._CHAIN_FIELDS
 
     class FakePipe:
@@ -943,10 +1068,14 @@ def test_worker_pi_h3_key(monkeypatch):
     monkeypatch.setattr(worker, "_log", logs.append)
     worker._do_generate({**msg, "num_inference_steps": 4, "pi_h3": {"steps": 4, "path": "C:/m/pi4.safetensors", "x": 1}})
     worker._do_generate(dict(msg))
+    worker._do_generate({**msg, "num_inference_steps": 4,
+                         "pi_h3": {"steps": 4, "path": "C:/m/pi15_4.safetensors", "choice": "v15_4steps"}})
     assert FakePipe.seen[0].pi_h3 == H3PiH3Input(4, "C:/m/pi4.safetensors") and FakePipe.seen[1].pi_h3 is None
+    assert FakePipe.seen[2].pi_h3 == H3PiH3Input(4, "C:/m/pi15_4.safetensors", "v15_4steps")
     assert events[0]["pi_h3_used"] == "4steps" and "pi_h3_used" not in events[1]
     assert "pi_h3=(4, pi4.safetensors)" in logs[0] and "ignored keys: pi_h3.x" in logs[0]
     assert "pi_h3" not in logs[1] and "ignored keys" not in logs[1]
+    assert "pi_h3=(4, v15_4steps, pi15_4.safetensors)" in logs[2] and "ignored keys" not in logs[2]
 
 
 
@@ -1189,6 +1318,33 @@ def test_real_pi_h3_chain_never_touches_the_video_decoder(monkeypatch, tmp_path)
     assert off["h3"]["phases"]["decode"]["vae_source"] == "file"
 
 
+def test_real_pi_h3_v15_chain_runs_every_clip_on_the_choice(monkeypatch, tmp_path):
+    """A v1.5 chain (22 + 39 frames; the real denoise and DWD decode on the tiny DiT): the choice
+    reaches every clip (clip 1 reuses the DiT clip 0 tagged v15_4steps), every clip's sigma lists
+    start at 1.0, and the record and the echo are the choice (裁定 118 ③)."""
+    from engine_h3 import chain_h3 as CH
+    from engine_h3 import pipeline_h3 as P
+
+    pipe, rec, _job = _pi_job_pipe(monkeypatch, tmp_path)
+    base = P.H3GenerateRequest(
+        prompt="p", seed=0, width=64, height=64, num_frames=22, output_path="o.mp4", num_inference_steps=4,
+        keep_resident=False, shift_video=12.0, shift_audio=3.0,
+        pi_h3=P.H3PiH3Input(4, str(tmp_path / "pi4.safetensors"), "v15_4steps"))
+    spec = CH.H3ChainSpec(base=base, clips=(CH.H3ChainClipSpec("a", 22), CH.H3ChainClipSpec("b", 39)), seed=11)
+    done = CH.run_chain_h3(pipe, spec, lambda *a, **k: None, lambda m: None)
+    assert rec["decoders"] == 0 and done["h3"]["phases"]["decode"]["vae_source"] == "dwd"
+    assert done["pi_h3_used"] == "v15_4steps"
+    r = done["h3"]["pi_h3"]
+    assert (r["choice"], r["steps"]) == ("v15_4steps", 4)
+    assert r["sigmas"] == {"video": [float(s) for s in _pi_sigmas("v15_4steps", 12.0)],
+                           "audio": [float(s) for s in _pi_sigmas("v15_4steps", 3.0)]}
+    clips = done["chain"]["clips"]
+    assert [c["pi_h3"]["dit_source"] for c in clips] == ["file", "resident"]
+    assert [(c["pi_h3"]["initial_state"]["sigma0_video"], c["pi_h3"]["initial_state"]["sigma0_audio"])
+            for c in clips] == [(1.0, 1.0)] * 2
+    assert pipe._resident is None
+
+
 def test_worker_chain_reads_pi_h3(monkeypatch):
     from engine_h3 import chain_h3 as CH
     from engine_h3 import worker
@@ -1210,7 +1366,10 @@ def test_worker_chain_reads_pi_h3(monkeypatch):
            "clips": [{"prompt": "a", "num_frames": 124}, {"prompt": "b", "num_frames": 124}]}
     worker._do_generate_chain({**msg, "pi_h3": {"steps": 2, "path": "C:/m/pi2.safetensors", "x": 1}})
     worker._do_generate_chain(dict(msg))
+    worker._do_generate_chain({**msg, "pi_h3": {"steps": 2, "path": "C:/m/pi15_2.safetensors", "choice": "v15_2steps"}})
     assert seen[0].base.pi_h3 == H3PiH3Input(2, "C:/m/pi2.safetensors") and seen[1].base.pi_h3 is None
+    assert seen[2].base.pi_h3 == H3PiH3Input(2, "C:/m/pi15_2.safetensors", "v15_2steps")
     assert events[0]["pi_h3_used"] == "2steps" and "pi_h3_used" not in events[1]
     assert "pi_h3=(2, pi2.safetensors)" in logs[0] and "ignored keys: pi_h3.x" in logs[0]
     assert "pi_h3" not in logs[1]
+    assert "pi_h3=(2, v15_2steps, pi15_2.safetensors)" in logs[2]

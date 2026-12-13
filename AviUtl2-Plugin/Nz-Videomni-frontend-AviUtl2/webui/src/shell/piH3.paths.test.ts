@@ -36,14 +36,19 @@ const H3_BLOCK: BaseModelConstraints = {
     shift_video: { min: 1, max: 20, step: 0.1, default: 12 },
     shift_audio: { min: 1, max: 20, step: 0.1, default: 3 },
   },
+  // The four choices the server publishes since ruling 118 (v1.0, then v1.5).
   pi_h3: {
     "4steps": { num_inference_steps: 4, shift_video: 12, shift_audio: 3 },
     "2steps": { num_inference_steps: 2, shift_video: 12, shift_audio: 3 },
+    v15_4steps: { num_inference_steps: 4, shift_video: 12, shift_audio: 3 },
+    v15_2steps: { num_inference_steps: 2, shift_video: 12, shift_audio: 3 },
   },
 };
 const H3 = resolveGenerationConstraints(H3_BLOCK);
 
 const ON: AccelerationSettings = { ...ACCELERATION_DEFAULTS, piH3: "4steps" };
+/** Ruling 118: a v1.5 choice. */
+const ON_V15: AccelerationSettings = { ...ACCELERATION_DEFAULTS, piH3: "v15_4steps" };
 const SAMPLING: SamplingValues = { numInferenceSteps: 30, shiftVideo: 10, shiftAudio: 4 };
 const SAMPLING_KEYS = ["num_inference_steps", "shift_video", "shift_audio"] as const;
 
@@ -97,6 +102,19 @@ describe("pi_h3 reaches the submission paths and drops the three sampling values
       for (const key of SAMPLING_KEYS) expect(body).not.toHaveProperty(key);
     }
     expect(chainBody({ ...ACCELERATION_DEFAULTS, piH3: "2steps" }).pi_h3).toBe("2steps");
+  });
+
+  it("v1.5 (ruling 118): every path's body carries the v1.5 wire value verbatim and none of the three sampling values", () => {
+    for (const body of [singleBody(ON_V15), chainBody(ON_V15), batchBody(ON_V15)]) {
+      expect(body.pi_h3).toBe("v15_4steps");
+      for (const key of SAMPLING_KEYS) expect(body).not.toHaveProperty(key);
+      expect(body).not.toHaveProperty("sol_vae");
+    }
+    const v15Two: AccelerationSettings = { ...ACCELERATION_DEFAULTS, piH3: "v15_2steps" };
+    for (const body of [singleBody(v15Two), chainBody(v15Two), batchBody(v15Two)]) {
+      expect(body.pi_h3).toBe("v15_2steps");
+      for (const key of SAMPLING_KEYS) expect(body).not.toHaveProperty(key);
+    }
   });
 
   it("off: no path's body carries pi_h3, and the three values ride along as before", () => {
@@ -160,21 +178,35 @@ describe("samplingRequestFields / piH3FixedSampling", () => {
       shift_audio: 4,
     });
     expect(samplingRequestFields(SAMPLING, ON)).toEqual({});
+    expect(samplingRequestFields(SAMPLING, ON_V15)).toEqual({});
     expect(samplingRequestFields(null, ACCELERATION_DEFAULTS)).toEqual({});
   });
 
   it("fixes the sliders at the served values of the choice, and at nothing while off or unpublished", () => {
     expect(piH3FixedSampling("4steps", H3.piH3)).toEqual({ numInferenceSteps: 4, shiftVideo: 12, shiftAudio: 3 });
     expect(piH3FixedSampling("2steps", H3.piH3)).toEqual({ numInferenceSteps: 2, shiftVideo: 12, shiftAudio: 3 });
+    expect(piH3FixedSampling("v15_4steps", H3.piH3)).toEqual({ numInferenceSteps: 4, shiftVideo: 12, shiftAudio: 3 });
+    expect(piH3FixedSampling("v15_2steps", H3.piH3)).toEqual({ numInferenceSteps: 2, shiftVideo: 12, shiftAudio: 3 });
     expect(piH3FixedSampling("off", H3.piH3)).toBeNull();
     // LTX (no `pi_h3` block) and the fallback.
     expect(piH3FixedSampling("4steps", null)).toBeNull();
+    // An older server that publishes only the v1.0 pair fixes nothing for v1.5.
+    const v10Only = resolveGenerationConstraints({
+      ...H3_BLOCK,
+      pi_h3: {
+        "4steps": { num_inference_steps: 4, shift_video: 12, shift_audio: 3 },
+        "2steps": { num_inference_steps: 2, shift_video: 12, shift_audio: 3 },
+      },
+    });
+    expect(piH3FixedSampling("v15_4steps", v10Only.piH3)).toBeNull();
   });
 
   it("resolveGenerationConstraints flattens constraints.pi_h3, and leaves it null where it is absent", () => {
     expect(H3.piH3).toEqual({
       "4steps": { numInferenceSteps: 4, shiftVideo: 12, shiftAudio: 3 },
       "2steps": { numInferenceSteps: 2, shiftVideo: 12, shiftAudio: 3 },
+      v15_4steps: { numInferenceSteps: 4, shiftVideo: 12, shiftAudio: 3 },
+      v15_2steps: { numInferenceSteps: 2, shiftVideo: 12, shiftAudio: 3 },
     });
     expect(resolveGenerationConstraints({ ...H3_BLOCK, pi_h3: null }).piH3).toBeNull();
     expect(resolveGenerationConstraints(null).piH3).toBeNull();

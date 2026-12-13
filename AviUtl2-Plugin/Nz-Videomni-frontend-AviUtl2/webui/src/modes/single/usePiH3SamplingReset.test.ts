@@ -15,9 +15,23 @@ describe("usePiH3SamplingReset", () => {
   }
 
   it("does not call reset on the first render, whatever the choice", () => {
-    for (const piH3 of ["off", "4steps", "2steps"] as const) {
+    for (const piH3 of ["off", "4steps", "2steps", "v15_4steps", "v15_2steps"] as const) {
       expect(renderReset(piH3).reset).not.toHaveBeenCalled();
     }
+  });
+
+  // Ruling 118: v1.0 and v1.5 share step counts, but a change of VERSION is a
+  // change of the choice all the same.
+  it("calls reset when only the version changes (4steps <-> v15_4steps)", () => {
+    const { rerender, reset } = renderReset("4steps");
+    rerender({ piH3: "v15_4steps" });
+    expect(reset).toHaveBeenCalledTimes(1);
+    rerender({ piH3: "v15_4steps" });
+    expect(reset).toHaveBeenCalledTimes(1);
+    rerender({ piH3: "v15_2steps" });
+    expect(reset).toHaveBeenCalledTimes(2);
+    rerender({ piH3: "4steps" });
+    expect(reset).toHaveBeenCalledTimes(3);
   });
 
   it("calls reset once per change of the choice, and not on a re-render with the same one", () => {

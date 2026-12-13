@@ -1,10 +1,18 @@
 import { Fragment, useState } from "react";
 import type { NativeBridge } from "../../bridge";
 import { useStrings } from "../../i18n/LanguageContext";
+import { OPENING_IMAGE_ICON } from "../../i18n/strings";
 import type { Strings } from "../../i18n/strings";
 import { referenceTag } from "../single/referenceRules";
 import { RowClipCards } from "./RowClipCards";
-import type { BaseField, UseV2vRefLongFormResult, V2vRowBlockReason, V2vRowStat, V2vRowView } from "./types";
+import type {
+  BaseField,
+  OpeningKind,
+  UseV2vRefLongFormResult,
+  V2vRowBlockReason,
+  V2vRowStat,
+  V2vRowView,
+} from "./types";
 
 /** The same icons as `batch-i2v-long/BatchI2vLongTable.tsx`. */
 const STAT_ICON: Record<V2vRowStat, string> = {
@@ -23,12 +31,18 @@ const STAT_KEY: Record<V2vRowStat, "waiting" | "generating" | "done" | "failed">
 
 const RESETTABLE_STATS: ReadonlySet<V2vRowStat> = new Set<V2vRowStat>(["Done", "Failed"]);
 
+/** The *2V cell by the row's start source kind (a row without one is blank). */
+const SOURCE_KIND_ICON: Record<OpeningKind, string> = {
+  video: "🎬",
+  image: OPENING_IMAGE_ICON,
+};
+
 /** The columns, ▶ and 🔁 included (the expanded row spans them all). */
 const COLUMN_COUNT = 8;
 
 type V2vStrings = Strings["batchV2vRefLong"];
 
-/** The name column's heading: the opening video, `<Picture 1>` (clip 1) or
+/** The name column's heading: the start source, `<Picture 1>` (clip 1) or
  * `Clip 2 <Picture 1>`. */
 function baseColumnLabel(t: V2vStrings, base: BaseField | null): string {
   if (base === null || base.type === "source") return t.table.baseFile(t.table.sourceLabel);
@@ -75,7 +89,8 @@ export interface V2vRefLongTableProps {
   nativeBridge?: NativeBridge | undefined;
 }
 
-/** Batch v2v-ref-long's row table; a row opens into its clip cards. */
+/** Batch Chained: MiniMax H3's row table (internal name Batch v2v-ref-long);
+ * a row opens into its clip cards. */
 export function V2vRefLongTable({ form, nativeBridge }: V2vRefLongTableProps) {
   const t = useStrings().batchV2vRefLong;
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set());
@@ -101,7 +116,7 @@ export function V2vRefLongTable({ form, nativeBridge }: V2vRefLongTableProps) {
             <th aria-hidden="true" />
             <th>{t.table.queue}</th>
             <th>{baseColumnLabel(t, form.baseField)}</th>
-            <th>{t.table.v2v}</th>
+            <th title={t.table.v2vTitle}>{t.table.v2v}</th>
             <th>{t.table.mainPrompt}</th>
             <th>{t.table.stat}</th>
             <th>{t.table.output}</th>
@@ -131,7 +146,7 @@ export function V2vRefLongTable({ form, nativeBridge }: V2vRefLongTableProps) {
                   </td>
                   <td>{row.index + 1}</td>
                   <td className="batch-table-wav">{view.baseFileName ?? ""}</td>
-                  <td>{view.hasSource ? "🎬" : ""}</td>
+                  <td>{view.sourceKind !== null ? SOURCE_KIND_ICON[view.sourceKind] : ""}</td>
                   <td className="batch-table-prompt-cell">
                     <input
                       type="text"

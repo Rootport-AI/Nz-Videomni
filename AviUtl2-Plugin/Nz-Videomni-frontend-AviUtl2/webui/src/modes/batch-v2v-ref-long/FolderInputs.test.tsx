@@ -208,16 +208,16 @@ describe("FolderInputs", () => {
     expect(form.pickFieldDir).toHaveBeenCalledWith(1, 4, "Choose folder…");
   });
 
-  it("Joined is inside the opening-video box, on by default, and goes through the form", () => {
+  it("Joined is inside the start source box, on by default, and goes through the form", () => {
     const form = makeForm();
     const { container } = renderInputs(form);
     const joined = screen.getByRole("checkbox", { name: "Joined" });
     expect(joined).toBeChecked();
     expect(joined.closest(".source-section")).toBe(container.querySelector(".source-section"));
-    expect(within(joined.closest(".source-section") as HTMLElement).getByRole("textbox", { name: "Video folder (opening)" })).toBeInTheDocument();
+    expect(within(joined.closest(".source-section") as HTMLElement).getByRole("textbox", { name: "Start source folder" })).toBeInTheDocument();
     fireEvent.click(joined);
     expect(form.setJoined).toHaveBeenCalledWith(false);
-    expect(screen.getByText("No folder of opening videos selected.")).toBeInTheDocument();
+    expect(screen.getByText("No start source folder selected.")).toBeInTheDocument();
   });
 
   it("the output folder shows the automatic path, or the not-set line (a blank value too)", () => {

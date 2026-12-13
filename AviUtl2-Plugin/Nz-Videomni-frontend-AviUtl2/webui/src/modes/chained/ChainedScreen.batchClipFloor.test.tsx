@@ -16,8 +16,9 @@ import type { ScanResult } from "../batch-v2v-ref-long/types";
 import { ChainedScreen } from "./ChainedScreen";
 import type { ChainedScreenProps } from "./ChainedScreen";
 
-// Batch v2v-ref-long: on MiniMax H3, a scan result with an opening video lets
-// the Chained clip cards go down to one clip. The manual Generate keeps its own
+// Batch Chained: MiniMax H3 (internal name Batch v2v-ref-long): on MiniMax H3,
+// a scan result with an opening VIDEO lets the Chained clip cards go down to
+// one clip (opening images do not count). The manual Generate keeps its own
 // 2-clip check (reason shown, button disabled), LTX is unaffected, and losing
 // the trigger never adds a clip back.
 
@@ -59,8 +60,21 @@ function scanWithOpeningVideos(): ScanResult {
   return {
     inputs: { videoDir: "C:\\src", frames: [] },
     source: [
-      { name: "s0.mp4", path: "C:\\src\\s0.mp4", sizeBytes: 1, durationSec: 5 },
-      { name: "s1.mp4", path: "C:\\src\\s1.mp4", sizeBytes: 1, durationSec: 5 },
+      { name: "s0.mp4", path: "C:\\src\\s0.mp4", sizeBytes: 1, durationSec: 5, kind: "video" },
+      { name: "s1.mp4", path: "C:\\src\\s1.mp4", sizeBytes: 1, durationSec: 5, kind: "video" },
+    ],
+    frames: [],
+    rules: RULES,
+  };
+}
+
+/** A start source of opening images only (裁定 119): an image row needs 2 clips. */
+function scanWithOpeningImagesOnly(): ScanResult {
+  return {
+    inputs: { videoDir: "C:\\src", frames: [] },
+    source: [
+      { name: "s0.png", path: "C:\\src\\s0.png", sizeBytes: 1, durationSec: null, kind: "image" },
+      { name: "s1.png", path: "C:\\src\\s1.png", sizeBytes: 1, durationSec: null, kind: "image" },
     ],
     frames: [],
     rules: RULES,
@@ -149,8 +163,7 @@ describe("ChainedScreen — Batch v2v-ref-long relaxes the clip removal floor", 
     expect(clipCount(container)).toBe(1);
     expect(removeButtons(container)).toHaveLength(0);
     // The sentence appears once inside the layout: in the reason list under
-    // Generate (`warning-banner-mild`), not as a red settings-column banner
-    // (Batch i2v-long's own list, outside the layout, keeps blocking too).
+    // Generate (`warning-banner-mild`), not as a red settings-column banner.
     const layout = container.querySelector(".single-layout") as HTMLElement;
     const sentences = within(layout).getAllByText(en.chained.minClipsError(2));
     expect(sentences).toHaveLength(1);
@@ -163,6 +176,7 @@ describe("ChainedScreen — Batch v2v-ref-long relaxes the clip removal floor", 
   it.each([
     ["no scan", null],
     ["a scan without opening videos", scanWithoutOpeningVideo()],
+    ["a scan of opening images only", scanWithOpeningImagesOnly()],
   ] as const)("H3 with %s: two clips show no remove button", async (_label, scan) => {
     if (scan) v2vRefLongStore.dispatch({ type: "scanSucceeded", result: scan });
     const { container } = renderChain(H3_PROPS);

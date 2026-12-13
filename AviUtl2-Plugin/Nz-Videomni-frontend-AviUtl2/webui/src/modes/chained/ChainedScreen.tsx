@@ -251,7 +251,10 @@ export interface ChainedScreenProps {
   referenceHidden?: boolean | undefined;
   startImageStrengthHidden?: boolean | undefined;
   /** §1-106 (`chain_start_image`): the Batch i2v-long section (every row puts
-   * its image on clip 0) is closed — not rendered at all. */
+   * its image on clip 0) is closed — not rendered at all. Independently of
+   * this, it is also not rendered while Batch Chained: MiniMax H3 is (裁定 119
+   * — that batch takes images itself), and this flag does not reach that
+   * batch's image rows. */
   batchI2vLongUnavailable?: boolean | undefined;
   /** 台帳 §1-104 / §1-106: the loaded base model's LoRAs have one strength
    * only (`featureScope.loraAudioStrengthHiddenFor`) — the request then
@@ -586,13 +589,15 @@ function ChainedScreenBody({
     };
   }, [initialIntent, seed, h3LongA2vAssign]);
 
-  // Batch v2v-ref-long: a scanned opening video lets the clip cards go down to
-  // one clip, on MiniMax H3 only (the section's own condition, read from the
-  // live constraints since the form is not built yet). Subscribed as a boolean
-  // so scan progress and row edits do not re-render the screen.
+  // Batch Chained: MiniMax H3 (internal name Batch v2v-ref-long): a scanned
+  // opening VIDEO lets the clip cards go down to one clip, on MiniMax H3 only
+  // (the section's own condition, read from the live constraints since the
+  // form is not built yet). Opening images do not count: an image row needs 2
+  // clips. Subscribed as a boolean so scan progress and row edits do not
+  // re-render the screen.
   const batchHasOpeningVideo = useSyncExternalStore(
     v2vRefLongStore.subscribe,
-    () => (v2vRefLongStore.getSnapshot().scan?.source.length ?? 0) > 0,
+    () => v2vRefLongStore.getSnapshot().scan?.source.some((f) => f.kind === "video") ?? false,
   );
   const batchClipFloorRelaxed =
     constraints?.reference != null && constraints?.chain?.overlapFrames != null && batchHasOpeningVideo;
@@ -638,6 +643,12 @@ function ChainedScreenBody({
   // body reads.
   const liveReferenceRules = constraints?.reference ?? null;
   const isH3 = liveReferenceRules !== null;
+  // 裁定 119: Batch Chained: MiniMax H3 is drawn exactly when the live
+  // constraints carry the reference rules and the fixed overlap, and Batch
+  // i2v-long only when it is not — by the served capabilities, never the model
+  // name. The two are never drawn together; exactly one is drawn unless
+  // `chain_start_image` closes Batch i2v-long (no engine publishes it now).
+  const mergedBatchShown = liveReferenceRules !== null && fixedOverlap;
   const referenceRulesRef = useRef<ReferenceRules>(NO_REFERENCE_RULES);
   if (liveReferenceRules !== null) referenceRulesRef.current = liveReferenceRules;
   /** H3 has been seen: the clip cards stay mounted from then on. */
@@ -2061,8 +2072,10 @@ function ChainedScreenBody({
       </div>
     </div>
     {/* §1-7 バッチi2v-long: Chainの設定を流用して画像1枚ごとに長尺chainを直列生成
-        §1-106: closed (not rendered) where clip 0 cannot take an image. */}
-    {!batchI2vLongUnavailable && (
+        §1-106: closed (not rendered) where clip 0 cannot take an image.
+        裁定 119: not rendered while Batch Chained: MiniMax H3 is (it takes
+        images itself) — so not on MiniMax H3. */}
+    {!batchI2vLongUnavailable && !mergedBatchShown && (
       <BatchI2vLongSection
         config={config}
         chain={form}
@@ -2071,8 +2084,9 @@ function ChainedScreenBody({
         loraRefreshKey={loraRefreshKey}
       />
     )}
-    {/* Batch v2v-ref-long: MiniMax H3 only (live reference rules, fixed overlap). */}
-    {liveReferenceRules !== null && fixedOverlap && (
+    {/* Batch Chained: MiniMax H3 (internal name Batch v2v-ref-long, 裁定 119):
+        MiniMax H3 only (live reference rules, fixed overlap). */}
+    {mergedBatchShown && liveReferenceRules !== null && (
       <BatchV2vRefLongSection
         config={config}
         chain={form}

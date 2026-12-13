@@ -26,10 +26,12 @@ export interface BatchV2vRefLongSectionProps {
 }
 
 /**
- * The "Batch v2v-ref-long" panel (MiniMax H3, Chain screen): a collapsed
- * `<details>` whose body (and hook) is mounted only while open. Every value
- * lives in the store, so closing the panel or rebuilding the Chain screen
- * keeps it. Rendered outside `.single-layout`, below Batch i2v-long.
+ * The "Batch Chained: MiniMax H3" panel (裁定 119; formerly "Batch
+ * v2v-ref-long", the name the code keeps. MiniMax H3, Chain screen): a
+ * collapsed `<details>` whose body (and hook) is mounted only while open. Every
+ * value lives in the store, so closing the panel or rebuilding the Chain screen
+ * keeps it. Rendered outside `.single-layout`, right after it — Batch i2v-long
+ * is not drawn while this panel is.
  */
 export function BatchV2vRefLongSection(props: BatchV2vRefLongSectionProps) {
   const t = useStrings().batchV2vRefLong;

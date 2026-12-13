@@ -19,6 +19,12 @@ const BATCH_LOCKED_BY_OTHER_EN =
 const BATCH_LOCKED_BY_OTHER_JA =
   "別のバッチが実行中です。バッチは同時に 1 つしか実行できません。終わるまで待つか、そのバッチを停止してください。";
 
+/** Batch Chained: MiniMax H3 (裁定 119): the *2V mark of an image row — 🖼
+ * WITH the emoji variation selector (U+FE0F), so WebView2 draws it in colour
+ * rather than as a plain glyph. The one copy: the row table, the *2V header's
+ * hover (`batchV2vRefLong.table.v2vTitle`) and the tests all read it. */
+export const OPENING_IMAGE_ICON = "\u{1F5BC}\u{FE0F}";
+
 export const en = {
   /** Header BASE MODEL dropdown, in the old static "Nz-Videomni" title's spot.
    * Really wired since the multi-engine groundwork (§3-97 P7): picking an entry
@@ -1489,16 +1495,19 @@ export const en = {
       concurrency: "Only one batch runs at a time, and Generate on the Clip Chain form is unavailable while this batch is running.",
     },
   },
-  /** Batch v2v-ref-long (MiniMax H3, Chain screen): one chain per row, each row
-   * taking its opening video and its reference files from folders. Clip and
-   * row numbers passed in here are the DISPLAY numbers (1-based). The field
-   * names are not copy — they are `referenceTag(kind, slot)` (`<Picture 1>`). */
+  /** Batch Chained: MiniMax H3 (裁定 119; the key keeps the former name, Batch
+   * v2v-ref-long. MiniMax H3, Chain screen): one chain per row, each row taking
+   * its start source — an opening video (v2v) or an opening image (i2v) — and
+   * its reference files from folders. "Start source" copy fits both kinds;
+   * "opening video" copy is about video rows only. Clip and row numbers passed
+   * in here are the DISPLAY numbers (1-based). The field names are not copy —
+   * they are `referenceTag(kind, slot)` (`<Picture 1>`). */
   batchV2vRefLong: {
-    heading: "Batch v2v-ref-long",
+    heading: "Batch Chained: MiniMax H3",
     videoDir: {
-      label: "Video folder (opening)",
-      button: "Choose video folder…",
-      none: "No folder of opening videos selected.",
+      label: "Start source folder",
+      button: "Choose start source folder…",
+      none: "No start source folder selected.",
     },
     joined: "Joined",
     refFolders: {
@@ -1542,9 +1551,11 @@ export const en = {
       },
       queue: "#",
       baseFile: (label: string): string => `${label} file name`,
-      sourceLabel: "Opening video",
+      sourceLabel: "Start source",
       clipFieldLabel: (clipNo: number, tag: string): string => `Clip ${clipNo} ${tag}`,
-      v2v: "v2v",
+      v2v: "*2V",
+      /** The *2V header's hover. */
+      v2vTitle: `🎬 = v2v, continue the video / ${OPENING_IMAGE_ICON} = i2v, generate a video from the image`,
       mainPrompt: "Main prompt edit",
       stat: "Status",
       output: "Output",
@@ -1579,12 +1590,12 @@ export const en = {
         ? `Clips ${clipNos.join(", ")} have reference files that are not used.`
         : `Clip ${clipNos.join(", ")} has reference files that are not used.`,
     rowBlockReasons: {
-      noSourceSingleClip: "Without an opening video, 2 or more clips are needed.",
+      noSourceSingleClip: "2 or more clips are needed (except for v2v).",
       sourceTooShort: (frames: number): string => `The opening video is shorter than ${frames} frames.`,
       clip0TooShort: (minFrames: number): string =>
         `With an opening video, clip 1 needs at least ${minFrames} frames.`,
       fileTooLarge: (name: string, limitMb: number): string => `${name} is over the ${limitMb} MB limit.`,
-      noMaterial: "This row has no material (neither an opening video nor any reference is assigned).",
+      noMaterial: "This row has no material (neither a start source nor any reference is assigned).",
     },
     blockReasons: {
       notScanned: "Scan the folders first.",
@@ -3671,11 +3682,11 @@ export const ja: Strings = {
     },
   },
   batchV2vRefLong: {
-    heading: "バッチ v2v-ref-long",
+    heading: "バッチChained: MiniMax H3",
     videoDir: {
-      label: "動画フォルダ（冒頭用）",
-      button: "動画フォルダを選択…",
-      none: "冒頭用の動画のフォルダが選択されていません。",
+      label: "冒頭素材フォルダ",
+      button: "冒頭素材フォルダを選択…",
+      none: "冒頭素材のフォルダが指定されていません。",
     },
     joined: "Joined",
     refFolders: {
@@ -3716,9 +3727,10 @@ export const ja: Strings = {
       },
       queue: "#",
       baseFile: (label: string): string => `${label}のファイル名`,
-      sourceLabel: "冒頭動画",
+      sourceLabel: "冒頭素材",
       clipFieldLabel: (clipNo: number, tag: string): string => `クリップ ${clipNo} ${tag}`,
-      v2v: "v2v",
+      v2v: "*2V",
+      v2vTitle: `🎬＝v2v、動画の続きを生成／${OPENING_IMAGE_ICON}＝i2v、画像から動画を生成`,
       mainPrompt: "メインプロンプトの編集",
       stat: "状態",
       output: "出力",
@@ -3751,11 +3763,11 @@ export const ja: Strings = {
     ignoredClips: (clipNos: readonly number[]): string =>
       `クリップ ${clipNos.join("、")} に使われない参照ファイルがあります。`,
     rowBlockReasons: {
-      noSourceSingleClip: "冒頭動画がない場合、2つ以上のクリップが必要です。",
+      noSourceSingleClip: "2つ以上のクリップが必要です（v2vを除く）。",
       sourceTooShort: (frames: number): string => `冒頭動画が ${frames} フレームに足りません。`,
       clip0TooShort: (minFrames: number): string => `冒頭動画があるとき、クリップ 1 は ${minFrames} フレーム以上要ります。`,
       fileTooLarge: (name: string, limitMb: number): string => `${name} が上限の ${limitMb} MB を超えています。`,
-      noMaterial: "この行には素材がありません（冒頭動画も参照も割り振られていません）。",
+      noMaterial: "この行には素材がありません（冒頭素材も参照も割り振られていません）。",
     },
     blockReasons: {
       notScanned: "先にフォルダをスキャンしてください。",

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { LanguageProvider } from "../../i18n/LanguageContext";
-import { en } from "../../i18n/strings";
+import { OPENING_IMAGE_ICON, en } from "../../i18n/strings";
 import { V2vRefLongTable } from "./V2vRefLongTable";
 import { makeForm, makeRow, makeView } from "./fakeForm.testSupport";
 import type { UseV2vRefLongFormResult } from "./types";
@@ -31,7 +31,7 @@ describe("V2vRefLongTable", () => {
   it("names the file column after the base field", () => {
     const rowViews = [makeView(makeRow(0))];
     const a = renderTable(makeForm({ rowViews, baseField: { type: "source" } }));
-    expect(headers()).toContain("Opening video file name");
+    expect(headers()).toContain("Start source file name");
     a.unmount();
     const b = renderTable(makeForm({ rowViews, baseField: { type: "ref", frame: 0, kind: "picture", slot: 1 } }));
     expect(headers()).toContain("<Picture 1> file name");
@@ -40,23 +40,36 @@ describe("V2vRefLongTable", () => {
     expect(headers()).toContain("Clip 2 <Video 2> file name");
   });
 
-  it("columns in order; # is the display number; 🎬 only on rows with an opening video", () => {
+  it("columns in order; # is the display number; *2V shows 🎬 for a video row, 🖼 for an image row, blank without a start source", () => {
     const rowViews = [
-      makeView(makeRow(0), { baseFileName: "a.mp4", hasSource: true }),
-      makeView(makeRow(1), { baseFileName: "b.png", hasSource: false }),
+      makeView(makeRow(0), { baseFileName: "a.mp4", sourceKind: "video" }),
+      makeView(makeRow(1), { baseFileName: "b.png", sourceKind: "image" }),
+      makeView(makeRow(2), { baseFileName: "c.png", sourceKind: null }),
     ];
     renderTable(makeForm({ rowViews, baseField: { type: "source" } }));
     // The ▶ and 🔁 headers are blank and aria-hidden.
-    expect(headers()).toEqual(["#", "Opening video file name", "v2v", "Main prompt edit", "Status", "Output"]);
+    expect(headers()).toEqual(["#", "Start source file name", "*2V", "Main prompt edit", "Status", "Output"]);
     expect(screen.getByRole("table").querySelectorAll("thead th")).toHaveLength(8);
-    const first = screen.getByTestId("v2v-row-0");
-    const second = screen.getByTestId("v2v-row-1");
-    const cells = (row: HTMLElement) => within(row).getAllByRole("cell").map((c) => c.textContent);
-    expect(cells(first)[1]).toBe("1");
-    expect(cells(first)[2]).toBe("a.mp4");
-    expect(cells(first)[3]).toBe("🎬");
-    expect(cells(second)[1]).toBe("2");
-    expect(cells(second)[3]).toBe("");
+    const cells = (i: number) => within(screen.getByTestId(`v2v-row-${i}`)).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells(0)[1]).toBe("1");
+    expect(cells(0)[2]).toBe("a.mp4");
+    expect(cells(0)[3]).toBe("🎬");
+    expect(cells(1)[1]).toBe("2");
+    expect(cells(1)[3]).toBe(OPENING_IMAGE_ICON);
+    expect(cells(2)[3]).toBe("");
+  });
+
+  it("🖼 is the one constant, with the emoji variation selector", () => {
+    expect(OPENING_IMAGE_ICON).toBe("\u{1F5BC}\u{FE0F}");
+    expect([...OPENING_IMAGE_ICON].map((c) => c.codePointAt(0))).toEqual([0x1f5bc, 0xfe0f]);
+  });
+
+  it("the *2V header's hover explains 🎬 and 🖼", () => {
+    renderTable(makeForm({ rowViews: [makeView(makeRow(0))] }));
+    const header = screen.getAllByRole("columnheader").find((th) => th.textContent === "*2V");
+    expect(header).toHaveAttribute("title", t.table.v2vTitle);
+    // The 🖼 there is the table's own constant.
+    expect(t.table.v2vTitle).toContain(`${OPENING_IMAGE_ICON} = i2v`);
   });
 
   it("🚫 Skip on a blocked Waiting/Failed row, with every reason in the tooltip", () => {
@@ -91,7 +104,7 @@ describe("V2vRefLongTable", () => {
       makeView(makeRow(1, { error: "stale" }), { blockReasons }),
     ];
     renderTable(makeForm({ rowViews }));
-    const noMaterial = "This row has no material (neither an opening video nor any reference is assigned).";
+    const noMaterial = "This row has no material (neither a start source nor any reference is assigned).";
     expect(within(screen.getByTestId("v2v-row-0")).getByText(SKIP)).toHaveAttribute(
       "title",
       `${noMaterial}\nJoin failed: x`,

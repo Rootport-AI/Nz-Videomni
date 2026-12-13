@@ -34,17 +34,19 @@ const RULES: ReferenceRules = {
 
 const VIDS = "C:\\work\\vids";
 const PICS = "C:\\work\\pics";
+const MIX = "C:\\work\\mix";
 
 function entry(name: string, durationSec?: number): MockFsFileEntry {
   return { name, sizeBytes: 1000, mtimeMs: 0, ...(durationSec !== undefined ? { durationSec } : {}) };
 }
 
-/** 2 opening videos, 3 pictures. */
+/** 2 opening videos, 3 pictures; a start source folder with a video and an image. */
 function folders() {
   return createMockFs({
     folders: {
       [VIDS]: [entry("b.mp4", 5), entry("a.mp4", 5)],
       [PICS]: [entry("1.png"), entry("2.png"), entry("3.png")],
+      [MIX]: [entry("b.png"), entry("a.mp4", 5)],
     },
   });
 }
@@ -54,6 +56,8 @@ interface ChainOpts {
   prompt?: string;
   hasSourceAudio?: boolean;
   loras?: { name: string; strength: number }[];
+  /** Default `true`, as the Chain form on MiniMax H3. */
+  omitStartImageStrength?: boolean;
 }
 
 function makeChain(opts: ChainOpts = {}): V2vRefLongChainSource {
@@ -78,6 +82,7 @@ function makeChain(opts: ChainOpts = {}): V2vRefLongChainSource {
     common: { frameRate: 24 },
     hasSourceAudio: opts.hasSourceAudio ?? false,
     validityReasons: [],
+    omitStartImageStrength: opts.omitStartImageStrength ?? true,
   };
 }
 
@@ -173,16 +178,63 @@ describe("useV2vRefLongForm", () => {
     const { current } = r.result;
     expect(current.state.scan).not.toBeNull();
     expect(current.baseField).toEqual({ type: "ref", frame: 0, kind: "picture", slot: 1 });
-    expect(current.rowViews.map((v) => [v.baseFileName, v.hasSource])).toEqual([
-      ["1.png", true],
-      ["2.png", true],
-      ["3.png", false],
+    expect(current.rowViews.map((v) => [v.baseFileName, v.sourceKind])).toEqual([
+      ["1.png", "video"],
+      ["2.png", "video"],
+      ["3.png", null],
     ]);
     expect(current.state.inputs.outDir).toBe("C:\\work\\pics_out");
     expect(current.state.scan?.source.map((f) => f.name)).toEqual(["a.mp4", "b.mp4"]);
     expect(current.summary).toEqual({ done: 0, total: 3 });
     expect(current.filledFolderCount).toBe(1);
     expect(current.canScan).toBe(true);
+  });
+
+  it("a mixed start source folder: rows in name order, sourceKind by file; Start sends a v2v and an i2v request", async () => {
+    const { bridge, calls } = await makeBridge();
+    const r = render(bridge);
+    act(() => r.result.current.setVideoDir(MIX));
+    await act(async () => {
+      await r.result.current.scan();
+    });
+    expect(r.result.current.baseField).toEqual({ type: "source" });
+    expect(r.result.current.rowViews.map((v) => [v.baseFileName, v.sourceKind])).toEqual([
+      ["a.mp4", "video"],
+      ["b.png", "image"],
+    ]);
+    expect(r.result.current.rowViews.map((v) => v.blockReasons)).toEqual([[], []]);
+    expect(r.result.current.canStart).toBe(true);
+
+    act(() => r.result.current.start());
+    await waitFor(() => expect(r.result.current.state.run.state).toBe("idle"), { timeout: 5_000 });
+    expect(r.result.current.state.rows.map((row) => row.stat)).toEqual(["Done", "Done"]);
+    const uploads = calls.filter((c) => c.method === "backend.uploadFile").map((c) => [c.params.kind, c.params.filePath]);
+    expect(uploads).toEqual([
+      ["video", `${MIX}\\a.mp4`],
+      ["image", `${MIX}\\b.png`],
+    ]);
+    const [v2v, i2v] = chainPosts(calls);
+    expect(v2v?.source_video?.context_frames).toBe(22);
+    expect(v2v?.clips[0]).not.toHaveProperty("conditioning_images");
+    expect(i2v).not.toHaveProperty("source_video");
+    // The Chain form's omitStartImageStrength (MiniMax H3): no strength key.
+    expect(i2v?.clips[0]?.conditioning_images).toEqual([{ image_id: expect.any(String), frame_idx: 0 }]);
+  });
+
+  it("an image row follows the Chain form's omitStartImageStrength read at Start (false = strength 1.0)", async () => {
+    const { bridge, calls } = await makeBridge();
+    const r = render(bridge, { chain: makeChain({ omitStartImageStrength: false }) });
+    act(() => r.result.current.setVideoDir(MIX));
+    await act(async () => {
+      await r.result.current.scan();
+    });
+    act(() => r.result.current.start());
+    await waitFor(() => expect(r.result.current.state.run.state).toBe("idle"), { timeout: 5_000 });
+    const i2v = chainPosts(calls)[1];
+    expect(i2v?.clips[0]?.conditioning_images).toEqual([{ image_id: expect.any(String), frame_idx: 0, strength: 1.0 }]);
+    // The fixture's MiniMax H3 refuses an image strength, as the real one does.
+    expect(r.result.current.state.rows.map((row) => row.stat)).toEqual(["Done", "Failed"]);
+    expect(r.result.current.state.rows[1]?.error).toMatch(/generate\/chain 422: .*FEATURE_UNSUPPORTED.*'keyframe_strength'/);
   });
 
   it("a scan failure lands in scanError", async () => {

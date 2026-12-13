@@ -42,6 +42,8 @@ function makeChain(clips = 2): V2vRefLongChainSource {
     common: { frameRate: 24 },
     hasSourceAudio: false,
     validityReasons: [],
+    // As the Chain form on MiniMax H3.
+    omitStartImageStrength: true,
   };
 }
 
@@ -119,7 +121,8 @@ function typePath(name: string, value: string, scope: HTMLElement = document.bod
   fireEvent.blur(input);
 }
 
-/** Opening videos and Picture 1 of clip 1 (either may be left out), then a scan. */
+/** The start source folder (opening videos) and Picture 1 of clip 1 (either
+ * may be left out), then a scan. */
 async function fillAndScan(opts: { videos?: boolean; pictures?: boolean } = {}) {
   if (opts.videos ?? true) typePath(t.videoDir.label, VIDS);
   if (opts.pictures ?? true) typePath("Clip 1 <Picture 1>", PICS, screen.getByTestId("v2v-frame-0"));

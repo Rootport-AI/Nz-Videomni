@@ -7883,3 +7883,126 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - オーナーの実機での確認（計画の「画面」、約 10 分）は未了です。項目は、3 段に並びボタンの中で文字が折り返さないこと、v1.5 が入っていない状態で該当の 2 つが灰色で押せず案内の 1 行が出ること、導入から約 10 秒で押せるようになること、前に保存した `4steps` が押された状態で出ること、v1.5 4s で生成できステップ数と shift が固定されること、LTX では行ごと隠れること、です。
 - 2026-12-13: 無効のときの案内（`accelFastVaePiH3UnavailableTooltip`）の文言を「このバージョンの pi-H3 は導入されていません。」に直したあと、型検査・lint（エラー 0 件、警告 40 件）・build と、全件 223 ファイル・4,382 件合格（0 件失敗、10 件スキップ）、doctest 402 件合格（assertions 2,090/2,090）で作り直しました。配布用の `AviUtl2-Plugin/NzVideomni.aux2` は 1,704,448 バイト、SHA-256 `069477867F4AB91D7AFC4EEFB38E22492AD8B7E06517FF2B072C31977E188698` です（埋め込みの操作パネルに新しい文言が入り、古い「この版の」は入っていません）。
 - （その後、2026-12-13 に全項目合格。台帳 1-311 は閉じた。記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §250.7）
+
+## 197. MiniMax H3 の Chained のバッチを「バッチChained: MiniMax H3」の 1 つにまとめる — 冒頭素材フォルダで動画と画像を受ける・「*2V」の列（🎬／🖼）・H3 ではバッチ i2v-long を出さない（設計正本 裁定 119・台帳 1-312。2026-12-13）
+
+### 197.1 結論
+
+- **H3 の Chained タブのバッチを 1 つにしました**。見出しは日本語「バッチChained: MiniMax H3」、英語「Batch Chained: MiniMax H3」です（旧称 バッチ v2v-ref-long）。今まで並んでいた「バッチi2v-long（プロトタイプ）」は、H3 では出しません。LTX の画面は変わりません（バッチ i2v-long だけが出る）。
+- **冒頭素材フォルダ**（旧「動画フォルダ（冒頭用）」）が、`config.upload` の動画の一覧と画像の一覧の両方で拾えるファイルを受けます。動画と画像が混ざったフォルダでもよく、全部を名前の自然順の 1 つの並びにします。行数と出力名の規則は今のままです（`a.mp4` と `a.png` はどちらも `a.mp4` を名乗り、保存の `noClobber` で 2 本目が `a_2.mp4` になる。注意は出さない）。
+- **行の種類**: 冒頭素材が動画の行（v2v）は今までどおりです。画像の行（i2v）は、クリップ 0 に画像を 1 つ載せます（H3 では `strength` なし）。`source_video` は付けず、`latent_anchor` は雛形のまま残します。Joined でつなぐのは動画の行だけです。
+- **列「*2V」**（日英とも）に、動画の行は 🎬、画像の行は 🖼、冒頭素材の無い行は空欄を出します。列見出しにはホバー（Q1 のオーナーの逐語）を付けました。
+- **🚫 `noSourceSingleClip`** は、冒頭素材が動画でない行（画像の行と冒頭素材の無い行）でクリップ数が 1 のときに出ます。文言は Q2' のオーナーの逐語「2つ以上のクリップが必要です（v2vを除く）。」です。理由のコードは 1 つのままです。
+- **内部の名前は変えていません**: フォルダ名 `modes/batch-v2v-ref-long/`、保管庫（`v2vRefLongStore`）、ロックの所有者 `batch-v2v-ref-long`、`videoDir`・`setVideoDir`・`pickVideoDir`、`strings.batchV2vRefLong` とその鍵（`videoDir`・`table.v2v`・`table.sourceLabel`）、CSS の `v2v-*`、`data-testid`。変えたのは画面の文言とコメントだけです。
+- サーバー・MCP・Gradio・ネイティブ・仕様書は変えていません（計画の段階で、要求の規則と H3 の連結がこの形を受け付けることを確かめた）。
+- 決めた形の正本はバックエンド [`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) 裁定 119（台帳 1-312）で、本節は作りと将来の改修者への注意（197.4）の正本です。README と文書（[`BATCH_V2V_REF_LONG.md`](BATCH_V2V_REF_LONG.md) ほか）は同じ計画の別のコミットです。
+- コミットは `（C2 で記入）` です（配布用の aux2 を含む）。
+
+### 197.2 画面の形と値の規則
+
+- **種類の正本はスキャンの結果の 1 か所**: `types.ts` に `OpeningKind = "video" | "image"`（値はアップロードの種類 `UploadKind` の部分集合なので、対応表は要らない）と `OpeningFile extends ScannedFile { kind }` を足し、`ScanResult.source` を `OpeningFile[]` にしました。種類はスキャンのときに 1 回だけ決め、あとは読むだけです。
+- **スキャン**（`scan.ts`）: 冒頭素材フォルダを `fs.listFiles` で 2 回読みます（`allowed_video_extensions` で拾えたものが `"video"`、`allowed_image_extensions` で拾えたものが `"image"`）。拡張子の照合は今までどおりプラグインです（BRIDGE_CONTRACT §4.16）。2 回の一覧は Video と Picture の欄が使う一覧の控え（`list(kind, folderPath)`）を使い回し、そこから `{...f, kind}` の新しい配列を作って `compareByName` で並べます。控えの配列は欄と共有なので、push もその場の並べ替えもしません。2 つの一覧は設定で重ならないので、重複は取り除きません。長さを測るのは冒頭素材のうち動画だけで、画像は `durationSec: null` です。進み具合の分母は今までどおり動画と音声の数です。
+- **行の判定**（`rowModel.ts`）:
+
+  | 理由 | 条件 |
+  |---|---|
+  | `noSourceSingleClip` | 冒頭素材が動画でない（画像か、無い）、かつクリップ数が 1 |
+  | `sourceTooShort` | 動画の行だけ（条件は今のまま） |
+  | `clip0TooShort` | 動画の行だけ。画像の行には、クリップ 1 の下限 39 を課さない |
+  | `fileTooLarge` | 冒頭素材の上限は種類で選ぶ（動画は `max_video_size_mb`、画像は `max_image_size_mb`） |
+  | `noMaterial` | 今のまま（冒頭素材が無く、使われる参照も無い）。画像の行は素材がある扱い |
+
+  `RowPlan.sourcePath` は `source: { path, kind } | null` に、`V2vRowView.hasSource` は `sourceKind: OpeningKind | null` になりました。FL2VA の判定と `CHAIN_REASON_POLICY` は変えていません。
+- **要求**（`buildPayload.ts`）: `rowUploadTargets` は冒頭素材を `plan.source.kind` の種類で送ります（控えの鍵は「種類＋場所」のままなので、同じ画像を冒頭素材と Picture の両方に使えば送るのは 1 回）。`RowRequestSettings` に省略できない `omitStrength: boolean` を足しました（名前は i2v-long の設定と同じ）。画像の行のクリップ 0 は `omitStrength` なら `{image_id, frame_idx: 0}`、そうでなければ `strength: 1.0` 付きの 1 項で、この分岐は `buildPayload.ts` の中に直接書きました（i2v-long の `buildI2vLongPayload.ts` には触れていない）。クリップ 0 の `references` は今までどおり一緒に送ります。雛形（`buildV2vRefLongTemplate`）は変えていません。
+- **開始**（`useV2vRefLongForm.ts`）: `V2vRefLongChainSource` に `omitStartImageStrength: boolean` を足し（`UseChainFormResult` は既に持っている）、`start()` で開始の瞬間の値を `omitStrength` として渡します（i2v-long と同じく、実行中は固定）。
+- **Joined**（`runner.ts`）: `joined = settings.joined && plan.source?.kind === "video"`。画像の行は、生成した出力をつながずにそのまま保存します（`kind: "joined"` 無し）。
+- **🖼 の定数**: `i18n/strings.ts` に `OPENING_IMAGE_ICON = "\u{1F5BC}\u{FE0F}"`（異体字セレクタ込み）を 1 つ置き、表のセル・列見出しのホバー（`table.v2vTitle`）・試験が同じものを使います。WebView2 で色付きの絵文字として出すためで、付けないと単色の記号で出ることがあります。
+- **文言**（`strings.batchV2vRefLong`）:
+
+  | 鍵 | 日本語 | 英語 |
+  |---|---|---|
+  | `heading` | バッチChained: MiniMax H3 | Batch Chained: MiniMax H3 |
+  | `videoDir.label` | 冒頭素材フォルダ | Start source folder |
+  | `videoDir.button` | 冒頭素材フォルダを選択… | Choose start source folder… |
+  | `videoDir.none` | 冒頭素材のフォルダが指定されていません。 | No start source folder selected. |
+  | `table.sourceLabel` | 冒頭素材（列名は「冒頭素材のファイル名」） | Start source（列名は「Start source file name」） |
+  | `table.v2v` | *2V | *2V |
+  | `table.v2vTitle`（新） | 🎬＝v2v、動画の続きを生成／🖼＝i2v、画像から動画を生成 | 🎬 = v2v, continue the video / 🖼 = i2v, generate a video from the image |
+  | `rowBlockReasons.noSourceSingleClip` | 2つ以上のクリップが必要です（v2vを除く）。 | 2 or more clips are needed (except for v2v). |
+  | `rowBlockReasons.noMaterial` | …（冒頭素材も参照も割り振られていません）。 | …(neither a start source nor any reference is assigned). |
+
+  `sourceTooShort`・`clip0TooShort` は動画の行だけの文なので「冒頭動画」（英語は「opening video」）のままです。空欄の注意「〈欄の名前〉：対応する形式のファイルがありません…」とフォルダ選択のダイアログの題は、上の鍵から自動で新しい文になります。英語の 2 文（ホバーと `noSourceSingleClip`）は監督の訳で、オーナーの確認を受けます。
+- **出す条件**（`ChainedScreen.tsx`）: `mergedBatchShown = liveReferenceRules !== null && fixedOverlap` を 1 つの真偽値にし、まとめたバッチはこの値で、バッチ i2v-long は `!batchI2vLongUnavailable && !mergedBatchShown` のときだけ出します。判定は配られた能力で、モデルの名前では見ません。2 つが同時に出ることはありません。`chain_start_image` がバッチ i2v-long を閉じるときを除けば、ちょうど 1 つが出ます（今、これを配る系統はありません）。
+- **Chained のクリップの下限**: スキャンした冒頭素材に動画があるときだけ、クリップを 1 本まで減らせます（`batchHasOpeningVideo` は `scan.source.some((f) => f.kind === "video")`）。画像だけのスキャンでは下限は 2 のままです。
+
+### 197.3 変えたファイル
+
+置き場所は `webui/src/`。
+
+| ファイル | 要旨 |
+|---|---|
+| `modes/batch-v2v-ref-long/types.ts` | `OpeningKind`・`OpeningFile` を足し、`ScanResult.source` を `OpeningFile[]` に。`RowPlan.source`、`V2vRowView.sourceKind`、`V2vRefLongChainSource.omitStartImageStrength` |
+| `modes/batch-v2v-ref-long/scan.ts` | 冒頭素材フォルダを動画と画像の 2 つの一覧で読み、新しい配列にして自然順に。長さは動画だけ。`ListingKind` を消した |
+| `modes/batch-v2v-ref-long/folderRules.ts` | `uploadRuleOf` の引数から `"source"` を外した。コメントを冒頭素材に |
+| `modes/batch-v2v-ref-long/rowModel.ts` | 197.2 の表。`rowSourceFile` は `OpeningFile`、`buildRowPlan` は `source: {path, kind}` |
+| `modes/batch-v2v-ref-long/buildPayload.ts` | 冒頭素材を種類で送る。`omitStrength`。画像の行のクリップ 0 の画像、動画の行だけ `source_video` と `latent_anchor` を外す |
+| `modes/batch-v2v-ref-long/runner.ts` | Joined は動画の行だけ |
+| `modes/batch-v2v-ref-long/useV2vRefLongForm.ts` | `sourceKind`、開始のときの `omitStrength` |
+| `modes/batch-v2v-ref-long/V2vRefLongTable.tsx` | 「*2V」のセルを種類から 1 つの表で引く（🎬／🖼／空欄）、見出しの `title` |
+| `modes/batch-v2v-ref-long/BatchV2vRefLongSection.tsx`・`FolderInputs.tsx`・`V2vRefLongBody.tsx` | コメントだけ |
+| `modes/batch-v2v-ref-long/fakeForm.testSupport.ts` | `makeView` の既定を `sourceKind: "video"` に |
+| `modes/batch-i2v-long/imageRows.ts` | `compareByName` の引数の型を `{ readonly name: string }` に広げた（比べるのは `name` だけで、型だけの変更） |
+| `modes/chained/ChainedScreen.tsx` | `mergedBatchShown`、i2v-long を隠す条件、`batchHasOpeningVideo` を動画だけに。コメント（`batchI2vLongUnavailable` の説明・下限の説明・2 つの区画の注釈） |
+| `i18n/strings.ts` | `OPENING_IMAGE_ICON`、197.2 の文言の表（英語と日本語）、`batchV2vRefLong` の説明のコメント |
+| 試験 | 197.5 |
+
+- **配布物**: `AviUtl2-Plugin/NzVideomni.aux2`（Release で作り直した。197.6）。
+
+### 197.4 将来の改修者への注意
+
+- **(a)** 冒頭素材の種類は、スキャンのときに拾った一覧で決まります。あとから拡張子を読んで決め直さないこと（操作パネルには拡張子を読む処理を足さない。照合はプラグインの正本）。
+- **(b)** `scan.ts` の一覧の控えは、Picture と Video の欄の結果と同じ配列です。冒頭素材の並びは必ず新しい配列で作ること。控えへ push したりその場で並べ替えたりすると、欄の行の割り振りが崩れます（試験で縛ってある）。
+- **(c)** 画像の行に付く `latent_anchor` は、雛形、つまり Chained のフォームが送るものです。Chained のフォームに冒頭の動画が付いているあいだは、フォームが Latent anchor を送らないので、画像の行にも付きません（既知の性質。守りは足していない）。i2v-long はこの状態で開始を止めていました（`sourceVideoAttached`）が、まとめたバッチは今までどおり、Chained の素材を黙って外します。
+- **(d)** i2v-long を閉じる機能名 `chain_start_image`（`batchI2vLongUnavailable`）は、まとめたバッチの画像の行には効きません。今配っている系統に、これを配るものはありません。
+- **(e)** 参照の規約を配らない古い H3 のサーバーでは、まとめたバッチは出ず、i2v-long が出ます（`ChainedScreen.h3.test.tsx` の fixture がこの形で、縛ってある）。
+- **(f)** モデルを切り替えると区画は出たり消えたりしますが、実行はモジュールに残って続きます。切り替えはサーバーが空いているときしかできないので、ずれが起きうるのは行と行のあいだ（つなぐ処理・ダウンロード・次の行のアップロード。数秒から数十秒）だけです。LTX で i2v-long が実行中に H3 へ切り替えると、i2v-long の残りの行は LTX の雛形のまま送られ、強度 1.0 が 422 になって失敗します。守りは足していません（逆向きにも無く、片方だけ足すと非対称になるため）。
+- **(g)** i2v-long のフォルダ・行・行のプロンプトは部品の中の `useState` にあるので、H3 で区画を外すと、LTX → H3 → LTX の往復で未実行の行と打ち込んだプロンプトが消えます（実行中・実行済みの行は控えから戻る）。オーナーの判断で受け入れました（Q4）。
+- **(h)** 制約を読み直すあいだに `constraints` が一瞬 null になると、2 つの区画が入れ替わって見えることがあります（今までの v2v-ref-long と同じ性質）。
+- **(i)** 🖼 は異体字セレクタを付けても単色で出る環境がありえます。実機の確認で見ます。定数を書き換えるときは、見えない U+FE0F を落とさないこと（試験が符号位置で縛っている）。
+
+### 197.5 テスト
+
+- `modes/batch-v2v-ref-long/scan.test.ts`: 1 本目の冒頭素材が `a.png`・`b.mp4`・`e.JPG` で種類が付くこと。一覧の数が 3 から 4 になり、冒頭素材フォルダの画像の一覧が増えること。新しく、混ざったフォルダが自然順の 1 つの並びになり、欄の控え（Picture と Video）は種類の鍵の無い元のままであること、冒頭素材と Picture が同じフォルダなら画像の一覧は 1 回だけ取ること、長さを測るのは動画だけで画像は `null` のままで進み具合の分母にも入らないこと。
+- `modes/batch-v2v-ref-long/folderRules.test.ts`: `uploadRuleOf("source")` の行を消し、データに `kind` を足した。新しく、混ざった冒頭素材が基準の欄になること、`a.mp4` と `a.png` の出力名がどちらも `a.mp4` であること。
+- `modes/batch-v2v-ref-long/rowModel.test.ts`: データを `OpeningFile` に。新しく、画像の行でクリップ 1 本なら `noSourceSingleClip` だけ（画像の長さが 0.5 秒・クリップ 1 が 22 フレームでも `sourceTooShort`・`clip0TooShort` は付かず、隣の動画の行には `clip0TooShort` が付く）、画像の行でクリップ 2 本なら理由が無く `noMaterial` にもならない、大きすぎる画像は画像の上限で `fileTooLarge`、`buildRowPlan` の `source` に種類が入ること。
+- `modes/batch-v2v-ref-long/buildPayload.test.ts`: データを `source`・`omitStrength` に。新しい describe で、冒頭素材の画像は種類 `"image"` でアップロードし Picture と同じファイルなら 1 回、クリップ 0 に `[{image_id, frame_idx: 0}]`（`omitStrength` なら `strength` の鍵が無く、そうでなければ 1.0）で `source_video` が無いこと、動画の行のクリップ 0 には画像が無いこと、クリップ 0 の `references` と画像が一緒に送られること、画像のアップロード id が無ければ投げること、雛形が書き換わらないこと。
+- `modes/batch-v2v-ref-long/buildPayload.latentAnchor.test.ts`: 画像の行が雛形の `latent_anchor` を同じ物のまま持つこと。雛形に無ければ、どの冒頭素材でも付かないこと。
+- `modes/batch-v2v-ref-long/runner.test.ts`: データを新しい形に（模擬の H3 は画像の `strength` を断るので、設定の既定は `omitStrength: true`）。新しく、画像の行は Joined がオンでもつながず `kind: "joined"` 無しで保存し、隣の動画の行はつなぐこと、画像が種類 `image` で送られクリップ 0 に載ること。
+- `modes/batch-v2v-ref-long/useV2vRefLongForm.test.ts`: 偽の Chained に `omitStartImageStrength`（既定 `true`）、`hasSource` を `sourceKind` に。新しく、模擬の H3 のサーバーで、混ざったフォルダの `sourceKind` が `["video","image"]` になり、開始すると 2 つの形の要求（v2v と i2v）が出て画像は種類 `image` でアップロードされること、`omitStartImageStrength: false` なら画像に `strength: 1.0` が付き、模擬の H3 がそれを断ること（行のエラーが `FEATURE_UNSUPPORTED` の `'keyframe_strength'` であること）。
+- `modes/batch-v2v-ref-long/V2vRefLongTable.test.tsx`: 列名（「Start source file name」「*2V」）、🎬・🖼・空欄のセル（🖼 は定数と一致）、定数が U+1F5BC U+FE0F であること、見出しの `title`、`noMaterial` の文。
+- `modes/batch-v2v-ref-long/FolderInputs.test.tsx`・`V2vRefLongBody.test.tsx`: 欄の名前と空欄のときの文。`BatchV2vRefLongSection.test.tsx`・`startGuards.test.ts`・`runtime.test.ts`: データを新しい形に。
+- `i18n/strings.test.ts`: `noSourceSingleClip` の固定の文を Q2' に。オーナーが逐語で決めた日本語だけを固定に加えた（見出し・「冒頭素材フォルダ」・「冒頭素材のフォルダが指定されていません。」・「*2V」・Q1 のホバー・Q2' の文）。監督が作った文（ボタンや英語）は固定していない。
+- `modes/chained/ChainedScreen.batchSection.test.tsx`: H3 では区画が 1 つで見出しが「Batch Chained: MiniMax H3」、i2v-long は無いこと。LTX では i2v-long だけであること。
+- `modes/chained/ChainedScreen.h3.test.tsx`: この fixture は参照の規約を配らないので、試験の題と注釈を「参照の規約を配らない H3（古いサーバー）」に直し、まとめたバッチが出ないこと（`queryByText(en.batchV2vRefLong.heading)` が null）を足した。別の新しい試験は作っていない。
+- `modes/chained/ChainedScreen.batchClipFloor.test.tsx`: データに `kind: "video"`。新しく、画像だけをスキャンしたときはクリップの下限が 2 のままであること。`ChainedScreen.latentAnchor.test.tsx`: データに `kind: "video"`。
+- `shell/AppShell.minimaxH3.test.tsx`: H3 ではまとめたバッチの見出しがあり、i2v-long が無いこと（LTX の試験は変えていない）。
+
+### 197.6 機械の門・配置・実機の門
+
+- 門を回す前に毎回 `nvidia-smi` で GPU の上の処理が無いことを確かめました（H3 のワーカーは動いていなかった）。
+- 型検査（`npm run typecheck`）はエラーがなく、lint（`npm run lint`）もエラーがありませんでした（警告 40 件は既存のもので、変えたファイルにはありません）。build（`npm run build`）も合格しました（チャンクの大きさの警告は既存）。コードの確認の指摘で直したあとにも、同じ 3 つを流し直しました（結果は同じ）。
+- 操作パネルの試験の全件（`npx vitest run --exclude "**/backend.integration.test.ts"`）は 2 回流しました。
+  - 1 回目: 222 ファイル・4,403 件で、4,402 件が合格、1 件が失敗でした。失敗は既知の不安定な `modes/single/SingleScreen.reference.test.tsx` の「Enable on + Audio to video: /generate carries source_audio {audio_id, strength} and no reference key」（5 秒の `waitFor` の時間切れ。台帳 §3-238）で、単独で流すと合格しました（17/17）。Single の画面の試験で、今回の変更とは関係がありません。
+  - 2 回目（コードの確認の指摘で 3 か所を直したあと。最終の門）: vitest の要約の行はそのまま次のとおりです。
+
+    ```
+     Test Files  222 passed (222)
+          Tests  4403 passed (4403)
+    ```
+
+  - 件数の突き合わせ: §196 の「223 ファイル・4,382 件合格・10 件スキップ」は `backend.integration.test.ts` を含めた数です（その中は、つながらないときにスキップする 10 件と、そのときだけ合格する置き場の 1 件）。本節の門はこのファイルを除くので、基準は 222 ファイル・4,381 件で、本節で足した 22 件（`it` が 21、`it.each` の行が 1）を加えて 4,403 件になります。スキップが無いのも同じ理由です。
+- 変えた試験のファイルだけでは、19 ファイル・257 件が合格しました。
+- `scripts\build.ps1 -Config Release -RunTests` で作り直しました。ネイティブの試験（doctest）は 402 件が合格、0 件が失敗、7 件がスキップで、assertions は 2,090/2,090 でした。
+- 配布用の写し `AviUtl2-Plugin/NzVideomni.aux2` は 1,704,960 バイト、SHA-256 `8333D959836F413F3C06852C59A784B20E0DB25691F20D1C592458B7E52AF511` です（最終の門で作り直したもの。更新前は 1,704,448 バイト、`069477867F4AB91D7AFC4EEFB38E22492AD8B7E06517FF2B072C31977E188698`）。最初の作り直しは `F45F28B10F98774B62A2F21C5B9C86A801EED475B624028713C544E55B4EE975` でした。そのあとの変更は `ChainedScreen.tsx` のコメントだけで、コメントは操作パネルのバンドルに入りません。値が変わったのは、PE ヘッダーにリンクの時刻が入り、作り直すたびに変わるためです。埋め込まれた操作パネルに「バッチChained: MiniMax H3」「冒頭素材フォルダ」「2つ以上のクリップが必要です（v2vを除く）。」が入り、古い「バッチ v2v-ref-long」「動画フォルダ（冒頭用）」が無いことを確かめました。
+- 配布用の aux2 は、コミット `（C2 で記入）` に含めます。`scripts\deploy.ps1` はまだ流していません（オーナーが AviUtl2 を閉じてから）。
+- オーナーの実機での確認（計画の「確認（実機）」。画面が約 8 分、GPU のスモークが約 5 分）は未了です。項目は、H3 の Chained に区画が「バッチChained: MiniMax H3」の 1 つだけ出ること、「冒頭素材フォルダ」と空欄のときの文、`a.mp4`（🎬）と `a.png`（🖼）が名前順に並び 🖼 が色付きで出ること、「*2V」のホバー、クリップを 1 本にすると画像の行が 🚫 になり Q2' の文が出ること、GPU のスモークで 2 行とも完了し `a.mp4`（つないだもの）と `a_2.mp4`（画像から始まり、つながない）が出ること、です。

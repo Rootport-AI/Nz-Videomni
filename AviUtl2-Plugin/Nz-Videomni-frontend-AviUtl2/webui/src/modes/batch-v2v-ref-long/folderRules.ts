@@ -120,8 +120,8 @@ export function filesOfField(scan: ScanResult, field: BaseField): readonly Scann
   return scannedFieldOf(scan, field.frame, field.kind, field.slot)?.files ?? [];
 }
 
-/** The scanned fields in tie-break order: the opening video, then per frame
- * Picture 1, 2…, Video 1…, Audio 1…. */
+/** The scanned fields in tie-break order: the start source (videos and images
+ * together), then per frame Picture 1, 2…, Video 1…, Audio 1…. */
 export function fieldsInOrder(scan: ScanResult): BaseField[] {
   const out: BaseField[] = [{ type: "source" }];
   scan.frames.forEach((fields, frame) => {
@@ -154,7 +154,7 @@ export function rowCountOf(scan: ScanResult): number {
   return base ? filesOfField(scan, base).length : 0;
 }
 
-/** The fields (opening video included, when given) that came back with no
+/** The fields (the start source included, when given) that came back with no
  * usable file. */
 export function emptyFieldsOf(scan: ScanResult): BaseField[] {
   return fieldsInOrder(scan).filter((field) => {
@@ -177,7 +177,8 @@ function stripExtension(name: string): string {
 }
 
 /** The base folder's `rowIndex`-th file name without its extension, plus
- * `.mp4`; `null` when there is no such file. */
+ * `.mp4`; `null` when there is no such file. A start source `a.mp4` and `a.png`
+ * both name `a.mp4` — the save's `noClobber` makes the second one `a_2.mp4`. */
 export function outFileNameOf(scan: ScanResult, rowIndex: number): string | null {
   const base = pickBaseField(scan);
   if (!base) return null;
@@ -220,7 +221,7 @@ function filledFieldKeys(inputs: ScanInputs): string[] {
 }
 
 /** Whether a scan of `b` would read the same folders as one of `a`: the
- * opening-video folder, the frame count and every filled field (frame, kind,
+ * start source folder, the frame count and every filled field (frame, kind,
  * position, path). Empty fields, `fillFollowing`, `joined` and the output
  * folder are not compared. */
 export function sameScanInputs(a: ScanInputs, b: ScanInputs): boolean {
@@ -232,10 +233,11 @@ export function sameScanInputs(a: ScanInputs, b: ScanInputs): boolean {
 }
 
 /** The extensions a field picks up and its upload size cap (MB), from
- * `config.upload`. The opening video and Video use the video list; an Audio
- * field uses the audio list (which includes video containers). */
+ * `config.upload`. Video uses the video list; an Audio field uses the audio
+ * list (which includes video containers). The start source folder is listed
+ * as a Video and as a Picture (`scan.ts`). */
 export function uploadRuleOf(
-  field: ReferenceKind | "source",
+  field: ReferenceKind,
   upload: UploadLimits,
 ): { extensions: readonly string[]; maxMb: number } {
   if (field === "picture") return { extensions: upload.allowed_image_extensions, maxMb: upload.max_image_size_mb };

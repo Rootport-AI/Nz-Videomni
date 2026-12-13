@@ -8,9 +8,7 @@ import { compareByName } from "../batch-i2v-long/imageRows";
 import type { ReferenceKind, ReferenceRules } from "../single/referenceRules";
 import { measureDuration } from "../single/useReferenceSlots";
 import { fieldSlot, filledPath, uploadRuleOf } from "./folderRules";
-import type { ScanInputs, ScanResult, ScannedField, ScannedFile } from "./types";
-
-type ListingKind = ReferenceKind | "source";
+import type { OpeningFile, ScanInputs, ScanResult, ScannedField, ScannedFile } from "./types";
 
 /** A deep copy, so later edits of the inputs never reach the result. */
 function copyInputs(inputs: ScanInputs): ScanInputs {
@@ -21,9 +19,15 @@ function copyInputs(inputs: ScanInputs): ScanInputs {
 }
 
 /**
- * Lists the opening-video folder and every filled reference field (natural
+ * Lists the start source folder and every filled reference field (natural
  * name order), then measures the videos' and audios' lengths. A missing
  * folder lists as empty; an `fs.listFiles` rejection is rethrown.
+ *
+ * The start source folder is listed twice — with the video extension list
+ * (its files are opening videos) and with the image list (opening images) —
+ * and the two lists become one natural name order. The extension matching
+ * stays the plugin's (BRIDGE_CONTRACT §4.16); the two config lists do not
+ * overlap, so nothing is de-duplicated.
  */
 export async function scanFolders(
   bridge: NativeBridge,
@@ -34,11 +38,11 @@ export async function scanFolders(
 ): Promise<ScanResult> {
   const used = copyInputs(inputs);
 
-  // The source and Video share the video extension list, so they share a listing.
+  // One listing per (kind, folder): the start source shares the Video and the
+  // Picture fields' listings. A listing is shared, so it is never mutated.
   const listings = new Map<string, Promise<ScannedFile[]>>();
-  const list = (kind: ListingKind, folderPath: string): Promise<ScannedFile[]> => {
-    const category = kind === "source" ? "video" : kind;
-    const key = `${category}|${folderPath}`;
+  const list = (kind: ReferenceKind, folderPath: string): Promise<ScannedFile[]> => {
+    const key = `${kind}|${folderPath}`;
     let pending = listings.get(key);
     if (!pending) {
       pending = bridge
@@ -55,7 +59,16 @@ export async function scanFolders(
 
   // Listed one after another (in field order), so a rejection surfaces once.
   const videoDir = filledPath(used.videoDir);
-  const sourceFiles = videoDir === "" ? [] : await list("source", videoDir);
+  let sourceFiles: OpeningFile[] = [];
+  if (videoDir !== "") {
+    const videos = await list("video", videoDir);
+    const images = await list("picture", videoDir);
+    // A new array of new entries: the shared listings stay as they are.
+    sourceFiles = [
+      ...videos.map((f): OpeningFile => ({ ...f, kind: "video" })),
+      ...images.map((f): OpeningFile => ({ ...f, kind: "image" })),
+    ].sort(compareByName);
+  }
   const frameFields: ScannedField[][] = [];
   for (const frame of used.frames) {
     const fields: ScannedField[] = [];
@@ -68,9 +81,9 @@ export async function scanFolders(
   }
 
   // One probe per path; a path used as an Audio is measured as one (it adds
-  // the wav-header fallback).
+  // the wav-header fallback). Of the start source, only the videos.
   const toMeasure = new Map<string, "video" | "audio">();
-  for (const f of sourceFiles) if (!toMeasure.has(f.path)) toMeasure.set(f.path, "video");
+  for (const f of sourceFiles) if (f.kind === "video" && !toMeasure.has(f.path)) toMeasure.set(f.path, "video");
   for (const fields of frameFields) {
     for (const field of fields) {
       if (field.kind === "picture") continue;
@@ -89,10 +102,11 @@ export async function scanFolders(
     onProgress(done, total);
   }
 
-  const withDuration = (f: ScannedFile): ScannedFile => ({ ...f, durationSec: durations.get(f.path) ?? null });
+  const withDuration = <F extends ScannedFile>(f: F): F => ({ ...f, durationSec: durations.get(f.path) ?? null });
   return {
     inputs: used,
-    source: sourceFiles.map(withDuration),
+    // An opening image keeps `durationSec: null`.
+    source: sourceFiles.map((f) => (f.kind === "video" ? withDuration(f) : f)),
     frames: frameFields.map((fields) =>
       fields.map((field) => ({ ...field, files: field.kind === "picture" ? field.files : field.files.map(withDuration) })),
     ),

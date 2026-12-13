@@ -29,7 +29,7 @@ describe("V2vRefLongBody", () => {
     const { container } = renderBody(makeForm({ clipCount: 3 }));
     const text = container.textContent ?? "";
     const order = [
-      "Video folder (opening)",
+      "Start source folder",
       "Reference folders (0)",
       "Output folder",
       "Scan folders",
@@ -74,7 +74,7 @@ describe("V2vRefLongBody", () => {
     );
     expect(screen.getByText("Scan failed: disk gone")).toBeInTheDocument();
     expect(
-      screen.getByText("Video folder (opening): no files of a supported format. This field is not used."),
+      screen.getByText("Start source folder: no files of a supported format. This field is not used."),
     ).toBeInTheDocument();
     expect(
       screen.getByText("Clip 2 <Audio 2>: no files of a supported format. This field is not used."),

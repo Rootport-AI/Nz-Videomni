@@ -1054,12 +1054,14 @@ describe("AppShell — MiniMax H3 Chained (§1-106)", () => {
       expect(fps.value).toBe("24");
 
       // 台帳 §1-121: the SOURCE card is open for both halves (V2V and the
-      // opening image), with no reason line, and Batch i2v-long is back.
+      // opening image), with no reason line. 裁定 119: the batch is Batch
+      // Chained: MiniMax H3 (it takes images too); Batch i2v-long is not drawn.
       const source = panel.querySelector(".source-section") as HTMLElement;
       expect(within(source).getByRole("button", { name: "Choose image or video…", hidden: true })).not.toBeDisabled();
       expect(within(panel).queryByText(/An opening image for clip 1 cannot be used/)).not.toBeInTheDocument();
       expect(within(panel).queryByText(/A source VIDEO cannot be used/)).not.toBeInTheDocument();
-      expect(within(panel).getByText("Batch i2v-long (prototype)")).toBeInTheDocument();
+      expect(within(panel).getByText("Batch Chained: MiniMax H3")).toBeInTheDocument();
+      expect(within(panel).queryByText("Batch i2v-long (prototype)")).not.toBeInTheDocument();
       // No keyframe strength on H3: the opening image's strength slider is not
       // rendered (the SOURCE card's only range input with nothing attached).
       expect(source.querySelector("input[type='range']")).toBeNull();

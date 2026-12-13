@@ -137,23 +137,23 @@ function renderChainWith(extra: Partial<ChainedScreenProps>) {
   );
 }
 
-describe("ChainedScreen — Batch v2v-ref-long section wiring", () => {
-  it("MiniMax H3: drawn right after Batch i2v-long, closed, with no body", async () => {
+describe("ChainedScreen — Batch Chained: MiniMax H3 section wiring (裁定 119)", () => {
+  it("MiniMax H3: the one batch section, right after the layout, closed, with no body; no Batch i2v-long", async () => {
     const { container } = renderChainWith({ constraints: H3_REFERENCE, transformerRole: "ref2va" });
     await screen.findByText(/^clip 1$/i, {}, { timeout: 5_000 });
 
     const sections = container.querySelectorAll("details.batch-section");
-    expect(sections).toHaveLength(2);
-    const [i2v, v2v] = [sections[0] as HTMLDetailsElement, sections[1] as HTMLDetailsElement];
-    expect(within(i2v).getByText(en.batchI2vLong.heading)).toBeInTheDocument();
-    expect(within(v2v).getByText(en.batchV2vRefLong.heading)).toBeInTheDocument();
-    expect(i2v.nextElementSibling).toBe(v2v);
-    expect(v2v.open).toBe(false);
-    expect(v2v.querySelector(".batch-section-body")).toBeNull();
+    expect(sections).toHaveLength(1);
+    const merged = sections[0] as HTMLDetailsElement;
+    expect(within(merged).getByText("Batch Chained: MiniMax H3")).toBeInTheDocument();
+    expect(screen.queryByText(en.batchI2vLong.heading)).toBeNull();
+    expect(container.querySelector(".single-layout")!.nextElementSibling).toBe(merged);
+    expect(merged.open).toBe(false);
+    expect(merged.querySelector(".batch-section-body")).toBeNull();
     expect(screen.queryByRole("button", { name: en.batchV2vRefLong.scanButton })).toBeNull();
   });
 
-  it("MiniMax H3 without Batch i2v-long: still drawn, right after the layout", async () => {
+  it("MiniMax H3 with Batch i2v-long closed too: the same one section", async () => {
     const { container } = renderChainWith({ constraints: H3_REFERENCE, batchI2vLongUnavailable: true });
     await screen.findByText(/^clip 1$/i, {}, { timeout: 5_000 });
     const sections = container.querySelectorAll("details.batch-section");
@@ -162,9 +162,12 @@ describe("ChainedScreen — Batch v2v-ref-long section wiring", () => {
     expect(container.querySelector(".single-layout")!.nextElementSibling).toBe(sections[0]);
   });
 
-  it("LTX: not drawn", async () => {
-    renderChain();
+  it("LTX: Batch i2v-long only", async () => {
+    const { container } = renderChain();
     await screen.findByText(/^clip 1$/i, {}, { timeout: 5_000 });
+    const sections = container.querySelectorAll("details.batch-section");
+    expect(sections).toHaveLength(1);
+    expect(within(sections[0] as HTMLElement).getByText(en.batchI2vLong.heading)).toBeInTheDocument();
     expect(screen.queryByText(en.batchV2vRefLong.heading)).toBeNull();
   });
 });

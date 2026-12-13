@@ -57,10 +57,19 @@ function clip(cards: Parameters<typeof refs>[0] = []): ResolvedClip {
   return { promptMode: "add", prompt: "", refs: refs(cards) };
 }
 
+/** A row's start source: an opening video / an opening image. */
+function video(path: string): RowPlan["source"] {
+  return { path, kind: "video" };
+}
+
+function image(path: string): RowPlan["source"] {
+  return { path, kind: "image" };
+}
+
 function plan(index: number, patch: Partial<RowPlan> = {}): RowPlan {
   return {
     index,
-    sourcePath: `C:\\src\\s${index}.mp4`,
+    source: video(`C:\\src\\s${index}.mp4`),
     mainPrompt: "",
     clips: [clip(), clip()],
     outFileName: `s${index}.mp4`,
@@ -74,6 +83,8 @@ function settings(patch: Partial<V2vRefLongRunnerSettings> = {}): V2vRefLongRunn
     contextFrames: 22,
     rules: RULES,
     role: "ref2va",
+    // The fixture runs MiniMax H3, which refuses an image `strength`.
+    omitStrength: true,
     joined: true,
     joinFailedText: (message) => `JOIN FAILED: ${message}`,
     ...patch,
@@ -155,7 +166,7 @@ describe("V2vRefLongRunner", () => {
           clip([{ kind: "picture", slot: 1, path: "C:\\ref\\p.png" }]),
         ],
       }),
-      plan(1, { sourcePath: "C:\\src\\s0.mp4", clips: [clip([{ kind: "picture", slot: 1, path: "C:\\ref\\p.png" }]), clip()] }),
+      plan(1, { source: video("C:\\src\\s0.mp4"), clips: [clip([{ kind: "picture", slot: 1, path: "C:\\ref\\p.png" }]), clip()] }),
     ];
     const result = await runAll(h, plans);
     expect(result).toEqual({ started: true, reason: "completed" });
@@ -193,7 +204,7 @@ describe("V2vRefLongRunner", () => {
 
   it("leaves source_video out for a row without an opening video", async () => {
     const h = await harness();
-    await runAll(h, [plan(0, { sourcePath: null, clips: [clip([{ kind: "picture", slot: 1, path: "C:\\ref\\p.png" }]), clip()] })]);
+    await runAll(h, [plan(0, { source: null, clips: [clip([{ kind: "picture", slot: 1, path: "C:\\ref\\p.png" }]), clip()] })]);
     expect(chainBodies(h.calls)[0]?.source_video).toBeUndefined();
   });
 
@@ -257,7 +268,7 @@ describe("V2vRefLongRunner", () => {
   it("Joined off, or no opening video: no join, the plain output is saved", async () => {
     for (const [s, p] of [
       [settings({ joined: false }), plan(0)],
-      [settings(), plan(0, { sourcePath: null, clips: [clip([{ kind: "picture", slot: 1, path: "C:\\ref\\p.png" }]), clip()] })],
+      [settings(), plan(0, { source: null, clips: [clip([{ kind: "picture", slot: 1, path: "C:\\ref\\p.png" }]), clip()] })],
     ] as const) {
       const h = await harness();
       await runAll(h, [p], s);
@@ -266,6 +277,31 @@ describe("V2vRefLongRunner", () => {
       expect(download?.params).toEqual({ jobId: expect.any(String), destDir: OUT_DIR, fileName: "s0.mp4", noClobber: true });
       expect(h.rows.get(0)?.stat).toBe("Done");
     }
+  });
+
+  it("an image row is never joined, Joined on or not: its output is saved as generated; a video row is joined", async () => {
+    const h = await harness();
+    await runAll(h, [plan(0, { source: image("C:\\src\\s0.png") }), plan(1)]);
+    const joins = h.calls.filter((c) => isRequest(c, "POST", /\/join$/));
+    const saved = h.calls.filter((c) => c.method === "backend.downloadVideo").map((c) => c.params);
+    expect(saved).toEqual([
+      { jobId: expect.any(String), destDir: OUT_DIR, fileName: "s0.mp4", noClobber: true },
+      { jobId: expect.any(String), kind: "joined", destDir: OUT_DIR, fileName: "s1.mp4", noClobber: true },
+    ]);
+    // The one join is the video row's.
+    expect(joins).toHaveLength(1);
+    expect(joins[0]?.params.path).toBe(`/api/v1/jobs/${String(saved[1]?.jobId)}/join`);
+    expect(h.rows.get(0)).toEqual({ stat: "Done", output: "s0.mp4", error: "" });
+    expect(h.rows.get(1)?.stat).toBe("Done");
+
+    // The image went up as an image and rode on clip 0 (no strength on H3), with no source_video.
+    const uploads = h.calls.filter((c) => c.method === "backend.uploadFile").map((c) => `${String(c.params.kind)}:${String(c.params.filePath)}`);
+    expect(uploads).toEqual(["image:C:\\src\\s0.png", "video:C:\\src\\s1.mp4"]);
+    const [imageBody, videoBody] = chainBodies(h.calls);
+    expect(imageBody?.source_video).toBeUndefined();
+    expect(imageBody?.clips[0]?.conditioning_images).toEqual([{ image_id: expect.any(String), frame_idx: 0 }]);
+    expect(videoBody?.source_video).toEqual({ video_id: expect.any(String), context_frames: 22 });
+    expect(videoBody?.clips[0]).not.toHaveProperty("conditioning_images");
   });
 
   it("a failed join fails that row with the join text and the run goes on", async () => {
@@ -320,7 +356,7 @@ describe("V2vRefLongRunner", () => {
         return undefined;
       },
     });
-    await runAll(h, [plan(0), plan(1, { sourcePath: "C:\\src\\s0.mp4" })]);
+    await runAll(h, [plan(0), plan(1, { source: video("C:\\src\\s0.mp4") })]);
     const uploads = h.calls.filter((c) => c.method === "backend.uploadFile").map((c) => c.params.filePath);
     expect(uploads).toEqual(["C:\\src\\s0.mp4", "C:\\src\\s0.mp4"]);
     expect(h.rows.get(0)?.stat).toBe("Failed");

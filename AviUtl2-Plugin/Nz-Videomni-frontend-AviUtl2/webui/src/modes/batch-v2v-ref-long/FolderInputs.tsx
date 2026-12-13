@@ -11,8 +11,9 @@ export interface FolderInputsProps {
 }
 
 /**
- * Batch v2v-ref-long's folder inputs: the opening-video folder (with Joined),
- * the per-clip reference folders and the output folder. Rendering only — every
+ * Batch Chained: MiniMax H3's folder inputs (internal name Batch v2v-ref-long):
+ * the start source folder (opening videos and images; with Joined), the
+ * per-clip reference folders and the output folder. Rendering only — every
  * value and mutation is `form`'s.
  */
 export function FolderInputs({ form }: FolderInputsProps) {

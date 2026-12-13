@@ -171,7 +171,8 @@ export class V2vRefLongRunner {
         return;
       }
 
-      const joined = params.settings.joined && plan.sourcePath !== null;
+      // Joined is for a video row only: an image row's output is saved as generated.
+      const joined = params.settings.joined && plan.source?.kind === "video";
       if (joined) {
         const joinError = await this.join(jobId);
         if (joinError !== null) {

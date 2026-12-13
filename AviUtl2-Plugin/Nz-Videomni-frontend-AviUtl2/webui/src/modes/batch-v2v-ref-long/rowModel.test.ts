@@ -10,7 +10,7 @@ import {
   rowIgnoredClips,
 } from "./rowModel";
 import type { RowEnv } from "./rowModel";
-import type { ScanResult, ScannedField, ScannedFile, V2vRow } from "./types";
+import type { OpeningFile, ScanResult, ScannedField, ScannedFile, V2vRow } from "./types";
 
 const RULES: ReferenceRules = {
   maxImages: 9,
@@ -28,11 +28,21 @@ function file(dir: string, name: string, extra: Partial<ScannedFile> = {}): Scan
   return { name, path: `${dir}\\${name}`, sizeBytes: 1000, durationSec: null, ...extra };
 }
 
+/** An opening video of the start source. */
+function video(dir: string, name: string, extra: Partial<ScannedFile> = {}): OpeningFile {
+  return { ...file(dir, name, extra), kind: "video" };
+}
+
+/** An opening image of the start source. */
+function image(dir: string, name: string, extra: Partial<ScannedFile> = {}): OpeningFile {
+  return { ...file(dir, name, extra), kind: "image" };
+}
+
 function field(kind: ReferenceKind, slot: number, dir: string, list: ScannedFile[]): ScannedField {
   return { kind, slot, path: dir, files: list };
 }
 
-function makeScan(opts: { source?: ScannedFile[]; frames?: ScannedField[][]; rules?: ReferenceRules } = {}): ScanResult {
+function makeScan(opts: { source?: OpeningFile[]; frames?: ScannedField[][]; rules?: ReferenceRules } = {}): ScanResult {
   return {
     inputs: { videoDir: "S", frames: [] },
     source: opts.source ?? [],
@@ -56,7 +66,7 @@ const ENV: RowEnv = {
 };
 
 /** Frame 1: Picture 1 (2 files), Video 1 (1 file, 4 s). Frame 2: Picture 1 (2 files). */
-function standardScan(source: ScannedFile[] = [file("S", "a.mp4", { durationSec: 5 }), file("S", "b.mp4", { durationSec: 5 })]): ScanResult {
+function standardScan(source: OpeningFile[] = [video("S", "a.mp4", { durationSec: 5 }), video("S", "b.mp4", { durationSec: 5 })]): ScanResult {
   return makeScan({
     source,
     frames: [
@@ -156,18 +166,18 @@ describe("rowBlockReasons", () => {
   });
 
   it("noSourceSingleClip: one clip and no opening video", () => {
-    const scan = standardScan([file("S", "a.mp4")]);
+    const scan = standardScan([video("S", "a.mp4")]);
     expect(rowBlockReasons(row(1), scan, { ...ENV, clipCount: 1 }).map((r) => r.code)).toEqual(["noSourceSingleClip"]);
     expect(rowBlockReasons(row(1), scan, ENV)).toEqual([]);
   });
 
   it("sourceTooShort: only when the length is known", () => {
-    const short = standardScan([file("S", "a.mp4", { durationSec: 0.5 })]);
+    const short = standardScan([video("S", "a.mp4", { durationSec: 0.5 })]);
     expect(rowBlockReasons(row(0), short, ENV)).toEqual([{ code: "sourceTooShort", frames: 22 }]);
     // 22/24 s rounds to exactly 22 frames: not short
-    const edge = standardScan([file("S", "a.mp4", { durationSec: 22 / 24 })]);
+    const edge = standardScan([video("S", "a.mp4", { durationSec: 22 / 24 })]);
     expect(rowBlockReasons(row(0), edge, ENV)).toEqual([]);
-    const unknown = standardScan([file("S", "a.mp4", { durationSec: null })]);
+    const unknown = standardScan([video("S", "a.mp4", { durationSec: null })]);
     expect(rowBlockReasons(row(0), unknown, ENV)).toEqual([]);
   });
 
@@ -179,9 +189,34 @@ describe("rowBlockReasons", () => {
     expect(rowBlockReasons(row(0), noSource, { ...ENV, clip0Frames: 33 })).toEqual([]);
   });
 
+  it("an image row with one clip: noSourceSingleClip only (no sourceTooShort / clip0TooShort, even at 22 frames)", () => {
+    // A length below the 22 context frames would be sourceTooShort on a video row.
+    const scan = standardScan([image("S", "a.png", { durationSec: 0.5 }), video("S", "b.mp4", { durationSec: 5 })]);
+    const oneClip = { ...ENV, clipCount: 1, clip0Frames: 22 };
+    expect(rowBlockReasons(row(0), scan, oneClip)).toEqual([{ code: "noSourceSingleClip" }]);
+    // The video row next to it keeps the video rules.
+    expect(rowBlockReasons(row(1), scan, oneClip)).toEqual([{ code: "clip0TooShort", minFrames: 39 }]);
+  });
+
+  it("an image row with two clips has no reason, and is not noMaterial without any reference", () => {
+    const withRefs = standardScan([image("S", "a.png")]);
+    expect(rowBlockReasons(row(0), withRefs, { ...ENV, clip0Frames: 22 })).toEqual([]);
+    const bare = makeScan({ source: [image("S", "a.png")] });
+    expect(rowBlockReasons(row(0), bare, ENV)).toEqual([]);
+  });
+
+  it("fileTooLarge: an opening image is judged against the image cap", () => {
+    const scan = makeScan({ source: [image("S", "big.png", { sizeBytes: 21 * MB })] });
+    // 21 MB is under the video cap (200 MB): the image cap is the one that counts.
+    expect(rowBlockReasons(row(0), scan, ENV)).toEqual([
+      { code: "fileTooLarge", fileName: "big.png", filePath: "S\\big.png", limitMb: 20 },
+    ]);
+    expect(rowBlockReasons(row(0), scan, { ...ENV, maxBytes: { ...ENV.maxBytes, image: 30 * MB } })).toEqual([]);
+  });
+
   it("fileTooLarge: scanned files over their kind's cap; Audio fields use the audio cap", () => {
     const scan = makeScan({
-      source: [file("S", "big.mp4", { sizeBytes: 300 * MB })],
+      source: [video("S", "big.mp4", { sizeBytes: 300 * MB })],
       frames: [
         [
           field("picture", 1, "P", [file("P", "big.png", { sizeBytes: 21 * MB })]),
@@ -199,7 +234,7 @@ describe("rowBlockReasons", () => {
 
   it("fileTooLarge: a greyed card's file is not judged", () => {
     const scan = makeScan({
-      source: [file("S", "a.mp4")],
+      source: [video("S", "a.mp4")],
       frames: [
         [
           field("video", 1, "V1", [file("V1", "long.mp4", { durationSec: 16 })]),
@@ -255,7 +290,7 @@ describe("rowBlockReasons", () => {
   it("fileTooLarge counts a file once, even when two fields use it", () => {
     const shared = file("P", "same.png", { sizeBytes: 30 * MB });
     const scan = makeScan({
-      source: [file("S", "a.mp4")],
+      source: [video("S", "a.mp4")],
       frames: [[field("picture", 1, "P", [shared]), field("picture", 2, "P", [shared])], [field("picture", 1, "P", [shared])]],
     });
     expect(rowBlockReasons(row(0), scan, ENV)).toEqual([
@@ -266,7 +301,7 @@ describe("rowBlockReasons", () => {
   it("the same video in a Video and an Audio field is judged against each kind's cap", () => {
     const clip = file("M", "clip.mp4", { sizeBytes: 150 * MB, durationSec: 5 });
     const scan = makeScan({
-      source: [file("S", "a.mp4")],
+      source: [video("S", "a.mp4")],
       frames: [[field("video", 1, "M", [clip]), field("audio", 1, "M", [clip])]],
     });
     const audioTight = { ...ENV, maxBytes: { image: 20 * MB, video: 200 * MB, audio: 100 * MB } };
@@ -311,7 +346,7 @@ describe("rowIgnoredClips (⚠)", () => {
 
 describe("rowHasUsedReference / buildRowPlan", () => {
   it("rowHasUsedReference looks at clips 1..N only", () => {
-    const scan = makeScan({ source: [file("S", "a.mp4")], frames: [[], [field("picture", 1, "Q", [file("Q", "q.png")])]] });
+    const scan = makeScan({ source: [video("S", "a.mp4")], frames: [[], [field("picture", 1, "Q", [file("Q", "q.png")])]] });
     expect(rowHasUsedReference(row(0), scan, 1, true)).toBe(false);
     expect(rowHasUsedReference(row(0), scan, 2, true)).toBe(true);
   });
@@ -321,7 +356,7 @@ describe("rowHasUsedReference / buildRowPlan", () => {
     const edit = { promptMode: "replace" as const, prompt: "p", refs: createInitialState(RULES) };
     const plan = buildRowPlan(row(1, { mainPrompt: "m", clipEdits: { 0: edit } }), scan, 3, true);
     expect(plan.index).toBe(1);
-    expect(plan.sourcePath).toBe("S\\b.mp4");
+    expect(plan.source).toEqual({ path: "S\\b.mp4", kind: "video" });
     expect(plan.mainPrompt).toBe("m");
     expect(plan.clips).toHaveLength(3);
     expect(plan.clips[0]).toEqual({ promptMode: "replace", prompt: "p", refs: edit.refs });
@@ -329,9 +364,15 @@ describe("rowHasUsedReference / buildRowPlan", () => {
     expect(plan.outFileName).toBe("b.mp4");
   });
 
-  it("buildRowPlan without an opening video for the row", () => {
-    const plan = buildRowPlan(row(1), standardScan([file("S", "a.mp4")]), 2, true);
-    expect(plan.sourcePath).toBeNull();
+  it("buildRowPlan carries the start source's kind (an image row)", () => {
+    const plan = buildRowPlan(row(0), makeScan({ source: [image("S", "a.png")] }), 2, true);
+    expect(plan.source).toEqual({ path: "S\\a.png", kind: "image" });
+    expect(plan.outFileName).toBe("a.mp4");
+  });
+
+  it("buildRowPlan without a start source for the row", () => {
+    const plan = buildRowPlan(row(1), standardScan([video("S", "a.mp4")]), 2, true);
+    expect(plan.source).toBeNull();
     expect(plan.outFileName).toBe("2.mp4");
   });
 });

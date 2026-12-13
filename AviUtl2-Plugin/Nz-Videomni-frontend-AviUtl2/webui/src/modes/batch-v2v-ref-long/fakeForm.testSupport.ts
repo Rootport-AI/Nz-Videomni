@@ -51,7 +51,7 @@ export function makeRow(index: number, patch: Partial<V2vRow> = {}): V2vRow {
 }
 
 export function makeView(row: V2vRow, patch: Partial<Omit<V2vRowView, "row">> = {}): V2vRowView {
-  return { row, baseFileName: `file${row.index + 1}.mp4`, hasSource: true, blockReasons: [], ignoredClips: [], ...patch };
+  return { row, baseFileName: `file${row.index + 1}.mp4`, sourceKind: "video", blockReasons: [], ignoredClips: [], ...patch };
 }
 
 export interface FakeFormOptions extends Partial<Omit<UseV2vRefLongFormResult, "state">> {

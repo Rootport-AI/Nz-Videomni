@@ -23,9 +23,10 @@ function emptyFieldLabel(t: Strings["batchV2vRefLong"], field: BaseField): strin
 }
 
 /**
- * Batch v2v-ref-long's section body: folders, scan, the row table, progress,
- * the Start blockers and Start/Stop. Rendering only — the section shell owns
- * the hook and hands its result in as `form`.
+ * Batch Chained: MiniMax H3's section body (internal name Batch v2v-ref-long):
+ * folders, scan, the row table, progress, the Start blockers and Start/Stop.
+ * Rendering only — the section shell owns the hook and hands its result in as
+ * `form`.
  */
 export function V2vRefLongBody({ form, nativeBridge }: V2vRefLongBodyProps) {
   const strings = useStrings();

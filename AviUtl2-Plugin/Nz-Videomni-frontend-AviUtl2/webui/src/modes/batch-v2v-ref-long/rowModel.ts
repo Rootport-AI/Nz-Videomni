@@ -12,7 +12,7 @@ import {
 } from "../single/referenceRules";
 import type { ReferenceRules, ReferenceSlot, ReferenceState } from "../single/referenceRules";
 import { frameIndexForClip, outFileNameOf } from "./folderRules";
-import type { ResolvedClip, RowPlan, ScanResult, ScannedFile, V2vRow, V2vRowBlockReason } from "./types";
+import type { OpeningFile, ResolvedClip, RowPlan, ScanResult, V2vRow, V2vRowBlockReason } from "./types";
 
 /** The clip's cards as the folders assign them: Enable on, no A2V, the
  * `rowIndex`-th file of each field of the clip's frame in the card of the same
@@ -58,8 +58,8 @@ export function effectiveClip(row: V2vRow, scan: ScanResult, clip: number, fillF
   };
 }
 
-/** The row's opening video, if any. */
-export function rowSourceFile(scan: ScanResult, rowIndex: number): ScannedFile | null {
+/** The row's start source (an opening video or an opening image), if any. */
+export function rowSourceFile(scan: ScanResult, rowIndex: number): OpeningFile | null {
   return scan.source[rowIndex] ?? null;
 }
 
@@ -111,21 +111,25 @@ function sizeByPath(scan: ScanResult): Map<string, number> {
 
 const BYTES_PER_MB = 1024 * 1024;
 
-/** The 🚫 reasons of a row (empty = runnable). */
+/** The 🚫 reasons of a row (empty = runnable). The clip-count and the length
+ * rules read only an opening VIDEO: an image row is a fresh start (i2v), so it
+ * needs 2 clips and takes no clip-1 floor of 39 (with the fixed overlap, clip 1
+ * without an opening video is outside the floor, as `useChainForm`). */
 export function rowBlockReasons(row: V2vRow, scan: ScanResult, env: RowEnv): V2vRowBlockReason[] {
   const reasons: V2vRowBlockReason[] = [];
   const source = rowSourceFile(scan, row.index);
+  const video = source?.kind === "video" ? source : null;
 
-  if (!source && env.clipCount === 1) reasons.push({ code: "noSourceSingleClip" });
+  if (!video && env.clipCount === 1) reasons.push({ code: "noSourceSingleClip" });
   if (
-    source &&
-    source.durationSec !== null &&
-    source.durationSec > 0 &&
-    Math.round(source.durationSec * env.frameRate) < env.contextFrames
+    video &&
+    video.durationSec !== null &&
+    video.durationSec > 0 &&
+    Math.round(video.durationSec * env.frameRate) < env.contextFrames
   ) {
     reasons.push({ code: "sourceTooShort", frames: env.contextFrames });
   }
-  if (source && env.clip0Frames < env.minFramesWithSource) {
+  if (video && env.clip0Frames < env.minFramesWithSource) {
     reasons.push({ code: "clip0TooShort", minFrames: env.minFramesWithSource });
   }
 
@@ -141,7 +145,8 @@ export function rowBlockReasons(row: V2vRow, scan: ScanResult, env: RowEnv): V2v
       reasons.push({ code: "fileTooLarge", fileName, filePath, limitMb: limit / BYTES_PER_MB });
     }
   };
-  if (source) checkSize("video", source.name, source.path);
+  // The start source's cap follows its kind (`max_video_size_mb` / `max_image_size_mb`).
+  if (source) checkSize(source.kind, source.name, source.path);
   let anyUsed = false;
   for (const clip of clipRange(env.clipCount)) {
     const { refs } = effectiveClip(row, scan, clip, env.fillFollowing);
@@ -153,6 +158,7 @@ export function rowBlockReasons(row: V2vRow, scan: ScanResult, env: RowEnv): V2v
     if (usedCount(refs, scan) > 0) anyUsed = true;
   }
 
+  // A start source of either kind is material.
   if (!source && !anyUsed) reasons.push({ code: "noMaterial" });
   return reasons;
 }
@@ -173,9 +179,10 @@ export function rowHasUsedReference(row: V2vRow, scan: ScanResult, clipCount: nu
 
 /** What the runner sends for the row. */
 export function buildRowPlan(row: V2vRow, scan: ScanResult, clipCount: number, fillFollowing: boolean): RowPlan {
+  const source = rowSourceFile(scan, row.index);
   return {
     index: row.index,
-    sourcePath: rowSourceFile(scan, row.index)?.path ?? null,
+    source: source ? { path: source.path, kind: source.kind } : null,
     mainPrompt: row.mainPrompt,
     clips: clipRange(clipCount).map((clip) => effectiveClip(row, scan, clip, fillFollowing)),
     outFileName: outFileNameOf(scan, row.index) ?? `row_${row.index + 1}.mp4`,

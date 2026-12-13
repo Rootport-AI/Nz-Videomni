@@ -114,7 +114,7 @@ export function useV2vRefLongForm(deps: UseV2vRefLongFormDeps): UseV2vRefLongFor
     return state.rows.map((row) => ({
       row,
       baseFileName: baseFiles[row.index]?.name ?? null,
-      hasSource: rowSourceFile(scan, row.index) !== null,
+      sourceKind: rowSourceFile(scan, row.index)?.kind ?? null,
       blockReasons: rowBlockReasons(row, scan, env),
       ignoredClips: rowIgnoredClips(row, scan, env.clipCount, env.fillFollowing),
     }));
@@ -333,6 +333,7 @@ export function useV2vRefLongForm(deps: UseV2vRefLongFormDeps): UseV2vRefLongFor
 
   const joinFailedText = strings.batchV2vRefLong.joinFailed;
   const { pollIntervalMs, jobBusyBackoffMs } = deps;
+  const omitStartImageStrength = chain.omitStartImageStrength;
   const start = useCallback(() => {
     if (!canStart || !scan || contextFrames === null) return;
     // Read the store too, like `scan()`: the call may come from a stale closure.
@@ -352,6 +353,8 @@ export function useV2vRefLongForm(deps: UseV2vRefLongFormDeps): UseV2vRefLongFor
         // The rules the rows' cards were built and judged with.
         rules: scan.rules,
         role,
+        // 台帳 §1-121: frozen at Start like the template (as Batch i2v-long).
+        omitStrength: omitStartImageStrength,
         joined: inputs.joined,
         joinFailedText,
       },
@@ -361,7 +364,7 @@ export function useV2vRefLongForm(deps: UseV2vRefLongFormDeps): UseV2vRefLongFor
       ...(pollIntervalMs !== undefined ? { pollIntervalMs } : {}),
       ...(jobBusyBackoffMs !== undefined ? { jobBusyBackoffMs } : {}),
     });
-  }, [canStart, scan, contextFrames, state.rows, state.mainPromptMode, guard.runnableRows, clipCount, inputs.fillFollowing, inputs.joined, inputs.outDir, nativeBridge, template, role, joinFailedText, pollIntervalMs, jobBusyBackoffMs]);
+  }, [canStart, scan, contextFrames, state.rows, state.mainPromptMode, guard.runnableRows, clipCount, inputs.fillFollowing, inputs.joined, inputs.outDir, nativeBridge, template, role, omitStartImageStrength, joinFailedText, pollIntervalMs, jobBusyBackoffMs]);
 
   const stop = useCallback(() => stopV2vRefLong(), []);
 

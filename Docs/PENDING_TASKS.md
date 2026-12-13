@@ -34,31 +34,6 @@
 - [ ] **ネガティブプロンプトでの Dynamic Prompts 展開**: NAG / VSF 有効時のネガティブプロンプト欄にワイルドカードや `{a|b}`（および無視される `<lora:...>`）を入れて実行 → 展開されたネガティブプロンプトが適用され、`<lora:...>` はノイズ除去されて LoRA 適用されないこと
 - [ ] **シード連動（On / Off）の再現性切替**: `Toolbox > Prompts` でシード連動を On にして固定シードで 2 回生成すると同一の展開結果が再現し、Off にして同じ固定シードで生成すると毎回別パターンへ展開されること
 
-### 1-313. バッチChained: MiniMax H3 の実機の確認（画面・GPU のスモーク）（起票：2026-12-13）
-
-- **概要**: MiniMax H3 の Chained のバッチを「バッチChained: MiniMax H3」の 1 つにまとめ、冒頭素材フォルダで動画と画像を受け、H3 ではバッチ i2v-long を出さないようにした（dev の `f477d3e3`〜`f43c9031`。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-312）。操作パネルの機械の門には合格した（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §251）。残りの、画面の確認と GPU のスモーク（動画の行と画像の行を 1 回の実行で流す）を行う。オーナーの手間は、操作と目視で約 10〜13 分（任意の項目を入れると約 15 分）。ほかに GPU の待ちが約 5 分（最大 10 分。待つだけ）。
-- **準備**:
-  - 配置: オーナーが AviUtl2 を閉じ、オーナーの了承を得て、監督がフロントエンドの `scripts\deploy.ps1 -Config Release` を実行する（`79e8dcbd` の aux2。リポジトリの `AviUtl2-Plugin\NzVideomni.aux2` は 1,704,960 バイト、SHA-256 `8333D959836F413F3C06852C59A784B20E0DB25691F20D1C592458B7E52AF511`）。
-  - 試験のフォルダ: **新しく作った**フォルダ（リポジトリの外）に、短い動画 `a.mp4`（2〜5 秒）と画像 `a.png` を置く。出力のフォルダ（`<試験のフォルダ>_out`）が既にあって中身があると、`noClobber` で `_3` 以降の名前になるため。
-  - 画面上部のベースモデルは MiniMax H3、操作パネルの言語は日本語。順は、画面 → GPU のスモーク。
-  - GPU のスモークは、オーナーのサーバーをそのまま使い、オーナーが実機の画面から流す。監督が自分のサーバーで流す形にするときは、先にオーナーにサーバーを止めてもらう。GPU のジョブのあいだは、全体の vitest・tsc・build を流さない（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §249.5）。
-- **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §251、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-312、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 119、フロントエンド [`BATCH_V2V_REF_LONG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/BATCH_V2V_REF_LONG.md) §24・[`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §197、オーナー承認の計画（監督の計画ファイル `batch-chained-h3-unify-2026-12-13.md` の「確認（実機）」）。
-
-#### 画面（実機。約 8 分。任意の 2 項目は別に約 3〜4 分）
-
-- [ ] **区画は 1 つ**: H3 で Chained タブを開く → 区画は「バッチChained: MiniMax H3」の 1 つだけで、「バッチi2v-long（プロトタイプ）」が無いこと
-- [ ] **欄の名前**: 区画を開く → 「冒頭素材フォルダ」と、空欄のときの「冒頭素材のフォルダが指定されていません。」が出ること。📁 のホバーとダイアログの題が「冒頭素材フォルダを選択…」であること
-- [ ] **スキャンと表**: 試験のフォルダを選んでスキャンする → 行が `a.mp4`（🎬）、`a.png`（🖼）の順に並び、🖼 が色付きで出ること。列名が「冒頭素材のファイル名」と「*2V」で、「*2V」のホバーに「🎬＝v2v、動画の続きを生成／🖼＝i2v、画像から動画を生成」が出ること
-- [ ] **クリップ 1 本**: Chained のクリップを 1 本に減らす（動画の行があるので減らせる）→ `a.png` の行が「🚫 Skip」になり、ホバーに「2つ以上のクリップが必要です（v2vを除く）。」が出ること。2 本に戻す → 両方が「⚪ 待機中」になること
-- [ ] **任意: LTX**（モデルの切り替えに 2〜3 分）: 画面上部のベースモデルを LTX に切り替える → 「バッチi2v-long（プロトタイプ）」が出て、「バッチChained: MiniMax H3」が消えること（GPU のスモークの前に MiniMax H3 へ戻す）
-- [ ] **任意: 英語**（1 分）: 操作パネルの言語を英語にする → 見出し「Batch Chained: MiniMax H3」・欄の名前「Start source folder」・列「*2V」が出ること
-
-#### GPU のスモーク（オーナーが実機の画面から流す。GPU は約 5 分〔最大 10 分〕、視聴は 2 本で約 2 分）
-
-- [ ] **流す**: 画面の確認と同じ試験のフォルダで、Chained の設定をサイズ 768×448・クリップ 2 本（各 39 フレーム）にする（ステップ数は普段の速い設定、たとえば Turbo LoRA の 4 ステップでよい）。pi-H3 はオフにし（Latent anchor を断るため）、Chained のフォームの「素材（冒頭）」は空にしておく（冒頭の動画があると、画像の行にも Latent anchor が付かないため）。開始の前に、アコーディオン「Latent anchor」の**チェックボックス**が入っていて灰色でないことを見る（39 フレームのクリップでは、なじませ区間のスライダーが固定で灰色になるが、それは正常）→ 開始すると、2 行とも「✅ 完了」になること
-- [ ] **出力と視聴**: 出力のフォルダを見る → `a.mp4`（冒頭の動画の末尾とつながったもの）と `a_2.mp4`（画像から始まり、つながない）の 2 本ができていること。2 本を再生して、`a.mp4` が冒頭の動画から続き、`a_2.mp4` が `a.png` の画像から始まること
-- [ ] **記録**（監督があとで見る。GPU は使わない）: 2 つのジョブの `outputs/<job>/metadata.json` の `request`（要求の全項目を書き出すので、送っていない項目は null か空で出る）→ 動画の行は `source_video` があり、`latent_anchor` が null、クリップ 0 の `conditioning_images` が空であること。画像の行は、クリップ 0 に画像が 1 つあってその `strength` が null、`latent_anchor` があり、`source_video` が null であること
-
 ## 3. 将来の研究課題
 
 調査・検討段階の大きめのテーマ。着手時期は未定。欠番の対応は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)冒頭を参照。

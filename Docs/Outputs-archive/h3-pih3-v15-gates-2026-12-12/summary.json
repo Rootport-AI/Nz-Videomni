@@ -1,0 +1,479 @@
+{
+  "made_at": "2026-12-13T11:24:14+09:00",
+  "items": {
+    "B0": {
+      "title": "v1.0 4steps の基準（P1 と同じ要求・C2 の前のコード）",
+      "rule": "完了し、フレーム数・画角・音声が期待どおりで、記録（pi_h3_used・h3.pi_h3）が揃う。ストリームの MD5 を保存する。P1 の MD5 と同じかどうかは参考の記録で、合否に入れない",
+      "verdict": "pass",
+      "finished_at": "2026-12-12T02:32:42+09:00",
+      "git_head": "0d55363de7e507ddf6474571050c4bf4449ec2a8",
+      "git_dirty": false,
+      "refused": [],
+      "jobs": [
+        {
+          "job": "B0",
+          "status": "completed",
+          "error": null,
+          "mp4": "outputs/h3-pih3-v15-gates-2026-12-12/runs/B0/output.mp4",
+          "stream_md5": {
+            "video": "2cc810ce943b67b2ceb561aafa422d7a",
+            "audio": "3c7985c38750b40a8173642e7adb3161"
+          },
+          "generation_time_seconds": 176.43,
+          "seconds": {
+            "encode": 35.78,
+            "denoise": 131.05,
+            "decode": 9.4,
+            "dwd": 5.4
+          },
+          "seconds_wall": 180.8,
+          "compare": {
+            "label": "P1 (2026-11-23, archived record; reference only)",
+            "video_equal": false,
+            "audio_equal": false,
+            "error": null
+          },
+          "frames": null,
+          "checks": {
+            "frames_ok": true,
+            "size_ok": true,
+            "audio_ok": true
+          },
+          "pi_checks": {
+            "pi_h3_used": true,
+            "record_choice_steps": true,
+            "lora_pairs_138": true,
+            "adapter_counts": true,
+            "sigmas_lengths": true,
+            "dwd_chunks_recorded": true,
+            "decode_by_dwd": true,
+            "steps_shift": true
+          },
+          "v15_checks": null,
+          "resident_checks": null,
+          "resident_info": null,
+          "v15_values": null,
+          "reference": {
+            "sigmas_vs_P1_max_abs_diff": {
+              "video": 0.0,
+              "audio": 0.0
+            },
+            "sigmas_equal_P1": true,
+            "request_equal_P1": true
+          },
+          "pi_h3": {
+            "choice": "4steps",
+            "steps": 4,
+            "dit_source": "file",
+            "resident_dropped": null
+          }
+        }
+      ]
+    },
+    "R": {
+      "title": "常駐 on の 1 セッションで 4steps → v15_4steps → 4steps",
+      "rule": "3 本とも完了し、1 本目と 3 本目のストリームの MD5 が B0 と一致。毎回、本体をファイルから組み直し（dit_source file）、2 本目と 3 本目の h3.pi_h3.resident_dropped が前のジョブの選択。2 本目は v1.5 の記録の検査（pi_h3_used・choice・ステップ数 4・shift 12/3・シグマが閉じた式・sigma0 が 1.0・LoRA 138 組・12/50/4/7・DWD の塊）に合格",
+      "verdict": "pass",
+      "finished_at": "2026-12-13T11:22:06+09:00",
+      "git_head": "723b8c43b3d488a8acbdf2948bf00f731a288321",
+      "git_dirty": true,
+      "refused": [],
+      "jobs": [
+        {
+          "job": "R1_4steps",
+          "status": "completed",
+          "error": null,
+          "mp4": "outputs/h3-pih3-v15-gates-2026-12-12/runs/R/R1_4steps.mp4",
+          "stream_md5": {
+            "video": "2cc810ce943b67b2ceb561aafa422d7a",
+            "audio": "3c7985c38750b40a8173642e7adb3161"
+          },
+          "generation_time_seconds": 163.08,
+          "seconds": {
+            "encode": 23.75,
+            "denoise": 130.42,
+            "decode": 8.66,
+            "dwd": 4.02
+          },
+          "seconds_wall": 165.9,
+          "compare": {
+            "label": "B0 (this script)",
+            "video_equal": true,
+            "audio_equal": true,
+            "error": null
+          },
+          "frames": null,
+          "checks": {
+            "frames_ok": true,
+            "size_ok": true,
+            "audio_ok": true
+          },
+          "pi_checks": {
+            "pi_h3_used": true,
+            "record_choice_steps": true,
+            "lora_pairs_138": true,
+            "adapter_counts": true,
+            "sigmas_lengths": true,
+            "dwd_chunks_recorded": true,
+            "decode_by_dwd": true,
+            "steps_shift": true
+          },
+          "v15_checks": null,
+          "resident_checks": {
+            "rebuilt_from_file": true,
+            "keep_resident_on": true
+          },
+          "resident_info": {
+            "dit_source": "file",
+            "resident_dropped_present": false,
+            "resident_dropped": null,
+            "note": "セッションの最初のジョブ。常駐の本体がまだ無いので、エンジンは resident_dropped を書かない（判定に入れない）"
+          },
+          "v15_values": null,
+          "reference": null,
+          "pi_h3": {
+            "choice": "4steps",
+            "steps": 4,
+            "dit_source": "file",
+            "resident_dropped": null
+          }
+        },
+        {
+          "job": "R2_v15_4steps",
+          "status": "completed",
+          "error": null,
+          "mp4": "outputs/h3-pih3-v15-gates-2026-12-12/runs/R/R2_v15_4steps.mp4",
+          "stream_md5": {
+            "video": "a85e78d9d67eaa365d4c2ba7bca8bbe0",
+            "audio": "6e3f779a2e847dc02411d0f4615091e1"
+          },
+          "generation_time_seconds": 146.01,
+          "seconds": {
+            "encode": 8.27,
+            "denoise": 131.94,
+            "decode": 5.6,
+            "dwd": 3.95
+          },
+          "seconds_wall": 151.2,
+          "compare": null,
+          "frames": null,
+          "checks": {
+            "frames_ok": true,
+            "size_ok": true,
+            "audio_ok": true
+          },
+          "pi_checks": null,
+          "v15_checks": {
+            "pi_h3_used": true,
+            "record_choice": true,
+            "record_steps": true,
+            "steps_shift": true,
+            "sigmas_video_closed_form": true,
+            "sigmas_audio_closed_form": true,
+            "sigma0_video_1": true,
+            "sigma0_audio_1": true,
+            "lora_pairs_138": true,
+            "adapter_counts_12_50_4_7": true,
+            "dwd_chunks_recorded": true,
+            "decode_by_dwd": true
+          },
+          "resident_checks": {
+            "rebuilt_from_file": true,
+            "keep_resident_on": true,
+            "resident_dropped": true
+          },
+          "resident_info": {
+            "dit_source": "file",
+            "resident_dropped_present": true,
+            "resident_dropped": "4steps",
+            "expect_dropped": "4steps"
+          },
+          "v15_values": {
+            "sigmas": {
+              "video": [
+                1.0,
+                0.9677419662475586,
+                0.9000000357627869,
+                0.6666666865348816,
+                0.0
+              ],
+              "audio": [
+                1.0,
+                0.8823529481887817,
+                0.692307710647583,
+                0.3333333432674408,
+                0.0
+              ]
+            },
+            "sigmas_max_abs_diff": {
+              "video": 3.5762786843029915e-08,
+              "audio": 1.8339890717200547e-08
+            },
+            "initial_state": {
+              "sigma0_video": 1.0,
+              "sigma0_audio": 1.0,
+              "partial_rows": {
+                "video": 0,
+                "audio": 0
+              }
+            },
+            "adapter_counts": {
+              "quant_layers": 12,
+              "adaln_weights": 50,
+              "adaln_biases": 4,
+              "final_tensors": 7
+            },
+            "lora_pairs": 138,
+            "dwd_chunks": 1
+          },
+          "reference": null,
+          "pi_h3": {
+            "choice": "v15_4steps",
+            "steps": 4,
+            "dit_source": "file",
+            "resident_dropped": "4steps"
+          }
+        },
+        {
+          "job": "R3_4steps",
+          "status": "completed",
+          "error": null,
+          "mp4": "outputs/h3-pih3-v15-gates-2026-12-12/runs/R/R3_4steps.mp4",
+          "stream_md5": {
+            "video": "2cc810ce943b67b2ceb561aafa422d7a",
+            "audio": "3c7985c38750b40a8173642e7adb3161"
+          },
+          "generation_time_seconds": 140.24,
+          "seconds": {
+            "encode": 8.07,
+            "denoise": 126.32,
+            "decode": 5.66,
+            "dwd": 3.95
+          },
+          "seconds_wall": 140.6,
+          "compare": {
+            "label": "B0 (this script)",
+            "video_equal": true,
+            "audio_equal": true,
+            "error": null
+          },
+          "frames": null,
+          "checks": {
+            "frames_ok": true,
+            "size_ok": true,
+            "audio_ok": true
+          },
+          "pi_checks": {
+            "pi_h3_used": true,
+            "record_choice_steps": true,
+            "lora_pairs_138": true,
+            "adapter_counts": true,
+            "sigmas_lengths": true,
+            "dwd_chunks_recorded": true,
+            "decode_by_dwd": true,
+            "steps_shift": true
+          },
+          "v15_checks": null,
+          "resident_checks": {
+            "rebuilt_from_file": true,
+            "keep_resident_on": true,
+            "resident_dropped": true
+          },
+          "resident_info": {
+            "dit_source": "file",
+            "resident_dropped_present": true,
+            "resident_dropped": "v15_4steps",
+            "expect_dropped": "v15_4steps"
+          },
+          "v15_values": null,
+          "reference": null,
+          "pi_h3": {
+            "choice": "4steps",
+            "steps": 4,
+            "dit_source": "file",
+            "resident_dropped": "v15_4steps"
+          }
+        }
+      ]
+    },
+    "A2": {
+      "title": "v15_2steps の単発（B0 と同じ要求）",
+      "rule": "完了し、フレーム数・画角・音声が期待どおりで、v1.5 の記録の検査（ステップ数 2・シグマは映像 [1, 6/7]・音声 [1, 0.6]、ほかは R の 2 本目と同じ）に合格",
+      "verdict": "pass",
+      "finished_at": "2026-12-13T11:24:14+09:00",
+      "git_head": "723b8c43b3d488a8acbdf2948bf00f731a288321",
+      "git_dirty": true,
+      "refused": [],
+      "jobs": [
+        {
+          "job": "A2",
+          "status": "completed",
+          "error": null,
+          "mp4": "outputs/h3-pih3-v15-gates-2026-12-12/runs/A2/output.mp4",
+          "stream_md5": {
+            "video": "d13a2ded40fcf0ba3f0f4daab1151a80",
+            "audio": "95658c5e27768e7cd416c21f726863aa"
+          },
+          "generation_time_seconds": 89.21,
+          "seconds": {
+            "encode": 10.58,
+            "denoise": 71.05,
+            "decode": 7.4,
+            "dwd": 5.34
+          },
+          "seconds_wall": 90.5,
+          "compare": null,
+          "frames": null,
+          "checks": {
+            "frames_ok": true,
+            "size_ok": true,
+            "audio_ok": true
+          },
+          "pi_checks": null,
+          "v15_checks": {
+            "pi_h3_used": true,
+            "record_choice": true,
+            "record_steps": true,
+            "steps_shift": true,
+            "sigmas_video_closed_form": true,
+            "sigmas_audio_closed_form": true,
+            "sigma0_video_1": true,
+            "sigma0_audio_1": true,
+            "lora_pairs_138": true,
+            "adapter_counts_12_50_4_7": true,
+            "dwd_chunks_recorded": true,
+            "decode_by_dwd": true
+          },
+          "resident_checks": null,
+          "resident_info": null,
+          "v15_values": {
+            "sigmas": {
+              "video": [
+                1.0,
+                0.8571428656578064,
+                0.0
+              ],
+              "audio": [
+                1.0,
+                0.6000000238418579,
+                0.0
+              ]
+            },
+            "sigmas_max_abs_diff": {
+              "video": 8.514949301208219e-09,
+              "audio": 2.384185793236071e-08
+            },
+            "initial_state": {
+              "sigma0_video": 1.0,
+              "sigma0_audio": 1.0,
+              "partial_rows": {
+                "video": 0,
+                "audio": 0
+              }
+            },
+            "adapter_counts": {
+              "quant_layers": 12,
+              "adaln_weights": 50,
+              "adaln_biases": 4,
+              "final_tensors": 7
+            },
+            "lora_pairs": 138,
+            "dwd_chunks": 1
+          },
+          "reference": null,
+          "pi_h3": {
+            "choice": "v15_2steps",
+            "steps": 2,
+            "dit_source": "file",
+            "resident_dropped": null
+          }
+        }
+      ]
+    }
+  },
+  "viewing": [
+    {
+      "label": "R の 1 本目（v1.0 4s）",
+      "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-pih3-v15-gates-2026-12-12\\runs\\R\\R1_4steps.mp4",
+      "exists": true
+    },
+    {
+      "label": "R の 2 本目（v1.5 4s）",
+      "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-pih3-v15-gates-2026-12-12\\runs\\R\\R2_v15_4steps.mp4",
+      "exists": true
+    },
+    {
+      "label": "任意: A2（v1.5 2s）",
+      "path": "S:\\30_OriginalApps\\12_Nz-Videomni\\Nz-Videomni\\outputs\\h3-pih3-v15-gates-2026-12-12\\runs\\A2\\output.mp4",
+      "exists": true
+    }
+  ],
+  "halt": null,
+  "invocations": [
+    {
+      "started_at": "2026-12-12T02:28:47+09:00",
+      "argv": [
+        "--live",
+        "--only",
+        "B0"
+      ],
+      "git": {
+        "head": "0d55363de7e507ddf6474571050c4bf4449ec2a8",
+        "branch": "dev",
+        "status_porcelain": [],
+        "dirty": false
+      },
+      "items": {
+        "B0": "pass"
+      },
+      "finished_at": "2026-12-12T02:32:42+09:00",
+      "scrubbed": []
+    },
+    {
+      "started_at": "2026-12-13T11:13:55+09:00",
+      "argv": [
+        "--live",
+        "--only",
+        "R"
+      ],
+      "git": {
+        "head": "723b8c43b3d488a8acbdf2948bf00f731a288321",
+        "branch": "dev",
+        "status_porcelain": [
+          " M AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md",
+          " M AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/i18n/strings.ts",
+          " M AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/shell/SettingsPanel.test.tsx"
+        ],
+        "dirty": true
+      },
+      "items": {
+        "R": "pass"
+      },
+      "finished_at": "2026-12-13T11:22:06+09:00",
+      "scrubbed": []
+    },
+    {
+      "started_at": "2026-12-13T11:22:26+09:00",
+      "argv": [
+        "--live",
+        "--only",
+        "A2"
+      ],
+      "git": {
+        "head": "723b8c43b3d488a8acbdf2948bf00f731a288321",
+        "branch": "dev",
+        "status_porcelain": [
+          " M AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md",
+          " M AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/i18n/strings.ts",
+          " M AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/shell/SettingsPanel.test.tsx"
+        ],
+        "dirty": true
+      },
+      "items": {
+        "A2": "pass"
+      },
+      "finished_at": "2026-12-13T11:24:14+09:00",
+      "scrubbed": []
+    }
+  ]
+}

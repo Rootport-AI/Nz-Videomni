@@ -76,7 +76,7 @@ import sft_quant_format
 @dataclass(frozen=True)
 class PiH3Variant:
     """One pi-H3 choice: its step count and the two values its sigma list is made
-    with (``engine_h3.scheduler.pi_h3_sigma_schedule``; research notes §18.4)."""
+    with (``engine_h3.scheduler.pi_h3_sigma_schedule``; research notes §18.4 / §18.12)."""
 
     steps: int
     max_raw_t: float

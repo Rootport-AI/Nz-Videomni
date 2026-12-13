@@ -7896,7 +7896,7 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - **内部の名前は変えていません**: フォルダ名 `modes/batch-v2v-ref-long/`、保管庫（`v2vRefLongStore`）、ロックの所有者 `batch-v2v-ref-long`、`videoDir`・`setVideoDir`・`pickVideoDir`、`strings.batchV2vRefLong` とその鍵（`videoDir`・`table.v2v`・`table.sourceLabel`）、CSS の `v2v-*`、`data-testid`。変えたのは画面の文言とコメントだけです。
 - サーバー・MCP・Gradio・ネイティブ・仕様書は変えていません（計画の段階で、要求の規則と H3 の連結がこの形を受け付けることを確かめた）。
 - 決めた形の正本はバックエンド [`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) 裁定 119（台帳 1-312）で、本節は作りと将来の改修者への注意（197.4）の正本です。README と文書（[`BATCH_V2V_REF_LONG.md`](BATCH_V2V_REF_LONG.md) ほか）は同じ計画の別のコミットです。
-- コミットは `（C2 で記入）` です（配布用の aux2 を含む）。
+- コミットは `79e8dcbd` です（配布用の aux2 を含む）。
 
 ### 197.2 画面の形と値の規則
 
@@ -8004,5 +8004,5 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - 変えた試験のファイルだけでは、19 ファイル・257 件が合格しました。
 - `scripts\build.ps1 -Config Release -RunTests` で作り直しました。ネイティブの試験（doctest）は 402 件が合格、0 件が失敗、7 件がスキップで、assertions は 2,090/2,090 でした。
 - 配布用の写し `AviUtl2-Plugin/NzVideomni.aux2` は 1,704,960 バイト、SHA-256 `8333D959836F413F3C06852C59A784B20E0DB25691F20D1C592458B7E52AF511` です（最終の門で作り直したもの。更新前は 1,704,448 バイト、`069477867F4AB91D7AFC4EEFB38E22492AD8B7E06517FF2B072C31977E188698`）。最初の作り直しは `F45F28B10F98774B62A2F21C5B9C86A801EED475B624028713C544E55B4EE975` でした。そのあとの変更は `ChainedScreen.tsx` のコメントだけで、コメントは操作パネルのバンドルに入りません。値が変わったのは、PE ヘッダーにリンクの時刻が入り、作り直すたびに変わるためです。埋め込まれた操作パネルに「バッチChained: MiniMax H3」「冒頭素材フォルダ」「2つ以上のクリップが必要です（v2vを除く）。」が入り、古い「バッチ v2v-ref-long」「動画フォルダ（冒頭用）」が無いことを確かめました。
-- 配布用の aux2 は、コミット `（C2 で記入）` に含めます。`scripts\deploy.ps1` はまだ流していません（オーナーが AviUtl2 を閉じてから）。
+- 配布用の aux2 は、コミット `79e8dcbd` に含めます。`scripts\deploy.ps1` はまだ流していません（オーナーが AviUtl2 を閉じてから）。
 - オーナーの実機での確認（計画の「確認（実機）」。画面が約 8 分、GPU のスモークが約 5 分）は未了です。項目は、H3 の Chained に区画が「バッチChained: MiniMax H3」の 1 つだけ出ること、「冒頭素材フォルダ」と空欄のときの文、`a.mp4`（🎬）と `a.png`（🖼）が名前順に並び 🖼 が色付きで出ること、「*2V」のホバー、クリップを 1 本にすると画像の行が 🚫 になり Q2' の文が出ること、GPU のスモークで 2 行とも完了し `a.mp4`（つないだもの）と `a_2.mp4`（画像から始まり、つながない）が出ること、です。

@@ -21,6 +21,13 @@
 - **判断材料**: 暫定の線の値は快適上限表 [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §1.1、概算の前提と印の位置は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §222、概算と実機 1 点（1280×768×73）との照合は同 §221.9。線の決まり（実測で快適だった最も大きい総行数にちょうど置く）は快適上限表 §17.5 と設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 94。
 - **出典**: オーナー裁定 2026-11-22（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 105・裁定 106）。
 
+### 1-312. MiniMax H3 の Chained の 2 つのバッチを「バッチChained: MiniMax H3」にまとめる（起票：2026-12-13）
+
+- **概要**: MiniMax H3 の Chained タブのバッチを、バッチ v2v-ref-long を改めた「バッチChained: MiniMax H3」の 1 つにまとめる。冒頭素材フォルダで動画と画像（混在してよい）を受け、画像の行はクリップ 0 に画像を載せる。H3 ではバッチ i2v-long を出さない（LTX の画面は変えない）。変えるのは操作パネルだけで、サーバー・MCP・Gradio・仕様書は変えない。
+- **判断材料**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 119（機能の正本はフロントエンド [`BATCH_V2V_REF_LONG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/BATCH_V2V_REF_LONG.md)）。
+- **これからすること**: 計画の順（C0 文書の先行 → C1 操作パネルと aux2 → C2 README と文書 → C3 記録〔記録簿 §251・裁定 119 の「状態」。本項をクローズし、オーナーの実機の確認を §2 に 1-313 として起票〕 → C4 オーナーの確認の結果を §251 に書いて 1-313 を閉じる）で dev に入れる。オーナーの確認は、画面の確認と GPU のスモーク（動画の行と画像の行を 1 回の実行で流す）。
+- **出典**: オーナーの決定 2026-12-13（Q1〜Q4・Q2'）・オーナー承認の計画（監督の計画ファイル `batch-chained-h3-unify-2026-12-13.md`）。設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 119。
+
 ## 2. 実装済み・ユーザーのテスト待ち
 
 実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。全項目が合格して空になったら、本節は見出しごと削除する。
@@ -30,6 +37,7 @@
 - **概要**: Dynamic Prompts（軽量自前実装）の基本機能・ワイルドカード・`<lora:...>` 選択構文・循環参照 422・メタデータ記録・設定永続化は実機確認済み（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §248）。使用頻度の低い残り 3 観点の実機確認を実用の中で追認する。
 - **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §248、フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §193
 - [ ] **Batch での Dynamic Prompts 展開**: Batch A2V / I2V・Batch i2v-long・Batch v2v-ref-long の追加 / 置換プロンプトにワイルドカードや `{a|b}` を入れて実行 → 行ごとに独立展開され、走行中に設定変更しても凍結設定が維持されること
+  - **注記（2026-12-13）**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 119（本書 §1-312）の後は、Batch i2v-long は MiniMax H3 では出ない（LTX だけ）。Batch v2v-ref-long の画面の名前は「バッチChained: MiniMax H3」になる。
 - [ ] **ネガティブプロンプトでの Dynamic Prompts 展開**: NAG / VSF 有効時のネガティブプロンプト欄にワイルドカードや `{a|b}`（および無視される `<lora:...>`）を入れて実行 → 展開されたネガティブプロンプトが適用され、`<lora:...>` はノイズ除去されて LoRA 適用されないこと
 - [ ] **シード連動（On / Off）の再現性切替**: `Toolbox > Prompts` でシード連動を On にして固定シードで 2 回生成すると同一の展開結果が再現し、Off にして同じ固定シードで生成すると毎回別パターンへ展開されること
 

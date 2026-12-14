@@ -368,15 +368,14 @@ def _latent_anchor_settings(spec: H3ChainSpec) -> dict:
 
 def _check_latent_anchor(spec: H3ChainSpec) -> None:
     """The app's check again (``h3_chain_math.latent_anchor_violation``, English): a
-    retake, an input video, pi-H3 or a single clip, then the ranges. As in the app,
-    the layout's own refusals come first. None = off, nothing to check."""
+    retake, pi-H3 or a single clip, then the ranges. As in the app, the layout's own
+    refusals come first. None = off, nothing to check."""
     if spec.latent_anchor is None:
         return
     frames = [c.num_frames for c in spec.clips]
     compute_h3_chain_layout(frames, source_video=spec.source is not None, retake=spec.retake is not None)
     problem = latent_anchor_violation(
-        frames, _latent_anchor_settings(spec), retake=spec.retake is not None, source_video=spec.source is not None,
-        pi_h3=spec.base.pi_h3 is not None,
+        frames, _latent_anchor_settings(spec), retake=spec.retake is not None, pi_h3=spec.base.pi_h3 is not None,
     )
     if problem is not None:
         raise ValueError(problem)
@@ -582,7 +581,7 @@ def run_chain_h3(
         )
         if anchor is not None:
             anchor_settings = _latent_anchor_settings(spec)
-            anchor_geo = latent_anchor_geometry(anchor_settings)
+            anchor_geo = latent_anchor_geometry(anchor_settings, source_video=spec.source is not None)
             log(f"chain: latent anchor {anchor_settings} N={anchor_geo.ramp_latents} "
                 f"anchor_latents={list(anchor_geo.anchor_latents)} applied={latent_anchor_applies(anchor_settings)}")
         requests = clip_requests(spec)

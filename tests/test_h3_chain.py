@@ -2031,6 +2031,41 @@ def test_latent_anchor_window_and_ramp_settings_reach_the_correction(monkeypatch
     assert not torch.equal(corrected[1][:, :, 7], rec.videos[1][:, :, 7])
 
 
+def test_latent_anchor_on_v2v_skips_the_input_videos_latents(monkeypatch):
+    """V2V (Docs/MINIMAX_H3_DESIGN.md 裁定 120): clip 0's first 7 latents are the input video's
+    encoded tail, so mu0 / sigma0 come from clip 0's latents [7, 36] (the default window [1, 124]
+    is latents [0, 36]); ``anchor_frames`` and ``settings`` stay the resolved values."""
+    from engine_h3 import latent_anchor as LA
+
+    rec = _Recorder()
+    pipe, _original = _stub_pipe(monkeypatch, rec, drift=True)
+    _source_stubs(monkeypatch, pipe, rec)
+    logs: list[str] = []
+    done = CH.run_chain_h3(pipe, _with_anchor(_v2v_spec(frames=(124, 124, 124), keep_resident=True)),
+                           _progress_into(rec), logs.append)
+    raw = rec.videos
+    # Clip 0's head is the input video's latents, not the DiT's.
+    assert torch.equal(raw[0][:, :, :7], rec.source_latents[0])
+    mu0, sigma0 = LA.anchor_stats(raw[0], 7, 36)
+    anchor = done["h3"]["latent_anchor"]
+    assert list(anchor) == GOLDEN_ANCHOR_KEYS
+    assert (anchor["anchor_frames"], anchor["anchor_latents"]) == ([1, 124], [7, 36])
+    assert anchor["settings"] == {"strength": 1.0, "ramp_end_frame": 70, "anchor_start_frame": 1,
+                                  "anchor_end_frame": 124, "cap_contrast_pct": 20, "cap_color_pct": 100}
+    assert anchor["mu0"] == LA.as_floats(mu0) and anchor["sigma0"] == LA.as_floats(sigma0)
+    assert anchor["mu0"] != LA.as_floats(LA.anchor_stats(raw[0], 0, 36)[0])   # the 7 latents would move it
+    assert anchor["applied"] is True
+    assert any("anchor_latents=[7, 36]" in line for line in logs)
+    # The correction took those statistics: the decode joins the clips corrected toward them.
+    corrected, _stats = _expected_clips(rec, (7, 36), 14)
+    dec = next(c for c in rec.calls if c[0] == "decode")
+    assert torch.equal(dec[2], torch.cat([corrected[0]] + [v[:, :, 7:] for v in corrected[1:]], dim=2))
+    clips = done["chain"]["clips"]
+    assert [c["head_equals_prev_tail"] for c in clips] == [True, True, True]
+    assert [list(c) for c in clips][1:] == [CLIP_KEYS + ["raw_latents_sha256", "latent_anchor"]] * 2
+    assert [c["latent_anchor"]["N"] for c in clips[1:]] == [14, 14]
+
+
 @pytest.mark.parametrize("kw", [{"strength": 0.0}, {"cap_contrast_pct": 0, "cap_color_pct": 0}])
 def test_latent_anchor_identity_is_recorded_but_changes_nothing(monkeypatch, kw):
     frames = (124, 124, 124)
@@ -2052,11 +2087,10 @@ def test_latent_anchor_identity_is_recorded_but_changes_nothing(monkeypatch, kw)
 
 
 @pytest.mark.parametrize("make, match", [
-    # the conflicts, in their order: retake, an input video (V2V), pi-H3 (a single clip is the layout's first)
+    # the conflicts, in their order: retake, pi-H3 (a plain single clip is the layout's first; an input
+    # video is no conflict, 裁定 120: test_latent_anchor_on_v2v_skips_the_input_videos_latents)
     (lambda: _with_anchor(_retake_spec()), r"^latent_anchor cannot be combined with retake$"),
     (lambda: _with_pi(_with_anchor(_retake_spec())), r"^latent_anchor cannot be combined with retake$"),
-    (lambda: _with_anchor(_v2v_spec()), r"^latent_anchor cannot be combined with an input video \(source_video\)$"),
-    (lambda: _with_pi(_with_anchor(_v2v_spec(frames=(56,)))), r"input video \(source_video\)$"),
     (lambda: _with_pi(_with_anchor(_spec(frames=(124, 39)))), r"^latent_anchor cannot be combined with pi-H3"),
     (lambda: _with_anchor(_spec(frames=(124,))), r"^chain needs 2\.\.24 clips \(got 1\)$"),
     # the ranges

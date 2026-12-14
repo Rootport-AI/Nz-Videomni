@@ -310,27 +310,36 @@ def test_the_edges_are_accepted(clips, spec):
         (lambda: _chain(clips=[{"num_frames": 124}], retake={"video_id": "v", "window_start_sec": 0.0},
                         pi_h3="4steps", latent_anchor={"ramp_end_frame": 5}),
          "latent_anchor cannot be combined with retake"),
-        # then the input video (with pi-H3 too; one clip, so before the single clip).
-        (lambda: _chain(clips=[{"num_frames": 39}], source_video={"video_id": "v", "context_frames": 22},
-                        pi_h3="4steps", latent_anchor={"ramp_end_frame": 5}),
-         "latent_anchor cannot be combined with an input video (source_video)"),
-        # then pi-H3 (before any range).
+        # then pi-H3 (before any range; an input video is no conflict, 裁定 120).
         (lambda: _chain(pi_h3="4steps", latent_anchor={"ramp_end_frame": 5}),
          "latent_anchor cannot be combined with pi-H3 (its decode does not read the corrected latents)"),
+        # pi-H3 on a one-clip V2V chain: before the single clip.
+        (lambda: _chain(clips=[{"num_frames": 39}], source_video={"video_id": "v", "context_frames": 22},
+                        pi_h3="4steps", latent_anchor={"ramp_end_frame": 5}),
+         "latent_anchor cannot be combined with pi-H3 (its decode does not read the corrected latents)"),
     ],
-    ids=["retake", "source_video", "pi_h3"],
+    ids=["retake", "pi_h3", "pi_h3_v2v_one_clip"],
 )
 def test_the_conflicts_are_422_in_order(chain, message):
     assert _refusal(chain()) == message
 
 
+def test_a_v2v_single_clip_reaches_the_rule():
+    """With an input video a chain may have one clip (the layout accepts it), so the
+    rule's third conflict (a single clip) is the 422 the API now gives (裁定 120)."""
+    chain = _chain(clips=[{"num_frames": 39}], source_video={"video_id": "v", "context_frames": 22},
+                   latent_anchor={})
+    assert _refusal(chain) == "latent_anchor needs at least 2 clips (got 1)"
+
+
 def test_a_plain_single_clip_never_reaches_the_rule():
-    """The rule's fourth conflict (a single clip) is unreachable through
-    ``validate_chain``: the schema refuses a plain one-clip chain, and the
-    layout (``compute_h3_chain_layout``, before the anchor's check, as in the
-    engine's ``_check_spec``) refuses one built around it. The other one-clip
-    shapes (a retake, an input video) are refused as their own conflicts above.
-    The rule's own text is the shared one's."""
+    """A plain one-clip chain never reaches the rule's third conflict (a single
+    clip) through ``validate_chain``: the schema refuses it, and the layout
+    (``compute_h3_chain_layout``, before the anchor's check, as in the
+    engine's ``_check_spec``) refuses one built around it. Of the other
+    one-clip shapes, a retake is refused as its own conflict above, and an
+    input video reaches the rule (``test_a_v2v_single_clip_reaches_the_rule``;
+    裁定 120). The rule's own text is the shared one's."""
     with pytest.raises(ValidationError, match="chain requires at least 2 clips"):
         _chain(clips=[{"num_frames": 124}], latent_anchor={})
     chain = _chain(clips=[{"num_frames": 124}, {"num_frames": 124}], pi_h3="4steps", latent_anchor={})
@@ -366,9 +375,7 @@ def test_http_422_before_any_job_or_upload(three_family_client):
          "F = 56 frames, the shortest clip from clips[1] on)"),
         ({"latent_anchor": {}, "pi_h3": "4steps"},
          "latent_anchor cannot be combined with pi-H3 (its decode does not read the corrected latents)"),
-        # The upload ids do not exist: the 422 comes before the 404.
-        ({"latent_anchor": {}, "source_video": {"video_id": "nope", "context_frames": 22}},
-         "latent_anchor cannot be combined with an input video (source_video)"),
+        # The upload id does not exist: the 422 comes before the 404.
         ({"latent_anchor": {}, "clips": [{"num_frames": 124}],
           "retake": {"video_id": "nope", "window_start_sec": 0.0}},
          "latent_anchor cannot be combined with retake"),
@@ -500,6 +507,17 @@ def test_the_mock_records_for_six_243():
     assert clip == {
         "N": 14, "ramp_end_frame": 70, **{k: None for k in h3.MOCK_LATENT_ANCHOR_CLIP_STATS}, "mock": True,
     }
+
+
+def test_the_mock_records_on_v2v_start_the_latents_at_7():
+    """V2V (裁定 120): as the engine's, the window's latents skip the input video's
+    7 encoded ones; ``settings`` and ``anchor_frames`` stay the resolved values."""
+    chain = _validated_chain(clips=SIX_243, source_video={"video_id": "v", "context_frames": 22}, latent_anchor={})
+    whole, clip = h3._mock_latent_anchor_records(chain)
+    assert whole["anchor_latents"] == [7, 71]
+    assert whole["anchor_frames"] == [1, 243]
+    assert whole["settings"] == SIX_243_SETTINGS == chain.latent_anchor.model_dump()
+    assert clip["N"] == 14
 
 
 @pytest.mark.parametrize(

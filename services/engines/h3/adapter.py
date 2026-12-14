@@ -479,8 +479,8 @@ GOVERNED_FIELDS: dict[str, str] = {
 # clip's own ``source_audio`` rides in ``clips``), and so is a key
 # frame's strength (H3 has none; a clip's own references, 裁定 87, ride inside
 # ``clips``). The latent anchor (台帳 §1-308) corrects the later clips' colour
-# creep on a chain of 2+ clips without an input video, a retake or pi-H3
-# (those conflicts are :func:`validate_chain`'s 422). The same four tables as the LTX 2.5 adapter's chain tables, held
+# creep on a chain of 2+ clips, V2V included (裁定 120), without a retake or
+# pi-H3 (those conflicts are :func:`validate_chain`'s 422). The same four tables as the LTX 2.5 adapter's chain tables, held
 # against ``GenerateChainRequest.model_fields`` by tests/test_engine_h3_adapter.py.
 
 
@@ -821,8 +821,8 @@ def _validate_latent_anchor(request: GenerateChainRequest) -> None:
 
     The defaults first (:func:`_latent_anchor_settings`), then
     ``h3_chain_math.latent_anchor_violation`` (the engine's ``_check_spec``
-    runs it again): a retake, an input video (V2V), pi-H3 (any choice other
-    than "off") and a single clip, in that order, then the ranges (the ramp's
+    runs it again): a retake, pi-H3 (any choice other than "off") and a
+    single clip, in that order, then the ranges (the ramp's
     ``[23, max(23, F - 22)]``; the window's 17-frame grid and 51-frame least
     length, ``[1, F1]`` alone when clip 0 is under 56 frames; the caps). Its
     English message is the 422's. On success every value is written back into
@@ -836,7 +836,6 @@ def _validate_latent_anchor(request: GenerateChainRequest) -> None:
         [clip.num_frames for clip in request.clips],
         settings,
         retake=request.retake is not None,
-        source_video=request.source_video is not None,
         pi_h3=request.pi_h3 != "off",
     )
     if message is not None:
@@ -1996,11 +1995,12 @@ def _mock_latent_anchor_records(chain: GenerateChainRequest) -> tuple[dict, dict
     """The mock's latent anchor records (台帳 §1-308): ``(h3 record, per-clip
     record)``, the real engine's shapes (``engine_h3/chain_h3.py``) plus
     ``mock: true``. What the settings decide is given (the resolved settings,
-    the window in frames and latents, ``N``, ``applied``); the statistics
+    the window in frames and latents — with an input video the latents start
+    at 7 at the earliest, 裁定 120 — ``N``, ``applied``); the statistics
     (``mu0`` / ``sigma0``, every per-clip number) are ``None``: the mock never
     fabricates them (the pi-H3 precedent)."""
     settings = _latent_anchor_typed(_latent_anchor_settings(chain))
-    geometry = h3_chain_math.latent_anchor_geometry(settings)
+    geometry = h3_chain_math.latent_anchor_geometry(settings, source_video=chain.source_video is not None)
     whole = {
         "formula_version": h3_chain_math.LATENT_ANCHOR_FORMULA_VERSION,
         "settings": settings,

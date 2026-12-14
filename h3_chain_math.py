@@ -606,7 +606,7 @@ def latent_anchor_geometry(settings, *, source_video: bool = False) -> LatentAnc
     7 latents are the input video's encoded tail, not the DiT's, so the window
     starts at latent 7 at the earliest: ``[max(first, 7), last]`` (the default
     243-frame window is ``[7, 71]``). ``last`` is always past 7: a window of at
-    least 51 frames ends at latent 14 or later, and under 56 frames it is the
+    least 51 frames ends at latent 14 or later, and on a clip 0 under 56 frames it is the
     whole clip 0, at least 39 frames with an input video (latent 11). N is
     unchanged."""
     ramp = int(settings["ramp_end_frame"])

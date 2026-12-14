@@ -108,7 +108,7 @@ export interface RowRequestSettings {
  *
  * Every row keeps the template's `latent_anchor` exactly as the Chain form
  * built it (台帳 §1-308; a video row too since 裁定 120: the server takes the
- * pair and leaves clip 1's first 22 frames, the opening video's tail, out of
+ * pair and leaves clip 0's first 22 frames, the opening video's tail, out of
  * the anchor window). Every row has the template's clips, so the window and
  * the ramp the form fitted to them hold on every row. Throws when a ready card
  * or the start source has no upload id in `ids`.

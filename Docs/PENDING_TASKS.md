@@ -21,19 +21,6 @@
 - **判断材料**: 暫定の線の値は快適上限表 [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §1.1、概算の前提と印の位置は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §222、概算と実機 1 点（1280×768×73）との照合は同 §221.9。線の決まり（実測で快適だった最も大きい総行数にちょうど置く）は快適上限表 §17.5 と設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 94。
 - **出典**: オーナー裁定 2026-11-22（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 105・裁定 106）。
 
-## 2. 実装済み・ユーザーのテスト待ち
-
-実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。全項目が合格して空になったら、本節は見出しごと削除する。
-
-### 1-307. Dynamic Prompts の検証の残り（起票：2026-12-07）
-
-- **概要**: Dynamic Prompts（軽量自前実装）の基本機能・ワイルドカード・`<lora:...>` 選択構文・循環参照 422・メタデータ記録・設定永続化は実機確認済み（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §248）。使用頻度の低い残り 3 観点の実機確認を実用の中で追認する。
-- **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §248、フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §193
-- [ ] **Batch での Dynamic Prompts 展開**: Batch A2V / I2V・Batch i2v-long・Batch v2v-ref-long の追加 / 置換プロンプトにワイルドカードや `{a|b}` を入れて実行 → 行ごとに独立展開され、走行中に設定変更しても凍結設定が維持されること
-  - **注記（2026-12-13）**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 119（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-312）の後は、Batch i2v-long は MiniMax H3 では出ない（LTX だけ）。Batch v2v-ref-long の画面の名前は「バッチChained: MiniMax H3」になる。
-- [ ] **ネガティブプロンプトでの Dynamic Prompts 展開**: NAG / VSF 有効時のネガティブプロンプト欄にワイルドカードや `{a|b}`（および無視される `<lora:...>`）を入れて実行 → 展開されたネガティブプロンプトが適用され、`<lora:...>` はノイズ除去されて LoRA 適用されないこと
-- [ ] **シード連動（On / Off）の再現性切替**: `Toolbox > Prompts` でシード連動を On にして固定シードで 2 回生成すると同一の展開結果が再現し、Off にして同じ固定シードで生成すると毎回別パターンへ展開されること
-
 ## 3. 将来の研究課題
 
 調査・検討段階の大きめのテーマ。着手時期は未定。欠番の対応は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)冒頭を参照。

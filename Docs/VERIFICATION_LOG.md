@@ -29517,3 +29517,57 @@ LTX 2.3 の記録には段の秒数が無いので、ワーカーのログの、
 - **短い V2V**: 合格。計画は 2 クリップ × 56 フレーム・小さい解像度でしたが、オーナーは 2 クリップ × 243 フレーム・1280×768 で流しました（ジョブ `3190ad03-fd38-4556-b0bc-10d314ad033f`。2026-12-14 17:14〜17:30、`generation_time_seconds` 938.27）。DiT は 252.4 と同じで、4 ステップ・24fps・Sol-H3-VAE と Spark-H3 はオン・pi-H3 はオフです。連結は 464 フレーム（`chain.total_frames`）で、出力は入力動画の 22 フレームを切った 442 フレーム（18.4 秒）です。
 - **`metadata.json` の確認**（監督。GPU は使わない。すべて合格）: `request.latent_anchor` は既定の 6 つ（基準区間 1〜243、なじませ区間 70）です。`h3.latent_anchor` は、`anchor_latents` が `[7, 71]`、`anchor_frames` が `[1, 243]`、`applied` が `true`、`mu0`・`sigma0` が 24 個ずつでした。Clip 2 は `N` 14、上限が効いた数 0・0、`delta_ratio_raw_max` 0.365 です。`head_equals_prev_tail` は 2 つとも真です。243 フレームの Clip 1 の潜在は 0〜71 なので、`[7, 71]` が意図した区間です。
 - **実機で見なかったもの**（計画どおり）: クリップが 1 つのときと pi-H3 のときの灰色（自動の試験で縛ってある）と、バッチChained: MiniMax H3 の動画の行（計画のお伺い 4。試験で縛ってある。裁定 120 ⑧）。
+
+## 253. Dynamic Prompts の検証の残り（台帳 1-307）: バッチ・ネガティブプロンプト・シード連動のオーナーの実機の確認（2026-12-14）
+
+### 253.1 結論
+
+- **結論を先に**: Dynamic Prompts（§248）で残した、使用頻度の低い 3 観点（バッチでの展開・ネガティブプロンプトでの展開・シード連動の On／Off）を、オーナーが実機で確かめ、合格しました（2026-12-14。253.2〜253.4）。
+- 実機で流していない形（バッチ A2V／I2V とバッチ i2v-long・置換のモード・ワイルドカード・走行中の設定の凍結）は、コードで縛ってあることを確かめ、留保として閉じました（253.5）。オーナーの判断で、新しい台帳の項は立てません（1-307 の「実用の中で追認する」による）。
+- 台帳の 1-307 はクローズしました（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-307）。これで台帳の §2 が空になったので、§2 は見出しごと削除しました。
+- 仕組みの正本はフロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §193、機械の門と最初の実機の確認は §248 です。本節は、1-307 の確認の一次正本とします。
+
+### 253.2 ネガティブプロンプトでの展開（オーナーの開発機。2026-12-14）
+
+- **条件**: MiniMax H3 の t2v です。6 本とも `dynamic_prompts_enabled` が真、`dynamic_prompts_link_seed` が偽です。
+  - 前置きの 2 本: `a37b472e-e948-4515-a423-113488b1c1d0`（選択の構文の無い固定のネガティブ `blurry, low quality, distorted, watermark, text, `）と、`f964d71c-709c-4a72-90dc-2c6475179c51`（ネガティブは空、NAG はオフ、`seed_used` 678339741）。
+  - 本題の 4 本: seed 678339741 で、ネガティブに入れ子の選択を含むテンプレート `blurry, low quality, distorted, watermark, text, {{ red | brown | blue } butterflies. | { red | orange | white | pink } flowers. }` を入れました。ネガティブの方式は VSF（`neg_method` vsf・`vsf_scale` 1.5・`guidance_scale` 1.0）です。
+
+| ジョブ | 展開されたネガティブの末尾（`request.negative_prompt`） | `conditioning_sha256.negative` | `dynamic_prompts.prompt_seed` |
+|---|---|---|---|
+| `0bfd05c6-7950-4f0d-a413-03edce68d0b6` | brown butterflies. | `ccc69bb6…` | 1094563047 |
+| `8f62a308-74a7-4be9-b869-cb319408769c` | pink flowers. | `e256cce9…` | 856976429 |
+| `515d99bd-811e-462a-865f-9db651d70a40` | white flowers. | `e6832dc7…` | 1669723899 |
+| `02db5e19-5431-4d27-b49b-af8281879a03` | red butterflies. | `4c64bffa…` | 1551853882 |
+
+- **判定**: 合格。入れ子の選択も展開されました。テンプレートは `dynamic_prompts.negative_prompt_template` に、展開した文は `request.negative_prompt` に残りました。`h3.phases.encode.te_read_negative` の `tokens` は 4 本とも 15 です。`conditioning_sha256.negative` は 4 本で互いに違い、`positive` は 4 本で同じ（`d77ac2dc…`）なので、展開したネガティブが条件付けに入っています。
+- **`<lora:...>` の除去**: 今回は流していません。2026-12-06〜07 のオーナーの確認（「個別／ネガティブの `<lora:...>` 無視＆除去」。§248.4・フロントエンドの `Docs/DEVLOG.md` §193.4）で合格していて、自動の試験も縛っています。`tests/test_dynamic_prompts_api.py:518` は、連結のネガティブ `{blurry|blurry} <lora:styleC:0.5>` が `blurry` になり styleC が適用されないこと、`:274` は単発の同じ形、`:568` は Dynamic Prompts がオフでも個別とネガティブの `<lora:...>` を除くことです。
+
+### 253.3 バッチでの展開（オーナーの別の機械。2026-12-14）
+
+- **条件**: バッチChained: MiniMax H3 で 4 つのジョブ（行）を流しました。どれも 2 クリップ（209 フレームと 73 フレーム）です。「追加プロンプト」の欄（追加のモード）に `She (S1) says: <d>[Japanese] { こんにちは。 | … | 楽しみましょう。 } </d>`（選択肢 11）を入れたことは、オーナーが確かめました。結果の写しは `outputs/Dynamic-prompts-batch-test/`（git の追跡の対象外）にあります。
+
+| ジョブ | 引き当てた台詞 |
+|---|---|
+| `9f64633e-664f-4749-ad8d-62f313638f41` | 元気ですか？ |
+| `f4645a97-3eaa-49a3-974e-4d0021e3b368` | おはようございます。 |
+| `00fe7e90-ab8d-4c4a-bec5-7faea1575e5b` | いい天気ですね。 |
+| `3e2bc48f-f003-48df-bbe2-44f8ec908621` | だい好きです。 |
+
+- **判定**: 合格。行ごとに別に展開されました。引き当ては 1 ジョブに 1 回で、2 クリップに共通です（共通のプロンプトは、連結の全体で 1 回だけ展開する）。Clip 2 の個別プロンプト「She smiles lightly.」には選択がありません。`h3.clips[].prompt_sha256` は 8 クリップすべてで展開した文と一致しました。記録の `dynamic_prompts.prompt_seed` で `expand_dynamic_prompt(テンプレート, rng=random.Random(prompt_seed))` を流し直すと、4 つの引き当てがすべて再現しました。`conditioning_sha256.positive` は、ジョブごとに違います。
+- **以前の確認**: Chained のクリップごとの個別プロンプトの選択は、2026-12-06〜07 のオーナーの確認（「独立展開」。§248.4・フロントエンドの `Docs/DEVLOG.md` §193.4）で合格していた、とオーナーが述べています。バッチの行の置換のモードの仕組みは、Dynamic Prompts より前の 2026-09-18 に合格しています（§114.7。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-159）。
+
+### 253.4 シード連動の On／Off（オーナーの別の機械。2026-12-14）
+
+- オーナーの報告で、ジョブの id はありません。
+  - On・同じ固定の seed で 3 回: 3 回とも同じ引き当てでした。
+  - Off で 3 回と、On で seed を替えた 1 回: 4 回とも引き当てが変わりました。
+- **判定**: 合格。
+- **記録での裏付け**（Off の側）: 253.2 の本題の 4 本は、Off・同じ seed 678339741 で、`dynamic_prompts.prompt_seed` が 4 本で違い、ネガティブの引き当ても 4 本で違いました。
+
+### 253.5 実機で流していない形（留保。コードで縛ってある）
+
+- **バッチ A2V／I2V とバッチ i2v-long（今は LTX だけ）**: 行ごとに別の要求で、サーバーが要求ごとに展開します（`api/generate.py:306`・`api/generate_chain.py:107`）。組み立ては欄を送ります（フロントエンドの `webui/src/modes/batch/buildA2vChainPayload.ts:276`・`webui/src/modes/batch/buildI2vGeneratePayload.ts:106`。i2v-long は Chained の雛形を通して `webui/src/modes/chained/chainUtils.ts:1069`）。
+- **置換のモード**: 文はクライアントで組み立て（`composeRowPrompt`・`composeBatchPrompt`）、そのあとサーバーが展開します。
+- **ワイルドカード（`__name__`）**: バッチのプロンプトのワイルドカードと、ネガティブのワイルドカードは、確かめたプロンプトと同じ展開の関数（`services/dynamic_prompts.py` の `expand_dynamic_prompt`）を通ります。
+- **走行中の設定の凍結**: バッチ A2V／I2V は、開始のときに設定を値で写します（`webui/src/modes/batch/useBatchForm.ts:922`・`webui/src/modes/batch/batchRunner.ts:145`）。バッチ i2v-long とバッチChained: MiniMax H3 は、開始のときに取った雛形の写しで凍結します（`webui/src/modes/batch-i2v-long/useBatchI2vLongForm.ts:537-558`・`webui/src/modes/batch-v2v-ref-long/useV2vRefLongForm.ts:337-367`）。後の 2 つには、これを縛る自動の試験はありません。

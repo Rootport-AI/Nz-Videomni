@@ -7629,6 +7629,7 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - 機械の門の数値と物差し（WebUI 型検査・Lint・単体テスト、バックエンド／Gradio 自動テスト、配布用 `AviUtl2-Plugin/NzVideomni.aux2` のサイズと SHA-256、計画の敵対的レビュー要点）は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §248 に記載しています。
 - 実機確認チェックリストと追跡記録はバックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 `1-307` を参照してください。
 - オーナーの実機確認（2026-12-06〜2026-12-07、AviUtl2 操作パネル）: チェック項目 1〜8（`Toolbox > Prompts` の UI と `localStorage` 永続化、`PromptBar` 右肩の青字ボールド `Dynamic` バッジ、インライン選択・ワイルドカード展開・シード連動および独立展開、メタデータ `dynamic_prompts` 記録、循環参照 422、動的 `<lora:...>` 展開後適用・個別／ネガティブの `<lora:...>` 無視＆除去、方針 β 局所最小除去、項目 4 の追加 5 回確認を含む）のすべてに合格しました。
+- （その後、2026-12-14 に、残りの 3 観点〔バッチ・ネガティブプロンプト・シード連動〕のオーナーの実機の確認に合格した〔実機で流していない形は留保〕。台帳 1-307 は閉じた。記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §253）
 
 ## 194. MiniMax H3 の Chained に Latent anchor のアコーディオンを足す — SHIFT（音声）の直下・見出しのチェック（既定オン）・項目 5 つとつまみ 2 個のスライダー・使えない 3 条件の灰色と復帰・モデル切り替えで既定へ・バッチ i2v-long は引き継ぎ、バッチ v2v-ref-long は冒頭の動画のある行で外す（設計正本 裁定 117・§6.13。2026-12-10〜2026-12-11）
 

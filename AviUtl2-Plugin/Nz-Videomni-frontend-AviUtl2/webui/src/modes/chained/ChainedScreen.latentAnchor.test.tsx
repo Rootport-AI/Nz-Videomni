@@ -279,26 +279,32 @@ describe("ChainedScreen — Latent anchor (台帳 §1-308)", () => {
     expect(checkbox()).toBeChecked();
   }, 20_000);
 
-  it("a Start source video (V2V): greyed with its reason and no key; cleared: restored", async () => {
+  it("a Start source video (V2V): still usable and checked; the request carries both source_video and latent_anchor", async () => {
+    // 裁定 120: V2V is no conflict (the server leaves clip 1's first 22 frames
+    // out of the window), so the box stays as it was and the key rides along.
     const requestSpy = vi.spyOn(bridge, "request");
     const { container } = await renderChain(H3_PROPS, { pickFileName: "clip.mp4" });
+    await setClipLengths(container, [243, 243]);
     const user = userEvent.setup();
     const source = container.querySelector(".source-section") as HTMLElement;
     await user.click(within(source).getByRole("button", { name: en.chained.sourceInput.chooseButton }));
     await screen.findByText(en.chained.sourceVideo.contextFramesHint(22), {}, { timeout: 5_000 });
-    expect(checkbox()).toBeDisabled();
-    expect(checkbox()).not.toBeChecked();
-    expect(checkbox()).toHaveAccessibleDescription(t.unavailable.sourceVideo);
+    expect(checkbox()).toBeEnabled();
+    expect(checkbox()).toBeChecked();
+    expect(checkbox()).not.toHaveAccessibleDescription();
+    expect(accordion(container)!.querySelector(".latent-anchor-reason")).toBeNull();
     await generate(user);
     await waitFor(() => expect(lastChainBody(requestSpy)).toHaveProperty("source_video"));
-    expect(lastChainBody(requestSpy)).not.toHaveProperty("latent_anchor");
-
-    // Once the submission is done (the form greys while it is in flight), detach the video.
-    const clear = within(source).getByRole("button", { name: en.chained.sourceInput.clearButton });
-    await waitFor(() => expect(clear).toBeEnabled(), { timeout: 5_000 });
-    await user.click(clear);
-    await waitFor(() => expect(checkbox()).toBeEnabled());
-    expect(checkbox()).toBeChecked();
+    const body = lastChainBody(requestSpy);
+    // The window is what the slider shows (from frame 1); the server does the skipping.
+    expect(body.latent_anchor).toEqual({
+      strength: 1,
+      ramp_end_frame: 70,
+      anchor_start_frame: 1,
+      anchor_end_frame: 243,
+      cap_contrast_pct: 20,
+      cap_color_pct: 100,
+    });
   }, 20_000);
 
   it("a base-model switch puts every value back to its default (checkbox on)", async () => {

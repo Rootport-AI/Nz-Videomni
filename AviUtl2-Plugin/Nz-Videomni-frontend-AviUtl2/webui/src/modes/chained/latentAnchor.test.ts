@@ -156,7 +156,6 @@ describe("latentAnchor — the backend's shared table (LATENT_ANCHOR_TABLE)", ()
       firstClipFrames: f,
       rampBasis: f,
       clipCount: 2,
-      hasSourceVideo: false,
       piH3On: false,
     });
     expect(latentAnchorRequestOf(view)).toEqual(defaults);
@@ -259,17 +258,13 @@ describe("latentAnchor — when it can be used", () => {
     firstClipFrames: 243,
     rampBasis: 243,
     clipCount: 6,
-    hasSourceVideo: false,
     piH3On: false,
   };
 
-  it("names the first conflict in the server's order (V2V, pi-H3, one clip)", () => {
+  it("names the first conflict in the server's order (pi-H3, one clip)", () => {
     expect(latentAnchorUnavailableReason(usable)).toBeNull();
     expect(latentAnchorUnavailableReason({ ...usable, clipCount: 1 })).toBe("singleClip");
     expect(latentAnchorUnavailableReason({ ...usable, piH3On: true, clipCount: 1 })).toBe("piH3");
-    expect(latentAnchorUnavailableReason({ ...usable, hasSourceVideo: true, piH3On: true, clipCount: 1 })).toBe(
-      "sourceVideo",
-    );
   });
 
   it("sends nothing while unchecked or unusable, and the object at strength 0 / caps 0", () => {

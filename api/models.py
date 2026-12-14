@@ -1311,7 +1311,7 @@ class LatentAnchorSpec(BaseModel):
     Only the static bounds are checked here. The clip-dependent ranges (the
     ramp's ``[23, max(23, F - 22)]``; the window's 17-frame grid, its least 51
     frames, ``[1, F1]`` alone when clip 1 is under 56 frames) and the conflicts
-    (a retake, an input video, pi-H3, a single clip) are the family's
+    (a retake, pi-H3, a single clip) are the family's
     (``h3_chain_math.latent_anchor_violation``, 422 VALIDATION_ERROR). Both LTX
     families refuse the field (422 FEATURE_UNSUPPORTED).
     """

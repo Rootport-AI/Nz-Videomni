@@ -7629,6 +7629,7 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - 機械の門の数値と物差し（WebUI 型検査・Lint・単体テスト、バックエンド／Gradio 自動テスト、配布用 `AviUtl2-Plugin/NzVideomni.aux2` のサイズと SHA-256、計画の敵対的レビュー要点）は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §248 に記載しています。
 - 実機確認チェックリストと追跡記録はバックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 `1-307` を参照してください。
 - オーナーの実機確認（2026-12-06〜2026-12-07、AviUtl2 操作パネル）: チェック項目 1〜8（`Toolbox > Prompts` の UI と `localStorage` 永続化、`PromptBar` 右肩の青字ボールド `Dynamic` バッジ、インライン選択・ワイルドカード展開・シード連動および独立展開、メタデータ `dynamic_prompts` 記録、循環参照 422、動的 `<lora:...>` 展開後適用・個別／ネガティブの `<lora:...>` 無視＆除去、方針 β 局所最小除去、項目 4 の追加 5 回確認を含む）のすべてに合格しました。
+- （その後、2026-12-14 に、残りの 3 観点〔バッチ・ネガティブプロンプト・シード連動〕のオーナーの実機の確認に合格した〔実機で流していない形は留保〕。台帳 1-307 は閉じた。記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §253）
 
 ## 194. MiniMax H3 の Chained に Latent anchor のアコーディオンを足す — SHIFT（音声）の直下・見出しのチェック（既定オン）・項目 5 つとつまみ 2 個のスライダー・使えない 3 条件の灰色と復帰・モデル切り替えで既定へ・バッチ i2v-long は引き継ぎ、バッチ v2v-ref-long は冒頭の動画のある行で外す（設計正本 裁定 117・§6.13。2026-12-10〜2026-12-11）
 
@@ -7642,6 +7643,8 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - **バッチ i2v-long は Chained の設定をそのまま引き継ぎます。バッチ v2v-ref-long は、冒頭の動画のある行だけ `latent_anchor` を外します**（オーナー裁定 2026-12-11、案 A。裁定 117 ⑬）。
 - 動き・文言・条件の正本はバックエンド [`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) 裁定 117・§6.13、API の契約は仕様書 [`Videomni_Backend_Specification.md`](../../../Videomni_Backend_Specification.md) §6.2・§6.2b (o)、要求の形と配信の読み方は [`API_REFERENCE.md`](API_REFERENCE.md) §5.2 の **LatentAnchorSpec** で、本節には写しません（文言の正本は `i18n/strings.ts`）。**本節は実装の形・採った選択と、将来の改修者への注意（194.5）の正本です。**
 - エンジン・サーバー・MCP は先に入っています（dev の `9079fde8`・`2b66f55c`・`a42d627d`）。本節は操作パネルだけで、コミットは `3293b1f0` です。
+
+> **更新（2026-12-14）**: §198 で変更。素材（冒頭）が動画は使えない条件から外れた（理由は pi-H3 がオン → クリップが 1 つ の 2 つ。`LatentAnchorChainFacts.hasSourceVideo` は消した）。バッチ v2v-ref-long（現 バッチChained: MiniMax H3）の冒頭の動画のある行も `latent_anchor` を外さず、雛形のとおりに送る（設計正本 裁定 120）。
 
 ### 194.2 画面の形と値の規則
 
@@ -7736,6 +7739,7 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 ### 195.1 結論
 
 - **使えないとき（素材（冒頭）が動画・pi-H3 がオン・クリップが 1 つ）の理由を、ホバーではなく、アコーディオンの本体の最初の行に文字で出すようにしました**（`<p className="latent-anchor-reason">`）。チェックボックスの `aria-describedby` はこの行を指します。
+  > **更新（2026-12-14）**: §198 で、素材（冒頭）が動画の理由（「素材（冒頭）が動画のときは使えません。」）は無くなった。理由は pi-H3 がオン → クリップが 1 つ の 2 つ（設計正本 裁定 120）。
 - **理由**: オーナーの実機の確認（2026-12-11）で、灰色になったチェックボックスにマウスを乗せても理由が出ませんでした。理由の `title` を付けていたのは、チェックボックスを包む幅 13px ほどの span だけで、灰色になったチェックボックスの上ではホバーが出ないことがあり、ほかの場所では見出しや各項目の `title` が出ます。オーナーの指示は「理由は、ホバーではなく、アコーディオンの中の最上段に文字で出す」です。
 - **なじませ区間のホバーを、オーナーの文言にしました**: 「補正の強さが最大になるまでの区間を指定します。クリップの繋ぎ目での色調の急変を防ぎ、自然になじませます。（冒頭と末尾の22フレームは指定できません）」。
 - 決めた形の正本はバックエンド [`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) 裁定 117 ⑭（⑥のうち、理由の出し方となじませ区間のホバーを置き換えた）で、本節は作りと将来の改修者への注意（195.4）の正本です。§194 のうち、ここに書かないことは §194 のままです。
@@ -7963,6 +7967,7 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - **(a)** 冒頭素材の種類は、スキャンのときに拾った一覧で決まります。あとから拡張子を読んで決め直さないこと（操作パネルには拡張子を読む処理を足さない。照合はプラグインの正本）。
 - **(b)** `scan.ts` の一覧の控えは、Picture と Video の欄の結果と同じ配列です。冒頭素材の並びは必ず新しい配列で作ること。控えへ push したりその場で並べ替えたりすると、欄の行の割り振りが崩れます（試験で縛ってある）。
 - **(c)** 画像の行に付く `latent_anchor` は、雛形、つまり Chained のフォームが送るものです。Chained のフォームに冒頭の動画が付いているあいだは、フォームが Latent anchor を送らないので、画像の行にも付きません（既知の性質。守りは足していない）。i2v-long はこの状態で開始を止めていました（`sourceVideoAttached`）が、まとめたバッチは今までどおり、Chained の素材を黙って外します。
+  > **更新（2026-12-14）**: §198 で解消。Chained のフォームは素材（冒頭）が動画でも Latent anchor を送るので、画像の行にも動画の行にも、フォームが作ったとおりに付く（設計正本 裁定 120）。
 - **(d)** i2v-long を閉じる機能名 `chain_start_image`（`batchI2vLongUnavailable`）は、まとめたバッチの画像の行には効きません。今配っている系統に、これを配るものはありません。
 - **(e)** 参照の規約を配らない古い H3 のサーバーでは、まとめたバッチは出ず、i2v-long が出ます（`ChainedScreen.h3.test.tsx` の fixture がこの形で、縛ってある）。
 - **(f)** モデルを切り替えると区画は出たり消えたりしますが、実行はモジュールに残って続きます。切り替えはサーバーが空いているときしかできないので、ずれが起きうるのは行と行のあいだ（つなぐ処理・ダウンロード・次の行のアップロード。数秒から数十秒）だけです。LTX で i2v-long が実行中に H3 へ切り替えると、i2v-long の残りの行は LTX の雛形のまま送られ、強度 1.0 が 422 になって失敗します。守りは足していません（逆向きにも無く、片方だけ足すと非対称になるため）。
@@ -8007,3 +8012,69 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - 配布用の aux2 は、コミット `79e8dcbd` に含めます。`scripts\deploy.ps1` はまだ流していません（オーナーが AviUtl2 を閉じてから）。
 - オーナーの実機での確認（計画の「確認（実機）」。画面が約 8 分、GPU のスモークが約 5 分）は未了です。項目は、H3 の Chained に区画が「バッチChained: MiniMax H3」の 1 つだけ出ること、「冒頭素材フォルダ」と空欄のときの文、`a.mp4`（🎬）と `a.png`（🖼）が名前順に並び 🖼 が色付きで出ること、「*2V」のホバー、クリップを 1 本にすると画像の行が 🚫 になり Q2' の文が出ること、GPU のスモークで 2 行とも完了し `a.mp4`（つないだもの）と `a_2.mp4`（画像から始まり、つながない）が出ること、です。
 - （その後、2026-12-13 に、オーナーの検証機の AviUtl2 へは `deploy.ps1` ではなく aux2 を写して配置し〔既定の配置先のドライブが検証機に無い〕、オーナーの実機での確認に合格した。台帳 1-313 は閉じた。記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §251.7）
+
+## 198. MiniMax H3 の Latent anchor を、素材（冒頭）が動画の Chained（V2V）でも使えるようにする — 使えない理由「素材（冒頭）が動画」を消す・バッチChained: MiniMax H3 の動画の行（🎬）も `latent_anchor` を送る・Clip 1 の最初の 22 フレームはサーバーが基準区間から除く（設計正本 裁定 120・台帳 1-314。2026-12-14）
+
+### 198.1 結論
+
+- **Chained タブで素材（冒頭）に動画を入れても、アコーディオン「Latent anchor」は灰色になりません。** 使えない理由は「pi-H3 がオン → クリップが 1 つ」の 2 つになり、「素材（冒頭）が動画のときは使えません。」（英語は「Not available when the Start source is a video.」）は消しました。
+- **既定はオンのままです**（オーナー裁定。計画のお伺い 6）。チェックの状態は Chained のフォームに 1 つだけで、モードごとには持たないので、V2V でも既定でオンになり、更新すると、素材（冒頭）が動画の Chained の出力が、何もしなくても変わります（README の ⚠ で知らせる。オーナーの文言）。
+- **バッチChained: MiniMax H3 の冒頭素材が動画の行（🎬）も、雛形の `latent_anchor` をそのまま送ります**（`buildRowRequest` の `delete request.latent_anchor` を消した）。Chained のフォームの素材（冒頭）に動画があると画像の行にも付かなかった制限（§197.4 (c)）も、フォームが V2V を断らなくなったので無くなりました。
+- **送る基準区間はスライダーのとおりです**（1 から選べる）。V2V では Clip 1 の最初の 22 フレーム（先頭 7 潜在）が入力動画の末尾そのものなので、サーバーが統計を取る潜在の区間の始まりを 7 以上にします（`h3_chain_math.latent_anchor_geometry` の引数 `source_video`）。画面には出さず、README にだけ書きます（オーナー裁定。ホバーの文言も変えない）。
+- 動き・文言・条件の正本はバックエンド [`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) 裁定 120・§6.13、API の契約は仕様書 [`Videomni_Backend_Specification.md`](../../../Videomni_Backend_Specification.md) v0.5.140 §6.2b (o)、要求の形は [`API_REFERENCE.md`](API_REFERENCE.md) §5.2 の **LatentAnchorSpec** で、本節には写しません。**本節は操作パネルの作りと将来の改修者への注意（198.4）の正本です。**
+- サーバーの側（`h3_chain_math.py`・エンジンの `chain_h3.py`・アダプタと mock・`api/models.py` の説明・MCP の説明文〔[`MCP_SERVER_DESIGN.md`](../../../Docs/MCP_SERVER_DESIGN.md) D48〕）は同じ計画の別のまとまりです。冒頭の動画を基準にする案（源モード）は、確認実験の結果で取りやめました（[`h3-latent-anchor-v2v-2026-12-14/README.md`](../../../Docs/Outputs-archive/h3-latent-anchor-v2v-2026-12-14/README.md)）。
+
+### 198.2 画面の形と値の規則
+
+- **使えない条件**（`latentAnchor.latentAnchorUnavailableReason`）: pi-H3 がオン（`piH3 !== PI_H3_DEFAULT`）→ クリップが 1 つ、の順に調べます。サーバーの順（retake → pi-H3 → クリップが 1 つ）のうち、Chained の画面から来るものと同じ並びです。型 `LatentAnchorUnavailableReason` は `"piH3" | "singleClip"`、`LatentAnchorChainFacts` から `hasSourceVideo` を消しました（`useChainForm` の `hasSourceVideo` そのものは、ほかの所で使うので残す）。
+- **V2V のクリップ 1 本**: Chained の画面は素材（冒頭）に動画があるとクリップを 1 本まで減らせるので、そのときは「クリップが 1 つのときは使えません。」で灰色になり、鍵を送りません（サーバーも 1 本なら 422。今までは「素材（冒頭）が動画」の理由が先に出ていた）。
+- **バッチ**（`batch-v2v-ref-long/buildPayload.ts` の `buildRowRequest`）: どの行も、雛形（開始の瞬間の Chained の `buildRequest()` の写し）の `latent_anchor` を同じ物のまま送ります。行のクリップは雛形のクリップそのもので、どの行もクリップ数とフレーム数が同じなので、フォームがクリップに合わせて収めた基準区間となじませ区間は、どの行でもそのまま有効です。バッチの側に新しい守りや分岐は足していません。
+- `LatentAnchorAccordion.tsx` は変えていません（理由の文は `t.unavailable[reason]` で引くだけ）。
+
+### 198.3 変えたファイル
+
+置き場所は `webui/src/`。
+
+| ファイル | 要旨 |
+|---|---|
+| `modes/chained/latentAnchor.ts` | `LatentAnchorUnavailableReason` から `"sourceVideo"` を、`LatentAnchorChainFacts` から `hasSourceVideo` を、`latentAnchorUnavailableReason` から最初の判定を消した。型の説明のコメント |
+| `modes/chained/useChainForm.ts` | `latentAnchorView` に渡す事実と `useMemo` の依存から `hasSourceVideo` を消した。`latentAnchor` の説明と「Usable = …」のコメント |
+| `i18n/strings.ts` | `chained.latentAnchor.unavailable.sourceVideo`（英語と日本語）を消した。コメントの順を「pi-H3, one clip」に |
+| `modes/batch-v2v-ref-long/buildPayload.ts` | `buildRowRequest` の動画の行の `delete request.latent_anchor` を消した。doc comment |
+| `api/types.ts` | `GenerateChainRequest.latent_anchor` の説明（使える条件から「V2V でない」を消した） |
+| 試験 | 198.5 |
+
+- **配布物**: `AviUtl2-Plugin/NzVideomni.aux2`（Release で作り直した。198.6）。
+
+### 198.4 将来の改修者への注意
+
+- **(a)** 最初の 22 フレームを基準区間から除くのはサーバーです（`h3_chain_math.latent_anchor_geometry`。エンジンと mock が同じ関数を通る）。画面の基準区間を 23 から始めるような写しを TS に足さないこと。開始は 17m+1 の格子なので 23 は送れず、送った値はそのまま `anchor_frames`・`request.latent_anchor` に残ります（統計を取った区間は `h3.latent_anchor.anchor_latents`）。
+- **(b)** 理由を足すときは、`LatentAnchorUnavailableReason` と `strings.ts` の英語・日本語の `unavailable` を同時に足すこと（`LatentAnchorAccordion.test.tsx` が日本語の `unavailable` を、文ごとに固定で照合する）。
+- **(c)** バッチの行は雛形の `latent_anchor` を同じ物のまま送ります。将来、行ごとにクリップの長さが変わるようにするなら、行ごとに区間となじませ区間を収め直す処理が要ります（今は全部の行が雛形のクリップを使うので要らない）。
+
+### 198.5 テスト
+
+- `modes/chained/latentAnchor.test.ts`: 事実から `hasSourceVideo` を外し、使えない理由の順の試験を「pi-H3 → クリップが 1 つ」にした（`"sourceVideo"` の期待を消した）。
+- `modes/chained/LatentAnchorAccordion.test.tsx`: 日本語の `unavailable` の固定の照合を 2 つに、理由ごとの `it.each` を `"piH3"`・`"singleClip"` の 2 つにした。
+- `modes/chained/ChainedScreen.latentAnchor.test.tsx`: 「素材（冒頭）の動画で灰色」の試験を反転した。2 × 243 フレームで素材（冒頭）に動画を付けても、チェックは有効で付いたまま、理由の行とアクセシブルな説明が無く、送信の本文に `source_video` と、6 つの既定値（基準区間は 1〜243）の `latent_anchor` の両方があること。
+- `modes/batch-v2v-ref-long/buildPayload.latentAnchor.test.ts`: 動画の行の試験を反転した（`source_video` と、雛形と同じ物の `latent_anchor` を送り、雛形は書き換わらない）。冒頭のコメントを直した。
+- サーバーの側の試験（`tests/test_h3_chain_math.py`・`tests/test_h3_chain.py`・`tests/test_h3_latent_anchor_api.py`）は、設計正本 裁定 120 と記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §252 に書きます。
+
+### 198.6 機械の門・配置・実機の門
+
+- 門を回す前に、`nvidia-smi` で GPU の上の処理が無いことと、ポート 18620 が開いていないことを確かめました（H3 のワーカーもバックエンドも動いていなかった）。
+- エンジン（`.venv-engine-h3/Scripts/python.exe scripts/run_h3_pytest.py` で `tests/test_h3_latent_anchor.py`・`test_h3_chain.py`・`test_h3_chain_math.py`・`test_h3_worker_chain.py`・`test_h3_engine.py`）: 607 件が合格、32 件がスキップでした。
+- バックエンド（`.\.venv\Scripts\python.exe -m pytest -q`。`tools\ffmpeg\bin` を PATH に置く）: 先に流した `tests/test_h3_latent_anchor_api.py` と MCP の 3 ファイル（`test_mcp_tools_generate.py`・`test_mcp_tools_system.py`・`test_mcp_registration.py`）は 265 件が合格。全件は 4,783 件のうち 4,747 件が合格、30 件がスキップ、6 件が失敗でした。失敗は既知の `tests/test_video_io.py` の 6 件（ffmpeg の異常終了。記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §249.2）だけです。`pyproject.toml` の `addopts` にも `-q` があるので、最後の件数の行が出ず、件数は進み具合の印から数えました。
+- 操作パネル（`webui` で）: 型検査（`npm run typecheck`）はエラーがなく、lint（`npm run lint`）もエラーがありませんでした（警告 40 件は既存のもので、変えたファイルにはありません）。試験の全件（`npm test`）は次のとおりです。build（`npm run build`）も合格しました（チャンクの大きさの警告は既存）。
+
+  ```
+   Test Files  223 passed (223)
+        Tests  4403 passed | 10 skipped (4413)
+  ```
+
+  - 件数の突き合わせ: §197 の最終の門は `backend.integration.test.ts` を除いた 222 ファイル・4,403 件です。このファイルを含めると、つながらないときにスキップする 10 件と、そのときだけ合格する置き場の 1 件が加わるので、基準は 4,404 件の合格と 10 件のスキップです。本節で `LatentAnchorAccordion.test.tsx` の `it.each` の行を 1 つ減らした（`"sourceVideo"`）ので、4,403 件になります。既知の時間切れ（`App.chained.test.tsx`）と不安定な試験（`modes/single/SingleScreen.reference.test.tsx`）は、今回は落ちませんでした。
+- `scripts\build.ps1 -Config Release -RunTests` で作り直しました（中で `npm run build:single` を流す）。ネイティブの試験（doctest）は 402 件が合格、0 件が失敗、7 件がスキップで、assertions は 2,090/2,090 でした。
+- 配布用の写し `AviUtl2-Plugin/NzVideomni.aux2` は 1,704,448 バイト、SHA-256 `0AFEA63C6F41A7D959FA7BFAA48888661E49609C5EDBCE25B00DED1385688D82` です（更新前は 1,704,960 バイト、`8333D959836F413F3C06852C59A784B20E0DB25691F20D1C592458B7E52AF511`）。埋め込まれた操作パネルに「素材（冒頭）が動画のときは使えません。」と「Not available when the Start source is a video.」が無く、「pi-H3 がオンのときは使えません。」「クリップが 1 つのときは使えません。」があることを確かめました。
+- 配布用の aux2 は、操作パネルのまとまりのコミットに含めます。この開発機では `scripts\deploy.ps1` を流しません（前の開発機向け）。オーナーが手で AviUtl2 に写します。
+- GPU の確認・オーナーの視聴・実機の画面の確認は未了です。確認の項目の正本はバックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 の 1-314 で、結果は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §252 に書きます。
+- （その後、2026-12-14 に、GPU の確認・オーナーの視聴・実機の画面の確認に合格した。台帳 1-314 は閉じた。記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §252）

@@ -259,9 +259,10 @@ export function latentAnchorInitialSettings(rules: LatentAnchorRules | null): La
 }
 
 /** Why the correction cannot run on this chain, in the server's order
- * (`latent_anchor_violation`: retake, V2V, pi-H3, one clip — a retake never
- * comes from the Chained screen). */
-export type LatentAnchorUnavailableReason = "sourceVideo" | "piH3" | "singleClip";
+ * (`latent_anchor_violation`: retake, pi-H3, one clip — a retake never
+ * comes from the Chained screen). A V2V source video is no reason
+ * (裁定 120: the server leaves clip 1's first 22 frames out of the window). */
+export type LatentAnchorUnavailableReason = "piH3" | "singleClip";
 
 /** What the accordion shows and the request carries, for the current chain. */
 export interface LatentAnchorView {
@@ -296,14 +297,12 @@ export interface LatentAnchorChainFacts {
   /** F ({@link latentAnchorRampBasis}). */
   rampBasis: number;
   clipCount: number;
-  hasSourceVideo: boolean;
   /** A pi-H3 choice other than off (`accelerationRequestFields`' condition). */
   piH3On: boolean;
 }
 
 /** The first reason the correction cannot be used, or `null`. */
 export function latentAnchorUnavailableReason(facts: LatentAnchorChainFacts): LatentAnchorUnavailableReason | null {
-  if (facts.hasSourceVideo) return "sourceVideo";
   if (facts.piH3On) return "piH3";
   if (facts.clipCount < 2) return "singleClip";
   return null;

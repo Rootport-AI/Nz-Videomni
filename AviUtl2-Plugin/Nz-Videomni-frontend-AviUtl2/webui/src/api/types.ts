@@ -821,8 +821,8 @@ export interface GenerateChainRequest {
   /** Latent anchor（台帳 §1-308、MiniMax H3 だけ）: 連結で濃くなっていく色調を
    * クリップ 1 の統計へ寄せる補正。キーが無ければオフ（API の既定）。操作パネルは
    * 既定オンで、`constraints.chain.latent_anchor` が配信されていて、チェックが
-   * 入っていて、使える（V2V でない・pi-H3 がオフ・クリップ 2 本以上）ときだけ
-   * 6 項目すべてを付けて送る。詳細は {@link LatentAnchorSpec}。 */
+   * 入っていて、使える（pi-H3 がオフ・クリップ 2 本以上）ときだけ 6 項目すべてを
+   * 付けて送る（V2V でも送る。裁定 120）。詳細は {@link LatentAnchorSpec}。 */
   latent_anchor?: LatentAnchorSpec | null;
 }
 

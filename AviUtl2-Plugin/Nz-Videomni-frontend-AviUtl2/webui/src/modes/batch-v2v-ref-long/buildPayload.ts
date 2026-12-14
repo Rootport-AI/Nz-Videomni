@@ -101,17 +101,17 @@ export interface RowRequestSettings {
  * template clips' own `references`/`source_audio` are dropped), and the row's
  * start source by its kind:
  *
- * - a video row (v2v): `source_video`. Such a row also drops the template's
- *   `latent_anchor` (台帳 §1-308: the correction cannot be used when 素材（冒頭）
- *   is a video, and the server answers the pair with a 422);
+ * - a video row (v2v): `source_video`;
  * - an image row (i2v): clip 0's `conditioning_images` holds the image as its
  *   single frame-0 keyframe (no `strength` under `omitStrength`, else 1.0),
- *   next to clip 0's own `references`; no `source_video`, and the template's
- *   `latent_anchor` stays (a row without an opening video, 裁定 117 ⑬).
+ *   next to clip 0's own `references`; no `source_video`.
  *
- * A row with no start source keeps `latent_anchor` exactly as the Chain form
- * built it too. Throws when a ready card or the start source has no upload id
- * in `ids`.
+ * Every row keeps the template's `latent_anchor` exactly as the Chain form
+ * built it (台帳 §1-308; a video row too since 裁定 120: the server takes the
+ * pair and leaves clip 0's first 22 frames, the opening video's tail, out of
+ * the anchor window). Every row has the template's clips, so the window and
+ * the ramp the form fitted to them hold on every row. Throws when a ready card
+ * or the start source has no upload id in `ids`.
  */
 export function buildRowRequest(
   template: GenerateChainRequest,
@@ -155,8 +155,6 @@ export function buildRowRequest(
       video_id: idFor(ids, "video", source.path),
       context_frames: settings.contextFrames,
     };
-    // 台帳 §1-308: not with an opening video (V2V) — see the doc comment.
-    delete request.latent_anchor;
   }
   return request;
 }

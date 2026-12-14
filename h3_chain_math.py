@@ -518,22 +518,19 @@ def resolve_latent_anchor_defaults(
     return {name: defaults[name] if given[name] is None else given[name] for name in LATENT_ANCHOR_FIELDS}
 
 
-def latent_anchor_violation(clip_frames, settings, *, retake: bool = False, source_video: bool = False,
-                            pi_h3: bool = False) -> str | None:
+def latent_anchor_violation(clip_frames, settings, *, retake: bool = False, pi_h3: bool = False) -> str | None:
     """Why the latent anchor cannot run, or None. English: the 422 message.
 
     ``settings``: the six keys, resolved (:func:`resolve_latent_anchor_defaults`).
-    The conflicts first, in this order: a retake, an input video (V2V; v1 does
-    not anchor it), pi-H3 (its decode reads the denoiser's rows, not the latents,
-    so a correction would not show) and a single clip; then the values in
-    ``LATENT_ANCHOR_FIELDS`` order. The app's ``validate_chain`` (after
-    ``compute_h3_chain_layout``) and the engine's ``_check_spec`` both use it.
+    The conflicts first, in this order: a retake, pi-H3 (its decode reads the
+    denoiser's rows, not the latents, so a correction would not show) and a
+    single clip; then the values in ``LATENT_ANCHOR_FIELDS`` order. The app's
+    ``validate_chain`` (after ``compute_h3_chain_layout``) and the engine's
+    ``_check_spec`` both use it.
     """
     frames = _anchor_clip_frames(clip_frames)
     if retake:
         return "latent_anchor cannot be combined with retake"
-    if source_video:
-        return "latent_anchor cannot be combined with an input video (source_video)"
     if pi_h3:
         return "latent_anchor cannot be combined with pi-H3 (its decode does not read the corrected latents)"
     if len(frames) < 2:
@@ -599,15 +596,25 @@ class LatentAnchorGeometry:
     anchor_latents: tuple[int, int]   # clips[0]'s anchor window, inclusive
 
 
-def latent_anchor_geometry(settings) -> LatentAnchorGeometry:
+def latent_anchor_geometry(settings, *, source_video: bool = False) -> LatentAnchorGeometry:
     """``N = latent(ramp_end_frame - 1) - 7`` and the window's latents
     ``[latent(start - 1), latent(end - 1)]`` (inclusive) for valid, resolved
     ``settings`` (23 gives N = 0, 70 gives 14; the default window of a 243-frame
-    clip 0 is ``[0, 71]``)."""
+    clip 0 is ``[0, 71]``).
+
+    ``source_video`` (V2V, Docs/MINIMAX_H3_DESIGN.md 裁定 120): clip 0's first
+    7 latents are the input video's encoded tail, not the DiT's, so the window
+    starts at latent 7 at the earliest: ``[max(first, 7), last]`` (the default
+    243-frame window is ``[7, 71]``). ``last`` is always past 7: a window of at
+    least 51 frames ends at latent 14 or later, and on a clip 0 under 56 frames it is the
+    whole clip 0, at least 39 frames with an input video (latent 11). N is
+    unchanged."""
     ramp = int(settings["ramp_end_frame"])
     n = h3_latent_of_frame(ramp - 1) - H3_CHAIN_OVERLAP_LATENTS
     if n < 0:
         raise ValueError(f"latent_anchor.ramp_end_frame {ramp} is before the first new frame")
     first = h3_latent_of_frame(int(settings["anchor_start_frame"]) - 1)
     last = h3_latent_of_frame(int(settings["anchor_end_frame"]) - 1)
+    if source_video:
+        first = max(first, H3_CHAIN_OVERLAP_LATENTS)
     return LatentAnchorGeometry(ramp_latents=n, anchor_latents=(first, last))

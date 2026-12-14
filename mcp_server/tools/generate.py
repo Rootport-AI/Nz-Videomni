@@ -87,8 +87,10 @@ LTX 2.3・LTX 2.5 で使える。
 ``te_combined_read`` の後ろ（引数の並びのいちばん後ろ）に置く。``latent_anchor`` が
 ``True`` のときだけ入れ子の ``latent_anchor`` を送り（強さと 2 つの上限は必ず、3 つの
 フレーム番号は ``None`` でないときだけ）、``False`` ならどの鍵も送らない（D44 と同じ規則）。
-範囲・使えない条件（pi-H3・V2V・クリップが 1 つ・撮り直しは 422 VALIDATION_ERROR）・
+範囲・使えない条件（pi-H3・クリップが 1 つ・撮り直しは 422 VALIDATION_ERROR）・
 LTX の 422 FEATURE_UNSUPPORTED は送る前に検査せず、サーバーに任せる（D15・D22）。
+V2V（``source_video_id``）でも使え、そのときクリップ 1 の先頭 22 フレーム（入力動画の
+末尾）は基準に使わない（D48）。
 オンにすると出力が変わり、細部が少し甘くなることや、内容（場面転換など）が変わることが
 ある。MCP の既定は ``False`` でサーバーの既定と同じ、操作パネルの既定（オン）とは違う
 （``Docs/MCP_SERVER_DESIGN.md`` §2 の D46）。
@@ -1405,10 +1407,13 @@ async def submit_chain(
         操作パネルの既定（オン）とは違います。
       * **MiniMax H3 専用で、LTX 2.3 / LTX 2.5 で ``True`` を指定すると 422
         FEATURE_UNSUPPORTED になります。** pi-H3（``pi_h3`` が ``"off"`` 以外）・
-        V2V（``source_video_id``）・撮り直し（``retake_video_id``）・クリップが
-        1 つのときは使えず、422 VALIDATION_ERROR です。値の範囲もサーバーが
-        検査します（このツールは送る前に検査しません）。範囲と既定値は
-        ``list_models`` の ``constraints.chain.latent_anchor`` が正本です。
+        撮り直し（``retake_video_id``）・クリップが 1 つのときは使えず、
+        422 VALIDATION_ERROR です。値の範囲もサーバーが検査します（このツールは
+        送る前に検査しません）。範囲と既定値は ``list_models`` の
+        ``constraints.chain.latent_anchor`` が正本です。
+      * V2V（``source_video_id``）でも使えます。そのときクリップ 1 の先頭
+        22 フレームは入力動画の末尾そのものなので、基準区間に含めても基準には
+        使いません（基準になるのは 23 フレーム目以降です）。
       * ``True`` のときだけ、入れ子の ``latent_anchor`` を送ります（強さと 2 つの
         上限は必ず、3 つのフレーム番号は指定したときだけ）。``False`` のときは、
         ほかの ``latent_anchor_*`` を変えても何も送りません。
@@ -1634,9 +1639,10 @@ async def submit_chain(
             操作パネルの既定（オン）とは違います。** **オンにすると出力が変わり、
             細部が少し甘くなることや、内容（場面転換など）が変わることがあります。**
             **MiniMax H3 専用で、LTX 2.3 / LTX 2.5 で ``True`` を指定すると 422
-            FEATURE_UNSUPPORTED になります。** pi-H3・V2V（``source_video_id``）・
-            撮り直し（``retake_video_id``）・クリップが 1 つのときは 422
-            VALIDATION_ERROR です。
+            FEATURE_UNSUPPORTED になります。** pi-H3・撮り直し
+            （``retake_video_id``）・クリップが 1 つのときは 422
+            VALIDATION_ERROR です。V2V（``source_video_id``）でも使え、そのとき
+            クリップ 1 の先頭 22 フレームは基準に使いません。
         latent_anchor_strength: 補正の強さ（0〜1.0、既定 1.0。操作パネルは
             0.1 刻み）。クリップ 1 の色調にどれだけ近づけるかです。強くするほど
             細部がボヤけることがあります。``latent_anchor`` が ``True`` のときは
@@ -1788,8 +1794,9 @@ async def submit_chain(
     # latent_anchor (MiniMax H3, D46): the nested object only when True — the
     # strength and both caps always, the three frames only when not None (None
     # = the server's default for the clips). False sends none of these keys
-    # (D44's rule). No pre-check: the ranges, the conflicts (pi-H3, V2V, a
-    # single clip, retake) and LTX's 422 are the server's (D15 / D22).
+    # (D44's rule). No pre-check: the ranges, the conflicts (pi-H3, a single
+    # clip, retake; V2V is none since D48) and LTX's 422 are the server's
+    # (D15 / D22).
     if latent_anchor:
         anchor: dict[str, Any] = {
             "strength": latent_anchor_strength,

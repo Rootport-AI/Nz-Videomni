@@ -539,6 +539,38 @@ def test_geometry_examples():
         g({"ramp_end_frame": 22, "anchor_start_frame": 1, "anchor_end_frame": 243})
 
 
+@pytest.mark.parametrize("window, f1, plain, v2v", [
+    ((1, 243), 243, (0, 71), (7, 71)),
+    ((18, 68), 243, (5, 19), (7, 19)),
+    ((35, 243), 243, (10, 71), (10, 71)),   # already past the input video's 7 latents: unchanged
+    ((1, 51), 243, (0, 14), (7, 14)),       # frames 23..51 (29 frames): may be under 51, no new rule
+    ((1, 39), 39, (0, 11), (7, 11)),        # the shortest: a V2V clip 0 of 39 frames, the whole clip
+])
+def test_geometry_with_an_input_video_starts_at_latent_7(window, f1, plain, v2v):
+    """V2V (Docs/MINIMAX_H3_DESIGN.md 裁定 120): clip 0's first 7 latents are the input video's
+    encoded tail, so the window's latents start at 7 at the earliest; the end and N are unchanged,
+    and without ``source_video`` nothing changes."""
+    start, end = window
+    settings = {**M.resolve_latent_anchor_defaults([f1, f1]), "anchor_start_frame": start, "anchor_end_frame": end}
+    assert M.latent_anchor_violation([f1, f1], settings) is None
+    plain_geo = M.latent_anchor_geometry(settings)
+    v2v_geo = M.latent_anchor_geometry(settings, source_video=True)
+    assert plain_geo.anchor_latents == plain
+    assert M.latent_anchor_geometry(settings, source_video=False) == plain_geo
+    assert v2v_geo.anchor_latents == v2v
+    assert v2v_geo.ramp_latents == plain_geo.ramp_latents
+
+
+@pytest.mark.parametrize("f1", [39, 56, 73, 243])
+def test_geometry_with_an_input_video_is_never_empty(f1):
+    """Every window the check accepts keeps at least one latent past the input video's 7."""
+    for start, end in _accepted_windows(f1):
+        first, last = M.latent_anchor_geometry(
+            {"ramp_end_frame": 23, "anchor_start_frame": start, "anchor_end_frame": end}, source_video=True,
+        ).anchor_latents
+        assert M.H3_CHAIN_OVERLAP_LATENTS <= first <= last, (start, end)
+
+
 def test_resolve_defaults_fills_only_what_is_none():
     d = M.resolve_latent_anchor_defaults([243] * 6)
     assert d == {"strength": 1.0, "ramp_end_frame": 70, "anchor_start_frame": 1, "anchor_end_frame": 243,
@@ -589,12 +621,10 @@ _OK = {"strength": 1.0, "ramp_end_frame": 70, "anchor_start_frame": 1, "anchor_e
 
 
 @pytest.mark.parametrize("frames, settings, flags, match", [
-    # the conflicts, in their order: retake, an input video, pi-H3, a single clip
-    ([124], {}, {"retake": True, "source_video": True, "pi_h3": True},
+    # the conflicts, in their order: retake, pi-H3, a single clip (an input video is none: 裁定 120)
+    ([124], {}, {"retake": True, "pi_h3": True},
      r"^latent_anchor cannot be combined with retake$"),
-    ([124], {}, {"source_video": True, "pi_h3": True},
-     r"^latent_anchor cannot be combined with an input video \(source_video\)$"),
-    ([243, 243], {}, {"source_video": True, "pi_h3": True}, r"input video"),
+    ([243, 243], {}, {"pi_h3": True}, r"pi-H3"),
     ([124], {}, {"pi_h3": True},
      r"^latent_anchor cannot be combined with pi-H3 \(its decode does not read the corrected latents\)$"),
     ([243], {}, {}, r"^latent_anchor needs at least 2 clips \(got 1\)$"),

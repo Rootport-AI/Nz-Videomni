@@ -161,7 +161,6 @@ describe("LatentAnchorAccordion", () => {
     );
     expect(screen.getByText("色味").closest("label")).toHaveAttribute("title", "明るさ・色合いの補正の効きすぎを防ぎます。");
     expect(j.unavailable).toEqual({
-      sourceVideo: "素材（冒頭）が動画のときは使えません。",
       piH3: "pi-H3 がオンのときは使えません。",
       singleClip: "クリップが 1 つのときは使えません。",
     });
@@ -291,7 +290,7 @@ describe("LatentAnchorAccordion", () => {
     expect(checkbox).not.toHaveAccessibleDescription();
   });
 
-  it.each(["sourceVideo", "piH3", "singleClip"] as const)(
+  it.each(["piH3", "singleClip"] as const)(
     "%s: the reason is the body's first element, the checkbox's description, and no hover",
     (reason) => {
       const { container, body } = renderAccordion([243, 243], { view: unusable(reason) });

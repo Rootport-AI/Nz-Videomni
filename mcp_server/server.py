@@ -94,9 +94,11 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   latent_anchor_cap_color_pct（上限・色味。0〜200、既定 100）で、範囲と既定値の
   正本は list_models の constraints.chain.latent_anchor です。オンにすると出力が
   変わり、細部が少し甘くなることや、内容（場面転換など）が変わることがあります。
-  pi-H3・V2V（source_video_id）・撮り直し・クリップが 1 つのときは使えず
+  pi-H3・撮り直し・クリップが 1 つのときは使えず
   422 VALIDATION_ERROR、LTX では latent_anchor=true が 422 FEATURE_UNSUPPORTED
-  です。この MCP の既定は off で、操作パネルの既定（on）とは違います。
+  です。V2V（source_video_id）でも使え、そのときクリップ 1 の先頭 22 フレーム
+  （入力動画の末尾）は基準に使いません。この MCP の既定は off で、操作パネルの
+  既定（on）とは違います。
   H3 では VRAM 16GB mode（submit_generate の vram16_mode。省略で
   既定 on。切るときだけ false）も選べ、収まらないときはジョブが failed になり、
   job_status の error が「GPU_OOM: …」で始まって案内（解像度かフレーム数を

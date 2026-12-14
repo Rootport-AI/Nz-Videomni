@@ -29420,3 +29420,100 @@ LTX 2.3 の記録には段の秒数が無いので、ワーカーのログの、
 - **記録の確認**（監督。GPU は使わない）: 3 つのジョブの `metadata.json` を見ました。裁定 119 ③の形は、すべて成り立っています。画像の行は、クリップ 0 に画像を `strength` なしで載せ、`latent_anchor` を残し、`source_video` が無く、つないでいません。動画の行は、`source_video` があり、`latent_anchor` を外し、つないでいます。
 - **出力のファイル名（`_2` の付き方）**: `metadata.json` では、行を元のファイル名に結び付けられません（アップロードは id で保存されるため）。そのため、記録からは確かめていません。あとからオーナーが実機で、出力のフォルダに同じ名前の mp4 があると `ファイル名_2.mp4` で保存されることを確かめました（合格。追記。オーナーの追加の確認、2026-12-13）。
 - **関係のない所見**（前からあるもの）: 要求の `overlap_frames` 3・`overlap_strength` 0.5 に対し、記録の連結の塊は 22・1.0 です。H3 の固定の重なりへの読み替えで、今回の変更とは関係がありません。
+
+## 252. MiniMax H3 の Latent anchor の V2V 対応（Clip 1 が基準、基準区間は潜在 7 以上。裁定 120、台帳 1-314）の確認: 機械の門・GPU での確認 5 本・オーナーの視聴と実機の画面（2026-12-14）
+
+### 252.1 結論と、確かめたこと
+
+- **結論を先に**: MiniMax H3 の Chained の Latent anchor（裁定 117）を、素材（冒頭）が動画の連結（V2V）でも使えるようにしました。基準は i2v と同じ Clip 1 です。`source_video` があるときだけ、基準区間の潜在の始まりを `max(最初, 7)` にします（Clip 1 の先頭 7 潜在〔22 フレーム〕は、入力動画の末尾を符号化した潜在のため。確認実験の D2）。バッチChained: MiniMax H3 の冒頭素材が動画の行（🎬）も `latent_anchor` を送ります。dev のコミットは 252.2 です。機械の門（252.3）、開発機の GPU での確認 5 本（252.4）、オーナーの視聴（252.5）、実機の画面の確認（252.6）に、すべて合格しました（2026-12-14）。
+- オンの V2V の 2 本は、記録の `anchor_latents` が `[7, 71]` で、Clip 1 の潜在と Clip 2 の補正前の潜在が、同じ素材のオフとビットで一致しました。上限が効いたチャンネルは 24 のうち最大 1、`delta_ratio_raw_max` は最大 0.53242 で、冒頭素材なしの比べる相手（C-on）と同じ程度でした。オーナーは、オンの動画ではどれも「焼け」が改善し、音声・台詞の崩れは無いと判定しました。
+- **確認実験の走っていない段（未実施）**: Stage 2 の続き（1 クリップの V2V）と Stage 3 (ii) は、行っていません。どちらも源モード（冒頭の動画を基準にする案）の判定のための段で、源モードを取りやめたので、判定に使う先がありません。オーナーの判断で、行わずに閉じました（計画のお伺い 5。保管庫 [`Outputs-archive/h3-latent-anchor-v2v-2026-12-14/README.md`](Outputs-archive/h3-latent-anchor-v2v-2026-12-14/README.md) の「走った段と走っていない段」）。
+- 計画は、敵対的なレビュー（Opus）の指摘 14 件をすべて反映した v2 で、オーナーがお伺い Q1〜Q6 に答えて承認したものです（2026-12-14。監督の計画ファイル `latent-anchor-v2v-implementation-2026-12-14.md` の §10）。個人情報の検査は、1〜5 のまとまりの差分の全体と `e33bd5c3` について、コミットの前に行い、合格しました。
+- 台帳の 1-314 はクローズしました（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-314）。
+- 仕組みの正本は設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 120・§6.13、API の契約は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) v0.5.140 の §6.2b (o)、MCP は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D48、操作パネルの作りはフロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §198、確認実験の条件と数値は保管庫の README です。本節は、本対応の確認の一次正本とします。
+
+### 252.2 コミット（dev。コミットした順）
+
+| 順 | 計画のまとまり | コミット | 中身 |
+|---|---|---|---|
+| 0 | 確認実験（実装の前） | `9adb15a8` | 確認実験の台本と結果（保管庫 `Outputs-archive/h3-latent-anchor-v2v-2026-12-14/`） |
+| 1 | エンジン・バックエンド | `4a63ffb0` | `h3_chain_math.py`（`latent_anchor_geometry` の引数 `source_video` と、`latent_anchor_violation` から V2V の衝突を外すこと）、`engine_h3/chain_h3.py`、`services/engines/h3/adapter.py`（検査と mock の記録）、`api/models.py` の説明、試験 3 ファイル |
+| 2 | MCP | `7edf9058` | `submit_chain` の説明文から V2V の断りを外す（D48。引数は変わらない） |
+| 3 | バックエンドの文書 | `b4eb4be6` | 仕様書 v0.5.140、裁定 120、§6.13、D48、台帳 1-314、保管庫の README |
+| 4 | 操作パネルと aux2 | `2049d8bf` | 使えない理由「素材（冒頭）が動画」を消し、バッチの動画の行も `latent_anchor` を送る。試験 4 ファイルと配布用の aux2（フロントエンドの `Docs/DEVLOG.md` §198.3） |
+| 5 | README とフロントエンドの文書 | `67de8440` | README、DEVLOG §198、`Docs/API_REFERENCE.md`、`Docs/BATCH_V2V_REF_LONG.md` |
+| — | 計画の外（文章の確認の指摘） | `e33bd5c3` | 生きている文書（README・仕様書・API_REFERENCE・BATCH_V2V_REF_LONG）の言い回し（V2V の区間の始まりは「7 以上」、`request.latent_anchor` は解決した値）、MCP の説明文 1 か所とコードのコメント 2 か所、仕様書の台帳 1-308 の参照先 |
+
+- 本節・設計正本の裁定 120 の「状態」・台帳の 1-314 のクローズは、計画のまとまり 6 のコミットです。
+- 門（252.3）は、1〜5 のコミットの直前の作業ツリーで回しました。GPU の確認（252.4）は、1〜5 を push したあとに始めました（計画 §10.2）。`e33bd5c3` は GPU の確認の途中のコミットで、コードで変えたのはコメントと MCP の説明文の言い回しだけです。
+
+### 252.3 機械の門（2026-12-14 10:56〜11:14）
+
+| 段 | 物差し（コマンド・条件） | 結果 |
+|---|---|---|
+| エンジン | `.venv-engine-h3/Scripts/python.exe scripts/run_h3_pytest.py tests/test_h3_latent_anchor.py tests/test_h3_chain.py tests/test_h3_chain_math.py tests/test_h3_worker_chain.py tests/test_h3_engine.py` | `607 passed / 32 skipped / 0 failed` |
+| バックエンド（先に流す分） | `.\.venv\Scripts\python.exe -m pytest -q` で `tests/test_h3_latent_anchor_api.py` と MCP の 3 ファイル（`test_mcp_tools_generate.py`・`test_mcp_tools_system.py`・`test_mcp_registration.py`）。`tools\ffmpeg\bin` を PATH に置く | `265 passed / 0 failed`（バックエンドが動いていないので、`reachable is False` も合格） |
+| バックエンド（全件） | `.\.venv\Scripts\python.exe -m pytest -q` | 4,783 件で `4,747 passed / 30 skipped / 6 failed`（失敗は既知の `tests/test_video_io.py` の 6 件だけ。§249.2） |
+| 操作パネル | `webui` で `npm run typecheck`・`npm run lint`・`npm test`・`npm run build` | 型検査はエラー 0、lint はエラー 0（警告 40 件は既存のもので、変えたファイルには無い）。vitest は 223 ファイル・`4,403 passed / 10 skipped`。build は合格 |
+| プラグイン | フロントエンドで `scripts\build.ps1 -Config Release -RunTests` | doctest `402 passed / 0 failed / 7 skipped`、assertions 2,090/2,090 passed |
+| 配布用 aux2 | `AviUtl2-Plugin/NzVideomni.aux2` | `1,704,448` バイト（更新前 `1,704,960` バイト）、SHA-256 `0AFEA63C6F41A7D959FA7BFAA48888661E49609C5EDBCE25B00DED1385688D82`（更新前 `8333D959836F413F3C06852C59A784B20E0DB25691F20D1C592458B7E52AF511`） |
+
+- 門の前に、GPU の上で処理が動いていない（0 MiB）ことと、ポート 18620 が開いていないことを確かめました（§249.5）。
+- pytest の件数は、進み具合の印から数えました（`pyproject.toml` の `addopts` の `-q` と重なり、最後の件数の行が出ないため）。vitest の件数の突き合わせは、フロントエンドの `Docs/DEVLOG.md` §198.6 です。既知の時間切れ（`App.chained.test.tsx`）と不安定な試験（`modes/single/SingleScreen.reference.test.tsx`）は、今回は落ちませんでした。
+- **サーバーの側の試験**（`4a63ffb0`）: `tests/test_h3_chain_math.py` は、`source_video=True` での潜在の区間（基準区間 1〜243 → `[7, 71]`、18〜68 → `[7, 19]`、35〜243 → `[10, 71]`〔変わらない〕、1〜51 → `[7, 14]`、最短の 39 フレームの Clip 1 → `[7, 11]`。`source_video` が無ければ今までどおり）と、区間が空にならないこと、衝突の順（Retake → pi-H3 → クリップが 1 つ）を縛ります。`tests/test_h3_chain.py` は、V2V で `mu0`・`sigma0` が Clip 1 の潜在 7 から最後までの統計になり、`anchor_frames` と `settings` は解決した値のままであることを縛ります。`tests/test_h3_latent_anchor_api.py` は、mock の記録の `anchor_latents` が `[7, 71]` になることと、V2V のクリップ 1 本が `latent_anchor needs at least 2 clips (got 1)` の 422 になることを縛ります。
+- **aux2**: 埋め込まれた操作パネルに「素材（冒頭）が動画のときは使えません。」と「Not available when the Start source is a video.」が無く、残る 2 つの理由の文があることを確かめました（フロントエンドの `Docs/DEVLOG.md` §198.6）。
+- 出力のログは、確認のフォルダー（252.4）の `gates/` にあります。
+
+### 252.4 開発機の GPU での確認（5 本。2026-12-14 11:25〜14:51）
+
+- **条件**（5 本とも）: 896×1152・24fps・5 クリップ × 243 フレーム・4 ステップ・shift 12.0／3.0・注意は sage・Sol-H3-VAE・Spark-H3（topk 0.2・full_steps 1）・VRAM 16GB mode と常駐はオン・pi-H3 はオフ・Dynamic Prompts はオフ・seed 831197871・`source_video.context_frames` 22。DiT は `h3ErosMax_beta5_3178732_int8_TURBO_Hybrid` です。参照画像は、スパイクの `v2_marine_k0` と同じ marine の画像（sha256 `168d2a97…73f0`）を、全クリップに Picture 1 として付けました。台詞は最初の 5 つです。
+  - **冒頭の動画**（確認実験の Stage 2 の Single。896×1152）: A は H3 の `outputs/8ae24603-4937-4939-a644-e41aad3e50dd/output.mp4`（362 フレーム）、B は LTX 2.5 の `outputs/530c1e55-f708-4f64-a955-321d3df92c37/output.mp4`（241 フレーム）です。2 本とも AAC の音声のトラックがあり、ほぼ無音です（平均 −69.2 dB と −91.0 dB。本節を書くときに ffprobe と ffmpeg の volumedetect で確かめた）。
+  - **本文**: 土台は確認実験の `stage2/requests/cont_h3_marine.json` です。オンは `"latent_anchor": {}`（本番の既定）を足すだけで、同じ素材のオフとオンの本文は、その鍵のほかはバイトで同じです（本文を作るスクリプト `build_bodies.py` の検査）。A・B の Clip 1 のプロンプトの書き出しは「The video continues from the previous shot without a cut. 」です。C-on は、A-on の本文から冒頭の動画を除き、Clip 1 の書き出しをスパイクと同じ「The video begins as shown in <Picture 1>. 」に戻したものです（計画のお伺い 3）。
+- **手順**: 担当が自分で起動したサーバー（`run.ps1`）で、unload → load（確認実験の `stage2/requests/load_h3.json`）→ アップロード → 5 本を順に送る → unload して、自分で起動したサーバーだけを止めました。始める前は、ポート 18620 の待ち受けなし・GPU 0 MiB・ワーカー 0 でした。終わったあとも、GPU 0 MiB・ポートの応答なし・ワーカー 0 でした。
+- **計画との違い（担当の記録）**:
+  - プロンプトは、E0（§249.4）の本文と同じ分け方で、スパイクの `chain_msg` を「[Shot 1]」の前で分け、前を共通のプロンプト（最上位の `prompt`）、後ろをクリップのプロンプトにしました。そのため、計画が差し替えると書いた `clips`・`seed`・`source_video.video_id`・`latent_anchor` のほかに、最上位の `prompt` も差し替えています。
+  - C-on は、`source_video` の鍵を外さず、`null` で送りました（送らないときの既定も `null`）。
+  - 実行の台本は、load のあとに `GET /models` の `active.transformer` が空なので警告を出しましたが、既知の誤った警告です（load の応答はその DiT で `ready`。5 本の記録の DiT もその名前）。
+  - `jobs.tsv` のログの範囲は、行ではなくバイトの位置です。
+
+| 本 | ジョブ | 冒頭の動画 | Latent anchor | 時刻（JST） | `generation_time_seconds` | 出力のフレーム |
+|---|---|---|---|---|---|---|
+| A-off | `cccc1f71-31fe-40f7-ba90-6c183ee08842` | A | オフ | 11:25〜12:07 | 2,483.06 | 1,105 |
+| A-on | `0642116f-9ba1-4cc2-b321-8758f0e3be1d` | A | オン | 12:07〜12:48 | 2,447.68 | 1,105 |
+| B-off | `e678b045-bb88-4d64-b5d5-0ea34f0589fe` | B | オフ | 12:48〜13:29 | 2,443.48 | 1,105 |
+| B-on | `27b777dc-ae0d-4ba6-85dd-b45e8069397b` | B | オン | 13:29〜14:10 | 2,445.94 | 1,105 |
+| C-on | `4ae9c57c-b74d-45c4-b7f1-0811b744b4e8` | なし（参照画像の連結） | オン | 14:10〜14:51 | 2,407.30 | 1,127 |
+
+- **記録の確認**（確認のフォルダーの `analyze.py`。a〜g はすべて合格）:
+  - a. A-on・B-on の `h3.latent_anchor` は、`anchor_latents` が `[7, 71]`、`anchor_frames` が `[1, 243]`、`applied` が `true`、`mu0`・`sigma0` が 24 個ずつで有限（`sigma0` は正）でした。C-on は `[0, 71]` です。オフの 2 本は `h3.latent_anchor` が無く、`request.latent_anchor` が `null` です。
+  - b. A・B とも、Clip 1 の `latents_sha256`（映像と音声）がオンとオフで一致し、オンの Clip 2 の `raw_latents_sha256.video` が、オフの Clip 2 の `latents_sha256.video` と一致しました。`head_equals_prev_tail` は 5 本の全部の継ぎ目で真です（V2V の Clip 1 は入力動画の末尾との継ぎ目。C-on の Clip 1 は継ぎ目が無いので `null`）。
+  - c・d. 上限が効いたチャンネルの数と `delta_ratio_raw_max` は、下の表のとおりです。報告の線（24 のうち 6、色味の上限の 1.0）を超えたものはありません。
+  - e. 出力のフレーム数は、A・B の 4 本が 1,105（入力動画の 22 フレームは出力から切られる）、C-on が 1,127 で、ffprobe と記録が一致しました。
+  - f. クリップごとのプロンプトの sha が、本文から作ったプロンプトと一致しました。記録の `request` は送った本文と同じでした（オンの `latent_anchor` に既定が書き戻されることを除く）。
+  - g. 各ジョブのワーカーとサーバーのログの範囲に、error・traceback・warning・exception の行はありませんでした。
+
+| Clip | A-on | B-on | C-on | E2（§249.4。目安） |
+|---|---|---|---|---|
+| 2 | 0・0／0.29944 | 1・0／0.53242 | 0・0／0.39547 | 0・0／0.23784 |
+| 3 | 0・0／0.49738 | 0・0／0.39283 | 0・0／0.36364 | 0・0／0.14307 |
+| 4 | 1・0／0.26068 | 0・0／0.31596 | 0・0／0.32888 | 0・0／0.16818 |
+| 5 | 0・0／0.20644 | 0・0／0.28861 | 0・0／0.22482 | 0・0／0.18649 |
+
+- 表の値は「上限が効いたチャンネルの数（濃さ・色味）／`delta_ratio_raw_max`」です。E2 の列は §249.4 の表の値です。
+- **読み方**: `delta_ratio_raw_max` は E2（0.14〜0.24）より大きいものの、冒頭素材なしの C-on も 0.22〜0.40 と同じ程度なので、V2V に特有ではありません。E2 は解像度と作り方が違うので、目安です（計画のお伺い 3）。gain は 0.91413〜1.20000（`N` は 14）で、1.2 に届いたのは上限が効いた 2 つのクリップ（A-on の Clip 4、B-on の Clip 2）です。記録 3 と 4 の合否は、オーナーの視聴で決めました（252.5）。
+- **色調の数値**: `analyze.py` は色調（明るさ・彩度など）の数値を出さないので、記録の確認には入っていません。色調はオーナーの視聴で判定しました。
+- **参考**: VRAM の山（予約）は 5 本とも 9,026 MiB、主記憶の山（`rss_peak_gib`）は 22.55〜23.65 GiB でした。
+- **確認のフォルダー**（git の追跡の対象外）: `outputs/h3-latent-anchor-v2v-prod-2026-12-14/`（`gpu/` に本文を作る `build_bodies.py`・実行の台本 `run_gpu.ps1`・`analyze.py`・送った本文・`jobs.tsv`・`run_gpu.log`・`analysis.json`・`summary.md`・`summary_tables.md`、`gates/` に門の出力、`viewing/` に視聴用の写し）。全桁の sha とクリップごとの gain は `analysis.json` にあります。
+
+### 252.5 オーナーの視聴（2026-12-14）
+
+- **A-off と A-on、B-off と B-on**（確認のフォルダーの `viewing/` に、`marine-h3-off.mp4`・`marine-h3-on.mp4`・`marine-ltx-off.mp4`・`marine-ltx-on.mp4` の名前で写した）: 合格。オーナーの判定は、オンの動画ではどれも「焼け」が改善し、音声・台詞の崩れは無い、です。
+- C-on は数値の比べる相手なので、視聴の対象外です（計画のお伺い 3）。
+
+### 252.6 実機の画面の確認（オーナー。2026-12-14）
+
+- **配置**: オーナーが、`2049d8bf` の `AviUtl2-Plugin\NzVideomni.aux2`（1,704,448 バイト、SHA-256 `0AFEA63C6F41A7D959FA7BFAA48888661E49609C5EDBCE25B00DED1385688D82`）を、手で AviUtl2 に写しました（この機械では `scripts\deploy.ps1` を使わない。§251.7）。
+- **灰色にならない**: 画面上部のベースモデルを MiniMax H3 にし、Chained で素材（冒頭）に動画を入れても、アコーディオン「Latent anchor」は灰色にならず、チェックは保たれました（合格）。
+- **短い V2V**: 合格。計画は 2 クリップ × 56 フレーム・小さい解像度でしたが、オーナーは 2 クリップ × 243 フレーム・1280×768 で流しました（ジョブ `3190ad03-fd38-4556-b0bc-10d314ad033f`。2026-12-14 17:14〜17:30、`generation_time_seconds` 938.27）。DiT は 252.4 と同じで、4 ステップ・24fps・Sol-H3-VAE と Spark-H3 はオン・pi-H3 はオフです。連結は 464 フレーム（`chain.total_frames`）で、出力は入力動画の 22 フレームを切った 442 フレーム（18.4 秒）です。
+- **`metadata.json` の確認**（監督。GPU は使わない。すべて合格）: `request.latent_anchor` は既定の 6 つ（基準区間 1〜243、なじませ区間 70）です。`h3.latent_anchor` は、`anchor_latents` が `[7, 71]`、`anchor_frames` が `[1, 243]`、`applied` が `true`、`mu0`・`sigma0` が 24 個ずつでした。Clip 2 は `N` 14、上限が効いた数 0・0、`delta_ratio_raw_max` 0.365 です。`head_equals_prev_tail` は 2 つとも真です。243 フレームの Clip 1 の潜在は 0〜71 なので、`[7, 71]` が意図した区間です。
+- **実機で見なかったもの**（計画どおり）: クリップが 1 つのときと pi-H3 のときの灰色（自動の試験で縛ってある）と、バッチChained: MiniMax H3 の動画の行（計画のお伺い 4。試験で縛ってある。裁定 120 ⑧）。

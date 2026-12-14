@@ -8076,3 +8076,4 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - 配布用の写し `AviUtl2-Plugin/NzVideomni.aux2` は 1,704,448 バイト、SHA-256 `0AFEA63C6F41A7D959FA7BFAA48888661E49609C5EDBCE25B00DED1385688D82` です（更新前は 1,704,960 バイト、`8333D959836F413F3C06852C59A784B20E0DB25691F20D1C592458B7E52AF511`）。埋め込まれた操作パネルに「素材（冒頭）が動画のときは使えません。」と「Not available when the Start source is a video.」が無く、「pi-H3 がオンのときは使えません。」「クリップが 1 つのときは使えません。」があることを確かめました。
 - 配布用の aux2 は、操作パネルのまとまりのコミットに含めます。この開発機では `scripts\deploy.ps1` を流しません（前の開発機向け）。オーナーが手で AviUtl2 に写します。
 - GPU の確認・オーナーの視聴・実機の画面の確認は未了です。確認の項目の正本はバックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 の 1-314 で、結果は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §252 に書きます。
+- （その後、2026-12-14 に、GPU の確認・オーナーの視聴・実機の画面の確認に合格した。台帳 1-314 は閉じた。記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §252）

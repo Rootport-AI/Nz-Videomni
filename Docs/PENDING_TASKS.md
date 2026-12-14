@@ -34,36 +34,6 @@
 - [ ] **ネガティブプロンプトでの Dynamic Prompts 展開**: NAG / VSF 有効時のネガティブプロンプト欄にワイルドカードや `{a|b}`（および無視される `<lora:...>`）を入れて実行 → 展開されたネガティブプロンプトが適用され、`<lora:...>` はノイズ除去されて LoRA 適用されないこと
 - [ ] **シード連動（On / Off）の再現性切替**: `Toolbox > Prompts` でシード連動を On にして固定シードで 2 回生成すると同一の展開結果が再現し、Off にして同じ固定シードで生成すると毎回別パターンへ展開されること
 
-### 1-314. Latent anchor の V2V 対応の確認（GPU の確認・オーナーの視聴・実機の画面）（起票：2026-12-14）
-
-- **概要**: MiniMax H3 の Chained の Latent anchor を、素材（冒頭）が動画の連結（V2V）でも使えるようにした（Clip 1 が基準。Clip 1 の先頭 7 潜在〔入力動画の末尾を符号化した部分〕は基準区間から除く。冒頭の動画を基準にする案〔源モード〕は、確認実験の結果で取りやめた）。エンジン・API・mock・MCP の説明文・操作パネル・バッチChained: MiniMax H3 の動画の行（🎬）・配布用の aux2・文書を dev に入れ、機械の門に合格した。残りの、開発機の GPU での確認（5 本）、オーナーの視聴（4 本）、実機の画面の確認を行う。オーナーの手間は、視聴が約 3 分（見比べを含めて約 6〜7 分）、画面が約 4 分。GPU は約 3 時間 35 分（担当が流す。待つだけ）。
-- **準備**:
-  - 順は、機械の門と aux2 の作り直し（済み）→ dev への push → GPU の確認 → オーナーの視聴と画面の確認（オーナーが戻ってから）。
-  - GPU の確認は、担当が自分で起動したサーバー（`run.ps1`）で流す。始める前に、ポート 18620 と GPU が空いていることを確かめる。オーナーのバックエンドが動いていたら止めず、監督に報告する。手順は 117 の E0〜E2（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §249.4）と確認実験の `Docs/Outputs-archive/h3-latent-anchor-v2v-2026-12-14/b_run.ps1` と同じ（unload → `GET /api/v1/models` で確かめる → 同所の `stage2/requests/load_h3.json` で load → アップロード → 5 本を順に送る → unload して GPU を空にし、自分で起動したサーバーだけを止める）。5 つの本文を作る小さなスクリプトと、5 本を送る短い実行スクリプトは `outputs/h3-latent-anchor-v2v-prod-2026-12-14/`（git の追跡外）に置き、確認実験のスクリプトは書き換えない。GPU のジョブのあいだは、全体の vitest・tsc・build を流さない（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §249.5）。
-  - 冒頭の動画（どちらもセリフのない Single、896×1152。確認実験の Stage 2 で作ったもの）: A は H3 の Single `outputs/8ae24603-4937-4939-a644-e41aad3e50dd/output.mp4`（362 フレーム）、B は LTX 2.5 の Single `outputs/530c1e55-f708-4f64-a955-321d3df92c37/output.mp4`（241 フレーム）。音声のトラックがあるかは未確認で、あればその末尾が Clip 1 の先頭の音になる。送る前に確かめて記録する。
-  - 参照画像: スパイクの `v2_marine_k0` と同じ画像（`uploads/H3-latent-anchor-spike/` の marine。sha256 `168d2a97…73f0`）を、全クリップに Picture 1 として付ける。
-  - 設定（5 本とも）: 896×1152・24fps・4 ステップ・shift 12.0／3.0・sage・Sol VAE・Spark-H3（topk 0.2・full_steps 1）・VRAM 16GB mode と常駐はオン・pi-H3 はオフ・Dynamic Prompts はオフ・seed 831197871・5 クリップ × 243 フレーム・`source_video.context_frames` 22。DiT は `h3ErosMax_beta5_3178732_int8_TURBO_Hybrid`。本文は確認実験の `stage2/requests/cont_h3_marine.json`（V2V の本文）を土台に、`clips`・`seed`・`source_video.video_id`・`latent_anchor` を差し替える。プロンプトはスパイクの `runs/v2_marine_k0/run.json` の `chain_msg` の v2 の形で、Clip 1 だけ「The video begins as shown in <Picture 1>. 」を「The video continues from the previous shot without a cut. 」に置き換える（C-on は置き換えない）。台詞は最初の 5 つ（こんにちは。／見えてますか？／嫌いです。／でも、本当は…。／大好きです。）。
-  - 操作パネルは、リポジトリの `AviUtl2-Plugin\NzVideomni.aux2`（1,704,448 バイト、SHA-256 `0AFEA63C6F41A7D959FA7BFAA48888661E49609C5EDBCE25B00DED1385688D82`）を、オーナーが手で AviUtl2 に写す（この開発機では `scripts\deploy.ps1` を使わない）。画面上部のベースモデルは MiniMax H3、操作パネルの言語は日本語。
-- **出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 120・§6.13、確認実験 [`Outputs-archive/h3-latent-anchor-v2v-2026-12-14/README.md`](Outputs-archive/h3-latent-anchor-v2v-2026-12-14/README.md)、フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §198、オーナー承認の計画（監督の計画ファイル `latent-anchor-v2v-implementation-2026-12-14.md` の §8 と §10）。結果は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §252 に書く。
-
-#### GPU の確認（担当が流す。5 本で約 3 時間 35 分。視聴なしのメタデータの確認）
-
-- [ ] **流す**: A-off・A-on・B-off・B-on（冒頭の動画 A・B × Latent anchor オフ／オン。オンは `"latent_anchor": {}`〔本番の既定〕を足すだけで、同じ素材の 2 本は本文のほかの部分がバイトで同じ）と、比べる相手の C-on（素材〔冒頭〕なしの参照画像の連結。A-on の本文から `source_video` を外し、Clip 1 のプロンプトの書き出しだけを戻したもの）→ 5 本とも完了すること
-- [ ] **記録 1**: A-on・B-on の `h3.latent_anchor` → `anchor_latents` が `[7, 71]`、`anchor_frames` が `[1, 243]`、`applied` が `true`、`mu0`・`sigma0` が 24 個ずつで有限であること（C-on は素材〔冒頭〕なしなので `anchor_latents` は `[0, 71]`）
-- [ ] **記録 2**: A-on・B-on → Clip 1 の `latents_sha256` が、同じ素材のオフの Clip 1 と一致すること（Clip 1 は補正しない）。Clip 2 の `raw_latents_sha256.video` が、オフの Clip 2 の `latents_sha256.video` と一致すること（補正の前までは同じ）。`head_equals_prev_tail` がすべて真であること
-- [ ] **記録 3（報告だけ）**: A-on・B-on・C-on の Clip 2〜5 の `cap_hits_contrast`・`cap_hits_color` を表にする → どれかが 24 チャンネルのうち 6 を超えたら「多い」と報告する
-- [ ] **記録 4（報告だけ）**: A-on・B-on・C-on の Clip 2〜5 の `delta_ratio_raw_max` を表にし、117 の E2（参照素材の連結、576×800。0.14〜0.24、上限の当たり 0）を目安として並べる → 1.0（色味の上限）を超えたら報告する。記録 3 と 4 の合否は、オーナーの視聴で決める
-
-#### オーナーの視聴（4 本。1 回ずつで約 3 分、見比べを含めて約 6〜7 分）
-
-- [ ] **A-off と A-on、B-off と B-on**（1 本は約 46 秒〔1,105 フレーム。入力動画の 22 フレームは出力から切られる〕。継ぎ目は約 9.2・18.4・27.6・36.8 秒）→ オンのほうが、後ろのクリップで色が濃くなっていないこと。継ぎ目に新しい段差が無いこと
-
-#### 実機の画面（新しい aux2 を写したあと。約 4 分）
-
-- [ ] **灰色にならない**: Chained（MiniMax H3）で素材（冒頭）に動画を入れる → アコーディオン「Latent anchor」が灰色にならず、チェックが保たれること
-- [ ] **短い V2V**: 2 クリップ × 56 フレーム・小さい解像度の V2V を画面から 1 本流す（GPU は約 2〜3 分）→ 完走すること。監督が `metadata.json` の `h3.latent_anchor.anchor_latents` が 7 から始まることを確かめる
-- クリップが 1 つのときと pi-H3 のときの灰色は、自動の試験で縛ってあるので、実機では見ない。バッチの動画の行も実機では流さない（試験で縛ってある。裁定 120 ⑧）。
-
 ## 3. 将来の研究課題
 
 調査・検討段階の大きめのテーマ。着手時期は未定。欠番の対応は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)冒頭を参照。

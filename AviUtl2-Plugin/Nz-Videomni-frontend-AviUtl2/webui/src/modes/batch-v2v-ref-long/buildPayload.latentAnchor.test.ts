@@ -6,12 +6,12 @@ import { buildRowRequest, buildV2vRefLongTemplate, rowUploadTargets, uploadKey }
 import type { RowRequestSettings } from "./buildPayload";
 import type { RowPlan } from "./types";
 
-// 台帳 §1-308 (owner decision, option A): the template comes from the Chain
-// form's `buildRequest()`, so it may carry `latent_anchor`. A row that adds
-// `source_video` (an opening video, V2V) drops it — the correction cannot be
-// used with an input video and the server answers the pair with a 422 — while
-// a row without one keeps it exactly as built. 裁定 119: an image row (i2v) is
-// a row without an opening video, so it keeps it too.
+// 台帳 §1-308: the template comes from the Chain form's `buildRequest()`, so
+// it may carry `latent_anchor`, and every row keeps it exactly as built. 裁定
+// 120: a row that adds `source_video` (an opening video, V2V) keeps it too —
+// the server takes the pair and leaves clip 1's first 22 frames out of the
+// anchor window (until then such a row dropped it, 裁定 117 ⑬). 裁定 119: an
+// image row (i2v) keeps it as well.
 
 const RULES: ReferenceRules = {
   maxImages: 9,
@@ -70,14 +70,16 @@ function idsFor(p: RowPlan): Map<string, string> {
 }
 
 describe("buildRowRequest — Latent anchor (台帳 §1-308)", () => {
-  it("a row with an opening video sends source_video and no latent_anchor", () => {
+  it("a row with an opening video sends source_video and the template's latent_anchor exactly (裁定 120)", () => {
     const template = buildV2vRefLongTemplate(base(true));
     const p = plan({ path: "D:\\v\\a.mp4", kind: "video" });
     const ids = idsFor(p);
     const req = buildRowRequest(template, p, ids, SETTINGS);
     expect(req.source_video).toEqual({ video_id: ids.get(uploadKey("video", "D:\\v\\a.mp4")), context_frames: 22 });
-    expect(req).not.toHaveProperty("latent_anchor");
+    expect(req.latent_anchor).toBe(template.latent_anchor);
+    expect(req.latent_anchor).toEqual(LATENT_ANCHOR);
     // The template itself is left as it was (it serves every row of the run).
+    expect(template).not.toHaveProperty("source_video");
     expect(template.latent_anchor).toEqual(LATENT_ANCHOR);
   });
 

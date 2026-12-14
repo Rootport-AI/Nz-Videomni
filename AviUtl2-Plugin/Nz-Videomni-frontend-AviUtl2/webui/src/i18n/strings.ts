@@ -682,9 +682,8 @@ export const en = {
       headingHint: "As more clips are chained, the colour tone can grow stronger. This corrects it.",
       /** The heading checkbox's accessible name (it has no visible label of its own). */
       enableLabel: "Use Latent anchor",
-      /** The line shown at the top of the accordion body while it cannot be used, one per reason (server order: V2V, pi-H3, one clip). */
+      /** The line shown at the top of the accordion body while it cannot be used, one per reason (server order: pi-H3, one clip). */
       unavailable: {
-        sourceVideo: "Not available when the Start source is a video.",
         piH3: "Not available while pi-H3 is on.",
         singleClip: "Not available with a single clip.",
       },
@@ -3281,7 +3280,6 @@ export const ja: Strings = {
       headingHint: "連結クリップ数が増えると、色調が濃くなる場合があります。それを補正します。",
       enableLabel: "Latent anchor を使う",
       unavailable: {
-        sourceVideo: "素材（冒頭）が動画のときは使えません。",
         piH3: "pi-H3 がオンのときは使えません。",
         singleClip: "クリップが 1 つのときは使えません。",
       },

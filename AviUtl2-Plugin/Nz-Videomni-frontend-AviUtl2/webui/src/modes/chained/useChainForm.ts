@@ -1197,7 +1197,8 @@ export interface UseChainFormResult {
    * accordion shows, or `null` while the loaded base model publishes no
    * `constraints.chain.latent_anchor` (then there is no accordion and the key
    * is never sent). `buildRequest` sends `latent_anchor` exactly while
-   * `active` (checked AND usable: no V2V source video, pi-H3 off, 2+ clips).
+   * `active` (checked AND usable: pi-H3 off, 2+ clips; a V2V source video
+   * is fine, 裁定 120).
    * The user's values are kept while the correction cannot be used, fitted to
    * the clips' current lengths for showing and sending, and put back to the
    * defaults (checkbox on) on a base-model switch. Not persisted across
@@ -3215,9 +3216,9 @@ export function useChainForm(
   }, [activeSourceKind, hasSourceAudio, hasReferenceVideo, hasEndSource, controlLora, clips, defaultClipNumFrames, common, baselineCommon, overlapFrames, overlapStrength, cropOutput, baselineCrop, initial.forceSingleClip]);
 
   // ── 台帳 §1-308 Latent anchor: the view, its setters and its request ──────
-  // Usable = no V2V source video (attach intent), pi-H3 off (the same
-  // condition `accelerationRequestFields` sends `pi_h3` on) and 2+ clips —
-  // the server's conflicts in its order (a retake never comes from here).
+  // Usable = pi-H3 off (the same condition `accelerationRequestFields` sends
+  // `pi_h3` on) and 2+ clips — the server's conflicts in its order (a retake
+  // never comes from here; a V2V source video is none, 裁定 120).
   // Memoized on primitives so `buildRequest` keeps its identity while the
   // request would not change.
   const latentAnchorBasis = latentAnchorRampBasis(clipNumFramesList);
@@ -3229,11 +3230,10 @@ export function useChainForm(
             firstClipFrames: firstClipNumFrames,
             rampBasis: latentAnchorBasis,
             clipCount: clips.length,
-            hasSourceVideo,
             piH3On,
           })
         : null,
-    [latentAnchorRules, latentAnchorSettings, firstClipNumFrames, latentAnchorBasis, clips.length, hasSourceVideo, piH3On],
+    [latentAnchorRules, latentAnchorSettings, firstClipNumFrames, latentAnchorBasis, clips.length, piH3On],
   );
   const latentAnchorRequest = useMemo(() => latentAnchorRequestOf(latentAnchor), [latentAnchor]);
   const latentAnchorControls = useMemo((): LatentAnchorControls => {

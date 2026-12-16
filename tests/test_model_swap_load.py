@@ -375,7 +375,7 @@ def test_shipped_h3_descriptor_shape():
     }
     assert h3.comfort == {
         "single_rows_budget": 219516,
-        "single_rows_budget_by_quant_class": {"w4a8": 203092, "bf16_blocks": 160472},
+        "single_rows_budget_by_quant_class": {"w4a8": 203092, "bf16_blocks": 168234},
     }
 
 

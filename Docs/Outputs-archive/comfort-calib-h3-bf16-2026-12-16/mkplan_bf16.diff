@@ -1,0 +1,20 @@
+--- ../comfort-calib-h3-quant-2026-11-13/mkplan.py	2026-11-03 02:53:49.194672700 +0900
++++ mkplan.py	2026-12-16 10:59:55.446382700 +0900
+@@ -41,7 +41,7 @@
+             --frames 481 --steps 4 --keyframes 1 --baseline b720
+ 
+   ``--keyframes K`` writes frame_idx = round(i*(F-1)/(K-1)) (K=1 -> [0]) and the
+-  campaign's keyframe image; ``--turbo`` attaches the Turbo LoRA at 0.8;
++  campaign's keyframe image; ``--turbo`` attaches the Turbo LoRA at 1.0 (0.8 until 2026-12-16);
+   ``--smoke`` marks a warm-up / smoke point (no baseline needed); the F0
+   prompt is read from outputs/h3-vram16-gates/f0_prompt.txt and pinned.
+ 
+@@ -115,7 +115,7 @@
+ # store cannot take it away.  Relative to this folder; README §2 has its sha256.
+ H3_KEYFRAME_IMAGE = "keyframe_f0.png"
+ H3_TURBO_LORA = "minimax_h3_fl2v_turbo_4step_v1.2_768p_comfyui_bf16"
+-H3_TURBO_STRENGTH = 0.8
++H3_TURBO_STRENGTH = 1.0  # 2026-12-16 (台帳 1-291 計画 §4.2-2): 0.8 -> 1.0 (裁定。記録簿 §221.8 の YL と同じ)
+ 
+ 
+ def h3_frame_idx(frames: int, count: int) -> list:

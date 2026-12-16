@@ -1,0 +1,5 @@
+> 複写（スナップショット）: 原本 `outputs/comfort-calib-h3-bf16-2026-12-16/git_state_load_e10.txt`（git 管理外）・複写日 2026-12-16
+
+captured 2026-12-16 15:07:52
+7b4a51fc
+(end porcelain)

@@ -1,0 +1,52 @@
+> 複写（スナップショット）: 原本 `outputs/comfort-calib-h3-bf16-2026-12-16/load_restore.txt`（git 管理外）・複写日 2026-12-16
+
+{
+ "GET /models": 200,
+ "active_base_model": "MiniMaxH3",
+ "active": "h3ErosMax_beta5_3178732_int8_TURBO_Hybrid",
+ "active_entry": {
+  "name": "h3ErosMax_beta5_3178732_int8_TURBO_Hybrid",
+  "path": "models/MiniMaxH3/Weights/h3ErosMax_beta5_3178732_int8_TURBO_Hybrid.safetensors"
+ },
+ "MiniMaxH3 transformer_role": null,
+ "MiniMaxH3 transformer_quant_class": "int8",
+ "MiniMaxH3 base_models keys": [
+  "active",
+  "categories",
+  "category_order",
+  "constraints",
+  "display_name",
+  "engine_family",
+  "id",
+  "installed",
+  "missing_categories",
+  "present",
+  "transformer_quant_class",
+  "transformer_role",
+  "transformer_weight_class",
+  "unsupported_features"
+ ],
+ "worker_last_load": {
+  "log": "S:\\OriginalApps\\12_Nz-LTX23-AviUtl2\\Nz-Videomni\\logs\\h3_worker.log",
+  "upto_bytes": null,
+  "transformer_path_line": "[h3_worker] load: transformer_path OK (20970414464 bytes) S:\\OriginalApps\\12_Nz-LTX23-AviUtl2\\Nz-Videomni\\models\\MiniMaxH3\\Weights\\h3ErosMax_beta5_3178732_int8_TURBO_Hybrid.safetensors",
+  "transformer_path": "S:\\OriginalApps\\12_Nz-LTX23-AviUtl2\\Nz-Videomni\\models\\MiniMaxH3\\Weights\\h3ErosMax_beta5_3178732_int8_TURBO_Hybrid.safetensors",
+  "load_ok_options": {
+   "blocks_on_gpu": 8,
+   "attention_backend": "sdpa",
+   "block_swap_prefetch": true,
+   "deterministic": true
+  },
+  "load_ok_device": "cuda",
+  "load_ok_dit": {
+   "quant_layers": 200,
+   "quant_layers_by_format": {
+    "int8_tensorwise": 200
+   },
+   "fp8_mode": null,
+   "quant_specs": [
+    "int8_tensorwise/convrot=True/g256"
+   ]
+  }
+ }
+}

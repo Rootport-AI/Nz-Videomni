@@ -1,0 +1,6 @@
+> 複写（スナップショット）: 原本 `outputs/comfort-calib-h3-bf16-2026-12-16/load_int8_output.txt`（git 管理外）・複写日 2026-12-16
+
+[2026-12-16 11:02:44.715] POST /pipeline/load base_model=MiniMaxH3 transformer=default
+[2026-12-16 11:02:48.461]   -> 200 {"pipeline_loaded": true, "pipeline_type": "distilled", "state": "ready", "base_model": "MiniMaxH3", "models": {"transformer": "default", "text_encoder": "default", "video_vae": "default", "audio": "default"}}
+[2026-12-16 11:02:48.463] load finished in 3.7s: state=ready base_model=MiniMaxH3 pipeline_loaded=True acceleration={"attention_backends": ["sdpa", "sage"], "sage_available": true, "spark_h3_available": true, "block_swap_prefetch_available": true}
+[2026-12-16 11:02:48.486]   transformer check: load response='default' GET /models active='default' want='default'

@@ -87,13 +87,14 @@ LTX_SCOPE = {"engine_family": "ltx", "constraints": LTX_CONSTRAINTS}
 NO_WEIGHTS = {"transformer_role": None, "transformer_quant_class": None}
 FL2VA = {"transformer_role": "fl2va", "transformer_quant_class": None}
 
-#: The screen at its start (two clips of 124 frames, 640x384, seed 42).
+#: The screen at its start (two clips of 124 frames, 640x384, seed 42). The
+#: Latent anchor's three frame fields start at 0 (h3_chain_ui.py).
 HEAD = {
     "prompt": "a cat", "width": 640, "height": 384, "crop_enabled": False, "crop_w": 0,
     "crop_h": 0, "seed": 42, "steps": 8, "shift_video": 12.0, "shift_audio": 3.0,
     "start_video": None, "start_image": None, "long_audio": None,
-    "anchor_enabled": True, "anchor_strength": 1.0, "anchor_ramp_end": None,
-    "anchor_start": None, "anchor_end": None, "anchor_cap_contrast": 20,
+    "anchor_enabled": True, "anchor_strength": 1.0, "anchor_ramp_end": 0,
+    "anchor_start": 0, "anchor_end": 0, "anchor_cap_contrast": 20,
     "anchor_cap_color": 100,
 }
 SLOT_OFF = {"enabled": False, "prompt": "", "frames": 124, "pictures": None, "videos": None,
@@ -384,9 +385,12 @@ def test_7_the_latent_anchor_rides_only_while_it_applies(served, checked, pi_h3,
     assert ("latent_anchor" in body) == (served and checked and not pi_h3 and clips)
 
 
+@pytest.mark.parametrize("blank", [None, "", 0, 0.0])
 @pytest.mark.parametrize("frames", [[243, 243], [124, 39], [124, 73], [39, 124, 56]])
-def test_7_blank_fields_take_the_servers_defaults(frames):
-    body = _body(slots=[{"frames": f} for f in frames])
+def test_7_blank_fields_take_the_servers_defaults(frames, blank):
+    # 0 too: Gradio's Number writes 0 into an empty field once it is drawn.
+    body = _body(head={"anchor_ramp_end": blank, "anchor_start": blank, "anchor_end": blank},
+                 slots=[{"frames": f} for f in frames])
     # latentAnchor.test.ts:135-164 / the backend's LATENT_ANCHOR_TABLE.
     assert body["latent_anchor"] == h3_chain_math.resolve_latent_anchor_defaults(frames)
 
@@ -554,6 +558,21 @@ def test_11_the_server_takes_the_opening_video_and_joins_it(three_family_client,
     out = list(make_join_handler(api)(job_id, True, 300, "en"))
     assert out[-1][0].startswith("Joined version created"), out[-1]
     assert out[-1][1]
+
+
+def test_11_the_server_takes_the_anchor_frame_fields_at_0(three_family_client, tmp_path):
+    """台帳 1-318's second chain: an opening video, two 56-frame clips and the
+    three frame fields at 0, the way the drawn screen shows them."""
+    _need_ffmpeg()
+    _activate(three_family_client, "MiniMaxH3")
+    src = _make_mp4(tmp_path / "src.mp4", audio="sine", seconds=3.0)
+    _api, _job, meta = _accepted(three_family_client,
+                                 head={"start_video": str(src), "anchor_ramp_end": 0,
+                                       "anchor_start": 0, "anchor_end": 0},
+                                 slots=[{"frames": 56}, {"frames": 56}])
+    # The anchor on the defaults of [56, 56]: ramp 34, the whole of clip 1.
+    assert meta["request"]["latent_anchor"] == h3_chain_math.resolve_latent_anchor_defaults(
+        [56, 56])
 
 
 def test_11_the_server_takes_the_opening_image(three_family_client, tmp_path):

@@ -271,12 +271,12 @@ LABELS: dict[str, dict[str, str]] = {
         "h3c_anchor_lbl_ramp": "Blend-in span (end frame)",
         "h3c_anchor_info_ramp": ("The span until the correction reaches full strength. Prevents "
                                  "sudden colour-tone changes at the clip seams and blends them "
-                                 "in naturally. Blank: the default for these clips."),
+                                 "in naturally. 0: the default for these clips."),
         "h3c_anchor_lbl_start": "Colour reference range start (frame)",
         "h3c_anchor_info_start": ("The part of clip 1 the colour correction uses as its "
-                                  "reference. Blank: frame 1."),
+                                  "reference. 0: frame 1."),
         "h3c_anchor_lbl_end": "Colour reference range end (frame)",
-        "h3c_anchor_info_end": "Blank: clip 1's last frame.",
+        "h3c_anchor_info_end": "0: clip 1's last frame.",
         "h3c_anchor_lbl_cap_contrast": "Correction limits: Intensity",
         "h3c_anchor_info_cap_contrast": ("Keeps the contrast and saturation correction from "
                                          "going too far."),
@@ -1023,13 +1023,13 @@ LABELS: dict[str, dict[str, str]] = {
                                      "強度が上がると細部がボヤける場合があります。"),
         "h3c_anchor_lbl_ramp": "なじませ区間（終わりのフレーム）",
         "h3c_anchor_info_ramp": ("補正の強さが最大になるまでの区間を指定します。クリップの繋ぎ目での"
-                                 "色調の急変を防ぎ、自然になじませます。空欄ならクリップに合わせた"
-                                 "既定値です。"),
+                                 "色調の急変を防ぎ、自然になじませます。0 ならクリップの長さに"
+                                 "合わせた既定値です。"),
         "h3c_anchor_lbl_start": "色調の基準区間の開始（フレーム）",
         "h3c_anchor_info_start": ("クリップ1のうち、色調補正の基準にする区間を指定します。"
-                                  "空欄なら 1 フレーム目です。"),
+                                  "0 なら 1 フレーム目です。"),
         "h3c_anchor_lbl_end": "色調の基準区間の終点（フレーム）",
-        "h3c_anchor_info_end": "空欄ならクリップ1の最後のフレームです。",
+        "h3c_anchor_info_end": "0 ならクリップ1の最後のフレームです。",
         "h3c_anchor_lbl_cap_contrast": "補正の上限: 濃さ",
         "h3c_anchor_info_cap_contrast": "コントラスト・彩度の補正の効きすぎを防ぎます。",
         "h3c_anchor_lbl_cap_color": "補正の上限: 色味",

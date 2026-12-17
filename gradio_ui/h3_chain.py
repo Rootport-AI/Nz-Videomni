@@ -234,10 +234,11 @@ def latent_anchor_body(form: Mapping, clip_frames: Sequence[int]) -> dict | None
     loaded base model serves its rule (``constraints.chain.latent_anchor``),
     the box is checked and it can run: no pi-H3 choice locks the sampling and
     there are two clips or more (``useChainForm.ts``; an opening video is no
-    reason, 裁定 120). All six values, in the server's order; a blank field
-    takes the served rule's default for these clips (``latentAnchor.ts``'
-    ``resolveLatentAnchorDefaults``), a value typed in is sent as it is (the
-    server's 422 judges it)."""
+    reason, 裁定 120). All six values, in the server's order; a frame field
+    at 0 or blank takes the served rule's default for these clips
+    (``latentAnchor.ts``' ``resolveLatentAnchorDefaults``; frames count from
+    1, and Gradio's Number shows an empty field as 0), a value typed in is
+    sent as it is (the server's 422 judges it)."""
     c = form["constraints"]
     rules = latent_anchor_rules(c)
     if rules is None or not form.get("anchor_enabled"):
@@ -250,7 +251,7 @@ def latent_anchor_body(form: Mapping, clip_frames: Sequence[int]) -> dict | None
                        min(ramp.get("default", 0), basis - ramp.get("max_margin", 0)))
 
     def frame(value, default: int) -> int:
-        return default if value is None or value == "" else _int_or(value, default)
+        return default if value is None or value == "" or value == 0 else _int_or(value, default)
 
     def pct(value, spec) -> int:
         return int(round(_float_or(value, _slider_default(spec, 0))))

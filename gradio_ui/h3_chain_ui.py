@@ -138,8 +138,10 @@ def build_h3_chain_tab(reg) -> H3ChainControls:
 
                 # Latent anchor: shown while the base model serves its rule
                 # (constraints.chain.latent_anchor). The numbers here are
-                # placeholders until then; blank frame fields take the
-                # served defaults for the clips (h3_chain.latent_anchor_body).
+                # placeholders until then; the frame fields start at 0, the
+                # value Gradio's Number shows for an empty field once drawn,
+                # and 0 (or blank) takes the served defaults for the clips
+                # (h3_chain.latent_anchor_body).
                 with gr.Accordion(L("h3c_anchor_accordion"), open=False,
                                   visible=False) as anchor_accordion:
                     reg(anchor_accordion, "h3c_anchor_accordion", "label")
@@ -153,16 +155,16 @@ def build_h3_chain_tab(reg) -> H3ChainControls:
                         info=L("h3c_anchor_info_strength")), "h3c_anchor_lbl_strength")
                     reg(fields["anchor_strength"], "h3c_anchor_info_strength", "info")
                     fields["anchor_ramp_end"] = reg(gr.Number(
-                        value=None, precision=0, label=L("h3c_anchor_lbl_ramp"),
+                        value=0, precision=0, label=L("h3c_anchor_lbl_ramp"),
                         info=L("h3c_anchor_info_ramp")), "h3c_anchor_lbl_ramp")
                     reg(fields["anchor_ramp_end"], "h3c_anchor_info_ramp", "info")
                     with gr.Row():
                         fields["anchor_start"] = reg(gr.Number(
-                            value=None, precision=0, label=L("h3c_anchor_lbl_start"),
+                            value=0, precision=0, label=L("h3c_anchor_lbl_start"),
                             info=L("h3c_anchor_info_start")), "h3c_anchor_lbl_start")
                         reg(fields["anchor_start"], "h3c_anchor_info_start", "info")
                         fields["anchor_end"] = reg(gr.Number(
-                            value=None, precision=0, label=L("h3c_anchor_lbl_end"),
+                            value=0, precision=0, label=L("h3c_anchor_lbl_end"),
                             info=L("h3c_anchor_info_end")), "h3c_anchor_lbl_end")
                         reg(fields["anchor_end"], "h3c_anchor_info_end", "info")
                     with gr.Row():

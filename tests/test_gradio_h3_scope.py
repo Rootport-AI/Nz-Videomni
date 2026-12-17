@@ -423,7 +423,9 @@ def test_the_rows_ride_the_generate_flows_and_not_the_comfort_or_relabel_wirings
         assert names == flows, (key, names)
     chain = next(d for d in demo.fns.values()
                  if getattr(d.fn, "__name__", "") == "chain_dispatch")
-    assert list(chain.inputs)[-1].label == en["accel_lbl_keep_text_conditioning"]
+    # The Clip Chain flow's last Settings row; only the three Dynamic Prompts
+    # checkboxes (stage 6) follow it.
+    assert list(chain.inputs)[-4].label == en["accel_lbl_keep_text_conditioning"]
 
 
 def test_new_i18n_keys_exist_in_both_languages():

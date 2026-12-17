@@ -966,15 +966,15 @@ def test_18_the_wirings_inputs_and_outputs():
     start = _dep(demo, "h3_batch_chain_start")
     ins = list(start.inputs)
     n_chain = 1 + len(H3_CHAIN_HEAD_FIELDS) - 1 + len(H3_CHAIN_SLOT_FIELDS) * CHAIN_MAX_CLIPS
-    assert len(ins) == n_chain + TAIL_LENGTH + len(H3_BATCH_FIELDS) + 1 == 245
+    assert len(ins) == n_chain + TAIL_LENGTH + len(H3_BATCH_FIELDS) + 1 == 248
     assert ins[:n_chain + TAIL_LENGTH] == list(gen.inputs)
     assert ins[-6:-1] == b.own_inputs() == [b.fields[k] for k in H3_BATCH_FIELDS]
     assert isinstance(ins[-1], gr.State)
     assert list(start.outputs) == [b.status_md, b.summary_md, b.result_table, b.rows_state,
                                    b.timer]
-    head, batch = split_batch_values(list(range(245)))
-    assert len(head) == n_chain + TAIL_LENGTH and batch["config"] == 244
-    assert [batch[k] for k in H3_BATCH_FIELDS] == [239, 240, 241, 242, 243]
+    head, batch = split_batch_values(list(range(248)))
+    assert len(head) == n_chain + TAIL_LENGTH and batch["config"] == 247
+    assert [batch[k] for k in H3_BATCH_FIELDS] == [242, 243, 244, 245, 246]
 
     scan = _dep(demo, "h3_batch_chain_scan")
     assert list(scan.inputs) == [*b.own_inputs(), *(s["enabled"] for s in c.slots),

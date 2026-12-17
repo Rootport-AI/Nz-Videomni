@@ -17,13 +17,15 @@ parts:
 * the seven Negative fields (:func:`h3_nag_fields`): only while NAG is on, as
   the operation panel's ``nagRequestFields``;
 * the Settings fields (:func:`h3_settings_fields`): each key on the same
-  condition ``handlers.build_generate_payload`` sends it on;
-* the prompt's ``<lora:...>`` tags (:func:`strip_prompt_loras`).
+  condition ``handlers.build_generate_payload`` sends it on, the Dynamic
+  Prompts keys last;
+* the prompt's ``<lora:...>`` tags (:func:`strip_prompt_loras`; while Dynamic
+  Prompts is on, its dynamic tags stay in the prompt for the server).
 
-The Dynamic Prompts stage adds its three Settings checkboxes to the end of
-:data:`H3_SETTINGS_FIELDS` (and ``ui.py``'s ``settings``), its keys to the end
-of :func:`h3_settings_fields` and its rule to :func:`strip_prompt_loras`; the
-screens themselves do not change.
+Dynamic Prompts' three Settings checkboxes close :data:`H3_SETTINGS_FIELDS`
+(and ``ui.py``'s ``settings``), its keys close :func:`h3_settings_fields` and
+its tag rule lives in :func:`strip_prompt_loras`, to which a screen hands the
+Settings values it already reads (``form["settings"]``).
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ from .constraints import (
     scope_constraints,
     split_fast_vae,
 )
+from .dynamic_prompts import DYNAMIC_PROMPTS_FIELDS, dynamic_prompts_fields
 from .h3_requests import settings_rows_body
 from .handlers import (
     BLOCK_SWAP_PREFETCH_DEFAULT,
@@ -67,11 +70,14 @@ NAG_FIELDS: tuple[str, ...] = (
 #: (``vae_mode``, ``keep_resident_embeddings``, ``fused_gguf_dequant_kernel``)
 #: are reset to their defaults there (``feature_scope.py``), so their keys do
 #: not appear: every value is handed over and each key's own condition decides.
+#: The three Dynamic Prompts checkboxes close the tuple
+#: (``dynamic_prompts.DYNAMIC_PROMPTS_FIELDS``).
 H3_SETTINGS_FIELDS: tuple[str, ...] = (
     "attention_backend", "block_swap_prefetch", "keep_resident", "fused_gguf_dequant_kernel",
     "vae_mode", "keep_resident_embeddings", "embed_mp4_metadata", "vram16_mode", "fast_vae",
     "spark_h3", "spark_h3_ratio_percent", "spark_h3_full_steps",
-    "keep_reference_latents", "keep_text_conditioning", "te_combined_read")
+    "keep_reference_latents", "keep_text_conditioning", "te_combined_read",
+    *DYNAMIC_PROMPTS_FIELDS)
 
 #: The States and the two poll Numbers between the Negative controls and the
 #: Settings controls in :meth:`H3Shared.tail_inputs`.
@@ -167,8 +173,10 @@ def h3_settings_fields(constraints: Mapping, settings: Mapping) -> dict:
     """The Settings keys of an H3 send, each on the condition
     ``handlers.build_generate_payload`` sends it on (only when it differs from
     the server default; ``pi_h3`` only while it locks the sampling; ``sol_vae``
-    only when on; Spark-H3 and the three rows only when on), in that function's
-    order. ``tests/test_gradio_h3_chain.py`` pins the two against each other."""
+    only when on; Spark-H3 and the three rows only when on; the Dynamic Prompts
+    keys only while it is on), in that function's order.
+    ``tests/test_gradio_h3_chain.py`` and ``tests/test_gradio_dynamic_prompts.py``
+    pin the two against each other."""
     s = settings
     out: dict = {}
     if s["attention_backend"] != "sdpa":
@@ -197,15 +205,22 @@ def h3_settings_fields(constraints: Mapping, settings: Mapping) -> dict:
     out.update(settings_rows_body(bool(s["keep_reference_latents"]),
                                   bool(s["keep_text_conditioning"]),
                                   bool(s["te_combined_read"])))
+    out.update(dynamic_prompts_fields(s["dynamic_prompts_enabled"],
+                                      s["dynamic_prompts_link_seed"],
+                                      s["dynamic_prompts_write_template"]))
     return out
 
 
-def strip_prompt_loras(api: ApiClient, prompt, lang: str) -> tuple[str, list[dict], str | None]:
+def strip_prompt_loras(api: ApiClient, prompt, lang: str,
+                       settings: Mapping) -> tuple[str, list[dict], str | None]:
     """The prompt's ``<lora:...>`` tags taken out: ``(prompt, loras, error)``.
     ``GET /loras`` is read only when a tag is present, so a tag-free prompt is
     returned as it is with no call. ``error`` is a localized line (the LoRA
     list could not be read, or a tag names an unknown LoRA) meaning "send
-    nothing". The block of ``handlers.make_chain_handler`` made a function."""
+    nothing". The block of ``handlers.make_chain_handler`` made a function.
+    ``settings`` is the send's Settings values (:data:`H3_SETTINGS_FIELDS`):
+    while its Dynamic Prompts checkbox is on, the dynamic tags stay in the
+    prompt for the server (``parse_prompt_loras``' ``skip_dynamic_variants``)."""
     if not _LORA_TOKEN_RE.search(prompt or ""):
         return prompt, [], None
     try:
@@ -214,7 +229,9 @@ def strip_prompt_loras(api: ApiClient, prompt, lang: str) -> tuple[str, list[dic
         return prompt, [], L("lora_msg_list_failed", lang).format(err=exc)
     known = [e.get("name") for e in (lora_list or [])
              if isinstance(e, dict) and e.get("name")]
-    send_prompt, loras, err = parse_prompt_loras(prompt, known, lang)
+    send_prompt, loras, err = parse_prompt_loras(
+        prompt, known, lang,
+        skip_dynamic_variants=bool(settings.get("dynamic_prompts_enabled")))
     if err is not None:
         return prompt, [], err
     return send_prompt, loras, None

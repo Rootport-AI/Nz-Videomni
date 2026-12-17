@@ -363,7 +363,7 @@ def make_h3_edit_handler(api: ApiClient, kind: str, lang: str = _DEFAULT_LANG):
         if kind == "inpaint" and not form.get("mask"):
             yield _precheck_reject(L("h3e_msg_mask_required", lang)), "", None
             return
-        send_prompt, loras, lora_err = strip_prompt_loras(api, prompt, lang)
+        send_prompt, loras, lora_err = strip_prompt_loras(api, prompt, lang, form["settings"])
         if lora_err is not None:
             yield _precheck_reject(lora_err), "", None
             return

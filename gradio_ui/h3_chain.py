@@ -429,7 +429,7 @@ def make_h3_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
         if nag.get("nag_enabled") and not (nag.get("negative_prompt") or "").strip():
             yield _precheck_reject(L("nag_msg_negative_required", lang)), "", None
             return
-        send_prompt, loras, lora_err = strip_prompt_loras(api, prompt, lang)
+        send_prompt, loras, lora_err = strip_prompt_loras(api, prompt, lang, form["settings"])
         if lora_err is not None:
             yield _precheck_reject(lora_err), "", None
             return

@@ -109,7 +109,10 @@ SETTINGS = {"attention_backend": "sdpa", "block_swap_prefetch": True, "keep_resi
             "vram16_mode": True, "fast_vae": "off", "spark_h3": False,
             "spark_h3_ratio_percent": 20, "spark_h3_full_steps": 2,
             "keep_reference_latents": False, "keep_text_conditioning": False,
-            "te_combined_read": False}
+            "te_combined_read": False,
+            # Dynamic Prompts (stage 6), at the server defaults: off.
+            "dynamic_prompts_enabled": False, "dynamic_prompts_link_seed": False,
+            "dynamic_prompts_write_template": True}
 SAMPLING_KEYS = ("num_inference_steps", "shift_video", "shift_audio")
 NAG_KEYS = ("negative_prompt", "nag_enabled", "nag_scale", "nag_tau", "nag_alpha",
             "neg_method", "vsf_scale")
@@ -628,8 +631,8 @@ def test_9_the_generate_wiring_takes_the_values_by_the_name_constants(kind):
     dep = _dep(demo, f"h3_edit_{kind}_generate")
     ins = list(dep.inputs)
     n_own = len(H3_EDIT_COMMON_FIELDS) - 1 + len(H3_EDIT_FIELDS[kind])
-    assert len(ins) == 1 + n_own + TAIL_LENGTH == {"retake": 38, "outpaint": 42,
-                                                   "inpaint": 40}[kind]
+    assert len(ins) == 1 + n_own + TAIL_LENGTH == {"retake": 41, "outpaint": 45,
+                                                   "inpaint": 43}[kind]
     assert ins[0].label == LABELS["en"]["lbl_prompt"]
     assert ins[1:1 + n_own] == e.own_inputs(kind)
     assert ins[1:5] == [e.common["seed"], e.sampling.steps, e.sampling.shift_video,
@@ -700,11 +703,12 @@ def test_9_the_other_tabs_are_as_they_were():
     demo = build_ui(_BASE, api_key=None)
     edit_ids = {demo.h3_edit.tab._id} | {b._id for b in _components_under(demo.h3_edit.tab)}
     # The LTX Clip Chain's dispatch and the H3 chain's generate: the same
-    # inputs as before, none of them on the Edit tab.
+    # inputs as before (plus the three Dynamic Prompts checkboxes of stage 6),
+    # none of them on the Edit tab.
     chain = _dep(demo, "chain_dispatch")
-    assert len(chain.inputs) == 111
+    assert len(chain.inputs) == 114
     h3_chain = _dep(demo, "h3_chain_generate")
-    assert len(h3_chain.inputs) == 239
+    assert len(h3_chain.inputs) == 242
     dispatch = next(d for d in demo.fns.values() if getattr(d.fn, "__name__", "") == "dispatch")
     for dep in (chain, h3_chain, dispatch):
         assert not edit_ids & {x._id for x in dep.inputs}

@@ -783,12 +783,14 @@ def test_acceleration_labels_switch_language():
 #: dispatch()'s MiniMax H3 positionals at their idle values, in wiring order
 #: (right after the three Spark-H3 controls): the A2V Strength, the loaded
 #: weights' kind, the Reference accordion's Enable + pictures / videos /
-#: audios, and the three Settings rows (reference latents, text conditioning
-#: cache, combined read).
+#: audios, the three Settings rows (reference latents, text conditioning
+#: cache, combined read) and the three Dynamic Prompts checkboxes (off, off,
+#: on: the server's defaults; stage 6 put them right after the rows).
 _H3_DISPATCH_DEFAULTS = (
     0.5, {"transformer_role": None, "transformer_quant_class": None},
     False, None, None, None,
     False, False, False,
+    False, False, True,
 )
 
 #: MiniMax H3's chain tab's two wirings (gradio_ui/h3_chain_ui.py) take every
@@ -824,18 +826,19 @@ def _wiring_inputs(dep):
 
     The Chain flow likewise has inputs appended after the shared block -- the
     stage-2 window dropdown (§3-165), which the Generate flow does not have,
-    after it the three Spark-H3 controls and the "Text encoder conditioning
-    cache" checkbox (which the Generate flow takes ahead of the NAG block
-    instead) -- so those five are stripped too (their positions are pinned by
-    ``tests/test_gradio_stage2_window.py::test_chain_stage2_window_is_the_last_chain_input``
-    and the Spark-H3 tests below).
+    after it the three Spark-H3 controls, the "Text encoder conditioning
+    cache" checkbox and the three Dynamic Prompts checkboxes (which the
+    Generate flow takes ahead of the NAG block instead) -- so those eight are
+    stripped too (their positions are pinned by
+    ``tests/test_gradio_stage2_window.py::test_chain_stage2_window_is_the_last_chain_input``,
+    the Spark-H3 tests below and ``tests/test_gradio_dynamic_prompts.py``).
     """
     ins = list(dep.inputs)
     name = getattr(dep.fn, "__name__", "")
     if name == "dispatch":
         ins = ins[:-4 * KF_MAX_SLOTS]
     elif name == "chain_dispatch":
-        ins = ins[:-5]
+        ins = ins[:-8]
     return ins
 
 
@@ -1520,7 +1523,7 @@ def test_batch_dispatch_rejects_non_64_width_with_zero_api_calls():
     dep = next(d for d in demo.fns.values()
                if getattr(d.fn, "__name__", "") == "dispatch")
     rows = [BatchRow(queue=1, wav="a.wav", image="", stat=STAT_WAITING, frames=49)]
-    # The 59 scalar positionals in ui.py's dispatch() order (no keyframe tail).
+    # The 62 scalar positionals in ui.py's dispatch() order (no keyframe tail).
     args = [
         "prompt <lora:x:1.0>", "",          # prompt_v, negative_v
         500, 320, False, 0, 0,              # width..crop_h (width not ÷64)
@@ -1533,13 +1536,13 @@ def test_batch_dispatch_rejects_non_64_width_with_zero_api_calls():
         True,                               # accel_vram16 (single-only)
         "off",                              # accel_pi_h3 (single-only)
         False, 20, 2,                       # Spark-H3 toggle, ratio %, steps
-        *_H3_DISPATCH_DEFAULTS,             # MiniMax H3: Strength..te_combined_read
+        *_H3_DISPATCH_DEFAULTS,             # MiniMax H3: Strength..Dynamic Prompts
         False, 11.0, 2.5, 0.25,             # nag_enabled, scale, tau, alpha
         "nag", 1.0, "sdpa", False,          # method, vsf, attention, prefetch
         False, False, "default", False,     # keep_resident..keep_res_embeds
         False,                              # embed_mp4_metadata
     ]
-    assert len(args) == 59
+    assert len(args) == 62
     out = list(dep.fn(*args))
     assert out == [(LABELS["en"]["msg_bad_dimension"], "", None)]
     assert calls["n"] == 0  # not even list_loras for the <lora:> token
@@ -1731,7 +1734,7 @@ def test_fast_vae_radio_is_split_into_pi_h3_and_sol_vae_by_dispatch(monkeypatch)
         "en", 1.0, 60.0, None, False, [], "", "same", "", "add", "", True, {}, 20, 12.0, 3.0, True,
     ]
     tail = [False, 20, 2,  # Spark-H3 toggle, ratio %, steps
-            *_H3_DISPATCH_DEFAULTS,  # MiniMax H3: Strength..te_combined_read
+            *_H3_DISPATCH_DEFAULTS,  # MiniMax H3: Strength..Dynamic Prompts
             False, 11.0, 2.5, 0.25, "nag", 1.0, "sdpa", False, False, False, "default", False, False]
     for value in ("off", "4steps", "2steps", "v15_4steps", "v15_2steps", "sol", None):
         list(dep.fn(*base, value, *tail))
@@ -1858,13 +1861,14 @@ def test_spark_h3_controls_are_wired_into_generate_and_chain():
     assert ins[i + 1:i + 4] == parts
     chain_dep = next(d for d in demo.fns.values()
                      if getattr(d.fn, "__name__", "") == "chain_dispatch")
-    # Right before the "Text encoder conditioning cache" checkbox, the
-    # Chain flow's last input.
-    assert list(chain_dep.inputs)[-4:-1] == parts
+    # Right before the "Text encoder conditioning cache" checkbox, which only
+    # the three Dynamic Prompts checkboxes follow (the Chain flow's last
+    # inputs).
+    assert list(chain_dep.inputs)[-7:-4] == parts
 
 
 def _dispatch_args(*, spark, batch_rows=None, wav_dir=""):
-    """dispatch()'s 59 scalar positionals (no keyframe tail) for an H3-shaped
+    """dispatch()'s 62 scalar positionals (no keyframe tail) for an H3-shaped
     single request; ``spark`` is the (toggle, ratio %, steps) triple."""
     return [
         "p", "", 640, 384, False, 0, 0, 124, 24.0, -1, "none", 1.0, 1.0, 1.0, None, {},
@@ -1896,7 +1900,7 @@ def test_dispatch_forwards_the_spark_h3_values_to_generate(monkeypatch):
     dep = next(d for d in demo.fns.values() if getattr(d.fn, "__name__", "") == "dispatch")
     for spark in ((False, 20, 2), (True, 13, 1)):
         args = _dispatch_args(spark=spark)
-        assert len(args) == 59
+        assert len(args) == 62
         list(dep.fn(*args))
     assert seen == [(False, 20, 2), (True, 13, 1)]
 

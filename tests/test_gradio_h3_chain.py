@@ -107,7 +107,10 @@ SETTINGS = {"attention_backend": "sdpa", "block_swap_prefetch": True, "keep_resi
             "vram16_mode": True, "fast_vae": "off", "spark_h3": False,
             "spark_h3_ratio_percent": 20, "spark_h3_full_steps": 2,
             "keep_reference_latents": False, "keep_text_conditioning": False,
-            "te_combined_read": False}
+            "te_combined_read": False,
+            # Dynamic Prompts (stage 6), at the server defaults: off.
+            "dynamic_prompts_enabled": False, "dynamic_prompts_link_seed": False,
+            "dynamic_prompts_write_template": True}
 SAMPLING_KEYS = ("num_inference_steps", "shift_video", "shift_audio")
 NAG_KEYS = ("negative_prompt", "nag_enabled", "nag_scale", "nag_tau", "nag_alpha",
             "neg_method", "vsf_scale")
@@ -656,7 +659,7 @@ def test_13_the_generate_wiring_takes_the_values_by_the_name_constants():
     dep = _dep(demo, "h3_chain_generate")
     ins = list(dep.inputs)
     n_own = len(H3_CHAIN_HEAD_FIELDS) - 1 + len(H3_CHAIN_SLOT_FIELDS) * CHAIN_MAX_CLIPS
-    assert len(ins) == 1 + n_own + TAIL_LENGTH == 239
+    assert len(ins) == 1 + n_own + TAIL_LENGTH == 242
     en = LABELS["en"]
     assert ins[0].label == en["lbl_prompt"]
     assert ins[1:1 + n_own] == c.own_inputs()
@@ -674,7 +677,9 @@ def test_13_the_generate_wiring_takes_the_values_by_the_name_constants():
         en["accel_lbl_vram16"], en["accel_lbl_pi_h3"], en["accel_lbl_spark_h3"],
         en["accel_lbl_spark_h3_ratio"], en["accel_lbl_spark_h3_full_steps"],
         en["accel_lbl_keep_reference_latents"], en["accel_lbl_keep_text_conditioning"],
-        en["accel_lbl_te_combined_read"]]
+        en["accel_lbl_te_combined_read"],
+        # The three Dynamic Prompts checkboxes (stage 6).
+        en["dp_lbl_enabled"], en["dp_lbl_link_seed"], en["dp_lbl_write_template"]]
     assert list(dep.outputs) == [c.progress, c.job, c.video]
     # The button greys out, runs, comes back (the LTX tab's three steps).
     start = next(d for d in demo.fns.values()
@@ -887,9 +892,10 @@ def test_15_the_ltx_clip_chain_tab_and_its_wiring_are_unchanged():
                 + [x for n in range(2, CHAIN_MAX_CLIPS + 1) for x in _ltx_slot(n)] + _LTX_TAIL)
     assert len(expected) == 190
     assert tree == expected
-    # chain_dispatch: the same 111 inputs as before, none of them on the H3 tab.
+    # chain_dispatch: the same 111 inputs as before plus the three Dynamic
+    # Prompts checkboxes of stage 6, none of them on the H3 tab.
     chain = _dep(demo, "chain_dispatch")
-    assert len(chain.inputs) == 111
+    assert len(chain.inputs) == 114
     h3_ids = {b._id for b in _components_under(demo.h3_chain.tab)}
     assert not h3_ids & {x._id for x in chain.inputs}
     # The H3 tab's wirings never write an LTX tab control.

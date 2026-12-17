@@ -65,6 +65,11 @@ from typing import List, Optional, Tuple
 
 import h3_client_math
 
+from .dynamic_prompts import (
+    DYNAMIC_PROMPTS_ENABLED_DEFAULT,
+    DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
+    DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT,
+)
 from .handlers import (
     BLOCK_SWAP_PREFETCH_DEFAULT,
     EMBED_MP4_METADATA_DEFAULT,
@@ -276,6 +281,17 @@ class BatchSnapshot:
         keep_text_conditioning  The Settings row "Text encoder conditioning
                      cache": it rides on BOTH routes (LTX takes it too), only
                      when on.
+
+    Dynamic Prompts
+        dynamic_prompts_enabled, dynamic_prompts_link_seed,
+        dynamic_prompts_write_template  The Settings tab's three checkboxes,
+                     frozen at start like the rest. They ride on BOTH routes
+                     (every family takes them), right after the Settings keys
+                     and only while enabled
+                     (``dynamic_prompts.dynamic_prompts_fields``). While
+                     enabled, :func:`prepare_batch_rows` also left each row's
+                     dynamic ``<lora:...>`` tags in its send prompt for the
+                     server to expand.
     """
 
     wav_dir: str
@@ -325,6 +341,9 @@ class BatchSnapshot:
     keep_reference_latents: bool = False
     keep_text_conditioning: bool = False
     te_combined_read: bool = False
+    dynamic_prompts_enabled: bool = DYNAMIC_PROMPTS_ENABLED_DEFAULT
+    dynamic_prompts_link_seed: bool = DYNAMIC_PROMPTS_LINK_SEED_DEFAULT
+    dynamic_prompts_write_template: bool = DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT
 
 
 def generate_route(snapshot: BatchSnapshot) -> bool:
@@ -429,7 +448,8 @@ def rows_have_lora_tokens(rows: List[BatchRow], common: str, mode: str) -> bool:
 def prepare_batch_rows(rows: List[BatchRow], common: str, mode: str,
                        known_names, lang: str = _DEFAULT_LANG, *,
                        use_adapter: bool = False, adapter=None,
-                       adapter_strength: float = 1.0) -> Optional[str]:
+                       adapter_strength: float = 1.0,
+                       skip_dynamic_variants: bool = False) -> Optional[str]:
     """Freeze each row's send prompt + lora list, in place. Returns an error
     message (abort the whole dispatch, zero API calls) or ``None``.
 
@@ -451,14 +471,19 @@ def prepare_batch_rows(rows: List[BatchRow], common: str, mode: str,
     ``loras`` exactly as they were, so a stale token left in an already
     finished row can neither reach the parser nor abort a resume.
 
-    ``BatchRow.prompt`` is left untouched — it is the user's own CSV cell."""
+    ``BatchRow.prompt`` is left untouched — it is the user's own CSV cell.
+
+    ``skip_dynamic_variants`` (the Settings tab's Dynamic Prompts checkbox)
+    goes to the same parser, so while it is on a row's dynamic tags stay in
+    its send prompt, as on the Generate tab."""
     for row in rows:
         if row.stat not in _UNFINISHED:
             continue  # Done / Skip -> never sent; leave the freeze alone
         composed = compose_prompt(common, row.prompt, mode)
         row_loras: list = []
         if _LORA_TOKEN_RE.search(composed or ""):
-            composed, row_loras, err = parse_prompt_loras(composed, known_names, lang)
+            composed, row_loras, err = parse_prompt_loras(
+                composed, known_names, lang, skip_dynamic_variants=skip_dynamic_variants)
             if err is not None:
                 return err
         row.send_prompt = composed
@@ -749,6 +774,9 @@ class BatchRunner:
                     source_audio=source_audio_body(
                         audio_id, source_audio_strength_value(
                             snap.constraints, snap.source_audio_strength)),
+                    dynamic_prompts_enabled=snap.dynamic_prompts_enabled,
+                    dynamic_prompts_link_seed=snap.dynamic_prompts_link_seed,
+                    dynamic_prompts_write_template=snap.dynamic_prompts_write_template,
                 )
                 job_id = self._submit_with_retry(payload, on_generate=True)
             else:
@@ -812,6 +840,9 @@ class BatchRunner:
             spark_h3_ratio_percent=snap.spark_h3_ratio_percent,
             spark_h3_full_steps=snap.spark_h3_full_steps,
             keep_text_conditioning=snap.keep_text_conditioning,
+            dynamic_prompts_enabled=snap.dynamic_prompts_enabled,
+            dynamic_prompts_link_seed=snap.dynamic_prompts_link_seed,
+            dynamic_prompts_write_template=snap.dynamic_prompts_write_template,
         )
 
     # --- per-row helpers -------------------------------------------------- #

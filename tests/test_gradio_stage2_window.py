@@ -450,14 +450,17 @@ def test_chain_stage2_window_is_the_last_chain_input():
             if getattr(d.fn, "__name__", "") == "chain_dispatch"]
     assert len(deps) == 1
     ins = list(deps[0].inputs)
-    # The last chain-only input; only the three Spark-H3 controls and the
-    # "Text encoder conditioning cache" checkbox (appended after it) follow.
-    assert ins[-5] is dd
-    assert ins[-6].label == LABELS["en"]["output_lbl_embed_mp4_metadata"]
-    assert [c.label for c in ins[-4:]] == [
+    # The last chain-only input; only the three Spark-H3 controls, the
+    # "Text encoder conditioning cache" checkbox and the three Dynamic
+    # Prompts checkboxes (appended after it) follow.
+    assert ins[-8] is dd
+    assert ins[-9].label == LABELS["en"]["output_lbl_embed_mp4_metadata"]
+    assert [c.label for c in ins[-7:]] == [
         LABELS["en"]["accel_lbl_spark_h3"], LABELS["en"]["accel_lbl_spark_h3_ratio"],
         LABELS["en"]["accel_lbl_spark_h3_full_steps"],
-        LABELS["en"]["accel_lbl_keep_text_conditioning"]]
+        LABELS["en"]["accel_lbl_keep_text_conditioning"],
+        LABELS["en"]["dp_lbl_enabled"], LABELS["en"]["dp_lbl_link_seed"],
+        LABELS["en"]["dp_lbl_write_template"]]
 
 
 def test_chain_dispatch_forwards_the_trailing_values_as_keywords():
@@ -470,10 +473,11 @@ def test_chain_dispatch_forwards_the_trailing_values_as_keywords():
 
     demo.api._client = httpx.Client(transport=httpx.MockTransport(handler))
     # _chain_args minus the positional src_audio (ui.py never wires it), then
-    # the 12 keyword-forwarded trailing values in wiring order (the last is
-    # the "Text encoder conditioning cache" checkbox, off here).
+    # the 15 keyword-forwarded trailing values in wiring order (the
+    # "Text encoder conditioning cache" checkbox, off here, then the three
+    # Dynamic Prompts checkboxes at the server's defaults).
     args = _chain_args()[:-1] + ["sage", False, True, False, "prune_vaed", True,
-                                 False, "w61", True, 13, 1, False]
+                                 False, "w61", True, 13, 1, False, False, False, True]
     list(demo.chain_dispatch(*args))
     assert captured["spark_h3"] is True
     assert captured["spark_h3_topk_ratio"] == 0.13

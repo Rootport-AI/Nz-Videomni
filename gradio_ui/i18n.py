@@ -43,6 +43,24 @@ LABELS: dict[str, dict[str, str]] = {
                                            "tag). The prompt is included as-is. "
                                            "Re-encoding the file removes it. On by "
                                            "default."),
+        # --- Settings: Dynamic Prompts (the operation panel's Toolbox >
+        # Prompts wording, webui/src/i18n/strings.ts ``toolbox.prompts``; the
+        # syntax tokens in backticks because ``info`` renders Markdown) ---
+        "dp_section_title": "Dynamic prompts",
+        "dp_lbl_enabled": "Dynamic prompts",
+        "dp_info_enabled": ("Syntax: `{a|b|c}` inline choice, `{2::red|0.5::blue}` weights, "
+                            "`{2$$ and $$a|b|c}` multi-pick, `__name__` or `__folder/name__` "
+                            "wildcards, `#` comments, `\\{ \\} \\| \\\\ \\# \\_` escapes. "
+                            "Place .txt or .yaml files under the wildcards/ folder in the "
+                            "backend repository root (subfolders supported; saved edits "
+                            "apply immediately without reloading)."),
+        "dp_lbl_link_seed": "Link to generation seed",
+        "dp_info_link_seed": ("When on, the same generation seed reproduces the same prompt "
+                              "expansion. When off, each run expands independently even with "
+                              "a fixed seed."),
+        "dp_lbl_write_template": "Also record the original prompt in metadata",
+        "dp_info_write_template": ("Records the pre-expansion template alongside the expanded "
+                                   "prompt in metadata.json and mp4 metadata."),
         # --- header ---
         "app_subtitle": "Verification UI — thin client over the frozen REST API (/api/v1/*).",
         # --- shared prompt / negative prompt (above the tabs) ---
@@ -312,11 +330,11 @@ LABELS: dict[str, dict[str, str]] = {
                               "form above. The material attached there (start source, "
                               "references, audio) is not used: each row takes its own from the "
                               "folders below."),
-        "h3b_note_table": ("Reference folders: one folder per row. **Clip** is the n-th clip of "
-                           "the chain (the clips whose Use is on, counted from the top — not the "
-                           "slot number). **Kind** is Picture, Video or Audio; **No.** is the "
-                           "tag number (Picture 2 → `<Picture 2>`). Rows with an empty "
-                           "**Folder** are not used."),
+        "h3b_note_table": ("Reference folders: one folder per row. **Clip** counts the checked "
+                           "clips from the top — not the number on the checkbox (with Clip 2 "
+                           "unchecked, Clip 3 is clip 2 here). **Kind** is Picture, Video or "
+                           "Audio; **No.** is the tag number (Picture 2 → `<Picture 2>`). Rows "
+                           "with an empty **Folder** are not used."),
         "h3b_lbl_start_dir": "Start source folder",
         "h3b_lbl_out_dir": "Output folder",
         "h3b_info_out_dir": ("Blank: a \"{folder name}_out\" folder next to the base folder (the "
@@ -836,6 +854,21 @@ LABELS: dict[str, dict[str, str]] = {
                                            "joined.mp4 のコメント欄（comment タグ）に"
                                            "書き込みます。プロンプトもそのまま入ります。"
                                            "再エンコードすると消えます。既定はオンです。"),
+        # --- 設定: Dynamic Prompts（操作パネルの Toolbox > Prompts の文） ---
+        "dp_section_title": "Dynamic prompts",
+        "dp_lbl_enabled": "Dynamic prompts",
+        "dp_info_enabled": ("基本記法: `{a|b|c}` 選択、`{2::red|0.5::blue}` 重み、"
+                            "`{2$$ and $$a|b|c}` 複数選択、`__name__` / `__folder/name__` "
+                            "ワイルドカード、`#` コメント、`\\{ \\} \\| \\\\ \\# \\_` エスケープ。"
+                            "バックエンド直下の wildcards/ フォルダに .txt / .yaml ファイルを"
+                            "配置します（サブフォルダ対応・保存するだけでリロード不要で即反映"
+                            "されます）。"),
+        "dp_lbl_link_seed": "シード連動",
+        "dp_info_link_seed": ("オンにすると同じシードで同じ展開結果を再現します。オフのときは"
+                              "シード固定でも生成ごとに別の展開になります。"),
+        "dp_lbl_write_template": "メタデータに元のプロンプトも記録",
+        "dp_info_write_template": ("展開後のプロンプトとあわせて、展開前のテンプレートも "
+                                   "metadata.json と mp4 メタデータに記録します。"),
         # --- header ---
         "app_subtitle": "検証用UI — 凍結REST API (/api/v1/*) の薄いクライアント。",
         # --- shared prompt / negative prompt (above the tabs) ---
@@ -1038,9 +1071,10 @@ LABELS: dict[str, dict[str, str]] = {
         "h3b_note_material": ("このバッチは、上のクリップ連結（MiniMax H3）の設定だけを使います。"
                               "そこに付けた素材（冒頭素材・参照・音声）は使わず、各行は下のフォルダの"
                               "素材を使います。"),
-        "h3b_note_table": ("参照素材フォルダ：1 行に 1 フォルダ。**Clip** は連結の n 番目のクリップ"
-                           "（「使う」にチェックのあるクリップを上から数えた番号。スロットの番号では"
-                           "ありません）。**Kind** は Picture・Video・Audio のどれか、**No.** は札の"
+        "h3b_note_table": ("参照素材フォルダ：1 行に 1 フォルダ。**Clip** は、チェックの入ったクリップを"
+                           "上から数えた順番です（チェックの横の「クリップ N」の N とは限りません。"
+                           "例: クリップ2 のチェックを外すと、クリップ3 がここでの 2 になります）。"
+                           "**Kind** は Picture・Video・Audio のどれか、**No.** は札の"
                            "番号（Picture 2 → `<Picture 2>`）。**Folder** が空欄の行は使われません。"),
         "h3b_lbl_start_dir": "冒頭素材フォルダ",
         "h3b_lbl_out_dir": "出力フォルダ",

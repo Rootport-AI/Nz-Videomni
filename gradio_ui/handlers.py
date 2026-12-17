@@ -23,6 +23,14 @@ import h3_client_math
 
 from .api_client import ApiClient
 from .constraints import PI_H3_OFF, pi_h3_locked_values, sampling_payload, single_shape_error
+from .dynamic_prompts import (
+    DYNAMIC_PROMPTS_ENABLED_DEFAULT,
+    DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
+    DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT,
+    dynamic_prompts_fields,
+    find_dynamic_variant_spans,
+    is_dynamic_lora_occurrence,
+)
 from .formatting import format_api_error
 from .h3_requests import (
     build_reference_body,
@@ -509,7 +517,8 @@ def _remove_lora_spans_local_minimal(text: str, spans: list[tuple[int, int]]) ->
     return s
 
 
-def parse_prompt_loras(prompt, known_names, lang: str = _DEFAULT_LANG):
+def parse_prompt_loras(prompt, known_names, lang: str = _DEFAULT_LANG, *,
+                       skip_dynamic_variants: bool = False):
     """Extract ``<lora:name:weight:audio_weight>`` tokens from ``prompt``.
 
     Returns ``(cleaned_prompt, loras, error)``:
@@ -534,6 +543,14 @@ def parse_prompt_loras(prompt, known_names, lang: str = _DEFAULT_LANG):
     NOTE: ``<lora:name::0>`` (empty video-strength slot) is NOT supported —
     the token simply fails to match ``_LORA_TOKEN_RE`` and is left as-is in
     the prompt text.
+
+    ``skip_dynamic_variants`` (the Settings tab's Dynamic Prompts checkbox):
+    when true, a token inside a dynamic ``{...|...}`` / ``{n$$...}`` block of
+    the prompt, or whose own text holds dynamic syntax (a ``__wildcard__``),
+    is not taken out -- it is neither resolved nor stripped, and stays in the
+    text for the server to expand (``gradio_ui.dynamic_prompts``, the operation
+    panel's ``loraTags.ts`` ``skipDynamicVariants``). False (the default) is
+    the behavior from before.
     """
     exact = set(known_names)
     lower_map: dict[str, str] = {}
@@ -548,7 +565,11 @@ def parse_prompt_loras(prompt, known_names, lang: str = _DEFAULT_LANG):
     collected: list[dict] = []
     unknown: list[str] = []
     spans: list[tuple[int, int]] = []
+    variant_spans = find_dynamic_variant_spans(prompt or "") if skip_dynamic_variants else []
     for m in _LORA_TOKEN_RE.finditer(prompt or ""):
+        if skip_dynamic_variants and is_dynamic_lora_occurrence(
+                m.group(0), m.start(), m.end(), variant_spans):
+            continue
         raw_name = m.group(1).strip()
         resolved = _resolve(raw_name)
         if resolved is None:
@@ -641,6 +662,9 @@ def build_a2v_chain_payload(
     spark_h3_ratio_percent=SPARK_H3_RATIO_PERCENT_DEFAULT,
     spark_h3_full_steps=SPARK_H3_FULL_STEPS_DEFAULT,
     keep_text_conditioning=False,
+    dynamic_prompts_enabled=DYNAMIC_PROMPTS_ENABLED_DEFAULT,
+    dynamic_prompts_link_seed=DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
+    dynamic_prompts_write_template=DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT,
 ):
     """Assemble the A2V ``POST /generate/chain`` body: a single ChainClip
     carrying ``num_frames`` + any keyframe ``conditioning_images``, the frozen
@@ -707,6 +731,9 @@ def build_a2v_chain_payload(
     ``spark_h3`` is on (:func:`spark_h3_payload`), and then
     ``keep_text_conditioning``, only when on (the Settings row "Text encoder
     conditioning cache", which LTX takes too; h3_requests.settings_rows_body).
+    The Dynamic Prompts keys close the body, right after the Settings keys
+    (where the plugin's builder spreads them after the acceleration fields),
+    none of them while it is off (dynamic_prompts.dynamic_prompts_fields).
 
     ``chunked_upsample`` is the ONE key here that is neither unconditional nor
     "differs from the default": it is TRI-STATE. ``None`` (the default) emits
@@ -811,6 +838,11 @@ def build_a2v_chain_payload(
     # only when on.
     chain_payload.update(settings_rows_body(
         keep_text_conditioning=keep_text_conditioning))
+    # Dynamic Prompts (additive, conditional): right after the Settings keys,
+    # none of them while it is off.
+    chain_payload.update(dynamic_prompts_fields(
+        dynamic_prompts_enabled, dynamic_prompts_link_seed,
+        dynamic_prompts_write_template))
     return chain_payload
 
 
@@ -858,6 +890,9 @@ def build_generate_payload(
     te_combined_read=False,
     references=None,
     source_audio=None,
+    dynamic_prompts_enabled=DYNAMIC_PROMPTS_ENABLED_DEFAULT,
+    dynamic_prompts_link_seed=DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
+    dynamic_prompts_write_template=DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT,
 ) -> dict:
     """Assemble the ``POST /generate`` body of the Generate tab: the single
     T2V / I2V request, and on a base model that takes single-generate A2V
@@ -868,10 +903,12 @@ def build_generate_payload(
     Every key and its order up to the Spark-H3 keys is the Generate tab's
     single body as it always was (each optional key under the "differs from
     the default" rule documented at the constants above); then, each only when
-    given, the three Settings rows (h3_requests.settings_rows_body),
-    ``references`` (a non-empty list) and ``source_audio`` (its dict).
-    ``conditioning_images`` entries arrive finished (the caller decides
-    whether a ``strength`` rides)."""
+    given, the three Settings rows (h3_requests.settings_rows_body), the
+    Dynamic Prompts keys (none while it is off; the plugin spreads them right
+    after its acceleration fields, ahead of ``loras`` / ``conditioning_images``
+    / ``source_audio``), ``references`` (a non-empty list) and
+    ``source_audio`` (its dict). ``conditioning_images`` entries arrive
+    finished (the caller decides whether a ``strength`` rides)."""
     payload = {
         "prompt": prompt,
         "negative_prompt": negative_prompt or "",
@@ -987,6 +1024,11 @@ def build_generate_payload(
     # The three Settings rows (additive, conditional): each only when on.
     payload.update(settings_rows_body(keep_reference_latents,
                                       keep_text_conditioning, te_combined_read))
+    # Dynamic Prompts (additive, conditional): right after the Settings keys,
+    # none of them while it is off.
+    payload.update(dynamic_prompts_fields(
+        dynamic_prompts_enabled, dynamic_prompts_link_seed,
+        dynamic_prompts_write_template))
     # Reference (Ref2VA, MiniMax H3) and single-generate A2V (MiniMax H3):
     # appended last, each only when the caller has one.
     if references:
@@ -1097,7 +1139,15 @@ def make_generate_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                  # key only when on.
                  keep_reference_latents=False,
                  keep_text_conditioning=False,
-                 te_combined_read=False):
+                 te_combined_read=False,
+                 # The Settings tab's Dynamic Prompts checkboxes (every
+                 # family, every route of this handler): the keys ride only
+                 # when it is on (dynamic_prompts.dynamic_prompts_fields), and
+                 # while it is on the prompt's dynamic <lora:...> tags are left
+                 # for the server (parse_prompt_loras' skip_dynamic_variants).
+                 dynamic_prompts_enabled=DYNAMIC_PROMPTS_ENABLED_DEFAULT,
+                 dynamic_prompts_link_seed=DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
+                 dynamic_prompts_write_template=DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT):
         # Runtime language + polling cadence come from Settings-tab gr.State
         # inputs. They are optional, so a call that omits them (e.g. a unit
         # test) falls back to the build-time default language and
@@ -1253,7 +1303,8 @@ def make_generate_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                 return
             known = [e.get("name") for e in (lora_list or [])
                      if isinstance(e, dict) and e.get("name")]
-            send_prompt, prompt_loras, lora_err = parse_prompt_loras(prompt, known, lang)
+            send_prompt, prompt_loras, lora_err = parse_prompt_loras(
+                prompt, known, lang, skip_dynamic_variants=bool(dynamic_prompts_enabled))
             if lora_err is not None:
                 yield _precheck_reject(lora_err), "", None
                 return
@@ -1383,6 +1434,9 @@ def make_generate_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                 spark_h3_ratio_percent=spark_h3_ratio_percent,
                 spark_h3_full_steps=spark_h3_full_steps,
                 keep_text_conditioning=keep_text_conditioning,
+                dynamic_prompts_enabled=dynamic_prompts_enabled,
+                dynamic_prompts_link_seed=dynamic_prompts_link_seed,
+                dynamic_prompts_write_template=dynamic_prompts_write_template,
             )
             try:
                 resp = api.generate_chain(chain_payload)
@@ -1454,6 +1508,9 @@ def make_generate_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
             te_combined_read=te_combined_read,
             references=references,
             source_audio=source_audio,
+            dynamic_prompts_enabled=dynamic_prompts_enabled,
+            dynamic_prompts_link_seed=dynamic_prompts_link_seed,
+            dynamic_prompts_write_template=dynamic_prompts_write_template,
         )
         try:
             resp = api.generate(payload)
@@ -1602,7 +1659,15 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                        # The Settings row "Text encoder conditioning cache"
                        # (keyword, last): every family takes it, so it rides
                        # here too, only when on.
-                       keep_text_conditioning=False):
+                       keep_text_conditioning=False,
+                       # The Settings tab's Dynamic Prompts checkboxes
+                       # (keyword, last; forwarded by ui.py's chain_dispatch
+                       # after the cache): the keys close the body, only when
+                       # on, and while on the shared prompt's dynamic
+                       # <lora:...> tags are left for the server.
+                       dynamic_prompts_enabled=DYNAMIC_PROMPTS_ENABLED_DEFAULT,
+                       dynamic_prompts_link_seed=DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
+                       dynamic_prompts_write_template=DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT):
         # Runtime language + poll cadence from Settings; optional so callers
         # that stop at ``config`` keep working (None -> the factory's language
         # and _resolve_poll's fallbacks).
@@ -1831,7 +1896,8 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                 return
             known = [e.get("name") for e in (lora_list or [])
                      if isinstance(e, dict) and e.get("name")]
-            send_prompt, chain_loras, lora_err = parse_prompt_loras(prompt, known, lang)
+            send_prompt, chain_loras, lora_err = parse_prompt_loras(
+                prompt, known, lang, skip_dynamic_variants=bool(dynamic_prompts_enabled))
             if lora_err is not None:
                 yield _precheck_reject(lora_err), "", None
                 return
@@ -1982,6 +2048,11 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
         # last, only when on.
         payload.update(settings_rows_body(
             keep_text_conditioning=keep_text_conditioning))
+        # Dynamic Prompts (additive, conditional): right after the Settings
+        # keys, none of them while it is off.
+        payload.update(dynamic_prompts_fields(
+            dynamic_prompts_enabled, dynamic_prompts_link_seed,
+            dynamic_prompts_write_template))
 
         try:
             resp = api.generate_chain(payload)

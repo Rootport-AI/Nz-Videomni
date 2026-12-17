@@ -277,6 +277,7 @@ def _dispatch_args(width, scope, rows, wav_dir):
         20, 12.0, 3.0, False, "sol", True, 15, 1,
         0.65, {"transformer_role": None, "transformer_quant_class": None},
         False, None, None, None, True, True, True,
+        False, False, True,     # the Dynamic Prompts checkboxes (stage 6), off
         False, 11.0, 2.5, 0.25, "vsf", 1.0, "sdpa", True, False, True, "default",
         False, True,
     ]

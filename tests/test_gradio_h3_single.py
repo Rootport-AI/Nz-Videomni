@@ -409,10 +409,11 @@ def test_dispatch_forwards_the_h3_values_to_generate(monkeypatch):
         20, 12.0, 3.0, True, "off", False, 20, 2,
         0.65, {"transformer_role": "ref2va", "transformer_quant_class": "int8"},
         True, ["a.png"], ["b.mp4"], ["c.wav"], True, True, True,
+        False, False, True,     # the Dynamic Prompts checkboxes (stage 6), off
         False, 11.0, 2.5, 0.25, "vsf", 1.0, "sdpa", True, False, True, "default",
         False, True,
     ]
-    assert len(args) == 59
+    assert len(args) == 62
     list(dep.fn(*args))
     assert seen == [{"source_audio_strength": 0.65, "transformer_role": "ref2va",
                      "reference_enabled": True, "reference_pictures": ["a.png"],
@@ -516,7 +517,8 @@ LTX_CHAIN_BODY = {
 
 
 def test_the_clip_chain_tab_sends_the_cache_only_when_on_and_is_otherwise_byte_identical():
-    """ui.py's chain_dispatch takes 12 trailing values now (the cache last).
+    """ui.py's chain_dispatch takes 15 trailing values now (the cache, then
+    the three Dynamic Prompts checkboxes of stage 6, here at their defaults).
     Off: the bytes on the wire are those of the handler called without the
     new keyword -- the call the tab made before -- and the body is the pinned
     one. On: the same body plus ``keep_text_conditioning`` last."""
@@ -528,7 +530,8 @@ def test_the_clip_chain_tab_sends_the_cache_only_when_on_and_is_otherwise_byte_i
             demo = build_ui(_BASE, api_key=None)
             demo.api._client = api._client
             return demo.chain_dispatch
-        return _raw_chain_body(factory, *_chain_args_ui(), *defaults, cache)
+        return _raw_chain_body(factory, *_chain_args_ui(), *defaults, cache,
+                               False, False, True)
 
     before = _raw_chain_body(
         make_chain_handler, *_chain_args_ui(),

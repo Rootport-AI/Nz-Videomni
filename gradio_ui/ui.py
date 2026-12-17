@@ -23,6 +23,11 @@ from .adapters import (
     style_lora_names,
 )
 from .api_client import ApiClient
+from .dynamic_prompts import (
+    DYNAMIC_PROMPTS_ENABLED_DEFAULT,
+    DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
+    DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT,
+)
 from .formatting import (
     build_jobs_rows,
     format_job_error,
@@ -1550,6 +1555,37 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 reg(output_embed_mp4_metadata,
                     "output_info_embed_mp4_metadata", "info")
 
+                # ---- Dynamic Prompts (the server expands {a|b} / __name__) ----
+                # The operation panel's Toolbox > Prompts: the switch and its
+                # two options, at the server's defaults (off / off / on), with
+                # the panel's wording. Every family and every send takes them
+                # (dispatch(), chain_dispatch() and the H3 screens through
+                # H3Shared.settings); the keys ride only while the switch is on
+                # (dynamic_prompts.dynamic_prompts_fields), and while it is on
+                # the prompt's dynamic <lora:...> tags stay in the text for the
+                # server (handlers.parse_prompt_loras). Not gated by the base
+                # model, and the choice is not saved.
+                reg(gr.Markdown(f"### {L('dp_section_title')}"),
+                    "dp_section_title", "value")
+                dp_enabled = reg(gr.Checkbox(
+                    value=DYNAMIC_PROMPTS_ENABLED_DEFAULT,
+                    label=L("dp_lbl_enabled"),
+                    info=L("dp_info_enabled"),
+                ), "dp_lbl_enabled")
+                reg(dp_enabled, "dp_info_enabled", "info")
+                dp_link_seed = reg(gr.Checkbox(
+                    value=DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
+                    label=L("dp_lbl_link_seed"),
+                    info=L("dp_info_link_seed"),
+                ), "dp_lbl_link_seed")
+                reg(dp_link_seed, "dp_info_link_seed", "info")
+                dp_write_template = reg(gr.Checkbox(
+                    value=DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT,
+                    label=L("dp_lbl_write_template"),
+                    info=L("dp_info_write_template"),
+                ), "dp_lbl_write_template")
+                reg(dp_write_template, "dp_info_write_template", "info")
+
                 # ---- Server config viewer (raw /config + spill-free table) ----
                 reg(gr.Markdown(f"### {L('h_server')}"), "h_server", "value")
                 with gr.Accordion(L("sum_config"), open=False) as config_accordion:
@@ -1914,6 +1950,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                      ref_enable_v, ref_pictures_v, ref_videos_v, ref_audios_v,
                      accel_keep_reference_latents_v,
                      accel_keep_text_conditioning_v, accel_te_combined_read_v,
+                     dp_enabled_v, dp_link_seed_v, dp_write_template_v,
                      nag_enabled_v, nag_scale_v, nag_tau_v, nag_alpha_v,
                      nag_method_v, vsf_scale_v, attention_backend_v, accel_prefetch_v,
                      accel_keep_resident_v, accel_fused_dequant_v, accel_vae_v,
@@ -1965,7 +2002,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     reference_audios=ref_audios_v,
                     keep_reference_latents=bool(accel_keep_reference_latents_v),
                     keep_text_conditioning=bool(accel_keep_text_conditioning_v),
-                    te_combined_read=bool(accel_te_combined_read_v))
+                    te_combined_read=bool(accel_te_combined_read_v),
+                    dynamic_prompts_enabled=bool(dp_enabled_v),
+                    dynamic_prompts_link_seed=bool(dp_link_seed_v),
+                    dynamic_prompts_write_template=bool(dp_write_template_v))
                 return
 
             rows = batch_rows_v or []
@@ -2024,7 +2064,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             lora_err = prepare_batch_rows(
                 rows, prompt_v, prompt_mode_v, known, lang_v,
                 use_adapter=use_adapter_v, adapter=adapter_v,
-                adapter_strength=adapter_strength_v)
+                adapter_strength=adapter_strength_v,
+                skip_dynamic_variants=bool(dp_enabled_v))
             if lora_err is not None:
                 yield lora_err, "", None
                 return
@@ -2117,6 +2158,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 # Both routes (LTX takes it too).
                 keep_text_conditioning=bool(accel_keep_text_conditioning_v),
                 te_combined_read=bool(accel_te_combined_read_v),
+                # Dynamic Prompts: both routes, frozen like the rest.
+                dynamic_prompts_enabled=bool(dp_enabled_v),
+                dynamic_prompts_link_seed=bool(dp_link_seed_v),
+                dynamic_prompts_write_template=bool(dp_write_template_v),
             )
 
             ok, msg = get_runner().start(snapshot, rows, api)
@@ -2187,6 +2232,9 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     ref_enable, ref_pictures, ref_videos, ref_audios,
                     accel_keep_reference_latents, accel_keep_text_conditioning,
                     accel_te_combined_read,
+                    # Dynamic Prompts (every family; single, A2V and the A2V
+                    # batch): here for the same reason (ahead of the NAG block).
+                    dp_enabled, dp_link_seed, dp_write_template,
                     nag_enabled, nag_scale, nag_tau, nag_alpha,
                     nag_method, vsf_scale, attention_backend, accel_prefetch,
                     accel_keep_resident, accel_fused_dequant, accel_vae,
@@ -2692,9 +2740,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # accel_fused_dequant, accel_vae, accel_keep_resident_embeddings),
         # followed by the Output embed-mp4-metadata checkbox, the
         # chain-only stage-2 window dropdown, the MiniMax H3 Spark-H3 toggle
-        # and its two sliders and, LAST, the Settings row "Text encoder
-        # conditioning cache" (every family takes it; the key rides only when
-        # it is on).
+        # and its two sliders, the Settings row "Text encoder conditioning
+        # cache" (every family takes it; the key rides only when it is on)
+        # and, LAST, the three Dynamic Prompts checkboxes (every family; the
+        # keys ride only while the switch is on).
         # generate_chain keeps
         # ``src_audio`` as its last POSITIONAL parameter (never wired from this
         # tab, and relied on positionally by tests/test_gradio_v2v_a2v.py's
@@ -2706,19 +2755,22 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # ALL of them (and the ``args[:-N]`` slice) by one -- a silent
         # mis-wiring otherwise. tests/test_gradio_ui.py locks the order.
         def chain_dispatch(*args):
-            yield from chain_generate(*args[:-12],
-                                      attention_backend=args[-12],
-                                      block_swap_prefetch=args[-11],
-                                      keep_resident=args[-10],
-                                      fused_gguf_dequant_kernel=args[-9],
-                                      vae_mode=args[-8],
-                                      keep_resident_embeddings=args[-7],
-                                      embed_mp4_metadata=args[-6],
-                                      stage2_window=args[-5],
-                                      spark_h3=bool(args[-4]),
-                                      spark_h3_ratio_percent=args[-3],
-                                      spark_h3_full_steps=args[-2],
-                                      keep_text_conditioning=bool(args[-1]))
+            yield from chain_generate(*args[:-15],
+                                      attention_backend=args[-15],
+                                      block_swap_prefetch=args[-14],
+                                      keep_resident=args[-13],
+                                      fused_gguf_dequant_kernel=args[-12],
+                                      vae_mode=args[-11],
+                                      keep_resident_embeddings=args[-10],
+                                      embed_mp4_metadata=args[-9],
+                                      stage2_window=args[-8],
+                                      spark_h3=bool(args[-7]),
+                                      spark_h3_ratio_percent=args[-6],
+                                      spark_h3_full_steps=args[-5],
+                                      keep_text_conditioning=bool(args[-4]),
+                                      dynamic_prompts_enabled=bool(args[-3]),
+                                      dynamic_prompts_link_seed=bool(args[-2]),
+                                      dynamic_prompts_write_template=bool(args[-1]))
 
         chain_generate_btn.click(
             on_generate_btn_start, inputs=lang_state, outputs=chain_generate_btn,
@@ -2739,9 +2791,9 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             # keep-resident-embeddings checkbox, then the Output
             # embed-mp4-metadata checkbox, then the stage-2 window
             # dropdown, then the Spark-H3 toggle and its two sliders, then the
-            # "Text encoder conditioning cache" checkbox, are APPENDED last
-            # (in that order) and reach the handler as keywords via
-            # chain_dispatch above.
+            # "Text encoder conditioning cache" checkbox, then the three
+            # Dynamic Prompts checkboxes, are APPENDED last (in that order)
+            # and reach the handler as keywords via chain_dispatch above.
             inputs=[prompt, negative, chain_width, chain_height,
                     chain_crop_enabled, chain_crop_w, chain_crop_h, chain_fps, chain_seed,
                     chain_overlap, chain_overlap_strength,
@@ -2755,7 +2807,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     chain_stage2_window,
                     accel_spark_h3, accel_spark_h3_ratio,
                     accel_spark_h3_full_steps,
-                    accel_keep_text_conditioning],
+                    accel_keep_text_conditioning,
+                    dp_enabled, dp_link_seed, dp_write_template],
             outputs=[chain_progress, chain_job, chain_video],
         ).then(
             make_generate_btn_restore("btn_concat"),
@@ -2807,7 +2860,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                       output_embed_mp4_metadata, accel_vram16, accel_pi_h3,
                       accel_spark_h3, accel_spark_h3_ratio, accel_spark_h3_full_steps,
                       accel_keep_reference_latents, accel_keep_text_conditioning,
-                      accel_te_combined_read),
+                      accel_te_combined_read,
+                      dp_enabled, dp_link_seed, dp_write_template),
             on_generate_btn_start=on_generate_btn_start,
             make_generate_btn_restore=make_generate_btn_restore,
         )

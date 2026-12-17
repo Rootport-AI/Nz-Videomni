@@ -664,7 +664,7 @@ def make_h3_batch_chain_start(api, *, runner: H3BatchChainRunner | None = None,
         base_plan = plan_h3_chain(form)
         if form.get("long_audio") or any(clip["audio"] for clip in base_plan["clips"]):
             return [L("h3b_msg_audio", lang)], None, lang
-        send_prompt, loras, lora_err = strip_prompt_loras(api, prompt, lang)
+        send_prompt, loras, lora_err = strip_prompt_loras(api, prompt, lang, form["settings"])
         if lora_err is not None:
             return [lora_err], None, lang
 

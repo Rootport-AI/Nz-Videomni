@@ -97,3 +97,37 @@ def test_backend_status_structured_content_not_wrapped_and_reachable_false():
     assert content["reachable"] is False
     assert "base_url" in content
     assert "error" in content
+
+
+def test_plan_a2v_batch_without_a_backend_answers_through_the_protocol(tmp_path):
+    """plan_a2v_batch now reads GET /models; with nothing listening it still
+    answers (not an error), in the LTX shape with a note, as raw structuredContent."""
+    import struct
+    import wave
+
+    from mcp_server.client import BackendClient
+    from mcp_server.settings import Settings
+
+    with wave.open(str(tmp_path / "a.wav"), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(struct.pack("<%dh" % 32000, *([0] * 32000)))
+    set_client(BackendClient(Settings(base_url="http://127.0.0.1:1", api_key=None, output_dir=tmp_path)))
+
+    async def _run():
+        server = build_server()
+        async with mcp_memory.create_connected_server_and_client_session(server) as session:
+            return await session.call_tool("plan_a2v_batch", {"wav_dir": str(tmp_path)})
+
+    try:
+        result = anyio.run(_run)
+    finally:
+        set_client(None)
+
+    assert result.isError is False
+    content = result.structuredContent
+    assert content is not None and "result" not in content
+    assert content["target"] == "submit_chain"
+    assert content["counts"] == {"total": 1, "plannable": 1, "skipped": 0}
+    assert "GET /models" in content["note"]

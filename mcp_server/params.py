@@ -3,11 +3,12 @@
 サーバー側（``api/models.py``）が既に全ての範囲・整合性チェックを持っている
 （422がそちらの正本）ので、ここには意図的にバリデータを置かない。フィールド
 名・既定値だけを ``api/models.py`` の対応するモデル（``ConditioningImage`` /
-``LoraSpec`` / ``ChainClip`` / ``ReferenceInput``）に合わせる。ここでの型はあくまで
-「MCPクライアントに見せる引数の形」であり、``submit_generate`` / ``submit_chain``
-が実際のPOSTボディを組み立てる際に送信用の辞書へ変換される
-（``ConditioningImageArg`` / ``LoraArg`` は ``model_dump()``、``ReferenceArg`` は
-``model_dump(exclude_none=True)``、``ChainClipArg`` は
+``LoraSpec`` / ``ChainClip`` / ``ReferenceInput`` / ``ChainClipSourceAudioSpec``）に
+合わせる（``ChainClipSourceAudioArg`` の 2 つの数だけは既定 ``None``＝送らない）。
+ここでの型はあくまで「MCPクライアントに見せる引数の形」であり、``submit_generate``
+/ ``submit_chain`` が実際のPOSTボディを組み立てる際に送信用の辞書へ変換される
+（``ConditioningImageArg`` / ``LoraArg`` は ``model_dump()``、``ReferenceArg`` と
+``ChainClipSourceAudioArg`` は ``model_dump(exclude_none=True)``、``ChainClipArg`` は
 ``tools/generate.py`` の ``_serialize_chain_clip``）。
 """
 
@@ -77,6 +78,23 @@ class ReferenceArg(BaseModel):
     max_sec: float | None = None
 
 
+class ChainClipSourceAudioArg(BaseModel):
+    """1クリップ自身の A2V の音声（``ChainClipArg.source_audio``。**MiniMax H3 専用**）。
+
+    ``audio_id`` は ``upload_audio`` の ID。``strength``（0〜1）はそのクリップの
+    音声をどれだけ固定するか、``offset_frames``（0 以上）はその音声のどこから
+    使うか（フレーム数。そのクリップの先頭が音声のこの位置に重なる）。2 つとも
+    省略（``None``）すると本文に載せず、サーバーの既定（0.5・0）になる。連結は
+    音声を必ず作り直すので、1.0 でも元の波形はそのまま付かない。``source_video_id``・
+    ``retake_video_id`` とは併用できず（422）、LTX では 422 FEATURE_UNSUPPORTED。範囲と
+    長さの検査はサーバーが行う（ここにはバリデータを置かない）。
+    """
+
+    audio_id: str
+    strength: float | None = None
+    offset_frames: int | None = None
+
+
 class ChainClipArg(BaseModel):
     """チェーンの1クリップ分の指定（``submit_chain`` の ``clips`` の1要素）。
 
@@ -91,9 +109,12 @@ class ChainClipArg(BaseModel):
     ``slot`` の範囲の検査もクリップごとです。全クリップで同じ素材を使うときは、
     各クリップの ``references`` に同じ ``id`` を書いてください（アップロードは
     1 回でよく、専用の切り替えはありません）。
+    ``source_audio``（そのクリップ自身の A2V。H3 専用）は、``submit_chain`` の
+    ``source_audio_id`` を配るときも、こちらが優先されます。
     """
 
     prompt: str | None = None
     num_frames: int = 49
     conditioning_images: list[ConditioningImageArg] | None = None
     references: list[ReferenceArg] | None = None
+    source_audio: ChainClipSourceAudioArg | None = None

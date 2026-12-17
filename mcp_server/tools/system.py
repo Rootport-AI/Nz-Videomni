@@ -140,9 +140,18 @@ async def list_models() -> dict[str, Any]:
             submit_generate / submit_chain の ``pi_h3`` の選択ごとに、それで動く
             ``{num_inference_steps, shift_video, shift_audio}``。選択は 4 つで、
             4steps と v15_4steps は 4・12・3、2steps と v15_2steps は 2・12・3。
-            LTX には鍵が無い）、``chain``（MiniMax H3 だけ。
+            LTX には鍵が無い）、``source_audio``（MiniMax H3 だけ。単発の A2V の
+            強さ ``{strength: {min, max, step, default}}``〔submit_generate の
+            ``source_audio_strength``〕。plan_a2v_batch はこの鍵の有無で送り先を
+            決める）、``chain``（MiniMax H3 だけ。
             連結生成の決まり。``overlap_frames`` は引き継ぐフレーム数〔22 固定〕、
-            ``latent_anchor`` は submit_chain の Latent anchor〔``latent_anchor_*``〕の
+            ``source_audio`` はクリップごとの A2V の強さ〔submit_chain の
+            ``source_audio_strength`` と ``clips[i].source_audio.strength``。この鍵が
+            あると submit_chain は最上位の ``source_audio_id`` を、自分の音声を持たない
+            クリップへ配る〕、
+            ``latent_anchor`` は submit_chain の Latent anchor〔``latent_anchor_*``。
+            この鍵があり、``pi_h3`` が off でクリップが 2 つ以上なら、``latent_anchor``
+            の省略時にオンで送る〕の
             範囲と既定値で、``strength`` / ``cap_contrast_pct`` / ``cap_color_pct`` の
             ``{min, max, step, default}``、``ramp_end_frame`` の
             ``{min, default, max_margin}``〔上限は F − ``max_margin``、F は 2 本目以降で
@@ -155,7 +164,9 @@ async def list_models() -> dict[str, Any]:
             ``unsupported_features`` に載っている機能を submit_generate /
             submit_chain / submit_alpha_gen で使うと、その系統では 422
             FEATURE_UNSUPPORTED になるか無視されます（``alpha_gen`` は
-            submit_alpha_gen の機能です）。
+            submit_alpha_gen の機能です）。MiniMax H3 の ``a2v`` は API の連結の
+            最上位の ``source_audio`` のことで、submit_chain の ``source_audio_id`` は
+            このツール群がクリップへ配るので H3 でも使えます。
     """
     client = get_client()
     return await client.get_json("/models")

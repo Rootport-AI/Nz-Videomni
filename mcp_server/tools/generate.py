@@ -44,10 +44,28 @@ VERIFICATION_LOG §52。公開はオーナー裁定で、``Docs/PRUNAVAED_WORKOR
 の形だけを組み、有効なベースモデルの ``constraints.inpaint`` が無ければ（LTX）
 送る前に断る。
 
-``vram16_mode``（MiniMax H3 の VRAM 16GB mode）は ``submit_generate`` に限り
-任意引数で公開する（既定 ``None`` は送らない＝ベースモデルの既定値。H3 では on。
-LTX では ``True`` が 422。``submit_chain`` には出さない（H3 の連結生成では
-送らないので既定の on で動く）。``Docs/MCP_SERVER_DESIGN.md`` §2 の D28）。
+``vram16_mode``（MiniMax H3 の VRAM 16GB mode）は ``submit_generate`` と
+``submit_chain`` の任意引数で公開する（既定 ``None`` は送らない＝ベースモデルの
+既定値。H3 では on。LTX では ``True`` が 422。``Docs/MCP_SERVER_DESIGN.md`` §2 の
+D28。``submit_chain`` では引数の並びの後ろのほう）。
+
+Dynamic Prompts（``dynamic_prompts_enabled``・``dynamic_prompts_link_seed``・
+``dynamic_prompts_write_template``）は両ツールの引数の後ろのほうに置き、送る鍵は
+操作パネルの ``webui/src/shell/dynamicPromptsSettings.ts`` の
+``dynamicPromptsRequestFields`` と同じにする（無効なら何も送らない。有効なら
+``dynamic_prompts_enabled`` と、サーバーの既定と違う残りの 2 つ）。
+
+``submit_chain`` は、``GET /models`` の有効なベースモデルの ``constraints`` を読む
+ことがある（``active_base_model_constraints``。読むのは ``latent_anchor`` を省略して
+使える条件の手元の半分〔pi-H3 が off・クリップ 2 つ以上〕を満たすときと、最上位の
+``source_audio_id`` があるときだけで、1 回）。読めないとき（例外の種類を問わない）は
+「鍵なし」として扱い、LTX の連結がこの読み取りのせいで失敗することはない。
+``constraints.chain.source_audio`` があれば（MiniMax H3）、最上位の
+``source_audio_id`` を最上位では送らず、自分の音声（``clips[i].source_audio``）を
+持たないクリップへ、同じ ID と各クリップの開始位置（``h3_client_math`` の
+``clip_start_frames``。重なりは ``constraints.chain.overlap_frames``）で配る。
+``source_video_context_frames`` は指定したときだけ送る（省略は系統の既定。LTX 73・
+H3 22）。
 
 ``pi_h3``（MiniMax H3 の高速化 pi-H3。``"off"`` / ``"4steps"`` / ``"2steps"`` /
 ``"v15_4steps"`` / ``"v15_2steps"``。``"4steps"``・``"2steps"`` は v1.0、``v15_*`` は v1.5）は
@@ -75,25 +93,26 @@ LTX 2.3・LTX 2.5 で使える。
 ``spark_h3_used`` が ``"on->off"`` になる（``Docs/MCP_SERVER_DESIGN.md`` §2 の D44）。
 
 ``te_combined_read``（MiniMax H3 のテキストエンコーダーのまとめ読み。真偽値）は
-``spark_h3_full_steps`` の後ろに置き、``True`` のときだけ送る（``submit_generate`` では
-引数の並びのいちばん後ろ）。LTX では ``True`` が 422。
+``spark_h3_full_steps`` の後ろに置き、``True`` のときだけ送る。LTX では ``True`` が 422。
 
-``latent_anchor``（MiniMax H3 の連結の色調補正 Latent anchor。真偽値）と、その 6 つの値
+``latent_anchor``（MiniMax H3 の連結の色調補正 Latent anchor。``True`` / ``False`` /
+``None``）と、その 6 つの値
 ``latent_anchor_strength``（0〜1、既定 1.0）・``latent_anchor_ramp_end_frame``・
 ``latent_anchor_start_frame``・``latent_anchor_end_frame``（3 つとも 1 始まりのフレーム番号。
 既定 ``None`` は送らない＝クリップの長さで決まるサーバーの既定）・
 ``latent_anchor_cap_contrast_pct``（0〜100、既定 20）・``latent_anchor_cap_color_pct``
 （0〜200、既定 100）は ``submit_chain`` だけにあり（単発には連結が無い）、
-``te_combined_read`` の後ろ（引数の並びのいちばん後ろ）に置く。``latent_anchor`` が
-``True`` のときだけ入れ子の ``latent_anchor`` を送り（強さと 2 つの上限は必ず、3 つの
-フレーム番号は ``None`` でないときだけ）、``False`` ならどの鍵も送らない（D44 と同じ規則）。
-範囲・使えない条件（pi-H3・クリップが 1 つ・撮り直しは 422 VALIDATION_ERROR）・
-LTX の 422 FEATURE_UNSUPPORTED は送る前に検査せず、サーバーに任せる（D15・D22）。
-V2V（``source_video_id``）でも使え、そのときクリップ 1 の先頭 22 フレーム（入力動画の
-末尾）は基準に使わない（D48）。
-オンにすると出力が変わり、細部が少し甘くなることや、内容（場面転換など）が変わることが
-ある。MCP の既定は ``False`` でサーバーの既定と同じ、操作パネルの既定（オン）とは違う
-（``Docs/MCP_SERVER_DESIGN.md`` §2 の D46）。
+``te_combined_read`` の後ろに置く。送るときは入れ子の ``latent_anchor``（強さと 2 つの
+上限は必ず、3 つのフレーム番号は ``None`` でないときだけ）。``True`` なら必ず送り、
+``False`` ならどの鍵も送らない（D44 と同じ規則）。既定の ``None`` は操作パネルと同じく、
+配信に ``constraints.chain.latent_anchor`` があり、``pi_h3`` が ``"off"`` で、クリップが
+2 つ以上のときだけ送る（``webui/src/modes/chained/latentAnchor.ts``）。``/models`` を
+確かめられずに送らなかったときは、戻り値の ``note`` にそう書く。
+``True`` のときの範囲・使えない条件（pi-H3・クリップが 1 つ・撮り直しは 422
+VALIDATION_ERROR）・LTX の 422 FEATURE_UNSUPPORTED は送る前に検査せず、サーバーに
+任せる（D15・D22）。V2V（``source_video_id``）でも使え、そのときクリップ 1 の先頭
+22 フレーム（入力動画の末尾）は基準に使わない（D48）。オンにすると出力が変わり、
+細部が少し甘くなることや、内容（場面転換など）が変わることがある。
 
 ``submit_generate`` と ``submit_chain`` は ``embed_mp4_metadata``（既定は
 ``EMBED_MP4_METADATA_DEFAULT``。既定と
@@ -118,8 +137,12 @@ from typing import Any, Literal
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 
+import h3_client_math
 from api.models import (
     BLOCK_SWAP_PREFETCH_DEFAULT,
+    DYNAMIC_PROMPTS_ENABLED_DEFAULT,
+    DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
+    DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT,
     EMBED_MP4_METADATA_DEFAULT,
     FUSED_GGUF_DEQUANT_KERNEL_DEFAULT,
     KEEP_RESIDENT_DEFAULT,
@@ -168,46 +191,70 @@ def _outpaint_stage2_from_stage1(r: int) -> int:
     return max(1, round(r * 2 / 5))
 
 
+async def active_base_model_constraints(client: Any) -> dict[str, Any] | None:
+    """有効なベースモデルの ``constraints``（``GET /models``）。読めなければ ``None``。
+
+    ``base_models[]`` のうち ``active`` のものの ``constraints`` を返す。系統名を
+    直書きせず、操作パネルと同じく鍵の有無で分けるための読み取り口で、
+    ``submit_generate``（D35）・``submit_chain``・``plan_a2v_batch``（``tools/batch.py``）
+    が使う。
+
+    読めない（エラー応答・接続不能・ほかの例外・``base_models`` が無い・有効な
+    ベースモデルが無い・``constraints`` が辞書でない）ときは ``None`` を返し、理由を
+    ログに1行残す。呼び出し側は ``None`` を「鍵なし」として扱う（この読み取りのせいで
+    ツールが失敗しないよう、例外の種類を問わない）。
+    """
+    try:
+        listing = await client.get_json("/models")
+    except Exception as exc:  # noqa: BLE001 -- unreadable means "no key", never a failed tool
+        logger.warning("GET /models を読めないため、constraints の鍵なしとして扱う: %s", exc)
+        return None
+    base_models = listing.get("base_models") if isinstance(listing, dict) else None
+    if not isinstance(base_models, list):
+        logger.warning("GET /models に base_models が無いため、constraints の鍵なしとして扱う")
+        return None
+    for base_model in base_models:
+        if isinstance(base_model, dict) and base_model.get("active") is True:
+            constraints = base_model.get("constraints")
+            if isinstance(constraints, dict):
+                return constraints
+            logger.warning("GET /models の有効なベースモデルに constraints が無いため、鍵なしとして扱う")
+            return None
+    logger.warning("GET /models に有効なベースモデルが無いため、constraints の鍵なしとして扱う")
+    return None
+
+
 async def _active_base_model_constraints_has(client: Any, key: str) -> bool:
     """有効なベースモデルが ``constraints.<key>`` を配信しているか（D35）。
 
-    ``GET /models`` の ``base_models[]`` のうち ``active`` のものを見る。
     ``key="outpaint"`` なら、鍵があれば MiniMax H3 の Outpainting の形
     （``outpaint.source_video_id``）、無ければ LTX の形（``reference_video_id``
     ＋in-outpainting LoRA。D20）で送る。``key="inpaint"`` なら、鍵があれば
     MiniMax H3 の Inpainting の形（``inpaint.source_video_id``）で送り、無ければ
-    送る前に断る（LTX の Inpainting は MCP では未対応）。系統名を直書きせず、
-    操作パネルと同じく鍵の有無で分ける。
+    送る前に断る（LTX の Inpainting は MCP では未対応）。
 
-    ``/models`` を読めない（エラー応答・接続不能・想定外の形）ときは「鍵なし」
-    に倒し、理由をログに1行残す。outpaint ならそのまま LTX の形で送り、H3 なら
-    サーバーが 422 で断るので、黙って別の結果になることはない。
+    ``/models`` を読めない（:func:`active_base_model_constraints` が ``None``）ときは
+    「鍵なし」に倒す。outpaint ならそのまま LTX の形で送り、H3 ならサーバーが 422 で
+    断るので、黙って別の結果になることはない。
     """
-    try:
-        listing = await client.get_json("/models")
-    except ToolError as exc:
-        logger.warning(
-            "submit_generate: GET /models を読めないため constraints.%s なしとして扱う: %s",
-            key,
-            exc,
-        )
-        return False
-    base_models = listing.get("base_models") if isinstance(listing, dict) else None
-    if not isinstance(base_models, list):
-        logger.warning(
-            "submit_generate: GET /models に base_models が無いため constraints.%s なしとして扱う",
-            key,
-        )
-        return False
-    for base_model in base_models:
-        if isinstance(base_model, dict) and base_model.get("active") is True:
-            constraints = base_model.get("constraints")
-            return isinstance(constraints, dict) and constraints.get(key) is not None
-    logger.warning(
-        "submit_generate: GET /models に有効なベースモデルが無いため constraints.%s なしとして扱う",
-        key,
-    )
-    return False
+    constraints = await active_base_model_constraints(client)
+    return constraints is not None and constraints.get(key) is not None
+
+
+def _dynamic_prompts_fields(enabled: bool, link_seed: bool, write_template: bool) -> dict[str, Any]:
+    """Dynamic Prompts の鍵（操作パネルの ``dynamicPromptsRequestFields`` と同じ）。
+
+    無効なら空（本文はこの 3 引数が無かったときとバイト単位で同じ）。有効なら
+    ``dynamic_prompts_enabled: true`` と、サーバーの既定と違う残りの 2 つだけ。
+    """
+    if not enabled:
+        return {}
+    fields: dict[str, Any] = {"dynamic_prompts_enabled": True}
+    if link_seed != DYNAMIC_PROMPTS_LINK_SEED_DEFAULT:
+        fields["dynamic_prompts_link_seed"] = link_seed
+    if write_template != DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT:
+        fields["dynamic_prompts_write_template"] = write_template
+    return fields
 
 
 def _snap_frame_rate(value: float) -> float:
@@ -302,6 +349,9 @@ async def submit_generate(
     spark_h3_topk_ratio: float = 0.2,
     spark_h3_full_steps: int = 2,
     te_combined_read: bool = False,
+    dynamic_prompts_enabled: bool = DYNAMIC_PROMPTS_ENABLED_DEFAULT,
+    dynamic_prompts_link_seed: bool = DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
+    dynamic_prompts_write_template: bool = DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT,
 ) -> dict[str, Any]:
     """1本の動画生成ジョブを登録します（POST /generate、単発のT2V/I2V）。
 
@@ -806,6 +856,19 @@ async def submit_generate(
             実験的な機能で、実機で確かめてあるのは RTX 4070 Ti SUPER だけです。
             **MiniMax H3 専用で、LTX 2.3 / LTX 2.5 で ``True`` を指定すると 422
             FEATURE_UNSUPPORTED になります。**
+        dynamic_prompts_enabled: Dynamic Prompts（プロンプトの ``{a|b}`` の選択や
+            ``__name__`` のワイルドカードを、サーバーが生成のたびに展開します。全ベース
+            モデル共通）。既定の ``False`` なら、3 つの ``dynamic_prompts_*`` のキーは
+            どれも送られません。``True`` のときは、展開後のプロンプトに書かれた
+            ``<lora:名前:強さ>`` も ``loras`` に加わります。循環した参照は 422
+            DYNAMIC_PROMPT_CYCLE、展開して空になると 422 DYNAMIC_PROMPT_EMPTY です。
+            展開後のプロンプトはメタデータの ``request.prompt`` に残ります。
+        dynamic_prompts_link_seed: ``True`` にすると、展開の乱数を生成の ``seed`` に
+            連動させます（既定 ``False``＝毎回別の展開）。``dynamic_prompts_enabled``
+            が ``True`` で、この値が ``True`` のときだけ送ります。
+        dynamic_prompts_write_template: 展開前のプロンプトをメタデータの
+            ``dynamic_prompts`` に残すか（既定 ``True``）。``dynamic_prompts_enabled``
+            が ``True`` で、この値が ``False`` のときだけ送ります。
 
     Returns:
         job_id, status, created_at, next（次に呼ぶべきツールの案内文）。
@@ -959,6 +1022,13 @@ async def submit_generate(
     # is False).
     if te_combined_read:
         payload["te_combined_read"] = True
+    # Dynamic Prompts (all base models): the operation panel's
+    # dynamicPromptsRequestFields -- nothing at all while disabled.
+    payload.update(
+        _dynamic_prompts_fields(
+            dynamic_prompts_enabled, dynamic_prompts_link_seed, dynamic_prompts_write_template
+        )
+    )
 
     if conditioning_images:
         payload["conditioning_images"] = [ci.model_dump() for ci in conditioning_images]
@@ -1091,7 +1161,8 @@ def _serialize_chain_clip(clip: ChainClipArg) -> dict[str, Any]:
     ``conditioning_images`` が None/空（=クリップ0以外、または画像なし）の
     場合はキーごと省略する（「Noneまたは空は送らない」の送信規約）。
     ``references`` も同じ規約で、あれば ``exclude_none=True`` で送る（画像の
-    参照に ``max_sec: null`` を載せないため）。"""
+    参照に ``max_sec: null`` を載せないため）。``source_audio`` も、あれば
+    ``exclude_none=True`` で送る（省略した強さと開始位置はサーバーの既定）。"""
     d: dict[str, Any] = {"num_frames": clip.num_frames}
     if clip.prompt is not None:
         d["prompt"] = clip.prompt
@@ -1099,7 +1170,28 @@ def _serialize_chain_clip(clip: ChainClipArg) -> dict[str, Any]:
         d["conditioning_images"] = [ci.model_dump() for ci in clip.conditioning_images]
     if clip.references:
         d["references"] = [r.model_dump(exclude_none=True) for r in clip.references]
+    if clip.source_audio is not None:
+        d["source_audio"] = clip.source_audio.model_dump(exclude_none=True)
     return d
+
+
+def _served_chain(constraints: dict[str, Any] | None) -> dict[str, Any] | None:
+    """``constraints.chain`` as ``submit_chain`` reads it: ``{}`` when the active
+    base model has no such key (LTX), ``None`` when ``GET /models`` could not be
+    read. A served ``chain`` always carries its integer ``overlap_frames``
+    (``services/engines/ltx/request_rules.py``)."""
+    if constraints is None:
+        return None
+    return constraints.get("chain") or {}
+
+
+#: ``submit_chain``'s ``note`` when ``latent_anchor`` was omitted and the anchor was
+#: not sent because ``GET /models`` could not be read.
+_LATENT_ANCHOR_UNCHECKED_NOTE = (
+    "このジョブは Latent anchor なしで登録しました（latent_anchor の省略時に使う "
+    "GET /models から、有効なベースモデルの constraints.chain.latent_anchor を"
+    "確かめられませんでした。使うときは latent_anchor=True を指定してください）"
+)
 
 
 async def submit_chain(
@@ -1119,7 +1211,7 @@ async def submit_chain(
     overlap_frames: int = 3,
     overlap_strength: float = 0.5,
     source_video_id: str | None = None,
-    source_video_context_frames: int = 73,
+    source_video_context_frames: int | None = None,
     source_audio_id: str | None = None,
     loras: list[LoraArg] | None = None,
     reference_video_id: str | None = None,
@@ -1161,13 +1253,18 @@ async def submit_chain(
     spark_h3_topk_ratio: float = 0.2,
     spark_h3_full_steps: int = 2,
     te_combined_read: bool = False,
-    latent_anchor: bool = False,
+    latent_anchor: bool | None = None,
     latent_anchor_strength: float = 1.0,
     latent_anchor_ramp_end_frame: int | None = None,
     latent_anchor_start_frame: int | None = None,
     latent_anchor_end_frame: int | None = None,
     latent_anchor_cap_contrast_pct: int = 20,
     latent_anchor_cap_color_pct: int = 100,
+    vram16_mode: bool | None = None,
+    dynamic_prompts_enabled: bool = DYNAMIC_PROMPTS_ENABLED_DEFAULT,
+    dynamic_prompts_link_seed: bool = DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
+    dynamic_prompts_write_template: bool = DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT,
+    source_audio_strength: float | None = None,
 ) -> dict[str, Any]:
     """クリップチェーン生成ジョブを登録します（POST /generate/chain）。
 
@@ -1192,7 +1289,7 @@ async def submit_chain(
     で LTX 2.3 に切り替えてください。MiniMax H3 専用の ``pi_h3`` も、
     ``"off"`` 以外にすると LTX 2.3 / LTX 2.5 の両方で 422 FEATURE_UNSUPPORTED です
     （``sol_vae=True``・``spark_h3=True``・``keep_reference_latents=True``・``te_combined_read=True``・
-    ``latent_anchor=True`` も同じです）。
+    ``latent_anchor=True``・``vram16_mode=True`` も同じです）。
     **``keep_resident`` は LTX 2.5 の連結生成でも使えます**（既定off。2.5 が
     常駐させるのはテキストエンコーダの重み1つだけです）。
     ``keep_resident_embeddings``（埋め込み処理器のジョブ間常駐）は
@@ -1219,17 +1316,15 @@ async def submit_chain(
     したときは、選択の値（4steps と v15_4steps は 4・12・3、2steps と v15_2steps は
     2・12・3）で動きます。
     LTX ではステップ数は distilled の 8 に固定で、8 以外を送ると 422、shift は
-    LTX には無い概念で、送っても無視されます。**VRAM 16GB mode はこのツールに
-    引数が無く、H3 の既定の on で動きます。** ``overlap_frames`` / ``overlap_strength`` /
-    ``stage2_window`` / ``chunked_upsample`` は H3 では無視されます。
+    LTX には無い概念で、送っても無視されます。``overlap_frames`` /
+    ``overlap_strength`` / ``stage2_window`` / ``chunked_upsample`` は H3 では無視されます。
     ``clips[0].conditioning_images``（冒頭画像）は H3 でも使えます（``strength``
     は指定しない。指定すると 422 FEATURE_UNSUPPORTED の ``keyframe_strength``）。
-    ``source_video_id``（V2V）は H3 では引き継ぐフレーム数が 22 固定なので、
-    ``source_video_context_frames=22`` を指定してください（既定の 73 のままでは
-    422 VALIDATION_ERROR。入力動画があればクリップ 0 は 39 以上で、1 本でも可）。
+    ``source_video_id``（V2V）も使えます（引き継ぐのは 22 固定で ``source_video_context_frames``
+    は省略。22 以外は 422。入力動画があればクリップ 0 は 39 以上で、1 本でも可）。
     ``nag_enabled`` は H3 の連結でも ``neg_method="vsf"`` なら使えます（既定の
-    ``"nag"`` は 422 FEATURE_UNSUPPORTED）。``source_audio_id``・``end_source_*``・
-    ``reference_video_id`` などは H3 では 422 FEATURE_UNSUPPORTED です。
+    ``"nag"`` は 422 FEATURE_UNSUPPORTED）。``end_source_*``・``reference_video_id``
+    などは H3 では 422 FEATURE_UNSUPPORTED です（A2V は下の「V2V / A2V」の節）。
     **参照素材（Ref2VA）は ``clips[i].references`` にクリップごとに書きます**
     （形と使い方は ``submit_generate`` の「参照素材からの生成」の節。H3 専用で、
     LTX ではいずれかのクリップに書くと 422 FEATURE_UNSUPPORTED）。各クリップの
@@ -1251,10 +1346,9 @@ async def submit_chain(
         ``retake_video_id`` / ``end_source_video_id`` / ``end_source_image_id``
         のどれも指定しない通常のチェーンは、``clips`` が2件以上必要です
         （1クリップなら submit_generate と同じなので）。
-      * A2V（``source_audio_id`` 指定）は ``clips`` が **1〜24件** に対応
-        します（長尺A2V）。アップロードした音声1本がチェーン全体の時間軸を
-        受け持ち、サーバー側が各クリップのstage-1区間へ自分の窓を割り当てます
-        （クリップごとに音声を分けてアップロードする方式ではありません）。
+      * A2V（``source_audio_id`` 指定）は、LTX は ``clips`` が **1〜24件**、MiniMax H3 は
+        **2〜24件**（H3 の 1 クリップの A2V は ``submit_generate`` の ``source_audio_id``）。
+        アップロードした音声1本がチェーン全体の時間軸を受け持ちます（長尺A2V）。
       * V2V継続（``source_video_id`` 指定）は1クリップ以上（アップロード動画
         の末尾がクリップ0の先頭として凍結されるため、1クリップでも成立します）。
       * ``reference_video_id``（制御系IC-LoRA）を使うチェーンは、**1〜24
@@ -1271,12 +1365,25 @@ async def submit_chain(
       * ``source_video_id`` と ``source_audio_id`` は同時に指定できません
         （このツールがPOST前にエラーにします）。
       * ``source_video_id`` を使う場合、アップロード動画の末尾
-        ``source_video_context_frames`` フレーム（LTX は 8n+1。既定73）がクリップ0の
-        先頭として凍結されます。クリップ0には ``conditioning_images`` を
-        同時指定できません（先頭が既に元動画で埋まっているため）。
+        ``source_video_context_frames`` フレーム（省略で系統の既定。LTX は 8n+1 で
+        73、H3 は 22 固定）がクリップ0の先頭として凍結されます。クリップ0には
+        ``conditioning_images`` を同時指定できません（先頭が既に元動画で埋まっているため）。
       * ``source_audio_id`` を使う場合、アップロード音声に映像が同期するよう
         生成されます。クリップ0の ``conditioning_images``（開始フレーム画像）
-        とは併用できます。
+        とは併用でき、撮り直し（``retake_video_id``）とは併用できません（422）。
+      * **MiniMax H3**（``list_models`` の ``constraints.chain.source_audio`` がある
+        ベースモデル）では、``source_audio_id`` を最上位では送らず、自分の ``source_audio``
+        を持たないクリップへ同じ ID と開始位置 ``offset_frames`` で配ります（S_0=0、
+        S_i=S_(i−1)+F_(i−1)−重なり。F は ``num_frames``、重なりは
+        ``constraints.chain.overlap_frames``＝22。強さは ``source_audio_strength``）。
+        音声は連結全体（ΣF−重なり×(クリップ数−1) フレーム、24fps）以上の長さが要り、
+        足りないと 422 SOURCE_AUDIO_TOO_SHORT（``clips[i].source_audio:`` で始まる文）。
+        クリップの長さは呼び出し側が音声に合わせてください。
+      * ``clips[i].source_audio``（``{audio_id, strength, offset_frames}``。H3 専用、LTX は
+        422 FEATURE_UNSUPPORTED）はそのクリップだけの音声で、配る音声より優先されます。
+        ``strength``（0〜1、省略で 0.5）は連結では 1.0 でも元の波形は付かず、
+        ``offset_frames`` はその音声のどこから使うか（省略で 0）。``source_video_id``・
+        ``retake_video_id`` とは併用できません（422）。
       * ``conditioning_images`` はどのモードでもクリップ0のみ有効です
         （クリップ1以降は前クリップの潜在表現を引き継ぐ後続セグメントのため）。
       * ``end_source_video_id`` / ``end_source_image_id``（素材（末尾））は
@@ -1394,34 +1501,27 @@ async def submit_chain(
         ``clips[0].conditioning_images`` とは**すべて排他**です（いずれも1本の
         クリップの端を取り合うため）。
 
-    Latent anchor（MiniMax H3 の連結の色調補正）:
-      * 連結するクリップが増えると、色調（コントラスト・彩度）が濃くなっていく
-        ことがあります。``latent_anchor=True`` にすると、2 本目以降のクリップで
-        新しく作った部分を、クリップ 1 の色調（基準区間の平均と標準偏差）へ
-        寄せて補正します。補正した結果は出力にも、次のクリップへの引き継ぎにも
-        使われます。継ぎ目では強さ 0 から始め、``latent_anchor_ramp_end_frame``
-        で最大になります。
-      * **オンにすると出力が変わります。** 細部が少し甘くなることや、内容
-        （場面転換など）が変わることがあります。
-      * **MCP の既定は ``False``（オフ）です。** サーバー（API）の既定と同じで、
-        操作パネルの既定（オン）とは違います。
-      * **MiniMax H3 専用で、LTX 2.3 / LTX 2.5 で ``True`` を指定すると 422
-        FEATURE_UNSUPPORTED になります。** pi-H3（``pi_h3`` が ``"off"`` 以外）・
-        撮り直し（``retake_video_id``）・クリップが 1 つのときは使えず、
-        422 VALIDATION_ERROR です。値の範囲もサーバーが検査します（このツールは
-        送る前に検査しません）。範囲と既定値は ``list_models`` の
-        ``constraints.chain.latent_anchor`` が正本です。
-      * V2V（``source_video_id``）でも使えます。そのときクリップ 1 の先頭
-        22 フレームは入力動画の末尾そのものなので、基準区間に含めても基準には
-        使いません（基準になるのは 23 フレーム目以降です）。
-      * ``True`` のときだけ、入れ子の ``latent_anchor`` を送ります（強さと 2 つの
-        上限は必ず、3 つのフレーム番号は指定したときだけ）。``False`` のときは、
-        ほかの ``latent_anchor_*`` を変えても何も送りません。
-      * 使った値（省略した値はサーバーが決めた値）はメタデータの
-        ``request.latent_anchor`` に、補正の記録は ``h3.latent_anchor``（全体）と
-        ``h3.clips[i].latent_anchor``（2 本目以降のクリップごと。上限が効いた
-        チャンネル数を含みます）に残ります。強さ 0、または上限が両方 0 のときは
-        何も変わらず、``h3.latent_anchor.applied`` が ``false`` になります。
+    Latent anchor（MiniMax H3 の連結の色調補正。``latent_anchor*`` の引数の正本）:
+      * Latent anchor は、連結するクリップが増えると濃くなっていく色調（コントラスト・
+        彩度）を補正します。2 本目以降のクリップで新しく作った部分をクリップ 1 の色調
+        （基準区間の平均と標準偏差）へ寄せ、出力にも次のクリップへの引き継ぎにも使います
+        （継ぎ目の強さ 0 から ``latent_anchor_ramp_end_frame`` で最大）。
+      * **ふつうは ``latent_anchor`` を省略でかまいません。** 省略すると、MiniMax H3 で
+        クリップが 2 つ以上かつ ``pi_h3="off"`` ならオン、それ以外は自動でオフです
+        （操作パネルの既定（オン）と同じ。確かめられなかったときはオフで登録し、戻り値の
+        ``note`` に書きます）。切るには ``False``。``True`` は常にオンの指定で、使えない
+        条件では 422 です（LTX は FEATURE_UNSUPPORTED、pi-H3・撮り直し・クリップが 1 つは
+        VALIDATION_ERROR）。
+      * **オンにすると出力が変わります**（細部が少し甘くなることや、場面転換など内容が変わることがあります）。
+      * オンのとき、強さと 2 つの上限は必ず、3 つのフレーム番号は指定したときだけ
+        送ります（オフならどの値も送りません）。範囲と既定値は ``list_models`` の
+        ``constraints.chain.latent_anchor`` が正本で、範囲はサーバーが検査します。
+      * V2V（``source_video_id``）でも使えます。クリップ 1 の先頭 22 フレームは入力動画の
+        末尾そのものなので、基準区間に含めても基準には使いません（23 フレーム目以降を使う）。
+      * 使った値（省略した値はサーバーが決めた値）はメタデータの ``request.latent_anchor``
+        に、補正の記録は ``h3.latent_anchor``（全体）と ``h3.clips[i].latent_anchor``
+        （2 本目以降のクリップごと。上限が効いたチャンネル数を含みます）に残ります。強さ 0、
+        または上限が両方 0 のときは何も変わらず、``h3.latent_anchor.applied`` が ``false``。
 
     その他:
       * ``loras`` はチェーン全体・全ステージに一律で効きます（クリップごとの
@@ -1435,8 +1535,8 @@ async def submit_chain(
             れる）。各クリップの ``prompt`` を指定すると、共通プロンプトの
             後ろに半角スペース1つで追記される。
         clips: クリップごとの指定（``num_frames`` は LTX の場合 8n+1・9〜481
-            で、省略時は49。H3 は上の段落。``prompt`` /
-            ``conditioning_images`` / ``references`` は省略可）。
+            で、省略時は49。H3 は上の段落。``prompt`` / ``conditioning_images`` /
+            ``references`` / ``source_audio`` は省略可）。
             ``prompt`` が省略・空・空白だけのクリップは共通プロンプトだけ
             を使う。指定した ``prompt`` は Stage-1（クリップごとの生成）に
             だけ効き、Stage-2（全体の仕上げ）は共通プロンプトだけを使う。
@@ -1459,8 +1559,9 @@ async def submit_chain(
         overlap_strength: 重なり部分の強度（0〜1）。
         source_video_id: V2V継続元の動画ID（``upload_video`` で取得）。
         source_video_context_frames: 元動画から凍結するフレーム数（LTX は
-            8n+1。MiniMax H3 は 22 だけ）。
-        source_audio_id: A2V駆動音声のID（``upload_audio`` で取得）。
+            8n+1。MiniMax H3 は 22 だけ）。省略で送らず系統の既定（LTX 73・H3 22）。
+        source_audio_id: A2V駆動音声のID（``upload_audio`` で取得。H3 では自分の音声を
+            持たないクリップへ配る。上の「V2V / A2V」の節）。
         loras: 適用するIC-LoRAアダプタのリスト。各要素の ``audio_strength``
             は映像軸（``strength``）とは独立した音声軸の適用強度（省略可、
             0〜2）。省略時は音声側も ``strength`` に追従。0は
@@ -1632,21 +1733,11 @@ async def submit_chain(
             変わりません。実験的な機能で、実機で確かめてあるのは RTX 4070 Ti SUPER
             だけです。**MiniMax H3 専用で、LTX 2.3 / LTX 2.5 で ``True`` を指定すると
             422 FEATURE_UNSUPPORTED になります。**
-        latent_anchor: MiniMax H3 の連結の色調補正 Latent anchor（上の
-            「Latent anchor」の節）。既定の ``False`` なら、``latent_anchor`` の鍵は
-            送りません（ほかの ``latent_anchor_*`` を変えても同じ）。``True`` の
-            ときだけ、入れ子の ``latent_anchor`` を送ります。**MCP の既定はオフで、
-            操作パネルの既定（オン）とは違います。** **オンにすると出力が変わり、
-            細部が少し甘くなることや、内容（場面転換など）が変わることがあります。**
-            **MiniMax H3 専用で、LTX 2.3 / LTX 2.5 で ``True`` を指定すると 422
-            FEATURE_UNSUPPORTED になります。** pi-H3・撮り直し
-            （``retake_video_id``）・クリップが 1 つのときは 422
-            VALIDATION_ERROR です。V2V（``source_video_id``）でも使え、そのとき
-            クリップ 1 の先頭 22 フレームは基準に使いません。
+        latent_anchor: MiniMax H3 の連結の色調補正 Latent anchor。省略（既定。条件が
+            合えばオン）／``True``（常にオン）／``False``（オフ）。上の「Latent anchor」の節。
         latent_anchor_strength: 補正の強さ（0〜1.0、既定 1.0。操作パネルは
             0.1 刻み）。クリップ 1 の色調にどれだけ近づけるかです。強くするほど
-            細部がボヤけることがあります。``latent_anchor`` が ``True`` のときは
-            必ず送ります。
+            細部がボヤけることがあります。
         latent_anchor_ramp_end_frame: なじませ区間。各クリップの先頭から数えた
             フレーム番号（1 始まり）で、補正の強さが最大になる位置です。継ぎ目での
             色調の急変を防ぎます。23 なら「ランプなし」。範囲は 23〜F−22（F は
@@ -1663,16 +1754,22 @@ async def submit_chain(
             （``None``）すると送らず、クリップ 1 の最終フレームになります。
         latent_anchor_cap_contrast_pct: 補正の上限・濃さ（0〜100%、既定 20）。
             コントラスト・彩度の補正の効きすぎを防ぎます（倍率を 1/(1+p)〜1+p、
-            p = 値/100 に収めます）。``latent_anchor`` が ``True`` のときは必ず
-            送ります。
+            p = 値/100 に収めます）。
         latent_anchor_cap_color_pct: 補正の上限・色味（0〜200%、既定 100）。
             明るさ・色合いの補正の効きすぎを防ぎます（平均のずれを、クリップ 1
-            の標準偏差の 値/100 倍までに収めます）。``latent_anchor`` が ``True``
-            のときは必ず送ります。強さ 0、または 2 つの上限が両方 0 のときは、
-            何も変わりません（記録の ``applied`` が ``false``）。
+            の標準偏差の 値/100 倍までに収めます）。
+        vram16_mode: submit_generate と同じ意味（省略で送らず H3 の既定の on）。``clips[i].references``
+            に動画があるときは省略（on）のまま（off は系列が約 10 万行を超えると不正なメモリアクセス）。
+        dynamic_prompts_enabled, dynamic_prompts_link_seed, dynamic_prompts_write_template:
+            submit_generate と同じ意味（共通は連結全体で 1 回、``clips[i].prompt`` は各々展開）。
+        source_audio_strength: **MiniMax H3 専用。** 配る音声の強さ（0〜1、省略で送らず 0.5。
+            意味は ``clips[i].source_audio.strength`` と同じ。自分の ``source_audio`` を持つ
+            クリップには効かない）。``source_audio_id`` が無い、または有効なベースモデルの
+            ``constraints.chain.source_audio`` を確かめられない（LTX を含む）ときは POST 前にエラー。
 
     Returns:
         job_id, status, created_at, num_clips, next（次に呼ぶべきツールの案内文）。
+        ``latent_anchor`` を省略し、条件を確かめられずにオフで登録したときだけ note。
     """
     # 撮り直しのPOST前チェック2本。どちらも「指定が黙って消える / 意図しない値に
     # 化ける」型（既存の CROP_SIZE_INCOMPLETE と同じカテゴリ）に限っている。
@@ -1713,6 +1810,43 @@ async def submit_chain(
             "CROP_SIZE_INCOMPLETE: crop_width と crop_height は両方指定するか、"
             "両方省略してください"
         )
+    # The same type as submit_generate's (D30): a strength alone names no audio.
+    if source_audio_strength is not None and source_audio_id is None:
+        raise ToolError(
+            "SOURCE_AUDIO_ID_REQUIRED: source_audio_strength を指定するには "
+            "source_audio_id も指定してください（強度だけでは音声が決まらず、"
+            "指定が無視されます。クリップ自身の音声の強さは clips[i].source_audio.strength）"
+        )
+
+    client = get_client()
+    # GET /models, read once and only when something depends on it: the latent
+    # anchor's default (None) once the request's own half of the panel's
+    # condition holds (pi-H3 off, two clips or more), or a top-level audio that
+    # H3 distributes to the clips. An unreadable listing is "no key".
+    anchor_by_default = latent_anchor is None and pi_h3 == "off" and len(clips) >= 2
+    served_chain: dict[str, Any] | None = None
+    if anchor_by_default or source_audio_id is not None:
+        served_chain = _served_chain(await active_base_model_constraints(client))
+    known_chain = served_chain or {}
+    distribute_audio = source_audio_id is not None and known_chain.get("source_audio") is not None
+    # A strength the request would silently lose (LTX's chain audio has none):
+    # refused before the POST, stating only what was found.
+    if source_audio_strength is not None and not distribute_audio:
+        if served_chain is None:
+            raise ToolError(
+                "SOURCE_AUDIO_STRENGTH_NOT_SENT: GET /models から有効なベースモデルの "
+                "constraints.chain.source_audio を確かめられませんでした（POST していません）。"
+                "backend_status と list_models を確かめてから呼び直すか、"
+                "source_audio_strength を外してください"
+            )
+        raise ToolError(
+            "SOURCE_AUDIO_STRENGTH_NOT_SENT: list_models の有効なベースモデルの "
+            "constraints.chain.source_audio がありません（POST していません）。"
+            "source_audio_strength を外して呼び直してください"
+        )
+    send_anchor = latent_anchor is True or (
+        anchor_by_default and known_chain.get("latent_anchor") is not None
+    )
 
     payload: dict[str, Any] = {"prompt": prompt}
     if negative_prompt:
@@ -1733,6 +1867,10 @@ async def submit_chain(
         payload["shift_video"] = shift_video
     if shift_audio is not None:
         payload["shift_audio"] = shift_audio
+    # vram16_mode: same rule as submit_generate (None = the base model's own
+    # default, on for H3).
+    if vram16_mode is not None:
+        payload["vram16_mode"] = vram16_mode
 
     if nag_enabled:
         payload["nag_enabled"] = True
@@ -1791,13 +1929,20 @@ async def submit_chain(
     # te_combined_read: same rule as submit_generate (sent only when True).
     if te_combined_read:
         payload["te_combined_read"] = True
-    # latent_anchor (MiniMax H3, D46): the nested object only when True — the
+    # Dynamic Prompts: same rule as submit_generate (nothing while disabled).
+    payload.update(
+        _dynamic_prompts_fields(
+            dynamic_prompts_enabled, dynamic_prompts_link_seed, dynamic_prompts_write_template
+        )
+    )
+    # latent_anchor (MiniMax H3, D46): the nested object when sent — the
     # strength and both caps always, the three frames only when not None (None
-    # = the server's default for the clips). False sends none of these keys
-    # (D44's rule). No pre-check: the ranges, the conflicts (pi-H3, a single
-    # clip, retake; V2V is none since D48) and LTX's 422 are the server's
-    # (D15 / D22).
-    if latent_anchor:
+    # = the server's default for the clips). True always sends it, False never
+    # (D44's rule), None as the operation panel does (latentAnchor.ts: served
+    # constraints.chain.latent_anchor, pi-H3 off, two clips or more). No
+    # pre-check for True: the ranges, the conflicts (pi-H3, a single clip,
+    # retake; V2V is none since D48) and LTX's 422 are the server's (D15 / D22).
+    if send_anchor:
         anchor: dict[str, Any] = {
             "strength": latent_anchor_strength,
             "cap_contrast_pct": latent_anchor_cap_contrast_pct,
@@ -1819,13 +1964,31 @@ async def submit_chain(
     payload["overlap_frames"] = overlap_frames
     payload["overlap_strength"] = overlap_strength
     payload["clips"] = [_serialize_chain_clip(c) for c in clips]
+    # MiniMax H3 (served constraints.chain.source_audio): the top-level audio
+    # goes to every clip without its own, with the same id and the clip's start
+    # S_i on the timeline as offset_frames (the operation panel's distribution,
+    # h3ChainAudio.ts); a clip's own audio wins. Never sent top-level there (H3
+    # refuses it as a2v).
+    if distribute_audio:
+        starts = h3_client_math.clip_start_frames(
+            [clip.num_frames for clip in clips], known_chain["overlap_frames"]
+        )
+        for clip_body, start in zip(payload["clips"], starts):
+            if "source_audio" not in clip_body:
+                distributed: dict[str, Any] = {"audio_id": source_audio_id}
+                if source_audio_strength is not None:
+                    distributed["strength"] = source_audio_strength
+                distributed["offset_frames"] = start
+                clip_body["source_audio"] = distributed
 
     if source_video_id:
-        payload["source_video"] = {
-            "video_id": source_video_id,
-            "context_frames": source_video_context_frames,
-        }
-    if source_audio_id:
+        # context_frames only when given: the family's default otherwise (LTX
+        # 73; H3 tells an omitted value from an explicit one and writes 22).
+        source_video: dict[str, Any] = {"video_id": source_video_id}
+        if source_video_context_frames is not None:
+            source_video["context_frames"] = source_video_context_frames
+        payload["source_video"] = source_video
+    if source_audio_id and not distribute_audio:
         payload["source_audio"] = {"audio_id": source_audio_id}
     if end_source_video_id:
         payload["end_source"] = {
@@ -1873,15 +2036,17 @@ async def submit_chain(
     # とは違うため、省略するとサーバーの既定が使われてしまう。
     payload["chunked_upsample"] = chunked_upsample
 
-    client = get_client()
     result = await client.post_json("/generate/chain", json=payload, timeout=_CHAIN_SUBMIT_TIMEOUT)
-    return {
+    response: dict[str, Any] = {
         "job_id": result.get("job_id"),
         "status": result.get("status"),
         "created_at": result.get("created_at"),
         "num_clips": result.get("num_clips"),
         "next": "wait_for_job(job_id) を呼ぶ",
     }
+    if anchor_by_default and served_chain is None:
+        response["note"] = _LATENT_ANCHOR_UNCHECKED_NOTE
+    return response
 
 
 async def submit_alpha_gen(

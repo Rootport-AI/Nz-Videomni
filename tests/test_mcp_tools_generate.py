@@ -25,7 +25,13 @@ import pytest
 from mcp.server.fastmcp.exceptions import ToolError
 
 from mcp_server.client import BackendClient, set_client
-from mcp_server.params import ChainClipArg, ConditioningImageArg, LoraArg, ReferenceArg
+from mcp_server.params import (
+    ChainClipArg,
+    ChainClipSourceAudioArg,
+    ConditioningImageArg,
+    LoraArg,
+    ReferenceArg,
+)
 from mcp_server.server import build_server
 from mcp_server.settings import Settings
 from mcp_server.tools import generate, jobs, uploads
@@ -695,20 +701,19 @@ def test_submit_generate_sends_sampling_fields_when_given():
 
 def test_submit_generate_input_schema_exposes_optional_vram16_mode():
     # MiniMax H3's VRAM 16GB mode (D28): optional, default None (= the base
-    # model's own default, on for H3), and single-only -- submit_chain does
-    # not carry it (an H3 chain runs at the default, on).
+    # model's own default, on for H3), on submit_generate and (since the catch-up
+    # to the operation panel) on submit_chain too.
     async def _run():
         mcp = build_server()
         return await mcp.list_tools()
 
     tools = anyio.run(_run)
-    gen_tool = next(t for t in tools if t.name == "submit_generate")
-    props = gen_tool.inputSchema.get("properties", {})
-    assert "vram16_mode" in props
-    assert "vram16_mode" not in set(gen_tool.inputSchema.get("required", []))
-    assert props["vram16_mode"].get("default") is None
-    chain_tool = next(t for t in tools if t.name == "submit_chain")
-    assert "vram16_mode" not in chain_tool.inputSchema.get("properties", {})
+    for name in ("submit_generate", "submit_chain"):
+        tool = next(t for t in tools if t.name == name)
+        props = tool.inputSchema.get("properties", {})
+        assert "vram16_mode" in props, name
+        assert "vram16_mode" not in set(tool.inputSchema.get("required", [])), name
+        assert props["vram16_mode"].get("default") is None, name
 
 
 def test_submit_generate_vram16_mode_sent_only_when_given():
@@ -3081,12 +3086,30 @@ _LATENT_ANCHOR_ARGS = (
 )
 
 
+#: The arguments the catch-up to the operation panel appended at the very end of
+#: each tool (after te_combined_read on submit_generate, after the Latent anchor
+#: block on submit_chain).
+_CATCH_UP_TAIL_ARGS = {
+    "submit_generate": (
+        "dynamic_prompts_enabled", "dynamic_prompts_link_seed", "dynamic_prompts_write_template",
+    ),
+    "submit_chain": (
+        "vram16_mode",
+        "dynamic_prompts_enabled", "dynamic_prompts_link_seed", "dynamic_prompts_write_template",
+        "source_audio_strength",
+    ),
+}
+
+
 def _before_latent_anchor(name: str, properties) -> list[str]:
-    """The tool's argument names up to ``te_combined_read``: ``submit_chain``'s
-    trailing Latent anchor block (D46) is checked to be the very end and cut
-    off, so the positions counted from the end below are the ones they were
-    (``submit_generate`` has no such block)."""
+    """The tool's argument names up to ``te_combined_read``: the catch-up's
+    trailing arguments, then ``submit_chain``'s Latent anchor block (D46), are
+    checked to be the end and cut off, so the positions counted from the end
+    below are the ones they were (``submit_generate`` has no such block)."""
     names = list(properties)
+    tail = _CATCH_UP_TAIL_ARGS[name]
+    assert tuple(names[-len(tail):]) == tail, names[-12:]
+    names = names[: -len(tail)]
     if name == "submit_chain":
         assert tuple(names[-len(_LATENT_ANCHOR_ARGS):]) == _LATENT_ANCHOR_ARGS, names[-10:]
         return names[: -len(_LATENT_ANCHOR_ARGS)]
@@ -3289,11 +3312,15 @@ def test_submit_chain_exposes_the_latent_anchor_arguments_last_with_their_defaul
     tools = {t.name: t for t in anyio.run(_run)}
     schema = tools["submit_chain"].inputSchema
     props = schema["properties"]
-    # Appended at the very end (after te_combined_read), none required.
-    assert tuple(props)[-len(_LATENT_ANCHOR_ARGS):] == _LATENT_ANCHOR_ARGS
-    assert list(props)[-len(_LATENT_ANCHOR_ARGS) - 1] == "te_combined_read"
+    # Appended after te_combined_read (only the catch-up's arguments came after
+    # them), none required.
+    names = list(props)[: -len(_CATCH_UP_TAIL_ARGS["submit_chain"])]
+    assert tuple(names[-len(_LATENT_ANCHOR_ARGS):]) == _LATENT_ANCHOR_ARGS
+    assert names[-len(_LATENT_ANCHOR_ARGS) - 1] == "te_combined_read"
     assert not set(_LATENT_ANCHOR_ARGS) & set(schema.get("required", []))
-    assert props["latent_anchor"]["type"] == "boolean" and props["latent_anchor"]["default"] is False
+    # Three values since the catch-up: None (the default, the panel's rule), True, False.
+    assert props["latent_anchor"]["default"] is None
+    assert {"type": "boolean"} in props["latent_anchor"]["anyOf"]
     assert props["latent_anchor_strength"]["type"] == "number"
     assert props["latent_anchor_strength"]["default"] == 1.0 == h3_chain_math.LATENT_ANCHOR_DEFAULT_STRENGTH
     for key in ("latent_anchor_ramp_end_frame", "latent_anchor_start_frame", "latent_anchor_end_frame"):
@@ -3430,3 +3457,594 @@ def test_list_models_describes_constraints_chain_latent_anchor():
     description = tools["list_models"].description
     for needle in ("``chain``", "``latent_anchor``", "max_margin", "anchor_window"):
         assert needle in description, needle
+
+
+# --------------------------------------------------------------------------- #
+# The catch-up to the operation panel (MiniMax H3): source_video_context_frames
+# sent only when given, submit_chain's vram16_mode, Dynamic Prompts, the three
+# values of latent_anchor, a clip's own A2V and the top-level audio distributed
+# to the clips, and the two refusals before the POST.
+# --------------------------------------------------------------------------- #
+
+
+def _h3_constraints() -> dict:
+    """The constraints MiniMax H3 serves on GET /models (the adapter's own rules)."""
+    from services.engines.h3 import adapter as h3
+
+    return h3.REQUEST_RULES.constraints()
+
+
+def _ltx_constraints() -> dict:
+    from services.engines.ltx.request_rules import LTX_REQUEST_RULES
+
+    return LTX_REQUEST_RULES.constraints()
+
+
+def _listing(active_constraints: dict) -> dict:
+    """A GET /models answer whose active base model serves ``active_constraints``;
+    an inactive entry serving every H3 key must not count."""
+    return {
+        "base_models": [
+            {"id": "Inactive", "active": False, "constraints": _h3_constraints()},
+            {"id": "Active", "active": True, "constraints": active_constraints},
+        ]
+    }
+
+
+def _h3_listing() -> dict:
+    return _listing(_h3_constraints())
+
+
+def _ltx_listing() -> dict:
+    return _listing(_ltx_constraints())
+
+
+def _chain_models_handler(captured: dict, models):
+    """GET /models -> ``models`` (a dict: 200; None: an error envelope; an
+    exception instance: raised from the transport), POST /generate/chain -> 202.
+
+    Every request lands in ``captured["calls"]`` as ``(method, path)`` (asserting
+    inside the handler would not do for the GET: an unreadable listing, whatever
+    the exception, is read as "no key"), the POST's raw bytes in
+    ``captured["raw"]`` and its parsed body in ``captured["body"]``.
+    """
+    captured.setdefault("calls", [])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["calls"].append((request.method, request.url.path.removeprefix("/api/v1")))
+        if request.method == "GET":
+            if isinstance(models, BaseException):
+                raise models
+            if models is None:
+                return httpx.Response(500, json={"error": {"code": "INTERNAL", "message": "boom"}})
+            return httpx.Response(200, json=models)
+        captured["raw"] = request.content
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(202, json={"job_id": "j1", "status": "queued",
+                                         "created_at": "t", "num_clips": 2})
+
+    return handler
+
+
+def _chain_with(models, *args, **kwargs) -> tuple[dict, dict]:
+    """Runs submit_chain against ``_chain_models_handler``; ``(captured, result)``."""
+    captured: dict = {}
+    set_client(_client_for_handler(_chain_models_handler(captured, models)))
+    result = anyio.run(functools.partial(generate.submit_chain, *args, **kwargs))
+    return captured, result
+
+
+def _gets(captured: dict) -> int:
+    return sum(1 for method, _ in captured["calls"] if method == "GET")
+
+
+# ---- the LTX bodies are the ones sent before the catch-up -------------------
+
+#: submit_chain's bodies for the LTX calls below, byte for byte as the code before
+#: the catch-up sent them (captured from that code with an LTX listing).
+_LTX_GOLDEN_DEFAULTS = (
+    b'{"prompt":"a prompt","width":512,"height":320,"frame_rate":24.0,"seed":-1,'
+    b'"overlap_frames":3,"overlap_strength":0.5,"clips":[{"num_frames":25},{"num_frames":25}],'
+    b'"chunked_upsample":true}'
+)
+_LTX_GOLDEN_V2V_73 = (
+    b'{"prompt":"a prompt","negative_prompt":"blur","width":512,"height":320,"frame_rate":24.0,'
+    b'"seed":7,"nag_enabled":true,"nag_scale":11.0,"nag_tau":2.5,"nag_alpha":0.25,'
+    b'"neg_method":"nag","vsf_scale":1.5,"stage2_window":"w31","overlap_frames":3,'
+    b'"overlap_strength":0.5,"clips":[{"num_frames":97,"prompt":"go"}],'
+    b'"source_video":{"video_id":"v-src","context_frames":73},'
+    b'"loras":[{"name":"style","strength":0.7}],"chunked_upsample":true}'
+)
+_LTX_GOLDEN_A2V = (
+    b'{"prompt":"a prompt","width":512,"height":320,"frame_rate":24.0,"seed":-1,'
+    b'"overlap_frames":3,"overlap_strength":0.5,"clips":[{"num_frames":49},{"num_frames":49}],'
+    b'"source_audio":{"audio_id":"aud-1"},"chunked_upsample":true}'
+)
+_LTX_V2V_KWARGS = dict(
+    negative_prompt="blur", nag_enabled=True, loras=[LoraArg(name="style", strength=0.7)],
+    stage2_window="w31", seed=7, source_video_id="v-src",
+)
+
+
+def test_ltx_chain_bodies_are_byte_identical_to_the_ones_before_the_catch_up():
+    # Defaults, two clips: latent_anchor (None) reads GET /models once, finds no
+    # constraints.chain on LTX and sends the same bytes as before.
+    captured, result = _chain_with(
+        _ltx_listing(), "a prompt", [ChainClipArg(num_frames=25), ChainClipArg(num_frames=25)])
+    assert captured["raw"] == _LTX_GOLDEN_DEFAULTS
+    assert captured["calls"] == [("GET", "/models"), ("POST", "/generate/chain")]
+    assert "note" not in result
+    # V2V with context_frames=73 given explicitly: one clip, nothing to read.
+    captured, _ = _chain_with(
+        _ltx_listing(), "a prompt", [ChainClipArg(num_frames=97, prompt="go")],
+        source_video_context_frames=73, **_LTX_V2V_KWARGS)
+    assert captured["raw"] == _LTX_GOLDEN_V2V_73
+    assert captured["calls"] == [("POST", "/generate/chain")]
+    # A2V on LTX: the top-level audio as before (no constraints.chain.source_audio).
+    captured, _ = _chain_with(
+        _ltx_listing(), "a prompt", [ChainClipArg(num_frames=49), ChainClipArg(num_frames=49)],
+        source_audio_id="aud-1")
+    assert captured["raw"] == _LTX_GOLDEN_A2V
+    assert _gets(captured) == 1
+
+
+def test_source_video_context_frames_is_sent_only_when_given():
+    # Omitted: the only difference from the golden is the missing key (LTX's
+    # server default is 73; H3 writes back 22).
+    captured, _ = _chain_with(
+        _ltx_listing(), "a prompt", [ChainClipArg(num_frames=97, prompt="go")], **_LTX_V2V_KWARGS)
+    body = captured["body"]
+    assert body["source_video"] == {"video_id": "v-src"}
+    golden = json.loads(_LTX_GOLDEN_V2V_73)
+    golden["source_video"].pop("context_frames")
+    assert body == golden
+    # Any given value is sent as it is (the server's 422 judges it).
+    for value in (22, 73, 0):
+        captured, _ = _chain_with(
+            _ltx_listing(), "a prompt", [ChainClipArg(num_frames=97)],
+            source_video_id="v", source_video_context_frames=value)
+        assert captured["body"]["source_video"] == {"video_id": "v", "context_frames": value}
+    # No source video: no source_video key, whatever the argument.
+    captured, _ = _chain_with(
+        _ltx_listing(), "a prompt", [ChainClipArg(num_frames=97)], source_video_context_frames=73)
+    assert "source_video" not in captured["body"]
+
+
+def test_submit_chain_input_schema_context_frames_defaults_to_none():
+    async def _run():
+        return await build_server().list_tools()
+
+    tools = {t.name: t for t in anyio.run(_run)}
+    prop = tools["submit_chain"].inputSchema["properties"]["source_video_context_frames"]
+    assert prop["default"] is None
+    assert {"type": "integer"} in prop["anyOf"]
+
+
+# ---- vram16_mode on submit_chain ---------------------------------------------
+
+
+def test_submit_chain_vram16_mode_sent_only_when_given():
+    clips = [ChainClipArg(num_frames=124), ChainClipArg(num_frames=124)]
+    captured, _ = _chain_with(_ltx_listing(), "p", clips)
+    baseline = captured["body"]
+    assert "vram16_mode" not in baseline
+    for value in (False, True):
+        captured, _ = _chain_with(_ltx_listing(), "p", clips, vram16_mode=value)
+        body = captured["body"]
+        assert body["vram16_mode"] is value
+        assert {k: v for k, v in body.items() if k != "vram16_mode"} == baseline
+
+
+# ---- Dynamic Prompts ------------------------------------------------------------
+
+#: The operation panel's dynamicPromptsRequestFields table
+#: (webui/src/shell/dynamicPromptsSettings.test.ts), as (arguments, keys sent).
+_DYNAMIC_PROMPTS_TABLE = [
+    ({}, {}),
+    # Disabled: nothing, even with both sub-options off their defaults.
+    ({"dynamic_prompts_link_seed": True, "dynamic_prompts_write_template": False}, {}),
+    ({"dynamic_prompts_enabled": True}, {"dynamic_prompts_enabled": True}),
+    (
+        {"dynamic_prompts_enabled": True, "dynamic_prompts_link_seed": True},
+        {"dynamic_prompts_enabled": True, "dynamic_prompts_link_seed": True},
+    ),
+    (
+        {"dynamic_prompts_enabled": True, "dynamic_prompts_write_template": False},
+        {"dynamic_prompts_enabled": True, "dynamic_prompts_write_template": False},
+    ),
+    (
+        {"dynamic_prompts_enabled": True, "dynamic_prompts_link_seed": True,
+         "dynamic_prompts_write_template": False},
+        {"dynamic_prompts_enabled": True, "dynamic_prompts_link_seed": True,
+         "dynamic_prompts_write_template": False},
+    ),
+]
+_DYNAMIC_PROMPTS_KEYS = (
+    "dynamic_prompts_enabled", "dynamic_prompts_link_seed", "dynamic_prompts_write_template",
+)
+
+
+@pytest.mark.parametrize(("kwargs", "expected"), _DYNAMIC_PROMPTS_TABLE)
+def test_dynamic_prompts_keys_follow_the_panel_on_both_tools(kwargs, expected):
+    baseline = _capture_generate_body()
+    body = _capture_generate_body(**kwargs)
+    assert {k: v for k, v in body.items() if k in _DYNAMIC_PROMPTS_KEYS} == expected
+    assert {k: v for k, v in body.items() if k not in _DYNAMIC_PROMPTS_KEYS} == baseline
+
+    clips = [ChainClipArg(num_frames=124), ChainClipArg(num_frames=124)]
+    captured, _ = _chain_with(_ltx_listing(), "p", clips)
+    baseline = captured["body"]
+    captured, _ = _chain_with(_ltx_listing(), "p", clips, **kwargs)
+    body = captured["body"]
+    assert {k: v for k, v in body.items() if k in _DYNAMIC_PROMPTS_KEYS} == expected
+    assert {k: v for k, v in body.items() if k not in _DYNAMIC_PROMPTS_KEYS} == baseline
+
+
+def test_dynamic_prompts_arguments_default_to_the_server():
+    from api.models import (
+        DYNAMIC_PROMPTS_ENABLED_DEFAULT,
+        DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
+        DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT,
+        GenerateChainRequest,
+        GenerateRequest,
+    )
+
+    async def _run():
+        return await build_server().list_tools()
+
+    tools = {t.name: t for t in anyio.run(_run)}
+    defaults = dict(zip(_DYNAMIC_PROMPTS_KEYS, (
+        DYNAMIC_PROMPTS_ENABLED_DEFAULT, DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
+        DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT,
+    )))
+    for name, model in (("submit_generate", GenerateRequest), ("submit_chain", GenerateChainRequest)):
+        schema = tools[name].inputSchema
+        for key, default in defaults.items():
+            assert schema["properties"][key]["type"] == "boolean", (name, key)
+            assert schema["properties"][key]["default"] is default, (name, key)
+            assert model.model_fields[key].default is default, (name, key)
+            assert key not in set(schema.get("required", [])), (name, key)
+    assert "DYNAMIC_PROMPT_CYCLE" in tools["submit_generate"].description
+
+
+# ---- latent_anchor: None / True / False ---------------------------------------
+
+_TWO_CLIPS = [ChainClipArg(num_frames=124), ChainClipArg(num_frames=124)]
+
+#: (case, listing, clips, extra kwargs, {latent_anchor value: (sent, GETs, note)}).
+#: None follows the panel (served constraints.chain.latent_anchor, pi-H3 off,
+#: two clips or more); True always sends; False never.
+_LATENT_ANCHOR_TABLE = [
+    ("h3_two_clips", _h3_listing, _TWO_CLIPS, {},
+     {None: (True, 1, False), True: (True, 0, False), False: (False, 0, False)}),
+    ("h3_one_clip", _h3_listing, [ChainClipArg(num_frames=124)], {},
+     {None: (False, 0, False), True: (True, 0, False), False: (False, 0, False)}),
+    ("h3_pi_h3", _h3_listing, _TWO_CLIPS, {"pi_h3": "4steps"},
+     {None: (False, 0, False), True: (True, 0, False), False: (False, 0, False)}),
+    ("ltx_two_clips", _ltx_listing, _TWO_CLIPS, {},
+     {None: (False, 1, False), True: (True, 0, False), False: (False, 0, False)}),
+    ("unreadable_two_clips", lambda: None, _TWO_CLIPS, {},
+     {None: (False, 1, True), True: (True, 0, False), False: (False, 0, False)}),
+]
+
+
+@pytest.mark.parametrize("value", [None, True, False])
+@pytest.mark.parametrize(
+    ("case", "listing", "clips", "extra", "expected"),
+    _LATENT_ANCHOR_TABLE,
+    ids=[row[0] for row in _LATENT_ANCHOR_TABLE],
+)
+def test_latent_anchor_three_values(case, listing, clips, extra, expected, value):
+    kwargs = dict(extra)
+    if value is not None:
+        kwargs["latent_anchor"] = value
+    captured, result = _chain_with(listing(), "p", clips, **kwargs)
+    sent, gets, note = expected[value]
+    body = captured["body"]
+    assert ("latent_anchor" in body) is sent, case
+    if sent:
+        assert body["latent_anchor"] == _LATENT_ANCHOR_DEFAULT_BODY, case
+    assert _gets(captured) == gets, case
+    assert ("note" in result) is note, case
+    if note:
+        # The job is already registered; the note says so and states only what was found.
+        assert result["note"].startswith("このジョブは Latent anchor なしで登録しました")
+        assert "latent_anchor=True" in result["note"]
+        assert "GET /models" in result["note"] and "読め" not in result["note"]
+
+
+def test_latent_anchor_none_sends_the_given_values_when_usable():
+    captured, _ = _chain_with(
+        _h3_listing(), "p", _TWO_CLIPS,
+        latent_anchor_strength=0.4, latent_anchor_ramp_end_frame=23, latent_anchor_cap_color_pct=0)
+    assert captured["body"]["latent_anchor"] == {
+        "strength": 0.4, "cap_contrast_pct": 20, "cap_color_pct": 0, "ramp_end_frame": 23,
+    }
+
+
+@pytest.mark.parametrize(
+    "models",
+    [
+        None,  # an error envelope (ToolError)
+        httpx.ConnectError("refused"),  # unreachable (ToolError BACKEND_UNREACHABLE)
+        httpx.ReadTimeout("slow"),  # passes the client untranslated (not a ToolError)
+        ValueError("not a transport error"),  # any other exception
+        {"unexpected": True},  # no base_models
+        {"base_models": [{"id": "MiniMaxH3", "active": False, "constraints": {}}]},  # no active one
+    ],
+    ids=["envelope", "connect_error", "read_timeout", "other_exception", "no_base_models",
+         "no_active"],
+)
+def test_an_unreadable_listing_never_fails_the_chain(models):
+    captured, result = _chain_with(models, "p", _TWO_CLIPS)
+    assert captured["calls"] == [("GET", "/models"), ("POST", "/generate/chain")]
+    assert "latent_anchor" not in captured["body"]
+    assert result["job_id"] == "j1" and "latent_anchor=True" in result["note"]
+    # The top-level audio stays top-level (the LTX shape), as before.
+    captured, _ = _chain_with(models, "p", _TWO_CLIPS, source_audio_id="aud", latent_anchor=False)
+    assert captured["body"]["source_audio"] == {"audio_id": "aud"}
+    assert all("source_audio" not in clip for clip in captured["body"]["clips"])
+    assert _gets(captured) == 1
+
+
+# ---- a clip's own A2V and the top-level audio's distribution -----------------
+
+
+def test_chain_clip_source_audio_arg_matches_the_server_spec():
+    from api.models import ChainClipSourceAudioSpec
+
+    assert list(ChainClipSourceAudioArg.model_fields) == list(ChainClipSourceAudioSpec.model_fields)
+    assert ChainClipSourceAudioArg.model_fields["audio_id"].is_required()
+    # None = not sent (the server's defaults, 0.5 and 0).
+    assert ChainClipSourceAudioArg.model_fields["strength"].default is None
+    assert ChainClipSourceAudioArg.model_fields["offset_frames"].default is None
+    assert ChainClipArg.model_fields["source_audio"].default is None
+
+
+def test_a_clips_own_source_audio_is_sent_without_its_none_fields():
+    clips = [
+        ChainClipArg(num_frames=124, source_audio=ChainClipSourceAudioArg(audio_id="a")),
+        ChainClipArg(num_frames=124, source_audio=ChainClipSourceAudioArg(
+            audio_id="b", strength=0.0, offset_frames=0)),
+        ChainClipArg(num_frames=124),
+    ]
+    captured, _ = _chain_with(_h3_listing(), "p", clips, latent_anchor=False)
+    assert [clip.get("source_audio") for clip in captured["body"]["clips"]] == [
+        {"audio_id": "a"},
+        {"audio_id": "b", "strength": 0.0, "offset_frames": 0},
+        None,
+    ]
+    assert captured["calls"] == [("POST", "/generate/chain")]   # nothing to read
+
+
+def test_the_top_level_audio_is_distributed_to_the_clips_on_h3():
+    clips = [ChainClipArg(num_frames=124)] * 3
+    captured, _ = _chain_with(_h3_listing(), "p", clips, source_audio_id="long", latent_anchor=False)
+    body = captured["body"]
+    assert "source_audio" not in body
+    # S_i = S_(i-1) + F_(i-1) - 22 (the served constraints.chain.overlap_frames).
+    assert [clip["source_audio"] for clip in body["clips"]] == [
+        {"audio_id": "long", "offset_frames": 0},
+        {"audio_id": "long", "offset_frames": 102},
+        {"audio_id": "long", "offset_frames": 204},
+    ]
+    assert _gets(captured) == 1
+    # With a strength, every distributed clip carries it.
+    captured, _ = _chain_with(
+        _h3_listing(), "p", clips, source_audio_id="long", source_audio_strength=0.7, latent_anchor=False)
+    assert [clip["source_audio"] for clip in captured["body"]["clips"]] == [
+        {"audio_id": "long", "strength": 0.7, "offset_frames": start} for start in (0, 102, 204)
+    ]
+
+
+def test_a_clips_own_audio_wins_over_the_distribution_and_the_listing_is_read_once():
+    own = ChainClipSourceAudioArg(audio_id="own", strength=1.0)
+    clips = [
+        ChainClipArg(num_frames=73),
+        ChainClipArg(num_frames=56, source_audio=own),
+        ChainClipArg(num_frames=39),
+    ]
+    # latent_anchor omitted as well: still one read, shared by both decisions.
+    captured, result = _chain_with(_h3_listing(), "p", clips, source_audio_id="long")
+    body = captured["body"]
+    assert [clip["source_audio"] for clip in body["clips"]] == [
+        {"audio_id": "long", "offset_frames": 0},
+        {"audio_id": "own", "strength": 1.0},
+        {"audio_id": "long", "offset_frames": 73 - 22 + 56 - 22},
+    ]
+    assert "source_audio" not in body
+    assert body["latent_anchor"] == _LATENT_ANCHOR_DEFAULT_BODY
+    assert captured["calls"] == [("GET", "/models"), ("POST", "/generate/chain")]
+    assert "note" not in result
+
+
+def test_the_distribution_starts_are_the_shared_modules():
+    import h3_client_math
+
+    frames = [124, 39, 226, 56]
+    clips = [ChainClipArg(num_frames=f) for f in frames]
+    captured, _ = _chain_with(_h3_listing(), "p", clips, source_audio_id="long", latent_anchor=False)
+    overlap = _h3_constraints()["chain"]["overlap_frames"]
+    assert [clip["source_audio"]["offset_frames"] for clip in captured["body"]["clips"]] == (
+        h3_client_math.clip_start_frames(frames, overlap)
+    )
+
+
+# ---- the two refusals before the POST ------------------------------------------
+
+
+def test_source_audio_strength_without_an_id_is_refused_before_any_http_call():
+    captured: dict = {}
+    set_client(_client_for_handler(_chain_models_handler(captured, _h3_listing())))
+    with pytest.raises(ToolError) as exc_info:
+        anyio.run(functools.partial(
+            generate.submit_chain, "p", _TWO_CLIPS, source_audio_strength=0.5))
+    assert str(exc_info.value).startswith("SOURCE_AUDIO_ID_REQUIRED: ")
+    assert captured["calls"] == []
+
+
+@pytest.mark.parametrize(
+    ("models", "found"),
+    [
+        (_ltx_listing(), "list_models の有効なベースモデルの constraints.chain.source_audio がありません"),
+        (None, "GET /models から有効なベースモデルの constraints.chain.source_audio を確かめられませんでした"),
+        (httpx.ConnectError("refused"),
+         "GET /models から有効なベースモデルの constraints.chain.source_audio を確かめられませんでした"),
+    ],
+    ids=["no_key", "envelope", "unreachable"],
+)
+def test_source_audio_strength_without_the_served_key_is_refused_before_the_post(models, found):
+    captured: dict = {}
+    set_client(_client_for_handler(_chain_models_handler(captured, models)))
+    with pytest.raises(ToolError) as exc_info:
+        anyio.run(functools.partial(
+            generate.submit_chain, "p", _TWO_CLIPS, source_audio_id="aud", source_audio_strength=0.5))
+    message = str(exc_info.value)
+    assert message.startswith("SOURCE_AUDIO_STRENGTH_NOT_SENT: ")
+    assert found in message
+    # Only what was found: no family named, no cause guessed, no claim it was unread.
+    for guess in ("LTX", "非対応", "MiniMax", "読め"):
+        assert guess not in message, guess
+    assert captured["calls"] == [("GET", "/models")]
+
+
+# ---- through the real app (the mock backend's three families) -----------------
+
+
+def _need_ffprobe():
+    import shutil
+
+    if shutil.which("ffprobe") is None or shutil.which("ffmpeg") is None:
+        pytest.skip("ffmpeg / ffprobe not on PATH")
+
+
+def _make_av_mp4(path: Path, seconds: float = 3.0) -> Path:
+    """A tiny 24 fps mp4 with a 440 Hz audio track."""
+    import subprocess
+
+    from services import video_io
+
+    cmd = [
+        video_io.ffmpeg_path(), "-y", "-f", "lavfi", "-i", "color=c=red:s=64x64:r=24",
+        "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", f"{seconds:g}",
+        "-c:a", "aac", "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path),
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    return path
+
+
+def _metadata_of(output_dir: Path, job_id: str) -> dict:
+    return json.loads((output_dir / job_id / "metadata.json").read_text(encoding="utf-8"))
+
+
+def test_h3_v2v_chain_with_the_defaults_through_the_real_app(three_family_client, tmp_path):
+    """Omitted context frames and latent anchor: H3 writes back 22, and the
+    anchor goes out by the panel's rule (two clips, pi-H3 off)."""
+    _need_ffprobe()
+    client = three_family_client
+    output_dir = client.app_context.config.output_dir
+    assert client.post("/api/v1/pipeline/load", json={"base_model": "MiniMaxH3"}).status_code == 200
+    set_client(_client_for_app(client.app, output_dir))
+    video_id = anyio.run(uploads.upload_video, str(_make_av_mp4(tmp_path / "src.mp4")))["video_id"]
+    submitted = anyio.run(functools.partial(
+        generate.submit_chain, "a lighthouse", [ChainClipArg(num_frames=56), ChainClipArg(num_frames=39)],
+        width=256, height=160, source_video_id=video_id,
+    ))
+    assert "note" not in submitted
+    meta = _metadata_of(output_dir, submitted["job_id"])
+    assert meta["request"]["source_video"]["context_frames"] == 22
+    assert meta["request"]["latent_anchor"] == {
+        "strength": 1.0, "ramp_end_frame": 23, "anchor_start_frame": 1, "anchor_end_frame": 56,
+        "cap_contrast_pct": 20, "cap_color_pct": 100,
+    }
+    assert client.get(f"/api/v1/jobs/{submitted['job_id']}").json()["status"] == "completed"
+
+
+def test_h3_distributed_audio_vram16_and_dynamic_prompts_through_the_real_app(
+    three_family_client, tmp_path
+):
+    _need_ffprobe()
+    client = three_family_client
+    output_dir = client.app_context.config.output_dir
+    assert client.post("/api/v1/pipeline/load", json={"base_model": "MiniMaxH3"}).status_code == 200
+    set_client(_client_for_app(client.app, output_dir))
+    audio_id = anyio.run(uploads.upload_audio, str(_make_wav(tmp_path / "long.wav", seconds=15.0)))["audio_id"]
+    template = "a {red|blue} lighthouse"
+    submitted = anyio.run(functools.partial(
+        generate.submit_chain, template, [ChainClipArg(num_frames=124)] * 3,
+        width=256, height=160, source_audio_id=audio_id, vram16_mode=False,
+        dynamic_prompts_enabled=True, dynamic_prompts_link_seed=True, seed=11,
+    ))
+    meta = _metadata_of(output_dir, submitted["job_id"])
+    request = meta["request"]
+    assert request.get("source_audio") is None
+    assert [clip["source_audio"] for clip in request["clips"]] == [
+        {"audio_id": audio_id, "strength": 0.5, "offset_frames": start} for start in (0, 102, 204)
+    ]
+    assert [(c["source_audio_id"], c["offset_frames"]) for c in meta["a2v"]["clips"]] == [
+        (audio_id, 0), (audio_id, 102), (audio_id, 204),
+    ]
+    assert request["vram16_mode"] is False
+    assert "latent_anchor" in request and request["latent_anchor"] is not None
+    assert meta["dynamic_prompts"]["prompt_template"] == template
+    assert meta["dynamic_prompts"]["seed_linked"] is True
+    assert request["prompt"] in ("a red lighthouse", "a blue lighthouse")
+
+
+def test_ltx_through_the_real_app_keeps_its_chain_and_refuses_the_h3_parts(three_family_client, tmp_path):
+    """LTX 2.3 (the fixture's start): an omitted latent anchor sends nothing; a
+    clip's own audio is the server's 422; a strength for the top-level audio is
+    refused before the POST."""
+    client = three_family_client
+    output_dir = client.app_context.config.output_dir
+    set_client(_client_for_app(client.app, output_dir))
+    jobs_before = len(client.get("/api/v1/jobs").json())
+    ltx_clips = [ChainClipArg(num_frames=25), ChainClipArg(num_frames=25)]
+    submitted = anyio.run(functools.partial(
+        generate.submit_chain, "a lighthouse", ltx_clips, width=384, height=256))
+    assert "note" not in submitted
+    assert _metadata_of(output_dir, submitted["job_id"])["request"].get("latent_anchor") is None
+    with pytest.raises(ToolError) as exc_info:
+        anyio.run(functools.partial(
+            generate.submit_chain, "a lighthouse",
+            [ChainClipArg(num_frames=25, source_audio=ChainClipSourceAudioArg(audio_id="a")),
+             ChainClipArg(num_frames=25)],
+            width=384, height=256, latent_anchor=False,
+        ))
+    assert "FEATURE_UNSUPPORTED" in str(exc_info.value)
+    with pytest.raises(ToolError) as exc_info:
+        anyio.run(functools.partial(
+            generate.submit_chain, "a lighthouse", ltx_clips, width=384, height=256,
+            source_audio_id="aud", source_audio_strength=0.5,
+        ))
+    assert "SOURCE_AUDIO_STRENGTH_NOT_SENT" in str(exc_info.value)
+    assert len(client.get("/api/v1/jobs").json()) == jobs_before + 1
+
+
+# ---- the descriptions name the new behaviour -----------------------------------
+
+
+def test_descriptions_and_instructions_describe_the_catch_up():
+    from mcp_server.server import INSTRUCTIONS
+
+    async def _run():
+        return await build_server().list_tools()
+
+    tools = {t.name: t for t in anyio.run(_run)}
+    chain = tools["submit_chain"].description
+    for needle in ("source_audio_strength", "clips[i].source_audio", "offset_frames",
+                   "constraints.chain.source_audio", "vram16_mode", "dynamic_prompts_enabled",
+                   "note", "**2〜24件**", "SOURCE_AUDIO_TOO_SHORT", "ふつうは ``latent_anchor`` を省略"):
+        assert needle in chain, needle
+    # The old limits are gone.
+    for stale in ("source_video_context_frames=22", "既定の 73 のままでは", "VRAM 16GB mode はこのツールに",
+                  "MCP の既定は ``False``"):
+        assert stale not in chain, stale
+    for needle in ("dynamic_prompts_enabled", "clips[i].source_audio", "source_audio_strength"):
+        assert needle in INSTRUCTIONS, needle
+    for stale in ("source_video_context_frames=22", "クリップごとの A2V は API と", "MCP の既定は off"):
+        assert stale not in INSTRUCTIONS, stale
+    models = tools["list_models"].description
+    assert "plan_a2v_batch" in models and "source_audio_strength" in models
+    assert "MiniMax H3 の ``a2v`` は API の連結の" in models   # H3's a2v != submit_chain's source_audio_id

@@ -28,8 +28,8 @@
 
 ### 1-318. MiniMax H3 の Gradio と MCP のキャッチアップの、GPU での確認（起票：2026-12-17）
 
-- **概要**: MiniMax H3 について、Gradio と MCP を操作パネルに追いつかせる（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121）。下の項目は機械の試験に合格済みで、残るのは GPU での生成と目視の確認。テーマの全部の確認が合格したら、本書の §3-243・§3-259 もクローズする（裁定 121 ⑦）。
-- **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §255（段 0・段 1）、MCP の判断は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D49。本節が実機確認の項目の正本。
+- **概要**: MiniMax H3 について、Gradio と MCP を操作パネルに追いつかせる（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121）。下の項目は機械の試験に合格済みで、残るのは GPU での生成と目視の確認（Gradio は画面の表示の確認も）。テーマの全部の確認が合格したら、本書の §3-243・§3-259 もクローズする（裁定 121 ⑦）。
+- **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §255（段 0・段 1）・§256（段 2）、MCP の判断は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D49、Gradio の区画は [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14。本節が実機確認の項目の正本。
 
 #### MCP（MiniMax H3 の Gradio と MCP のキャッチアップ）
 
@@ -37,6 +37,18 @@
 
 - [ ] H3・冒頭が動画・2 クリップの連結を、文脈フレームと Latent anchor を指定せずに MCP から流す → 完了し、記録の `request.source_video.context_frames` が 22、`request.latent_anchor` がある。
 - [ ] H3・3 クリップの連結に `source_audio_id` と `vram16_mode=false` を付けて MCP から流す → 完了し、記録の `a2v.clips` の `offset_frames` がクリップの開始位置と一致し、口の動きが音声と合っている（目視）。
+
+#### Gradio（MiniMax H3 の Gradio と MCP のキャッチアップ）
+
+前提: オーナーがブラウザーで Gradio（`/ui`）を開いて確かめる。dev の `d0c8c8b2` 以降。ベースモデルや重みを替えるのは Settings タブの「モデル」区画の「選択したモデルを読込」（下の「Load」はこのボタン）。H3 の重みは FL2VA・Ref2VA・w4a8 のものを使う。生成は合計 4 本で、寸法は小さくてよい（Ref2VA の項目は、4 ステップの Turbo LoRA では参照がほとんど効かないので、既定の 20 ステップで）。
+
+- [ ] LTX を読み込んで Gradio を開く → Clip Chain タブが今までどおり出る。Settings の「テキストエンコーダーの条件付けのキャッシュ」は出て、「参照素材の潜在の常駐」「まとめ読み」は出ない（生成なし）。
+- [ ] H3 を読み込む → LTX の Clip Chain タブと参照動画のアコーディオンが消え、ネガティブプロンプトの方式が VSF だけになり、Generate タブに A2V の Strength と Reference のアコーディオン、Settings に H3 の 2 行が出る。LTX へ戻すと元に戻る（NAG のラジオが出る）（生成なし）。
+- [ ] LTX の Clip Chain タブを開いたまま H3 を読み込む → 画面が固まらず、進捗の覆いが残らない（生成なし）。
+- [ ] H3 の Generate で wav を A2V に入れる → フレーム数が 17n+5 に変わる。生成すると口が合う（1 本）。
+- [ ] Ref2VA の重みで、画像 1 枚を付け、プロンプトに札 `<Picture 1>` を書いて生成 → 参照の人物が出る（1 本）。札とファイル名の対応の 1 行が出る。同じ H3 の中で FL2VA の重みに替えて Load すると「無視されます」の注意文に変わる。
+- [ ] H3 で幅・高さ・フレーム数を変える → 快適上限の目安の 1 行が変わる。int8 と w4a8 の重みを替えて Load すると目安の値が変わる（生成なし）。
+- [ ] H3 のバッチ A2V に wav を 2 つ入れて「Set audios」→ 行のフレーム数が 17n+5 で、LTX の溢れの警告が出ない。開始すると 2 行とも完了して保存される（2 本）。
 
 ## 3. 将来の研究課題
 
@@ -93,6 +105,7 @@
 
 #### 3-243. MiniMax H3 の Gradio UI の整理（起票：2026-10-21）
 
+- **状態**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121 のテーマで扱っている（Gradio の H3 の区画の正本は同 §6.14。Style LoRA タブは閉じない）。オーナーの確認は §2 の 1-318 の Gradio の項目で、テーマの全部の確認が合格したらクローズする（同 ⑦）。
 - **概要**: Gradio には、H3 が拒否する機能の操作部が見えたまま残っている（Clip Chain タブ〔LTX の格子を送るので H3 では 422〕、音声から動画生成のアコーディオン（H3 は単発の `source_audio` で受けられる。設計正本 §3.1）、バッチ A2V のアコーディオン、Style LoRA タブ、参照動画による制御のアコーディオン、ネガティブプロンプトの NAG 方式）。使うと 422 になる。操作パネルと同じく、機能名で閉じるか灰色にするかを部品ごとに決めて整える。閉じる仕組みは `gradio_ui/feature_scope.py` の表（既に PrunaVAED・埋め込み処理器の常駐・VRAM 16GB mode・Fused GGUF・キーフレームの強度を閉じている）。
 - **前提**: H3 の機能実装が一通り完了してから着手する。開発途上で閉じると、機能を足すたびに開け直す手間が出るため、それまでは触らない（オーナー裁定 2026-10-21）。
 - **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §166.10（観測）・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-244（§1-102 ② の取り下げ）。

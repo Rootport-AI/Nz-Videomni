@@ -304,6 +304,50 @@ LABELS: dict[str, dict[str, str]] = {
         "h3e_msg_video_required": "Please select the source video.",
         "h3e_msg_mask_required": "Please select the mask video.",
         "h3e_msg_uploading_mask": "Sending the mask…",
+        # Batch Chained (MiniMax H3), inside the H3 chain tab
+        # (gradio_ui/h3_batch_chain_ui.py). The words are the operation
+        # panel's (strings.ts batchV2vRefLong) where it has them.
+        "h3b_accordion": "Batch Chained: MiniMax H3",
+        "h3b_note_material": ("This batch uses only the settings of the Clip Chain (MiniMax H3) "
+                              "form above. The material attached there (start source, "
+                              "references, audio) is not used: each row takes its own from the "
+                              "folders below."),
+        "h3b_note_table": ("Reference folders: one folder per row. **Clip** is the n-th clip of "
+                           "the chain (the clips whose Use is on, counted from the top — not the "
+                           "slot number). **Kind** is Picture, Video or Audio; **No.** is the "
+                           "tag number (Picture 2 → `<Picture 2>`). Rows with an empty "
+                           "**Folder** are not used."),
+        "h3b_lbl_start_dir": "Start source folder",
+        "h3b_lbl_out_dir": "Output folder",
+        "h3b_info_out_dir": ("Blank: a \"{folder name}_out\" folder next to the base folder (the "
+                             "folder with the most files)."),
+        "h3b_chk_joined": "Joined",
+        "h3b_chk_follow": "Use the same reference files for the following clips",
+        "h3b_lbl_ref_table": "Reference folders",
+        "h3b_btn_scan": "Scan folders",
+        "h3b_btn_start": "Start batch",
+        "h3b_msg_scanned": "Rows: {rows} · Chained clips: {clips}",
+        "h3b_msg_out_dir": "Output folder: {path}",
+        "h3b_msg_out_dir_auto": "Output folder — Auto: {path}",
+        "h3b_msg_started": "Batch started: {n} rows queued.",
+        "h3b_msg_no_rows": "There are no rows to run.",
+        "h3b_field_label": "Clip {n} {tag}",
+        "h3b_msg_empty_field": "{label}: no files of a supported format. This field is not used.",
+        "h3b_msg_all_empty": "None of the folders has files of a supported format.",
+        "h3b_msg_no_material": ("This row has no material (neither a start source nor any "
+                                "reference is assigned)."),
+        "h3b_msg_fl2va": ("Load a Ref2VA model or a Hybrid model. The FL2VA model loaded now "
+                          "cannot use Reference."),
+        "h3b_msg_audio": ("An audio file is attached to the Clip Chain (MiniMax H3) form. This "
+                          "batch does not use it — remove it."),
+        "h3b_msg_bad_table": ("The reference folder table has rows that cannot be read: {rows}. "
+                              "Clip and No. are whole numbers from 1, Kind is Picture, Video or "
+                              "Audio, and a (Clip, Kind, No.) can appear only once."),
+        "h3b_msg_join_failed": "Join failed: {err}",
+        "h3b_col_name": "File name",
+        "h3b_col_source": "Start source",
+        "h3b_col_refs": "References",
+        "h3b_col_result": "Output / error",
         "lbl_qmode": "Quality mode",
         "qmode_fast": "Fast (distilled) — 8 steps / CFG 1.0",
         "qmode_hq": "High quality (two_stage_hq) — backend support pending",
@@ -990,6 +1034,43 @@ LABELS: dict[str, dict[str, str]] = {
         "h3e_msg_video_required": "元動画を選択してください。",
         "h3e_msg_mask_required": "マスク動画を選択してください。",
         "h3e_msg_uploading_mask": "マスクを送信しています…",
+        "h3b_accordion": "バッチChained: MiniMax H3",
+        "h3b_note_material": ("このバッチは、上のクリップ連結（MiniMax H3）の設定だけを使います。"
+                              "そこに付けた素材（冒頭素材・参照・音声）は使わず、各行は下のフォルダの"
+                              "素材を使います。"),
+        "h3b_note_table": ("参照素材フォルダ：1 行に 1 フォルダ。**Clip** は連結の n 番目のクリップ"
+                           "（「使う」にチェックのあるクリップを上から数えた番号。スロットの番号では"
+                           "ありません）。**Kind** は Picture・Video・Audio のどれか、**No.** は札の"
+                           "番号（Picture 2 → `<Picture 2>`）。**Folder** が空欄の行は使われません。"),
+        "h3b_lbl_start_dir": "冒頭素材フォルダ",
+        "h3b_lbl_out_dir": "出力フォルダ",
+        "h3b_info_out_dir": "空欄なら、基準のフォルダ（ファイルが最も多いフォルダ）の隣の「フォルダ名_out」。",
+        "h3b_chk_joined": "Joined",
+        "h3b_chk_follow": "後続クリップにも同じ参照ファイルを入力",
+        "h3b_lbl_ref_table": "参照素材フォルダ",
+        "h3b_btn_scan": "フォルダをスキャン",
+        "h3b_btn_start": "バッチを開始",
+        "h3b_msg_scanned": "行数：{rows}・連結クリップ数：{clips}",
+        "h3b_msg_out_dir": "出力フォルダ：{path}",
+        "h3b_msg_out_dir_auto": "出力フォルダ — 自動: {path}",
+        "h3b_msg_started": "バッチを開始しました: {n}行を投入します。",
+        "h3b_msg_no_rows": "実行できる行がありません。",
+        "h3b_field_label": "クリップ {n} {tag}",
+        "h3b_msg_empty_field": "{label}：対応する形式のファイルがありません。この欄は使われません。",
+        "h3b_msg_all_empty": "どのフォルダにも対応する形式のファイルがありません。",
+        "h3b_msg_no_material": "この行には素材がありません（冒頭素材も参照も割り振られていません）。",
+        "h3b_msg_fl2va": ("Ref2VA モデルまたは Hybrid モデルをロードしてください。現在ロードされている"
+                          "FL2VA モデルでは、Referenceは使えません。"),
+        "h3b_msg_audio": ("クリップ連結（MiniMax H3）に音声が設定されています。このバッチでは使わないので"
+                          "外してください。"),
+        "h3b_msg_bad_table": ("参照素材フォルダの表に読めない行があります: {rows}。Clip と No. は 1 以上の"
+                              "整数、Kind は Picture・Video・Audio のどれかで、同じ（Clip, Kind, No.）は"
+                              " 1 行だけにしてください。"),
+        "h3b_msg_join_failed": "Join に失敗しました: {err}",
+        "h3b_col_name": "ファイル名",
+        "h3b_col_source": "冒頭素材",
+        "h3b_col_refs": "参照素材",
+        "h3b_col_result": "出力／エラー",
         "lbl_qmode": "品質モード",
         "qmode_fast": "高速 (distilled) — 8ステップ / CFG 1.0",
         "qmode_hq": "高品質 (two_stage_hq) — バックエンド未対応",

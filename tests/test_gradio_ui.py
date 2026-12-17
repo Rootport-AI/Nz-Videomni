@@ -803,7 +803,12 @@ _H3_CHAIN_FLOWS = ("h3_chain_generate", "h3_chain_on_summary")
 _H3_EDIT_FLOWS = ("h3_edit_inpaint_generate", "h3_edit_on_inpaint_guide",
                   "h3_edit_on_outpaint_guide", "h3_edit_outpaint_generate",
                   "h3_edit_retake_generate")
-_H3_FLOWS = _H3_CHAIN_FLOWS + _H3_EDIT_FLOWS
+#: MiniMax H3's Batch Chained Start wiring (gradio_ui/h3_batch_chain_ui.py):
+#: the chain tab's values and every Settings control, read the same way; its
+#: order is pinned by tests/test_gradio_h3_batch_chain.py. First, to keep
+#: _H3_FLOWS in sorted order.
+_H3_BATCH_CHAIN_FLOWS = ("h3_batch_chain_start",)
+_H3_FLOWS = _H3_BATCH_CHAIN_FLOWS + _H3_CHAIN_FLOWS + _H3_EDIT_FLOWS
 
 
 def _wiring_inputs(dep):

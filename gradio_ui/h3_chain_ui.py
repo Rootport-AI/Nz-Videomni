@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 import gradio as gr
 
 from .constraints import scope_constraints
+from .h3_batch_chain_ui import H3BatchChainControls, build_h3_batch_chain
 from .h3_chain import (
     H3_CHAIN_HEAD_FIELDS,
     H3_CHAIN_SLOT_FIELDS,
@@ -76,6 +77,8 @@ class H3ChainControls:
     join_btn: gr.Button
     join_msg: gr.Textbox
     joined_video: gr.Video
+    #: The Batch Chained accordion under the two columns (h3_batch_chain_ui.py).
+    batch: H3BatchChainControls
     #: The wired functions by role (filled by :func:`wire_h3_chain`; tests
     #: call them directly).
     fns: dict[str, Callable] = field(default_factory=dict)
@@ -254,6 +257,9 @@ def build_h3_chain_tab(reg) -> H3ChainControls:
                                           container=False)
                     joined_video = reg(gr.Video(label=L("v2v_lbl_joined")), "v2v_lbl_joined")
 
+        # Batch Chained, full width under the two columns.
+        batch = build_h3_batch_chain(reg)
+
     return H3ChainControls(
         tab=tab, fields=fields, slots=slots, slot_groups=slot_groups, sampling=sampling,
         open_count=open_count, plus_btn=plus_btn, minus_btn=minus_btn,
@@ -262,7 +268,7 @@ def build_h3_chain_tab(reg) -> H3ChainControls:
         anchor_note_md=anchor_note_md, generate_btn=generate_btn, progress=progress,
         job=job, video=video, join_group=join_group, join_chk=join_chk,
         join_crossfade=join_crossfade, join_btn=join_btn, join_msg=join_msg,
-        joined_video=joined_video)
+        joined_video=joined_video, batch=batch)
 
 
 def _slider_update(spec) -> dict:

@@ -30155,3 +30155,65 @@ LTX 2.3 の記録には段の秒数が無いので、ワーカーのログの、
 
 - **最後の全件**: 計 5,305 件で、合格 5,213・失敗 0・エラー 0・飛ばし 92（260.3）。テーマの前の基準（§254.9。計 4,847 件で、合格 4,755・飛ばし 92）から、試験が 458 件増え、飛ばしの数は変わっていません。
 - どの段の確認も、GPU を使わない試験だけです（§255〜§260）。GPU と画面の確認は、全部が台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 1-318 にあります。
+
+## 261. MiniMax H3 の Gradio と MCP のキャッチアップ（裁定 121）: MCP の GPU での確認と、台帳 1-318 の確認の一覧の組み直し（2026-12-17）
+
+### 261.1 結論と、確かめたこと
+
+- **結論を先に**: 台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 1-318 の MCP の 2 項目（GPU での確認）を、オーナーの了承（2026-12-17）を得て監督が台本で流し、判定の 11 項目がすべて合格しました（261.2）。MCP の残りは、3 クリップの連結（T2）の出力の口の動きの、オーナーの目視だけです（台帳 1-318）。
+- 生成の本数を減らすため、1-318 のオーナーの確認の一覧を組み直しました。生成は 15 本（Gradio 13・MCP 2）から、オーナーが流す Gradio の 10 本（うち 1 本は保存されない）になりました。MCP の 2 本は監督が流して合格したので、オーナーは出力を再生するだけです（261.4）。
+- 1 本にまとめた 2 つの連結の形が受付で断られないことは、GPU を使わずに、偽物のバックエンド（mock）の本物の受付で確かめました（261.3）。
+- 製品のコードと試験は変えていません。台本と記録は `outputs/` の下にあり、リポジトリには足していません。本節は、MCP の GPU での確認と、1-318 の組み直しの一次正本とします（確認の項目そのものの正本は台帳 1-318）。
+
+### 261.2 MCP の GPU での確認（台帳 1-318 の MCP の 2 項目）
+
+- **置き場**: `outputs/h3-mcp-catchup-gates-2026-12-17/`。台本は `g_mcp.py`、素材は `material/`（冒頭動画 `src_720p_73f.mp4`〔1280×720・73 フレーム・24fps〕と、話し声の wav `voice_8s.wav`〔8 秒〕）、記録は `runs/verdict.json`（判定）・`runs/T1_metadata.json`・`runs/T2_metadata.json`（各ジョブの `metadata.json` の写し）・`runs/run.json`（実行の前後の点検と条件）・`logs/run.log`。
+- **実行の基準**: dev の `2458058d`。
+- **作り**: 台本が自前のポート（18694 番）でバックエンドを起こし、終わったら止めます。`config.yaml` と `state.json` は写し（`_rt/` の下）を使い、元のファイルは変えていません。MCP は、アプリの仮想環境の `mcp` のクライアントから `python -m mcp_server` を標準入出力で呼びました（§39.5・§39.6 の方法）。
+- **共通の条件**: 640×384・24fps、Turbo LoRA `minimax_h3_fl2v_turbo_4step_v1.2_768p_comfyui_bf16`（強さ 1.0）の 4 ステップ、shift は 12 と 3、注意は sdpa、重みはそのとき選ばれていた `Sulphur-3_Ref2VA-hybrid_mid_int8_convrot_keepB0-1-49`（`GET /models` の `transformer_quant_class` は bf16_blocks）。
+
+| 項目 | T1 | T2 |
+|---|---|---|
+| 形 | 冒頭が動画（入力動画からの続き）・2 クリップ 73＋73。`source_video_context_frames` と `latent_anchor` を指定しない | 3 クリップ 73＋90＋56。`source_audio_id`（話し声の wav）と `vram16_mode=false` |
+| 結果 | 完了（登録から完了まで 75.0 秒） | 完了（95.0 秒） |
+| 記録の要点 | `request.source_video.context_frames` が 22。`request.latent_anchor` がある（strength 1.0・ramp_end_frame 51・anchor_start_frame 1・anchor_end_frame 73・cap_contrast_pct 20・cap_color_pct 100）で、`h3.latent_anchor` の `applied` が true。`vram16_mode_used` は on（既定） | `a2v.clips` の `offset_frames` が [0, 51, 119] で、`h3_client_math.clip_start_frames([73, 90, 56], 22)` と一致。最上位の `request.source_audio` は null（MCP がクリップへ配った形）。`request.vram16_mode` が false で、`vram16_mode_used` が off。Latent anchor は省略で、MCP がオンで送った（ramp_end_frame 34。`applied` が true） |
+| 出力 | 102 フレーム（640×384・24fps） | 175 フレーム |
+| `submit_chain` の戻り値の `note` | なし | なし |
+
+- **VRAM 16GB mode のオフの裏付け**: T2 の各クリップのノイズ除去の段の記録に `vram16` の欄が無く、割り当ての山は 10,189〜10,666 MB（予約の山は最大 11,368 MB）でした。T1（on）は 6,276 MB です。
+- **判定**: `runs/verdict.json` の 11 項目（T1 の完了・文脈フレーム 22・Latent anchor・`note` なし、T2 の完了・`offset_frames`・`request.vram16_mode`・`vram16_mode_used`、後片付けの 3 項目）が、すべて合格でした。実行の前と後に、18620 番の待ち受けも `engine.worker` のプロセスも無く、`git status` は空のままでした。
+- **1 回目の試み**: T1 の完了を待つ途中（ジョブの登録から約 10 秒。重みの読み込み中）で、MCP の `wait_for_job` が一時的な `BACKEND_UNREACHABLE`（「Server disconnected without sending a response」）を返し、台本がそれを致命的な誤りとして扱って中断しました。記録簿の既知の現象（§121.10・§205.19・§206.10。台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-281 の 1 つ目の件）です。先例の台本（`Docs/Outputs-archive/mcp-chain-steps-gate-2026-11-25/g_chainsteps.py`）と同じ再試行（10 秒待って呼び直す。続けて 30 回まで）を台本に足して流し直し、2 回目は一度も起きませんでした。製品のコードの問題ではありません。1 回目の記録は `runs/attempt1/` です。
+- **残り**: T2 の出力の口の動きの、オーナーの目視（台帳 1-318）。出力は `outputs/h3-mcp-catchup-gates-2026-12-17/_rt/outputs/35429442-e108-4fdb-acfd-277d7a678efc/output.mp4` です。出力の音声は、音声の強さ 0.5 でモデルが作り直したものなので、比べるための写し（同じ映像に元の話し声を付けたもの）を `outputs/h3-mcp-catchup-gates-2026-12-17/T2_output_with_source_voice.mp4` に置きました。
+
+### 261.3 まとめた連結の 2 つの形の事前確認（GPU なし）
+
+- **目的**: 1-318 の生成の本数を減らすため、Gradio の連結の確認を 2 本にまとめました（261.4）。まとめた形が受付で断られないことを、GPU を使う前に確かめました。
+- **形 A**: 冒頭画像＋長い音声・3 クリップ 73 フレーム＋Latent anchor。
+- **形 B**: 冒頭動画＋2 クリップ 56 フレーム＋クリップ 2（`clips[1]`）の参照の画像 1 枚＋Latent anchor。
+- **方法**: Gradio の H3 の連結のタブの本文の組み立てを通し、偽物のバックエンド（mock）の本物の受付で流しました。台本は、試験 `tests/test_gradio_h3_chain.py` の 11 番目の区画（サーバーの受付）と同じ作りで、使い捨てです（リポジトリには足していない）。
+- **結果**: どちらも 422 にならず、完了しました。
+  - 形 A: `request.clips[0].conditioning_images` が `frame_idx` 0・強さなし。3 クリップの `source_audio.offset_frames` が 0・51・102。`request.latent_anchor` がある（ramp_end_frame 51）。
+  - 形 B: `request.source_video.context_frames` が 22。`request.clips[1].references` に画像 1 枚。`request.latent_anchor` がある（ramp_end_frame 34）。
+
+### 261.4 台帳 1-318 の確認の一覧の組み直し
+
+- **本数**: 15 本（Gradio 13・MCP 2）から、オーナーが流す 10 本（Gradio。うち 1 本はバッチChained の停止の確認で、保存されない）にしました。MCP の 2 本は監督が流して合格し（261.2）、オーナーは出力を再生するだけです。正本は台帳 1-318 で、本節には要点だけを書きます。
+- **まとめ方の要点**:
+  - 連結を 3 本から 2 本にした（形 A と形 B。261.3）。
+  - バッチ A2V を 2 行から 1 行にした。
+  - 停止の確認を、バッチChained の 2 行目の生成中に兼ねた（バッチChained は 3 本から 2 本）。
+  - 記録の欄（`metadata.json`）はオーナーの項目から外し、確認の後に監督が読む（読む欄は台帳 1-318 の「監督が後で読む記録」）。
+  - 全部の生成を 640×384・4 ステップにそろえ（Ref2VA の 1 本だけは 20 ステップ）、読込を 4 回にした。生成の無い画面の確認は、生成の待ち時間に相乗りさせた。
+- **まとめたことで画面で見なくなる点**: バッチ A2V の行から行へ進む動き（バッチChained の 2 行で見る）。画像の行の「完了」と保存（止めた行の、サーバーで最後まで走った分の `outputs/<ジョブの ID>/metadata.json` で監督が確かめる）。
+- **台帳へ写すときに直したこと**（監督の判断で、書き写す担当が確かめて直した）:
+  - **快適上限の目安の数**: 640×384 では、目安が上限の 481 フレームで頭打ちになり、寸法や重みの形式を替えても数が変わりません（`h3_client_math.h3_comfort_frames` と `gradio_ui.comfort.single_comfort_frames` で計算）。そこで、目安が変わるのを見る項目は、生成をしない場面で 1920×1088 にして見るように書きました。「生成」タブでは、int8 の線（219,516）で 362 フレーム、bf16_blocks の線（168,234）で参照の画像 1 枚を数えて 260 フレームです。Outpainting は、描き足す量を広げてキャンバスを 1920×1088 にすると 362 フレームです。Inpainting の 640×384 は、探す範囲の上限の 345 フレームです。
+  - **w4a8 の重み**: `models/MiniMaxH3/Weights` に w4a8 の重みはありません（5 本の重みのヘッダーを `h3_format.quant_class` で読み、int8 が 3 本、bf16_blocks が 2 本）。目安の線が重みの形式で替わることを見る項目には、bf16_blocks の `Sulphur-3_Ref2VA-hybrid_mid_int8_convrot_keepB0-1-49` を使います。
+  - **FL2VA と Ref2VA の重み**: `weight_identity.json` の SHA-256 が、記述子 `scripts/manifests/40-minimaxh3.json` の `known_weights` の役割（`fl2va`・`ref2va`）と一致することで確かめました（ファイルの大きさと更新時刻も控えと一致）。FL2VA の重みは記述子の既定のファイルなので、重みの一覧では `default — minimax_h3_fl2va_pruned_int8_convrot.safetensors` と出ます。
+  - **画面の名前**: 日本語の画面の文字（`gradio_ui/i18n.py`）に合わせました（例: Generate タブは「生成」タブ、「Set audios」は「音声を読み込む」、H3 の連結のタブの生成のボタンは「連結生成」、Edit の進み具合の欄は「進捗」）。
+  - **バッチ A2V**: 音声はファイルではなくフォルダのパスで読み込み、行のフレーム数は表に出ません（表の「尺」は秒）。そこで、短い wav を 1 つだけ入れたフォルダを素材に足し、行のフレーム数（`request.num_frames` が 73）は監督が記録で読むことにしました。
+
+### 261.5 既知の限界と申し送り
+
+- **まとめた 2 つの連結の形は、GPU ではまだ流していません。** 261.3 は受付までの確認です。GPU での確認は、台帳 1-318 のオーナーの確認で行います。
+- **所要の見込み（生成の待ち時間の合計が約 15〜20 分）は推測です。** 根拠は、261.2 の 2 本の時間（640×384・4 ステップの 2 クリップが 75 秒、3 クリップが 95 秒）です。
+- **`wait_for_job` の一時的な `BACKEND_UNREACHABLE`** は、原因を調べていません（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-281 の 1 つ目の件と同じ症状）。

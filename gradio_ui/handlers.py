@@ -19,9 +19,21 @@ import httpx
 
 from .adapters import ADAPTER_NONE, _FALLBACK_MAX_VIDEO_MB, _FALLBACK_VIDEO_EXTS
 from .adapters import MODEL_CATEGORIES, MODEL_DEFAULT
+import h3_client_math
+
 from .api_client import ApiClient
 from .constraints import PI_H3_OFF, pi_h3_locked_values, sampling_payload, single_shape_error
 from .formatting import format_api_error
+from .h3_requests import (
+    build_reference_body,
+    reference_files,
+    references_sent,
+    settings_rows_body,
+    single_audio_frames,
+    source_audio_body,
+    source_audio_strength_value,
+    takes,
+)
 from .i18n import L, _DEFAULT_LANG
 from .presets import KF_STRENGTH_DEFAULT
 from .validation import check_chain_total, check_v2v_context
@@ -261,7 +273,7 @@ def suggest_frames_for_audio(dur: float, fps) -> int:
     return max(9, min(481, nf))
 
 
-def a2v_audio_change_handler(path, frame_rate, lang: str = _DEFAULT_LANG):
+def a2v_audio_change_handler(path, frame_rate, lang: str = _DEFAULT_LANG, scope=None):
     """``.change`` handler for the Generate-tab A2V audio ``gr.File``
     (wav-only auto Frames adjustment).
 
@@ -270,11 +282,22 @@ def a2v_audio_change_handler(path, frame_rate, lang: str = _DEFAULT_LANG):
     a ``gr.Info`` toast naming the new value. Anything :func:`_wav_duration_seconds`
     cannot measure — a non-wav container, an unreadable/malformed wav, or a
     cleared attachment (``path is None``) — is a no-op: ``gr.update()`` with no
-    value change, leaving Frames exactly as the user left it."""
+    value change, leaving Frames exactly as the user left it.
+
+    ``scope`` is ``gen_scope_state``'s value. When the loaded base model takes
+    single-generate A2V (``constraints.source_audio``, MiniMax H3) the value
+    is instead the largest value on ITS grid (``constraints.num_frames``) the
+    audio covers -- the operation panel's ``suggestFramesForSingleAudio``
+    (h3_requests.single_audio_frames). Without a scope (or on LTX) it is the
+    LTX suggestion above."""
     dur = _wav_duration_seconds(path)
     if dur is None:
         return gr.update()
-    nf = suggest_frames_for_audio(dur, frame_rate)
+    constraints = (scope or {}).get("constraints") if isinstance(scope, dict) else None
+    if takes(constraints, "source_audio"):
+        nf = single_audio_frames(dur, _resolve_fps(frame_rate), constraints)
+    else:
+        nf = suggest_frames_for_audio(dur, frame_rate)
     gr.Info(L("a2v_msg_frames_adjusted", lang).format(frames=nf, dur=dur))
     return gr.update(value=nf)
 
@@ -617,6 +640,7 @@ def build_a2v_chain_payload(
     spark_h3=False,
     spark_h3_ratio_percent=SPARK_H3_RATIO_PERCENT_DEFAULT,
     spark_h3_full_steps=SPARK_H3_FULL_STEPS_DEFAULT,
+    keep_text_conditioning=False,
 ):
     """Assemble the A2V ``POST /generate/chain`` body: a single ChainClip
     carrying ``num_frames`` + any keyframe ``conditioning_images``, the frozen
@@ -680,7 +704,9 @@ def build_a2v_chain_payload(
     §115) is appended after it, LAST, same "differs from the default" rule,
     against ``EMBED_MP4_METADATA_DEFAULT`` (direction: see its definition).
     The Spark-H3 keys (MiniMax H3) follow it, all three only when
-    ``spark_h3`` is on (:func:`spark_h3_payload`).
+    ``spark_h3`` is on (:func:`spark_h3_payload`), and then
+    ``keep_text_conditioning``, only when on (the Settings row "Text encoder
+    conditioning cache", which LTX takes too; h3_requests.settings_rows_body).
 
     ``chunked_upsample`` is the ONE key here that is neither unconditional nor
     "differs from the default": it is TRI-STATE. ``None`` (the default) emits
@@ -781,7 +807,193 @@ def build_a2v_chain_payload(
     # keys only when on (spark_h3_payload).
     chain_payload.update(spark_h3_payload(
         spark_h3, spark_h3_ratio_percent, spark_h3_full_steps))
+    # Text encoder conditioning cache (additive, conditional): appended last,
+    # only when on.
+    chain_payload.update(settings_rows_body(
+        keep_text_conditioning=keep_text_conditioning))
     return chain_payload
+
+
+def build_generate_payload(
+    *,
+    prompt,
+    negative_prompt,
+    width,
+    height,
+    crop_output,
+    num_frames,
+    frame_rate,
+    seed,
+    conditioning_images,
+    constraints=None,
+    num_inference_steps=None,
+    shift_video=None,
+    shift_audio=None,
+    loras=None,
+    use_adapter=False,
+    reference_video_id=None,
+    control_adherence=1.0,
+    reference_strength=1.0,
+    nag_enabled=False,
+    nag_scale=11.0,
+    nag_tau=2.5,
+    nag_alpha=0.25,
+    neg_method="nag",
+    vsf_scale=1.5,
+    attention_backend="sdpa",
+    block_swap_prefetch=BLOCK_SWAP_PREFETCH_DEFAULT,
+    keep_resident=KEEP_RESIDENT_DEFAULT,
+    fused_gguf_dequant_kernel=FUSED_GGUF_DEQUANT_KERNEL_DEFAULT,
+    vae_mode="default",
+    keep_resident_embeddings=KEEP_RESIDENT_EMBEDDINGS_DEFAULT,
+    embed_mp4_metadata=EMBED_MP4_METADATA_DEFAULT,
+    vram16_mode=VRAM16_MODE_DEFAULT_H3,
+    pi_h3=PI_H3_OFF,
+    sol_vae=False,
+    spark_h3=False,
+    spark_h3_ratio_percent=SPARK_H3_RATIO_PERCENT_DEFAULT,
+    spark_h3_full_steps=SPARK_H3_FULL_STEPS_DEFAULT,
+    keep_reference_latents=False,
+    keep_text_conditioning=False,
+    te_combined_read=False,
+    references=None,
+    source_audio=None,
+) -> dict:
+    """Assemble the ``POST /generate`` body of the Generate tab: the single
+    T2V / I2V request, and on a base model that takes single-generate A2V
+    (``constraints.source_audio``, MiniMax H3) the A2V request too. A pure
+    function (primitives + ID strings in, dict out), so the batch runner's
+    MiniMax H3 rows send the same body as the Generate tab off the UI thread.
+
+    Every key and its order up to the Spark-H3 keys is the Generate tab's
+    single body as it always was (each optional key under the "differs from
+    the default" rule documented at the constants above); then, each only when
+    given, the three Settings rows (h3_requests.settings_rows_body),
+    ``references`` (a non-empty list) and ``source_audio`` (its dict).
+    ``conditioning_images`` entries arrive finished (the caller decides
+    whether a ``strength`` rides)."""
+    payload = {
+        "prompt": prompt,
+        "negative_prompt": negative_prompt or "",
+        "width": int(width),
+        "height": int(height),
+        "crop_output": crop_output,
+        "num_frames": int(num_frames),
+        # fps is snapped to a whole number here (see _snap_frame_rate and
+        # VERIFICATION_LOG §91). float() stays on the INSIDE: this
+        # handler is called with string fps in tests and from Gradio fields.
+        "frame_rate": _snap_frame_rate(float(frame_rate)),
+        "guidance_scale": 1.0,
+        "seed": int(seed),
+        "pipeline": "distilled",
+        "conditioning_images": conditioning_images,
+    }
+    # Sampling: a base model whose constraints carry ``sampling`` takes the
+    # three sliders' values -- all three, always (one rule); otherwise no
+    # step count is sent and the server writes the loaded family's default
+    # back (LTX: 8). With a pi-H3 choice that locks the sliders (the same
+    # judgment as the locked look, constraints.pi_h3_locked_values), none
+    # of the three is sent: the server fills them with the choice's values
+    # (an explicit other value would be a 422), and ``pi_h3`` rides last.
+    pi_h3_on = pi_h3_locked_values(constraints, pi_h3) is not None
+    if not pi_h3_on:
+        payload.update(sampling_payload(constraints, num_inference_steps,
+                                        shift_video, shift_audio))
+    # loras: the adapter-dropdown control LoRA (IC-LoRA) and the prompt
+    # <lora:...> style/character LoRAs, already merged by the caller. The
+    # "loras" key is added ONLY when the list is non-empty, and
+    # reference_video_id (+ the reference strength keys) only when an adapter
+    # is selected — so the no-adapter/no-token request carries none of these
+    # keys, and the adapter-only request carries a single-entry ``loras`` list.
+    if loras:
+        payload["loras"] = loras
+    if use_adapter:
+        payload["reference_video_id"] = reference_video_id
+        # control-adherence + reference-strength are optional server-side
+        # (default 1.0). Send each key ONLY when the slider is below 1.0 so
+        # a request left at the default carries neither key.
+        if float(control_adherence) < 1.0:
+            payload["conditioning_attention_strength"] = float(control_adherence)
+        if float(reference_strength) < 1.0:
+            payload["reference_video_strength"] = float(reference_strength)
+    # NAG (additive): keys appended only when enabled, mirroring
+    # build_a2v_chain_payload's discipline, so a NAG-off request carries
+    # none of the NAG keys.
+    if nag_enabled:
+        payload["nag_enabled"] = True
+        payload["nag_scale"] = float(nag_scale)
+        payload["nag_tau"] = float(nag_tau)
+        payload["nag_alpha"] = float(nag_alpha)
+        payload["neg_method"] = neg_method
+        payload["vsf_scale"] = float(vsf_scale)
+    # Acceleration (additive, conditional): appended AFTER the NAG/VSF block
+    # and only for a non-default backend, so an sdpa request carries no
+    # attention_backend key.
+    if attention_backend != "sdpa":
+        payload["attention_backend"] = attention_backend
+    # Block-swap prefetch (additive, conditional): appended right after
+    # attention_backend, only when it differs from BLOCK_SWAP_PREFETCH_DEFAULT
+    # (the mirror of the API's own default), so a request that never
+    # touches the checkbox carries no block_swap_prefetch key whichever
+    # way that default points. Sending only when checked would silently
+    # drop an explicit uncheck whenever the server's own default is on.
+    if block_swap_prefetch != BLOCK_SWAP_PREFETCH_DEFAULT:
+        payload["block_swap_prefetch"] = bool(block_swap_prefetch)
+    # keep-resident (additive, conditional): appended right after
+    # block_swap_prefetch, only when it differs from KEEP_RESIDENT_DEFAULT.
+    # Despite the identical shape, which box state rides follows that
+    # constant's own direction (see its definition), not the line above's.
+    if keep_resident != KEEP_RESIDENT_DEFAULT:
+        payload["keep_resident"] = bool(keep_resident)
+    # fused GGUF dequantization kernel (additive, conditional): appended
+    # after keep_resident, same rule against
+    # FUSED_GGUF_DEQUANT_KERNEL_DEFAULT (direction: see its definition).
+    if fused_gguf_dequant_kernel != FUSED_GGUF_DEQUANT_KERNEL_DEFAULT:
+        payload["fused_gguf_dequant_kernel"] = bool(fused_gguf_dequant_kernel)
+    # vae_mode (additive, conditional): appended after
+    # fused_gguf_dequant_kernel, same rule. Default "default" never
+    # changes (owner ruling 0-11, Docs/PRUNAVAED_WORKORDER.md §0), so the
+    # key rides only when the pruned decoder (PrunaVAED, "prune_vaed") is
+    # selected.
+    if vae_mode != "default":
+        payload["vae_mode"] = vae_mode
+    # keep-resident embeddings (additive, conditional): appended after
+    # vae_mode, same rule against KEEP_RESIDENT_EMBEDDINGS_DEFAULT
+    # (direction: see its definition).
+    if keep_resident_embeddings != KEEP_RESIDENT_EMBEDDINGS_DEFAULT:
+        payload["keep_resident_embeddings"] = bool(keep_resident_embeddings)
+    # mp4 metadata embedding (additive, conditional): appended last, same
+    # rule against EMBED_MP4_METADATA_DEFAULT (direction: see its
+    # definition).
+    if embed_mp4_metadata != EMBED_MP4_METADATA_DEFAULT:
+        payload["embed_mp4_metadata"] = bool(embed_mp4_metadata)
+    # VRAM 16GB mode (MiniMax H3, additive, conditional): appended after the
+    # mp4 metadata key, same rule against VRAM16_MODE_DEFAULT_H3 (direction:
+    # see its definition), so the key rides only as ``false``.
+    if bool(vram16_mode) != VRAM16_MODE_DEFAULT_H3:
+        payload["vram16_mode"] = bool(vram16_mode)
+    # pi-H3 (MiniMax H3, additive, conditional): appended last, only when
+    # the choice locks the sliders (see the sampling block above).
+    if pi_h3_on:
+        payload["pi_h3"] = pi_h3
+    # Sol-H3-VAE (MiniMax H3, additive, conditional): appended after
+    # pi_h3, only when on (never together: one radio feeds both).
+    if sol_vae:
+        payload["sol_vae"] = True
+    # Spark-H3 (MiniMax H3, additive, conditional): appended last, the
+    # three keys only when on (spark_h3_payload).
+    payload.update(spark_h3_payload(
+        spark_h3, spark_h3_ratio_percent, spark_h3_full_steps))
+    # The three Settings rows (additive, conditional): each only when on.
+    payload.update(settings_rows_body(keep_reference_latents,
+                                      keep_text_conditioning, te_combined_read))
+    # Reference (Ref2VA, MiniMax H3) and single-generate A2V (MiniMax H3):
+    # appended last, each only when the caller has one.
+    if references:
+        payload["references"] = references
+    if source_audio is not None:
+        payload["source_audio"] = source_audio
+    return payload
 
 
 # --------------------------------------------------------------------------- #
@@ -848,13 +1060,13 @@ def make_generate_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                  # Acceleration (keyword, last): the Settings-tab MiniMax H3
                  # pi-H3 radio ("off" / "4steps" / "2steps" / "v15_4steps" /
                  # "v15_2steps"; hidden and "off" on LTX). Keyword-only from
-                 # ui.py's dispatch(), appended after vram16_mode. Single
-                 # /generate only: the A2V branch below (POST
-                 # /generate/chain) never carries it.
+                 # ui.py's dispatch(), appended after vram16_mode. POST
+                 # /generate only (T2V / I2V, and MiniMax H3's A2V): the LTX
+                 # A2V branch below (POST /generate/chain) never carries it.
                  pi_h3=PI_H3_OFF,
                  # Acceleration (keyword, last): Sol-H3-VAE, the Fast VAE
                  # radio's "sol" (split off by ui.py's dispatch(); False on
-                 # LTX). Single /generate only, as pi_h3.
+                 # LTX). POST /generate only, as pi_h3.
                  sol_vae=False,
                  # Acceleration (keyword, last): the Settings-tab MiniMax H3
                  # Spark-H3 toggle and its two sliders (hidden, off and at
@@ -863,7 +1075,29 @@ def make_generate_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                  # below included.
                  spark_h3=False,
                  spark_h3_ratio_percent=SPARK_H3_RATIO_PERCENT_DEFAULT,
-                 spark_h3_full_steps=SPARK_H3_FULL_STEPS_DEFAULT):
+                 spark_h3_full_steps=SPARK_H3_FULL_STEPS_DEFAULT,
+                 # MiniMax H3 (keyword, last): the A2V accordion's Strength
+                 # slider (sent only on the /generate A2V route, i.e. when
+                 # the constraints carry ``source_audio``), the loaded
+                 # transformer's weight kind (``transformer_role``: FL2VA
+                 # sends no references), and the Reference accordion's
+                 # Enable and its three multi-file inputs (pictures, videos,
+                 # audios; sent only when the constraints carry
+                 # ``reference``).
+                 source_audio_strength=None,
+                 transformer_role=None,
+                 reference_enabled=False,
+                 reference_pictures=None,
+                 reference_videos=None,
+                 reference_audios=None,
+                 # The Settings rows "Keep reference latents resident" and
+                 # "Text encoder combined read" (MiniMax H3; hidden and off
+                 # on LTX) and "Text encoder conditioning cache" (every
+                 # family; it rides on the LTX A2V chain branch too). Each
+                 # key only when on.
+                 keep_reference_latents=False,
+                 keep_text_conditioning=False,
+                 te_combined_read=False):
         # Runtime language + polling cadence come from Settings-tab gr.State
         # inputs. They are optional, so a call that omits them (e.g. a unit
         # test) falls back to the build-time default language and
@@ -906,8 +1140,26 @@ def make_generate_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
         # always-single-clip handler needs no clip-count reasoning here; the
         # server's clip-count restrictions (e.g. a depth-preprocess adapter on
         # >1 clip) are moot for this handler's single ChainClip.
+        # A base model that takes single-generate A2V (``constraints.
+        # source_audio``, MiniMax H3) takes it on POST /generate instead: the
+        # usual body plus ``source_audio`` (the operation panel's route), and
+        # its length rule is plain time (h3_client_math.audio_covers_frames).
         use_audio = bool(src_audio)
-        if use_audio:
+        audio_on_generate = use_audio and takes(constraints, "source_audio")
+        if audio_on_generate:
+            # Length precheck (wav only): the clip needs num_frames / fps
+            # seconds of audio; a shorter wav is refused here with the seconds
+            # needed (the server's 422 SOURCE_AUDIO_TOO_SHORT otherwise).
+            # Non-wav and unreadable wavs defer to the server.
+            audio_dur = _wav_duration_seconds(src_audio)
+            if audio_dur is not None:
+                fps_v = _snap_frame_rate(float(frame_rate)) if frame_rate else 24.0
+                if not h3_client_math.audio_covers_frames(audio_dur, nf_i, fps_v):
+                    yield _precheck_reject(L("a2v_msg_too_short", lang).format(
+                        frames=nf_i, fps=fps_v, video=nf_i / fps_v,
+                        need=nf_i / fps_v, have=float(audio_dur))), "", None
+                    return
+        elif use_audio:
             # Length precheck (wav only): the server rejects audio that
             # VAE-encodes to fewer audio-latent frames than the assembled
             # timeline (422 SOURCE_AUDIO_TOO_SHORT — the single most likely A2V
@@ -1035,6 +1287,27 @@ def make_generate_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                 yield L("msg_upload_failed", lang).format(err=exc), "", None
                 return
 
+        # 1d) Reference (Ref2VA, MiniMax H3): the Reference accordion's files,
+        # only while the base model takes them, Enable is on, the loaded
+        # transformer is not FL2VA and no A2V is set (h3_requests.
+        # references_sent). Each file is uploaded to its kind's store; the
+        # body names it by kind and card number.
+        references: list[dict] = []
+        if references_sent(constraints, reference_enabled, transformer_role, use_audio):
+            files = reference_files(reference_pictures, reference_videos,
+                                    reference_audios)
+            uploaders = {"picture": api.upload_image, "video": api.upload_video,
+                         "audio": api.upload_audio}
+            uploaded: list[tuple[str, int, str]] = []
+            for i, (kind, slot, path) in enumerate(files, start=1):
+                yield L("ref_msg_uploading", lang).format(i=i, n=len(files)), "", None
+                try:
+                    uploaded.append((kind, slot, uploaders[kind](path)))
+                except Exception as exc:
+                    yield L("msg_upload_failed", lang).format(err=exc), "", None
+                    return
+            references = build_reference_body(uploaded)
+
         # 2) start generation. The quality mode is distilled and CFG 1.0 (the
         # frozen contract); the step count and the shifts follow the loaded
         # base model's constraints (sampling_payload below).
@@ -1042,12 +1315,25 @@ def make_generate_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
         if crop_enabled and int(crop_w) > 0 and int(crop_h) > 0:
             crop_output = {"width": int(crop_w), "height": int(crop_h)}
 
+        # --- A2V on POST /generate (MiniMax H3): upload the audio; the body
+        # below is the usual one plus ``source_audio`` {audio_id, strength}. ---
+        source_audio = None
+        if audio_on_generate:
+            yield L("a2v_msg_uploading", lang), "", None
+            try:
+                audio_id = api.upload_audio(str(src_audio))
+            except Exception as exc:
+                yield L("msg_upload_failed", lang).format(err=exc), "", None
+                return
+            source_audio = source_audio_body(
+                audio_id, source_audio_strength_value(constraints, source_audio_strength))
+
         # --- A2V: upload the audio, then POST /generate/chain with a
         # single ChainClip carrying this same request's num_frames + any
         # collected keyframe conditioning, and source_audio.audio_id. Mirrors
         # make_chain_handler's A2V branch (its audio upload and source_audio
         # key) but with only ONE clip (this handler has no per-clip slots). ---
-        if use_audio:
+        if use_audio and not audio_on_generate:
             yield L("a2v_msg_uploading", lang), "", None
             try:
                 audio_id = api.upload_audio(str(src_audio))
@@ -1096,6 +1382,7 @@ def make_generate_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                 spark_h3=spark_h3,
                 spark_h3_ratio_percent=spark_h3_ratio_percent,
                 spark_h3_full_steps=spark_h3_full_steps,
+                keep_text_conditioning=keep_text_conditioning,
             )
             try:
                 resp = api.generate_chain(chain_payload)
@@ -1117,121 +1404,57 @@ def make_generate_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
             yield from _poll_job_until_done(api, job_id, lang, interval, timeout_s)
             return
 
-        payload = {
-            "prompt": send_prompt,
-            "negative_prompt": negative_prompt or "",
-            "width": int(width),
-            "height": int(height),
-            "crop_output": crop_output,
-            "num_frames": int(num_frames),
-            # fps is snapped to a whole number here (see _snap_frame_rate and
-            # VERIFICATION_LOG §91). float() stays on the INSIDE: this
-            # handler is called with string fps in tests and from Gradio fields.
-            "frame_rate": _snap_frame_rate(float(frame_rate)),
-            "guidance_scale": 1.0,
-            "seed": int(seed),
-            "pipeline": "distilled",
-            "conditioning_images": conditioning,
-        }
-        # Sampling: a base model whose constraints carry ``sampling`` takes the
-        # three sliders' values -- all three, always (one rule); otherwise no
-        # step count is sent and the server writes the loaded family's default
-        # back (LTX: 8). With a pi-H3 choice that locks the sliders (the same
-        # judgment as the locked look, constraints.pi_h3_locked_values), none
-        # of the three is sent: the server fills them with the choice's values
-        # (an explicit other value would be a 422), and ``pi_h3`` rides last.
-        pi_h3_on = pi_h3_locked_values(constraints, pi_h3) is not None
-        if not pi_h3_on:
-            payload.update(sampling_payload(constraints, num_inference_steps,
-                                            shift_video, shift_audio))
-        # loras: combine the adapter-dropdown control LoRA (IC-LoRA) with the
-        # prompt <lora:...> style/character LoRAs. Adapter first, then prompt
-        # order; deduped last-wins by name. The "loras" key is added ONLY when the
-        # merged list is non-empty, and reference_video_id (+ the reference
-        # strength keys) only when an adapter is selected — so the
-        # no-adapter/no-token request carries none of these keys, and the
-        # adapter-only request carries a single-entry ``loras`` list.
+        # The body (and every rule on which key rides) is the pure
+        # build_generate_payload, shared with the batch runner's MiniMax H3
+        # rows. The adapter-dropdown control LoRA (IC-LoRA) and the prompt
+        # <lora:...> style/character LoRAs are merged here: adapter first, then
+        # prompt order; deduped last-wins by name.
         merged_loras = _combine_generate_loras(
             use_adapter, adapter, adapter_strength, prompt_loras)
-        if merged_loras:
-            payload["loras"] = merged_loras
-        if use_adapter:
-            payload["reference_video_id"] = reference_video_id
-            # control-adherence + reference-strength are optional server-side
-            # (default 1.0). Send each key ONLY when the slider is below 1.0 so
-            # a request left at the default carries neither key.
-            if float(control_adherence) < 1.0:
-                payload["conditioning_attention_strength"] = float(control_adherence)
-            if float(reference_strength) < 1.0:
-                payload["reference_video_strength"] = float(reference_strength)
-        # NAG (additive): keys appended only when enabled, mirroring
-        # build_a2v_chain_payload's discipline, so a NAG-off request carries
-        # none of the NAG keys.
-        if nag_enabled:
-            payload["nag_enabled"] = True
-            payload["nag_scale"] = float(nag_scale)
-            payload["nag_tau"] = float(nag_tau)
-            payload["nag_alpha"] = float(nag_alpha)
-            payload["neg_method"] = neg_method
-            payload["vsf_scale"] = float(vsf_scale)
-        # Acceleration (additive, conditional): appended AFTER the NAG/VSF block
-        # and only for a non-default backend, so an sdpa request carries no
-        # attention_backend key.
-        if attention_backend != "sdpa":
-            payload["attention_backend"] = attention_backend
-        # Block-swap prefetch (additive, conditional): appended right after
-        # attention_backend, only when it differs from BLOCK_SWAP_PREFETCH_DEFAULT
-        # (the mirror of the API's own default), so a request that never
-        # touches the checkbox carries no block_swap_prefetch key whichever
-        # way that default points. Sending only when checked would silently
-        # drop an explicit uncheck whenever the server's own default is on.
-        if block_swap_prefetch != BLOCK_SWAP_PREFETCH_DEFAULT:
-            payload["block_swap_prefetch"] = bool(block_swap_prefetch)
-        # keep-resident (additive, conditional): appended right after
-        # block_swap_prefetch, only when it differs from KEEP_RESIDENT_DEFAULT.
-        # Despite the identical shape, which box state rides follows that
-        # constant's own direction (see its definition), not the line above's.
-        if keep_resident != KEEP_RESIDENT_DEFAULT:
-            payload["keep_resident"] = bool(keep_resident)
-        # fused GGUF dequantization kernel (additive, conditional): appended
-        # after keep_resident, same rule against
-        # FUSED_GGUF_DEQUANT_KERNEL_DEFAULT (direction: see its definition).
-        if fused_gguf_dequant_kernel != FUSED_GGUF_DEQUANT_KERNEL_DEFAULT:
-            payload["fused_gguf_dequant_kernel"] = bool(fused_gguf_dequant_kernel)
-        # vae_mode (additive, conditional): appended after
-        # fused_gguf_dequant_kernel, same rule. Default "default" never
-        # changes (owner ruling 0-11, Docs/PRUNAVAED_WORKORDER.md §0), so the
-        # key rides only when the pruned decoder (PrunaVAED, "prune_vaed") is
-        # selected.
-        if vae_mode != "default":
-            payload["vae_mode"] = vae_mode
-        # keep-resident embeddings (additive, conditional): appended after
-        # vae_mode, same rule against KEEP_RESIDENT_EMBEDDINGS_DEFAULT
-        # (direction: see its definition).
-        if keep_resident_embeddings != KEEP_RESIDENT_EMBEDDINGS_DEFAULT:
-            payload["keep_resident_embeddings"] = bool(keep_resident_embeddings)
-        # mp4 metadata embedding (additive, conditional): appended last, same
-        # rule against EMBED_MP4_METADATA_DEFAULT (direction: see its
-        # definition).
-        if embed_mp4_metadata != EMBED_MP4_METADATA_DEFAULT:
-            payload["embed_mp4_metadata"] = bool(embed_mp4_metadata)
-        # VRAM 16GB mode (MiniMax H3, additive, conditional): appended after the
-        # mp4 metadata key, same rule against VRAM16_MODE_DEFAULT_H3 (direction:
-        # see its definition), so the key rides only as ``false``.
-        if bool(vram16_mode) != VRAM16_MODE_DEFAULT_H3:
-            payload["vram16_mode"] = bool(vram16_mode)
-        # pi-H3 (MiniMax H3, additive, conditional): appended last, only when
-        # the choice locks the sliders (see the sampling block above).
-        if pi_h3_on:
-            payload["pi_h3"] = pi_h3
-        # Sol-H3-VAE (MiniMax H3, additive, conditional): appended after
-        # pi_h3, only when on (never together: one radio feeds both).
-        if sol_vae:
-            payload["sol_vae"] = True
-        # Spark-H3 (MiniMax H3, additive, conditional): appended last, the
-        # three keys only when on (spark_h3_payload).
-        payload.update(spark_h3_payload(
-            spark_h3, spark_h3_ratio_percent, spark_h3_full_steps))
+        payload = build_generate_payload(
+            prompt=send_prompt,
+            negative_prompt=negative_prompt,
+            width=width,
+            height=height,
+            crop_output=crop_output,
+            num_frames=num_frames,
+            frame_rate=frame_rate,
+            seed=seed,
+            conditioning_images=conditioning,
+            constraints=constraints,
+            num_inference_steps=num_inference_steps,
+            shift_video=shift_video,
+            shift_audio=shift_audio,
+            loras=merged_loras,
+            use_adapter=use_adapter,
+            reference_video_id=reference_video_id,
+            control_adherence=control_adherence,
+            reference_strength=reference_strength,
+            nag_enabled=nag_enabled,
+            nag_scale=nag_scale,
+            nag_tau=nag_tau,
+            nag_alpha=nag_alpha,
+            neg_method=neg_method,
+            vsf_scale=vsf_scale,
+            attention_backend=attention_backend,
+            block_swap_prefetch=block_swap_prefetch,
+            keep_resident=keep_resident,
+            fused_gguf_dequant_kernel=fused_gguf_dequant_kernel,
+            vae_mode=vae_mode,
+            keep_resident_embeddings=keep_resident_embeddings,
+            embed_mp4_metadata=embed_mp4_metadata,
+            vram16_mode=vram16_mode,
+            pi_h3=pi_h3,
+            sol_vae=sol_vae,
+            spark_h3=spark_h3,
+            spark_h3_ratio_percent=spark_h3_ratio_percent,
+            spark_h3_full_steps=spark_h3_full_steps,
+            keep_reference_latents=keep_reference_latents,
+            keep_text_conditioning=keep_text_conditioning,
+            te_combined_read=te_combined_read,
+            references=references,
+            source_audio=source_audio,
+        )
         try:
             resp = api.generate(payload)
         except Exception as exc:
@@ -1249,7 +1472,7 @@ def make_generate_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
             return
         job_id = resp.json()["job_id"]
 
-        mode = "i2v" if conditioning else "t2v"
+        mode = "a2v" if audio_on_generate else ("i2v" if conditioning else "t2v")
         yield L("msg_job_started", lang).format(mode=mode, job_id=job_id), job_id, None
 
         # 3) poll — shared with the clip-chain flow (cadence from Settings).
@@ -1375,7 +1598,11 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                        # (appended after the stage-2 window).
                        spark_h3=False,
                        spark_h3_ratio_percent=SPARK_H3_RATIO_PERCENT_DEFAULT,
-                       spark_h3_full_steps=SPARK_H3_FULL_STEPS_DEFAULT):
+                       spark_h3_full_steps=SPARK_H3_FULL_STEPS_DEFAULT,
+                       # The Settings row "Text encoder conditioning cache"
+                       # (keyword, last): every family takes it, so it rides
+                       # here too, only when on.
+                       keep_text_conditioning=False):
         # Runtime language + poll cadence from Settings; optional so callers
         # that stop at ``config`` keep working (None -> the factory's language
         # and _resolve_poll's fallbacks).
@@ -1751,6 +1978,10 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
         # stage-2 window, the three keys only when on (spark_h3_payload).
         payload.update(spark_h3_payload(
             spark_h3, spark_h3_ratio_percent, spark_h3_full_steps))
+        # Text encoder conditioning cache (additive, conditional): appended
+        # last, only when on.
+        payload.update(settings_rows_body(
+            keep_text_conditioning=keep_text_conditioning))
 
         try:
             resp = api.generate_chain(payload)

@@ -38,18 +38,32 @@ Design invariants
   the injected :class:`gradio_ui.api_client.ApiClient`) + the manifest data
   layer, so it stays trivially unit-testable with a mock transport and safe to
   run off the UI thread.
+
+Two routes
+----------
+On a base model that takes single-generate A2V (its ``constraints`` carry
+``source_audio``: MiniMax H3) every row goes to ``POST /generate`` instead --
+the Generate tab's own body (:func:`gradio_ui.handlers.build_generate_payload`)
+plus ``source_audio`` -- sized on that model's grid (``constraints.num_frames``)
+by ``h3_client_math`` (:func:`h3_row_judgment`), the operation panel's
+``useBatchForm.ts`` / ``batchRunner.ts`` H3 branch. Every other base model
+(LTX) keeps the chain route above, unchanged. The route is decided by the
+snapshot's ``constraints`` alone (:func:`generate_route`).
 """
 
 from __future__ import annotations
 
 import dataclasses
 import logging
+import math
 import os
 import shutil
 import threading
 import time
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
+
+import h3_client_math
 
 from .handlers import (
     BLOCK_SWAP_PREFETCH_DEFAULT,
@@ -59,12 +73,15 @@ from .handlers import (
     KEEP_RESIDENT_EMBEDDINGS_DEFAULT,
     SPARK_H3_FULL_STEPS_DEFAULT,
     SPARK_H3_RATIO_PERCENT_DEFAULT,
+    VRAM16_MODE_DEFAULT_H3,
     _LORA_TOKEN_RE,
     _combine_generate_loras,
     build_a2v_chain_payload,
+    build_generate_payload,
     parse_prompt_loras,
     suggest_frames_for_audio,
 )
+from .h3_requests import source_audio_body, source_audio_strength_value, takes
 from .i18n import _DEFAULT_LANG
 from .manifest import (
     IMAGE_SHARED,
@@ -76,6 +93,7 @@ from .manifest import (
     STAT_WAITING,
     BatchRow,
     over_frame_limit,
+    scan_wav_folder,
     unique_output_name,
     write_manifest_atomic,
 )
@@ -236,6 +254,28 @@ class BatchSnapshot:
                      did — without it a Start would re-judge every row against
                      the bare ``MAX_FRAMES`` and silently un-skip rows the scan
                      excluded (VERIFICATION_LOG §85).
+
+    The loaded base model and the ``POST /generate`` route (MiniMax H3)
+        constraints  The loaded base model's ``GET /models`` constraints
+                     (gradio_ui.constraints), frozen at start. With
+                     ``source_audio`` in them every row goes to ``POST
+                     /generate`` (:func:`generate_route`) and is sized on
+                     their ``num_frames`` grid; ``None`` (the default) or a
+                     block without it keeps the chain route. They also decide,
+                     as on the Generate tab, which of the sampling values
+                     below ride.
+        num_inference_steps, shift_video, shift_audio  The Generate tab's
+                     three sampling sliders (sent only when the constraints
+                     carry ``sampling`` and pi-H3 does not lock them).
+        vram16_mode, pi_h3, sol_vae  The Settings rows the Generate tab's
+                     single send carries (MiniMax H3).
+        source_audio_strength  The A2V accordion's Strength slider, sent as
+                     every row's ``source_audio.strength``.
+        keep_reference_latents, te_combined_read  The MiniMax H3 Settings
+                     rows, as the single send carries them.
+        keep_text_conditioning  The Settings row "Text encoder conditioning
+                     cache": it rides on BOTH routes (LTX takes it too), only
+                     when on.
     """
 
     wav_dir: str
@@ -274,6 +314,64 @@ class BatchSnapshot:
     spark_h3: bool = False
     spark_h3_ratio_percent: float = SPARK_H3_RATIO_PERCENT_DEFAULT
     spark_h3_full_steps: int = SPARK_H3_FULL_STEPS_DEFAULT
+    constraints: Optional[dict] = None
+    num_inference_steps: Optional[float] = None
+    shift_video: Optional[float] = None
+    shift_audio: Optional[float] = None
+    vram16_mode: bool = VRAM16_MODE_DEFAULT_H3
+    pi_h3: str = "off"
+    sol_vae: bool = False
+    source_audio_strength: Optional[float] = None
+    keep_reference_latents: bool = False
+    keep_text_conditioning: bool = False
+    te_combined_read: bool = False
+
+
+def generate_route(snapshot: BatchSnapshot) -> bool:
+    """Whether the run's rows go to ``POST /generate`` (the loaded base model
+    takes single-generate A2V: ``constraints.source_audio``, MiniMax H3)
+    rather than to the LTX chain route."""
+    return takes(snapshot.constraints, "source_audio")
+
+
+# --------------------------------------------------------------------------- #
+# The POST /generate route's frame counts (MiniMax H3). Port of the operation
+# panel's useBatchForm.ts H3 branch: a row's frames are the largest value on
+# the served grid the audio covers (h3_client_math.
+# suggest_frames_for_single_audio, up to the grid's max), and a row is
+# Skipped "over-cap" when the same value counted WITHOUT the grid's max
+# exceeds the effective cap min(Generate-tab Frames, MAX_FRAMES, grid max).
+# The LTX arithmetic (gradio_ui.manifest, mirrored by the MCP server) is not
+# touched: these are a separate road.
+# --------------------------------------------------------------------------- #
+def h3_row_judgment(duration_s: float, fps, grid: dict,
+                    max_frames=MAX_FRAMES) -> tuple:
+    """``("skip", "over-cap")`` or ``("frames", n)`` for one audio row on the
+    served grid ``grid`` (``constraints.num_frames``) at ``fps``."""
+    cap = min(int(max_frames or MAX_FRAMES), MAX_FRAMES, int(grid["max"]))
+    uncapped = {**grid, "max": math.inf}
+    if h3_client_math.suggest_frames_for_single_audio(duration_s, float(fps), uncapped) > cap:
+        return ("skip", "over-cap")
+    return ("frames", int(h3_client_math.suggest_frames_for_single_audio(
+        duration_s, float(fps), grid)))
+
+
+def scan_wav_folder_h3(wav_dir, fps, grid: dict, max_frames=MAX_FRAMES) -> List[BatchRow]:
+    """"Set audios" on the ``POST /generate`` route: the scan's own conventions
+    (gradio_ui.manifest.scan_wav_folder: which files, their mtime order, the
+    ``wav-only-alpha`` Skip for what cannot be measured) with every measured
+    row judged by :func:`h3_row_judgment` instead of the LTX arithmetic."""
+    rows = scan_wav_folder(wav_dir, fps, frames_for=lambda _d, _f: 0,
+                           max_frames=MAX_FRAMES)
+    for row in rows:
+        if row.duration_s <= 0:
+            continue  # wav-only-alpha: nothing to judge
+        kind, val = h3_row_judgment(row.duration_s, fps, grid, max_frames)
+        if kind == "skip":
+            row.stat, row.skip_reason, row.frames = STAT_SKIP, val, 0
+        else:
+            row.stat, row.skip_reason, row.frames = STAT_WAITING, "", val
+    return rows
 
 
 # --------------------------------------------------------------------------- #
@@ -599,45 +697,63 @@ class BatchRunner:
             conditioning = self._build_conditioning(row)
             ref_id = self._ensure_ref_video()
 
-            # 5/6) build the A2V chain payload with the same
-            # build_a2v_chain_payload the Generate-tab A2V send uses + submit.
-            # The prompt and the lora list are taken VERBATIM from the row: both
-            # were frozen by prepare_batch_rows on the UI thread.
-            payload = build_a2v_chain_payload(
-                audio_id=audio_id,
-                num_frames=row.frames,
-                prompt=row.send_prompt,
-                negative_prompt=snap.negative,
-                width=snap.width,
-                height=snap.height,
-                crop_output=snap.crop_output,
-                frame_rate=snap.frame_rate,
-                seed=snap.seed,
-                conditioning_images=conditioning,
-                loras=row.loras,
-                use_adapter=snap.use_adapter,
-                reference_video_id=ref_id,
-                control_adherence=snap.control_adherence,
-                reference_strength=snap.reference_strength,
-                nag_enabled=snap.nag_enabled,
-                nag_scale=snap.nag_scale,
-                nag_tau=snap.nag_tau,
-                nag_alpha=snap.nag_alpha,
-                neg_method=snap.neg_method,
-                vsf_scale=snap.vsf_scale,
-                attention_backend=snap.attention_backend,
-                block_swap_prefetch=snap.block_swap_prefetch,
-                keep_resident=snap.keep_resident,
-                fused_gguf_dequant_kernel=snap.fused_gguf_dequant_kernel,
-                vae_mode=snap.vae_mode,
-                keep_resident_embeddings=snap.keep_resident_embeddings,
-                chunked_upsample=snap.chunked_upsample,
-                embed_mp4_metadata=snap.embed_mp4_metadata,
-                spark_h3=snap.spark_h3,
-                spark_h3_ratio_percent=snap.spark_h3_ratio_percent,
-                spark_h3_full_steps=snap.spark_h3_full_steps,
-            )
-            job_id = self._submit_with_retry(payload)
+            # 5/6) build the payload with the same builder the Generate-tab
+            # A2V send uses + submit. The prompt and the lora list are taken
+            # VERBATIM from the row: both were frozen by prepare_batch_rows on
+            # the UI thread.
+            on_generate = generate_route(snap)
+            if on_generate:
+                # MiniMax H3: the Generate tab's POST /generate body plus
+                # source_audio, the Settings values frozen at start.
+                payload = build_generate_payload(
+                    prompt=row.send_prompt,
+                    negative_prompt=snap.negative,
+                    width=snap.width,
+                    height=snap.height,
+                    crop_output=snap.crop_output,
+                    num_frames=row.frames,
+                    frame_rate=snap.frame_rate,
+                    seed=snap.seed,
+                    conditioning_images=conditioning,
+                    constraints=snap.constraints,
+                    num_inference_steps=snap.num_inference_steps,
+                    shift_video=snap.shift_video,
+                    shift_audio=snap.shift_audio,
+                    loras=row.loras,
+                    use_adapter=snap.use_adapter,
+                    reference_video_id=ref_id,
+                    control_adherence=snap.control_adherence,
+                    reference_strength=snap.reference_strength,
+                    nag_enabled=snap.nag_enabled,
+                    nag_scale=snap.nag_scale,
+                    nag_tau=snap.nag_tau,
+                    nag_alpha=snap.nag_alpha,
+                    neg_method=snap.neg_method,
+                    vsf_scale=snap.vsf_scale,
+                    attention_backend=snap.attention_backend,
+                    block_swap_prefetch=snap.block_swap_prefetch,
+                    keep_resident=snap.keep_resident,
+                    fused_gguf_dequant_kernel=snap.fused_gguf_dequant_kernel,
+                    vae_mode=snap.vae_mode,
+                    keep_resident_embeddings=snap.keep_resident_embeddings,
+                    embed_mp4_metadata=snap.embed_mp4_metadata,
+                    vram16_mode=snap.vram16_mode,
+                    pi_h3=snap.pi_h3,
+                    sol_vae=snap.sol_vae,
+                    spark_h3=snap.spark_h3,
+                    spark_h3_ratio_percent=snap.spark_h3_ratio_percent,
+                    spark_h3_full_steps=snap.spark_h3_full_steps,
+                    keep_reference_latents=snap.keep_reference_latents,
+                    keep_text_conditioning=snap.keep_text_conditioning,
+                    te_combined_read=snap.te_combined_read,
+                    source_audio=source_audio_body(
+                        audio_id, source_audio_strength_value(
+                            snap.constraints, snap.source_audio_strength)),
+                )
+                job_id = self._submit_with_retry(payload, on_generate=True)
+            else:
+                payload = self._chain_payload(row, audio_id, conditioning, ref_id)
+                job_id = self._submit_with_retry(payload)
             if job_id is None:
                 self._set_and_write(row, stat=STAT_FAILED,
                                     error="server busy (409) after retries")
@@ -657,29 +773,72 @@ class BatchRunner:
             with self._lock:
                 self._current_job_id = None
 
+    def _chain_payload(self, row: BatchRow, audio_id: str, conditioning: list,
+                       ref_id: Optional[str]) -> dict:
+        """The chain route's body: the A2V chain payload, built by the same
+        build_a2v_chain_payload the Generate-tab A2V send uses."""
+        snap = self._snapshot
+        return build_a2v_chain_payload(
+            audio_id=audio_id,
+            num_frames=row.frames,
+            prompt=row.send_prompt,
+            negative_prompt=snap.negative,
+            width=snap.width,
+            height=snap.height,
+            crop_output=snap.crop_output,
+            frame_rate=snap.frame_rate,
+            seed=snap.seed,
+            conditioning_images=conditioning,
+            loras=row.loras,
+            use_adapter=snap.use_adapter,
+            reference_video_id=ref_id,
+            control_adherence=snap.control_adherence,
+            reference_strength=snap.reference_strength,
+            nag_enabled=snap.nag_enabled,
+            nag_scale=snap.nag_scale,
+            nag_tau=snap.nag_tau,
+            nag_alpha=snap.nag_alpha,
+            neg_method=snap.neg_method,
+            vsf_scale=snap.vsf_scale,
+            attention_backend=snap.attention_backend,
+            block_swap_prefetch=snap.block_swap_prefetch,
+            keep_resident=snap.keep_resident,
+            fused_gguf_dequant_kernel=snap.fused_gguf_dequant_kernel,
+            vae_mode=snap.vae_mode,
+            keep_resident_embeddings=snap.keep_resident_embeddings,
+            chunked_upsample=snap.chunked_upsample,
+            embed_mp4_metadata=snap.embed_mp4_metadata,
+            spark_h3=snap.spark_h3,
+            spark_h3_ratio_percent=snap.spark_h3_ratio_percent,
+            spark_h3_full_steps=snap.spark_h3_full_steps,
+            keep_text_conditioning=snap.keep_text_conditioning,
+        )
+
     # --- per-row helpers -------------------------------------------------- #
     def _build_conditioning(self, row: BatchRow) -> list:
         """Assemble the clip's ``conditioning_images`` (same shape as the
         Generate-tab A2V path builds): a ``"Shared"`` row uses every snapshot shared
         image at its own frame/strength; an individually-named image attaches as
-        a single frame-0 keyframe at :func:`row_image_strength`."""
+        a single frame-0 keyframe at :func:`row_image_strength`. On the ``POST
+        /generate`` route (MiniMax H3, which takes no keyframe strength) no
+        ``strength`` rides, as on the operation panel's H3 batch."""
         snap = self._snapshot
+        with_strength = not generate_route(snap)
         conditioning: list = []
         if row.image == IMAGE_SHARED:
             for image_path, frame_idx, strength in snap.shared_images:
                 image_id = self._upload_image_cached(image_path)
-                conditioning.append({
-                    "image_id": image_id,
-                    "frame_idx": int(frame_idx),
-                    "strength": float(strength),
-                })
+                entry = {"image_id": image_id, "frame_idx": int(frame_idx)}
+                if with_strength:
+                    entry["strength"] = float(strength)
+                conditioning.append(entry)
         elif row.image:
             image_path = self._resolve_image_path(row.image)
             image_id = self._upload_image_cached(image_path)
-            conditioning.append({
-                "image_id": image_id, "frame_idx": 0,
-                "strength": row_image_strength(snap.shared_images),
-            })
+            entry = {"image_id": image_id, "frame_idx": 0}
+            if with_strength:
+                entry["strength"] = row_image_strength(snap.shared_images)
+            conditioning.append(entry)
         return conditioning
 
     def _resolve_image_path(self, name: str) -> str:
@@ -713,20 +872,23 @@ class BatchRunner:
             self._ref_video_id = self._api.upload_video(snap.ref_video_path)
         return self._ref_video_id
 
-    def _submit_with_retry(self, payload: dict) -> Optional[str]:
-        """POST /generate/chain, retrying a 409 (JOB_BUSY) up to
+    def _submit_with_retry(self, payload: dict, *, on_generate: bool = False) -> Optional[str]:
+        """POST /generate/chain (``on_generate``: POST /generate, the MiniMax
+        H3 route), retrying a 409 (JOB_BUSY) up to
         ``_JOB_BUSY_MAX_ATTEMPTS`` times with a fixed backoff. Returns the
         ``job_id`` on success, ``None`` if 409 persisted through every retry.
         Any other >=400 raises (caught by the row's handler -> Failed)."""
+        submit = self._api.generate if on_generate else self._api.generate_chain
+        endpoint = "generate" if on_generate else "generate/chain"
         for attempt in range(_JOB_BUSY_MAX_ATTEMPTS):
-            resp = self._api.generate_chain(payload)
+            resp = submit(payload)
             if resp.status_code == 409:
                 if attempt < _JOB_BUSY_MAX_ATTEMPTS - 1:
                     time.sleep(_JOB_BUSY_BACKOFF_S)
                 continue
             if resp.status_code >= 400:
                 raise RuntimeError(
-                    f"generate/chain {resp.status_code}: {_resp_error(resp)}")
+                    f"{endpoint} {resp.status_code}: {_resp_error(resp)}")
             return resp.json()["job_id"]
         return None
 
@@ -836,9 +998,17 @@ def _plan_rejudgement(snapshot: BatchSnapshot, rows: List[BatchRow]) -> dict:
     ``snapshot.frame_rate``, or ``{id(row): ("frames", n)}`` with its refreshed
     ``suggest_frames_for_audio`` count otherwise. Rows with a non-positive
     ``duration_s`` (non-wav / already Skip remnants) are left out entirely —
-    never touched."""
+    never touched. On the ``POST /generate`` route (MiniMax H3) each row is
+    judged by :func:`h3_row_judgment` on the snapshot's served grid instead."""
     fps = snapshot.frame_rate
     plan: dict = {}
+    if generate_route(snapshot):
+        grid = snapshot.constraints["num_frames"]
+        for r in rows:
+            if r.stat not in _UNFINISHED or r.duration_s <= 0:
+                continue
+            plan[id(r)] = h3_row_judgment(r.duration_s, fps, grid, snapshot.num_frames)
+        return plan
     for r in rows:
         if r.stat not in _UNFINISHED or r.duration_s <= 0:
             continue

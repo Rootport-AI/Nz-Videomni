@@ -1,0 +1,444 @@
+"""MiniMax H3 catch-up, stage 2: the batch A2V on the ``POST /generate`` route.
+
+On a base model whose constraints carry ``source_audio`` (MiniMax H3) every
+row goes to ``POST /generate`` -- the Generate tab's body plus
+``source_audio`` -- sized on the served 17n+5 grid by ``h3_client_math``: the
+operation panel's ``useBatchForm.ts`` / ``batchRunner.ts`` H3 branch
+(expectations copied from ``useBatchForm.h3.test.ts``). The LTX chain route,
+``gradio_ui.manifest`` and the MCP copies of it are unchanged.
+
+MockTransport for the bodies; ``three_family_client`` for two rows run to the
+end on the mock backend. No GPU.
+"""
+
+from __future__ import annotations
+
+import json
+import struct
+import wave
+
+import httpx
+from PIL import Image
+
+from gradio_ui import build_ui
+from gradio_ui.api_client import ApiClient
+from gradio_ui.batch import (
+    BatchRunner,
+    BatchSnapshot,
+    _plan_rejudgement,
+    generate_route,
+    h3_row_judgment,
+    prepare_batch_rows,
+    scan_wav_folder_h3,
+)
+from gradio_ui.constraints import LTX_CONSTRAINTS, normalize_constraints
+from gradio_ui.handlers import build_a2v_chain_payload
+from gradio_ui.i18n import LABELS
+from gradio_ui.manifest import (
+    IMAGE_SHARED,
+    STAT_DONE,
+    STAT_SKIP,
+    STAT_WAITING,
+    BatchRow,
+)
+
+_BASE = "http://testserver"
+GRID = {"step": 17, "offset": 5, "min": 22, "max": 481}
+H3 = normalize_constraints({
+    "num_frames": GRID,
+    "dimension_multiple": 32,
+    "frame_rate": {"min": 24, "max": 24},
+    "sampling": {
+        "num_inference_steps": {"min": 1, "max": 50, "step": 1, "default": 20},
+        "shift_video": {"min": 1, "max": 20, "step": 0.1, "default": 12},
+        "shift_audio": {"min": 1, "max": 20, "step": 0.1, "default": 3},
+    },
+    "source_audio": {"strength": {"min": 0.0, "max": 1.0, "step": 0.05, "default": 0.5}},
+})
+
+
+def _wav(path, seconds: float, sr: int = 8000):
+    n = int(round(seconds * sr))
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(struct.pack("<%dh" % n, *[1000 if (i // 40) % 2 == 0 else -1000
+                                                for i in range(n)]))
+    return path
+
+
+# ------------------------------------------------- row lengths on the grid ---
+
+
+def test_row_lengths_and_the_over_cap_skip_match_the_panel():
+    # useBatchForm.h3.test.ts: 5 s -> 107, 2 s -> 39, 30 s (720 frames) over 481.
+    assert h3_row_judgment(5.0, 24, GRID, 481) == ("frames", 107)
+    assert h3_row_judgment(2.0, 24, GRID, 481) == ("frames", 39)
+    assert h3_row_judgment(30.0, 24, GRID, 481) == ("skip", "over-cap")
+    # The over-cap line is min(Frames, the engine's ceiling): 15.5 s -> 362 on
+    # the grid is under 481 but over a Frames of 345 ...
+    assert h3_row_judgment(15.5, 24, GRID, 345) == ("skip", "over-cap")
+    assert h3_row_judgment(15.5, 24, GRID, 481) == ("frames", 362)
+    # ... and 19.9 s -> 464 is under a Frames of 481 but over a 409 ceiling.
+    assert h3_row_judgment(19.9, 24, {**GRID, "max": 409}, 481) == ("skip", "over-cap")
+    # An empty Frames box falls back to the hard cap.
+    assert h3_row_judgment(5.0, 24, GRID, None) == ("frames", 107)
+    for seconds in (1.0, 2.0, 5.0, 12.3, 19.0):
+        kind, frames = h3_row_judgment(seconds, 24, GRID, 481)
+        assert kind == "frames" and (frames - 5) % 17 == 0
+
+
+def test_set_audios_scans_with_the_same_conventions_and_the_grid(tmp_path):
+    wav_dir = tmp_path / "wavs"
+    wav_dir.mkdir()
+    import os
+    import time
+
+    for i, (name, seconds) in enumerate((("a.wav", 5.0), ("b.wav", 2.0), ("c.wav", 30.0))):
+        _wav(wav_dir / name, seconds)
+        os.utime(wav_dir / name, (time.time() + i, time.time() + i))
+    (wav_dir / "d.mp3").write_bytes(b"\x00" * 8)
+    os.utime(wav_dir / "d.mp3", (time.time() + 9, time.time() + 9))
+    rows = scan_wav_folder_h3(wav_dir, 24.0, GRID, max_frames=481)
+    by = {r.wav: r for r in rows}
+    assert (by["a.wav"].stat, by["a.wav"].frames, by["a.wav"].skip_reason) == (STAT_WAITING, 107, "")
+    assert (by["b.wav"].stat, by["b.wav"].frames) == (STAT_WAITING, 39)
+    assert (by["c.wav"].stat, by["c.wav"].skip_reason) == (STAT_SKIP, "over-cap")
+    assert (by["d.mp3"].stat, by["d.mp3"].skip_reason) == (STAT_SKIP, "wav-only-alpha")
+    assert [r.wav for r in rows] == ["a.wav", "b.wav", "c.wav", "d.mp3"]   # mtime order
+    # The UI's "Set audios" takes the scope's grid.
+    demo = build_ui(_BASE, api_key=None)
+    out = demo.on_batch_set_audios(str(wav_dir), "", 512, 320, 24, 481, {}, "en",
+                                   {"engine_family": "h3", "constraints": H3})
+    rows = out[1]
+    assert [(r.wav, r.stat, r.frames) for r in rows if r.stat == STAT_WAITING] == [
+        ("a.wav", STAT_WAITING, 107), ("b.wav", STAT_WAITING, 39)]
+
+
+def test_the_start_rejudges_on_the_grid_and_ltx_keeps_its_arithmetic():
+    rows = [BatchRow(queue=1, wav="a.wav", duration_s=5.0, frames=49),
+            BatchRow(queue=2, wav="c.wav", duration_s=30.0, frames=0),
+            BatchRow(queue=3, wav="d.mp3", duration_s=0.0, stat=STAT_SKIP,
+                     skip_reason="wav-only-alpha")]
+    h3 = BatchSnapshot(wav_dir="x", out_dir="y", constraints=H3, frame_rate=24.0, num_frames=481)
+    plan = _plan_rejudgement(h3, rows)
+    assert plan == {id(rows[0]): ("frames", 107), id(rows[1]): ("skip", "over-cap")}
+    ltx = BatchSnapshot(wav_dir="x", out_dir="y", frame_rate=24.0, num_frames=481)
+    assert generate_route(ltx) is False and generate_route(h3) is True
+    assert _plan_rejudgement(ltx, rows)[id(rows[0])] == ("frames", 113)
+
+
+# ------------------------------------------------------------ the row body ---
+
+
+def _runner_handler(captured: dict):
+    counters = {"audio": 0, "image": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        for kind in counters:
+            if path.endswith(f"/upload/{kind}"):
+                counters[kind] += 1
+                return httpx.Response(200, json={f"{kind}_id": f"{kind[:3]}-{counters[kind]}"})
+        if path.endswith("/generate") or path.endswith("/generate/chain"):
+            captured.setdefault("sends", []).append((path, json.loads(request.content)))
+            return httpx.Response(202, json={"job_id": f"job-{len(captured['sends'])}"})
+        if path.endswith("/video"):
+            return httpx.Response(200, content=b"mp4")
+        if "/jobs/" in path:
+            return httpx.Response(200, json={"status": "completed"})
+        return httpx.Response(404, json={})
+
+    return handler
+
+
+def _run_rows(tmp_path, snapshot_kw, rows):
+    wav_dir = tmp_path / "wavs"
+    wav_dir.mkdir(parents=True, exist_ok=True)
+    img_dir = tmp_path / "pics"
+    img_dir.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (64, 48)).save(img_dir / "cover.png")
+    for row in rows:
+        _wav(wav_dir / row.wav, 5.0)
+    snap = BatchSnapshot(**{
+        "wav_dir": str(wav_dir), "out_dir": str(tmp_path / "out"),
+        "img_dir": str(img_dir), "prompt_common": "base", "negative": "",
+        "prompt_mode": "add", "width": 512, "height": 320, "crop_output": None,
+        "frame_rate": 24.0, "seed": 1, "poll_interval": 0.0, "poll_timeout_s": 30.0,
+        **snapshot_kw})
+    assert prepare_batch_rows(rows, snap.prompt_common, snap.prompt_mode, ()) is None
+    captured: dict = {}
+    api = ApiClient(_BASE, client=httpx.Client(transport=httpx.MockTransport(
+        _runner_handler(captured))))
+    started, _ = BatchRunner().start(snap, rows, api, sync=True)
+    assert started is True
+    return captured
+
+
+H3_KW = dict(constraints=H3, num_inference_steps=20, shift_video=12.0, shift_audio=3.0,
+             source_audio_strength=0.65)
+
+
+def test_an_h3_row_is_the_generate_tabs_body_plus_source_audio(tmp_path):
+    rows = [BatchRow(queue=1, wav="a.wav", duration_s=5.0, image="cover.png", frames=107)]
+    captured = _run_rows(tmp_path, H3_KW, rows)
+    (path, body), = captured["sends"]
+    assert path == "/api/v1/generate"
+    # useBatchForm.h3.test.ts' send: num_frames 107, source_audio
+    # {audio_id, strength 0.65}, the row image at frame 0 without strength,
+    # the three sampling values, no clips -- plus the five keys the Gradio
+    # single body always carries at the server's defaults.
+    panel = {"prompt": "base", "width": 512, "height": 320, "num_frames": 107,
+             "frame_rate": 24, "seed": 1,
+             "num_inference_steps": 20, "shift_video": 12, "shift_audio": 3,
+             "conditioning_images": [{"image_id": "ima-1", "frame_idx": 0}],
+             "source_audio": {"audio_id": "aud-1", "strength": 0.65}}
+    assert body == {**panel, "negative_prompt": "", "crop_output": None,
+                    "guidance_scale": 1.0, "pipeline": "distilled"}
+    assert "clips" not in body
+    from api.models import GenerateRequest
+
+    assert (GenerateRequest.model_validate(body).model_dump()
+            == GenerateRequest.model_validate(panel).model_dump())
+    assert rows[0].stat == STAT_DONE
+
+
+def test_pi_h3_rows_carry_the_choice_and_no_sampling(tmp_path):
+    locked = dict(H3, pi_h3={"4steps": {"num_inference_steps": 4, "shift_video": 12.0,
+                                        "shift_audio": 3.0}})
+    rows = [BatchRow(queue=1, wav="a.wav", duration_s=5.0, image="cover.png", frames=107)]
+    captured = _run_rows(tmp_path, {**H3_KW, "constraints": locked, "pi_h3": "4steps"}, rows)
+    (_path, body), = captured["sends"]
+    assert body["pi_h3"] == "4steps"
+    assert not {"num_inference_steps", "shift_video", "shift_audio"} & set(body)
+
+
+def test_the_settings_values_are_frozen_into_every_row(tmp_path):
+    rows = [BatchRow(queue=i, wav=f"{c}.wav", duration_s=5.0, image="cover.png", frames=107)
+            for i, c in enumerate("ab", start=1)]
+    captured = _run_rows(tmp_path, {
+        **H3_KW, "vram16_mode": False, "sol_vae": True, "spark_h3": True,
+        "spark_h3_ratio_percent": 15, "spark_h3_full_steps": 1,
+        "keep_reference_latents": True, "keep_text_conditioning": True,
+        "te_combined_read": True, "nag_enabled": True, "neg_method": "vsf",
+        "negative": "blurry"}, rows)
+    assert len(captured["sends"]) == 2
+    for path, body in captured["sends"]:
+        assert path == "/api/v1/generate"
+        assert body["vram16_mode"] is False and body["sol_vae"] is True
+        assert (body["spark_h3"], body["spark_h3_topk_ratio"], body["spark_h3_full_steps"]) == (
+            True, 0.15, 1)
+        assert body["keep_reference_latents"] is True
+        assert body["keep_text_conditioning"] is True and body["te_combined_read"] is True
+        assert (body["nag_enabled"], body["neg_method"], body["negative_prompt"]) == (
+            True, "vsf", "blurry")
+        assert body["source_audio"]["strength"] == 0.65
+        assert "chunked_upsample" not in body and "stage2_window" not in body
+
+
+def test_shared_rows_send_the_shared_keyframes_without_strength(tmp_path):
+    img = tmp_path / "shared.png"
+    Image.new("RGB", (64, 48)).save(img)
+    rows = [BatchRow(queue=1, wav="a.wav", duration_s=5.0, image=IMAGE_SHARED, frames=107)]
+    captured = _run_rows(tmp_path, {**H3_KW, "shared_images": [(str(img), 0, 0.8)]}, rows)
+    (_path, body), = captured["sends"]
+    assert body["conditioning_images"] == [{"image_id": "ima-1", "frame_idx": 0}]
+
+
+def test_ltx_rows_keep_the_chain_route_and_take_only_the_conditioning_cache(tmp_path):
+    rows = [BatchRow(queue=1, wav="a.wav", duration_s=5.0, image="cover.png", frames=113)]
+    captured = _run_rows(tmp_path, {"keep_text_conditioning": True,
+                                    "keep_reference_latents": True,
+                                    "te_combined_read": True}, rows)
+    (path, body), = captured["sends"]
+    assert path == "/api/v1/generate/chain"
+    expected = build_a2v_chain_payload(
+        audio_id="aud-1", num_frames=113, prompt="base", negative_prompt="",
+        width=512, height=320, crop_output=None, frame_rate=24.0, seed=1,
+        conditioning_images=[{"image_id": "ima-1", "frame_idx": 0, "strength": 0.8}],
+        loras=[], chunked_upsample=True)
+    assert body == {**expected, "keep_text_conditioning": True}
+    assert list(body)[-1] == "keep_text_conditioning"
+    # Off: the chain body as it always was.
+    rows = [BatchRow(queue=1, wav="a.wav", duration_s=5.0, image="cover.png", frames=113)]
+    captured = _run_rows(tmp_path / "off", {}, rows)
+    (_path, body), = captured["sends"]
+    assert body == expected
+
+
+# ------------------------------------------------------------- the dispatch ---
+
+
+def _dispatch_args(width, scope, rows, wav_dir):
+    return [
+        "base", "", width, 320, False, 0, 0, 481, 24.0, 1, "__none__", 1.0, 1.0, 1.0, None, {},
+        "en", 1.0, 60.0, None, True, rows, wav_dir, "auto", "", "add", "", True, scope,
+        20, 12.0, 3.0, False, "sol", True, 15, 1,
+        0.65, {"transformer_role": None, "transformer_quant_class": None},
+        False, None, None, None, True, True, True,
+        False, 11.0, 2.5, 0.25, "vsf", 1.0, "sdpa", True, False, True, "default",
+        False, True,
+    ]
+
+
+def test_dispatch_checks_the_size_on_the_h3_multiple_with_zero_calls(tmp_path):
+    demo = build_ui(_BASE, api_key=None)
+    calls = {"n": 0}
+
+    def handler(request):
+        calls["n"] += 1
+        return httpx.Response(200, json={})
+
+    demo.api._client = httpx.Client(transport=httpx.MockTransport(handler))
+    dep = next(d for d in demo.fns.values() if getattr(d.fn, "__name__", "") == "dispatch")
+    rows = [BatchRow(queue=1, wav="a.wav", stat=STAT_WAITING, frames=107)]
+    scope = {"engine_family": "h3", "constraints": H3}
+    out = list(dep.fn(*_dispatch_args(500, scope, rows, str(tmp_path))))
+    assert out == [(LABELS["en"]["msg_bad_dimension_rule"].format(m=32), "", None)]
+    assert calls["n"] == 0
+
+
+def test_dispatch_freezes_the_h3_settings_into_the_snapshot(tmp_path, monkeypatch):
+    import gradio_ui.ui as ui_mod
+
+    seen = []
+
+    class FakeRunner:
+        state = "idle"
+
+        def start(self, snapshot, rows, api):
+            seen.append(snapshot)
+            return False, "batch already running"
+
+    monkeypatch.setattr(ui_mod, "get_runner", lambda: FakeRunner())
+    demo = build_ui(_BASE, api_key=None)
+    dep = next(d for d in demo.fns.values() if getattr(d.fn, "__name__", "") == "dispatch")
+    rows = [BatchRow(queue=1, wav="a.wav", stat=STAT_WAITING, frames=107)]
+    scope = {"engine_family": "h3", "constraints": H3}
+    # 544 is a multiple of 32 (and not of 64): accepted on H3.
+    list(dep.fn(*_dispatch_args(544, scope, rows, str(tmp_path))))
+    (snap,) = seen
+    assert generate_route(snap) and snap.width == 544
+    assert (snap.num_inference_steps, snap.shift_video, snap.shift_audio) == (20, 12.0, 3.0)
+    assert (snap.vram16_mode, snap.pi_h3, snap.sol_vae) == (False, "off", True)
+    assert (snap.spark_h3, snap.spark_h3_ratio_percent, snap.spark_h3_full_steps) == (True, 15, 1)
+    assert snap.source_audio_strength == 0.65
+    assert (snap.keep_reference_latents, snap.keep_text_conditioning,
+            snap.te_combined_read) == (True, True, True)
+    # LTX: the 64 check and the chain route, as before.
+    seen.clear()
+    ltx = {"engine_family": "ltx", "constraints": LTX_CONSTRAINTS}
+    out = list(dep.fn(*_dispatch_args(544, ltx, rows, str(tmp_path))))
+    assert out == [(LABELS["en"]["msg_bad_dimension"], "", None)] and seen == []
+    list(dep.fn(*_dispatch_args(512, ltx, rows, str(tmp_path))))
+    assert generate_route(seen[0]) is False
+
+
+def test_set_audios_is_wired_with_the_scope_last():
+    demo = build_ui(_BASE, api_key=None)
+    dep = next(d for d in demo.fns.values()
+               if getattr(d.fn, "__name__", "") == "on_batch_set_audios")
+    import gradio as gr
+
+    last = list(dep.inputs)[-1]
+    assert isinstance(last, gr.State) and last.value["engine_family"] == ""
+
+
+# ------------------------------------------- two rows to the end (mock app) ---
+
+
+def test_two_h3_rows_run_to_the_end_on_the_mock_backend(three_family_client, tmp_path):
+    r = three_family_client.post("/api/v1/pipeline/load", json={"base_model": "MiniMaxH3"})
+    assert r.status_code == 200, r.text
+    listing = three_family_client.get("/api/v1/models").json()
+    served = normalize_constraints(next(b for b in listing["base_models"]
+                                        if b["id"] == "MiniMaxH3")["constraints"])
+    wav_dir = tmp_path / "wavs"
+    wav_dir.mkdir()
+    for name in ("a.wav", "b.wav"):
+        _wav(wav_dir / name, 2.0, sr=16000)
+    img_dir = tmp_path / "pics"
+    img_dir.mkdir()
+    Image.new("RGB", (64, 48), (40, 120, 200)).save(img_dir / "cover.png")
+    rows = scan_wav_folder_h3(wav_dir, 24.0, served["num_frames"], max_frames=481)
+    assert [r.frames for r in rows] == [39, 39]
+    for row in rows:
+        row.image = "cover.png"
+    snap = BatchSnapshot(wav_dir=str(wav_dir), out_dir=str(tmp_path / "out"),
+                         img_dir=str(img_dir), prompt_common="a speaker", width=640,
+                         height=384, frame_rate=24.0, seed=3, poll_interval=0.0,
+                         poll_timeout_s=60.0, constraints=served,
+                         num_inference_steps=4, shift_video=12.0, shift_audio=3.0,
+                         source_audio_strength=0.65, keep_text_conditioning=True)
+    assert prepare_batch_rows(rows, snap.prompt_common, snap.prompt_mode, ()) is None
+    api = ApiClient(_BASE, client=three_family_client)
+    started, _ = BatchRunner().start(snap, rows, api, sync=True)
+    assert started is True
+    assert [r.stat for r in rows] == [STAT_DONE, STAT_DONE], [r.error for r in rows]
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["a.mp4", "b.mp4"]
+    out_dir = three_family_client.app_context.config.output_dir
+    metas = [json.loads(p.read_text(encoding="utf-8"))
+             for p in out_dir.glob("*/metadata.json")]
+    a2v = [m["a2v"] for m in metas if "a2v" in m]
+    assert len(a2v) == 2 and all(x["strength"] == 0.65 for x in a2v)
+
+
+
+# --------------------------------- LTX's spill-free table stays LTX's (H3) ---
+
+SPILL_CFG = {"limits": {
+    "spill_free_frames": {"512x320": 49},
+    "comfort_budgets": {
+        "ltx": {"rows": [{}], "single_rows_budget": None},
+        "h3": {"spatial_factor": 32, "temporal_factor": 8, "rows": [],
+               "single_rows_budget": 219516},
+    },
+}}
+
+
+def test_the_max_duration_line_leaves_out_ltx_spill_free_part_on_h3():
+    from gradio_ui.ui import batch_maxdur_text
+
+    head = LABELS["en"]["batch_maxdur"].format(frames=481, secs=481 / 24)
+    # LTX (and an unknown family, before the first GET /models): as before.
+    assert batch_maxdur_text(512, 320, 24, SPILL_CFG, "en", "ltx") == f"{head} — 512x320: 49f"
+    assert batch_maxdur_text(512, 320, 24, SPILL_CFG, "en") == f"{head} — 512x320: 49f"
+    # A rows-line family (MiniMax H3): the generic line only.
+    assert batch_maxdur_text(512, 320, 24, SPILL_CFG, "en", "h3") == head
+
+
+def test_set_audios_on_h3_shows_no_ltx_spill_warning(tmp_path, recwarn):
+    wav_dir = tmp_path / "wavs"
+    wav_dir.mkdir()
+    _wav(wav_dir / "a.wav", 5.0)          # 107 frames: over the LTX 512x320 entry (49)
+    demo = build_ui(_BASE, api_key=None)
+    h3 = {"engine_family": "h3", "constraints": H3}
+    out = demo.on_batch_set_audios(str(wav_dir), "", 512, 320, 24, 481, SPILL_CFG, "en", h3)
+    head = LABELS["en"]["batch_maxdur"].format(frames=481, secs=481 / 24)
+    assert out[3]["value"] == head
+    # The fixed text between the warning's first two placeholders.
+    spill_head = LABELS["en"]["batch_warn_spill"].split("}")[1].split("{")[0]
+    assert spill_head.strip()
+    assert not [w for w in recwarn if spill_head in str(w.message)]
+    # LTX, same folder and size: the warning and the spill part, as before.
+    ltx = {"engine_family": "ltx", "constraints": LTX_CONSTRAINTS}
+    out = demo.on_batch_set_audios(str(wav_dir), "", 512, 320, 24, 481, SPILL_CFG, "en", ltx)
+    assert out[3]["value"] == f"{head} — 512x320: 49f"
+    assert [w for w in recwarn if spill_head in str(w.message)]
+
+
+def test_the_max_duration_line_follows_the_loaded_base_model():
+    import gradio as gr
+
+    demo = build_ui(_BASE, api_key=None)
+    deps = [d for d in demo.fns.values() if getattr(d.fn, "__name__", "") == "on_batch_maxdur"]
+    # width / height / frame rate edits, and the loaded base model's scope.
+    assert len(deps) == 4
+    for dep in deps:
+        ins = list(dep.inputs)
+        assert isinstance(ins[-2], gr.State) and ins[-2].value["engine_family"] == ""
+        assert isinstance(ins[-1], gr.State) and ins[-1].value == "en"     # lang last
+    assert deps[0].fn(512, 320, 24, SPILL_CFG, {"engine_family": "h3", "constraints": H3},
+                      "en")["value"] == LABELS["en"]["batch_maxdur"].format(
+        frames=481, secs=481 / 24)

@@ -60,6 +60,20 @@ from .batch import (
     get_runner,
     prepare_batch_rows,
     rows_have_lora_tokens,
+    scan_wav_folder_h3,
+)
+from .h3_requests import (
+    NOTICE_FL2VA,
+    NOTICE_NONE,
+    NOTICE_REF2VA,
+    reference_files,
+    reference_notices,
+    reference_tag_line,
+    references_sent,
+    sequence_references,
+    source_audio_strength_spec,
+    takes,
+    weights_from_models,
 )
 from .feature_scope import GATED_CONTROLS, RESET_VALUES, hidden_controls
 from .manifest import (
@@ -110,10 +124,17 @@ from .comfort import (
     build_stage2_window_choices,
     engine_info_from_models,
     pi_h3_availability,
+    single_comfort_frames,
+    single_comfort_text,
     stage2_window_choices_for,
     status_availability,
     weight_class_from_models,
 )
+
+#: The Reference notice codes (h3_requests.reference_notices) -> i18n keys.
+_REF_NOTICE_KEYS = {NOTICE_FL2VA: "ref_notice_fl2va",
+                    NOTICE_REF2VA: "ref_notice_ref2va",
+                    NOTICE_NONE: "ref_notice_none"}
 
 
 #: Client-side re-application of the HTML ``min`` attribute (the browser's
@@ -245,12 +266,22 @@ def batch_summary_text(rows, lang: str) -> str:
         skip=counts[STAT_SKIP], waiting=counts[STAT_WAITING])
 
 
-def batch_maxdur_text(width, height, fps, config, lang: str) -> str:
+def batch_maxdur_text(width, height, fps, config, lang: str,
+                      engine_family: str | None = None) -> str:
     """The ``batch_maxdur`` line ("max duration: <MAX_FRAMES>f (Ns)"), plus
     the comfortable (spill-free) frame ceiling for the CURRENT resolution
-    when /config advertises one."""
+    when /config advertises one.
+
+    ``spill_free_frames`` is LTX's table, so that ceiling is left out for a
+    loaded engine family (``engine_family``, from GET /models) without a
+    ``limits.comfort_budgets`` table or with a rows line (MiniMax H3) -- the
+    Generate tab's spill-warning rule
+    (:func:`gradio_ui.constraints.comfort_table_missing`). An unknown family
+    keeps the LTX line."""
     fps_v = _resolve_fps(fps)
     txt = L("batch_maxdur", lang).format(frames=MAX_FRAMES, secs=MAX_FRAMES / fps_v)
+    if comfort_table_missing(config, engine_family):
+        return txt
     try:
         spill = ((config or {}).get("limits") or {}).get("spill_free_frames") or {}
         key = f"{int(width)}x{int(height)}"
@@ -458,6 +489,16 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # rules, so the tab shows the LTX look until GET /models says
         # otherwise.
         gen_scope_state = gr.State(default_scope())
+        # {"transformer_role", "transformer_quant_class"} of the LOADED base
+        # model (h3_requests.weights_from_models): which known weight the
+        # selected transformer is (FL2VA sends no Reference cards) and the
+        # kind of its weights (the comfort guide's per-kind line). Kept out
+        # of gen_scope_state on purpose: swapping weights within one base
+        # model must not re-shape (and reset) the Generate tab. Refilled by
+        # every refresh_model_dropdowns run (the Refresh button, the page
+        # load and the post-Load re-pull), from the same GET /models body.
+        # Starts unknown (None, None).
+        gen_weights_state = gr.State(weights_from_models(None))
         # Current UI language. Fed as a runtime input to the generate/chain
         # handlers so flow messages localize, and updated by the Language switch.
         lang_state = gr.State("en")
@@ -762,6 +803,47 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                 label=L("a2v_lbl_audio"), type="filepath",
                                 file_count="single", file_types=["audio"],
                             ), "a2v_lbl_audio")
+                            # Single-generate A2V's Strength (MiniMax H3):
+                            # shown, with the served range and default
+                            # (constraints.source_audio.strength), only while
+                            # the loaded base model takes A2V on POST
+                            # /generate (on_gen_scope_h3); the numbers here are
+                            # placeholders until then. The batch A2V sends
+                            # the same value on every row.
+                            gen_a2v_strength = reg(gr.Slider(
+                                0.0, 1.0, value=0.5, step=0.05,
+                                label=L("a2v_lbl_strength"),
+                                info=L("a2v_info_strength"), visible=False,
+                            ), "a2v_lbl_strength")
+                            reg(gen_a2v_strength, "a2v_info_strength", "info")
+
+                        # accordion: Reference (Ref2VA, MiniMax H3). Shown only
+                        # while the loaded base model publishes
+                        # constraints.reference (on_gen_scope_h3). One
+                        # multi-file input per kind: a file's position is its
+                        # card number, the tag line below pairs each
+                        # <Picture n> / <Video n> / <Audio n> with its file
+                        # name. Nothing is sent while Enable is off, an FL2VA
+                        # transformer is loaded or A2V audio is attached
+                        # (h3_requests.references_sent).
+                        with gr.Accordion(L("ref_accordion"), open=False,
+                                          visible=False) as ref_accordion:
+                            reg(ref_accordion, "ref_accordion", "label")
+                            ref_enable = reg(gr.Checkbox(
+                                value=False, label=L("ref_enable")), "ref_enable")
+                            ref_pictures = reg(gr.File(
+                                label=L("ref_lbl_pictures"), type="filepath",
+                                file_count="multiple", file_types=["image"],
+                            ), "ref_lbl_pictures")
+                            ref_videos = reg(gr.File(
+                                label=L("ref_lbl_videos"), type="filepath",
+                                file_count="multiple", file_types=["video"],
+                            ), "ref_lbl_videos")
+                            ref_audios = reg(gr.File(
+                                label=L("ref_lbl_audios"), type="filepath",
+                                file_count="multiple", file_types=["audio"],
+                            ), "ref_lbl_audios")
+                            ref_tags_md = gr.Markdown("", elem_classes=["note"])
 
                         # accordion: Batch A2V. A wav folder -> CSV
                         # manifest -> a queue table the in-process BatchRunner
@@ -850,6 +932,19 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     with gr.Column(scale=2):
                         generate_btn = reg(gr.Button(L("btn_generate"), variant="primary"),
                                            "btn_generate", "value")
+                        # The comfort guide on a sequence-rows family (MiniMax
+                        # H3): one line with the frame count whose rows fit
+                        # the served line at this size and composition, plus
+                        # the panel's warning once Frames is past it
+                        # (on_gen_comfort). Hidden on LTX, whose guide is the
+                        # spill warning on the left.
+                        gen_comfort_md = gr.Markdown("", visible=False,
+                                                     elem_classes=["note"])
+                        # The Reference notices (h3_requests.reference_notices,
+                        # the operation panel's notices under Generate): shown
+                        # only while the base model takes references.
+                        gen_ref_notice_md = gr.Markdown("", visible=False,
+                                                        elem_classes=["spill-warning"])
                         progress_box = reg(gr.Textbox(label=L("lbl_progress"), interactive=False),
                                            "lbl_progress")
                         job_box = reg(gr.Textbox(label=L("lbl_jobid"), interactive=False), "lbl_jobid")
@@ -1333,9 +1428,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 # refresh_model_dropdowns once the ACTIVE base model does not
                 # name ``vram16_mode`` in its unsupported_features (both LTX
                 # families do), hidden + reset otherwise (feature_scope.py).
-                # Wired into the SINGLE Generate flow only (Gradio's chain flow
-                # is LTX-only), ahead of the trailing Acceleration block shared with
-                # the Chain flow -- see dispatch() below.
+                # Wired into the Generate flow only (single, and the A2V batch's
+                # POST /generate route; Gradio's Clip Chain flow is LTX-only),
+                # ahead of the trailing Acceleration block shared with the Chain
+                # flow -- see dispatch() below.
                 accel_vram16 = reg(gr.Checkbox(
                     value=VRAM16_MODE_DEFAULT_H3,
                     label=L("accel_lbl_vram16"),
@@ -1363,8 +1459,9 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 # built INVISIBLE, shown by refresh_model_dropdowns when the
                 # ACTIVE base model does not name ``pi_h3`` (both LTX families
                 # do), hidden + reset to "off" otherwise (feature_scope.py).
-                # Wired into the SINGLE Generate flow only, right after
-                # accel_vram16 (see dispatch()). While a choice is on, the
+                # Wired into the Generate flow only (single, and the A2V
+                # batch's POST /generate route), right after accel_vram16
+                # (see dispatch()). While a choice is on, the
                 # Generate tab's steps / shift sliders show the server's
                 # constraints.pi_h3 values, locked, and are not sent
                 # (constraints.pi_h3_locked_values). The warning below it is not
@@ -1390,6 +1487,38 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 accel_pi_h3_warning = reg(gr.Markdown(
                     L("accel_warn_pi_h3"), visible=False,
                     elem_classes=["pi-h3-warning"]), "accel_warn_pi_h3", "value")
+                # The three Settings rows that ride as request flags, in the
+                # operation panel's order. "Keep reference latents resident"
+                # and "Text encoder combined read" are MiniMax H3's: built
+                # INVISIBLE and gated like VRAM 16GB mode (shown by
+                # refresh_model_dropdowns when the ACTIVE base model does not
+                # name them, hidden + reset to off otherwise;
+                # feature_scope.py). "Text encoder conditioning cache" is taken
+                # by every family, so it is always shown and rides on every
+                # send (dispatch() and chain_dispatch(); each key only when
+                # on). None of the three choices is saved.
+                accel_keep_reference_latents = reg(gr.Checkbox(
+                    value=False,
+                    label=L("accel_lbl_keep_reference_latents"),
+                    info=L("accel_info_keep_reference_latents"),
+                    visible=False,
+                ), "accel_lbl_keep_reference_latents")
+                reg(accel_keep_reference_latents,
+                    "accel_info_keep_reference_latents", "info")
+                accel_keep_text_conditioning = reg(gr.Checkbox(
+                    value=False,
+                    label=L("accel_lbl_keep_text_conditioning"),
+                    info=L("accel_info_keep_text_conditioning"),
+                ), "accel_lbl_keep_text_conditioning")
+                reg(accel_keep_text_conditioning,
+                    "accel_info_keep_text_conditioning", "info")
+                accel_te_combined_read = reg(gr.Checkbox(
+                    value=False,
+                    label=L("accel_lbl_te_combined_read"),
+                    info=L("accel_info_te_combined_read"),
+                    visible=False,
+                ), "accel_lbl_te_combined_read")
+                reg(accel_te_combined_read, "accel_info_te_combined_read", "info")
 
                 # ---- Output (generation conditions in the mp4) ----
                 # Not an acceleration option, but a per-job request field
@@ -1597,6 +1726,113 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                inputs=[config_state, gen_scope_state],
                                outputs=spill_table, show_progress="hidden")
 
+        # ---- MiniMax H3 parts that follow the loaded base model ----
+        # Each is shown on the key its constraints publish
+        # (h3_requests.takes), never on an engine name: the LTX Clip Chain tab
+        # is hidden while the model has its own chain (constraints.chain), the
+        # A2V Strength slider shows the served range and default while it
+        # takes A2V on POST /generate (constraints.source_audio), and the
+        # Reference accordion shows while it takes references
+        # (constraints.reference). Hiding them writes no value: the handlers
+        # read the same keys before sending anything.
+        def on_gen_scope_h3(scope_v):
+            c = scope_constraints(scope_v)
+            spec = source_audio_strength_spec(c)
+            if spec is None:
+                strength_u = gr.update(visible=False)
+            else:
+                strength_u = gr.update(visible=True, minimum=spec["min"],
+                                       maximum=spec["max"], step=spec["step"],
+                                       value=spec["default"])
+            return (gr.update(visible=not takes(c, "chain")), strength_u,
+                    gr.update(visible=takes(c, "reference")))
+
+        gen_scope_state.change(
+            on_gen_scope_h3, inputs=gen_scope_state,
+            outputs=[tab_concat, gen_a2v_strength, ref_accordion],
+            show_progress="hidden",
+        )
+
+        # The tag line under the Reference inputs: each file's tag
+        # (<Picture n> / <Video n> / <Audio n>, n = its position) and name.
+        def on_ref_tags(pics, vids, auds):
+            return gr.update(value=reference_tag_line(
+                reference_files(pics, vids, auds)))
+
+        gr.on(
+            triggers=[ref_pictures.change, ref_videos.change, ref_audios.change],
+            fn=on_ref_tags, inputs=[ref_pictures, ref_videos, ref_audios],
+            outputs=ref_tags_md, show_progress="hidden",
+        )
+
+        # The Reference notices under the Generate button (the operation
+        # panel's referenceNotices), while the base model takes references.
+        # The language is read from lang_dd itself (see relabel_stage2_window
+        # below for why).
+        def on_gen_ref_notices(scope_v, weights_v, enable_v, a2v_audio_v,
+                               pics, vids, auds, lang):
+            c = scope_constraints(scope_v)
+            if not takes(c, "reference"):
+                return gr.update(value="", visible=False)
+            a2v_active = bool(a2v_audio_v)
+            used = (len(reference_files(pics, vids, auds))
+                    if enable_v and not a2v_active else 0)
+            codes = reference_notices((weights_v or {}).get("transformer_role"),
+                                      bool(enable_v), a2v_active, used)
+            if not codes:
+                return gr.update(value="", visible=False)
+            return gr.update(value="\n\n".join(L(_REF_NOTICE_KEYS[code], lang)
+                                               for code in codes), visible=True)
+
+        gr.on(
+            triggers=[gen_scope_state.change, gen_weights_state.change,
+                      lang_dd.change, ref_enable.change, ref_pictures.change,
+                      ref_videos.change, ref_audios.change, gen_a2v_audio.change],
+            fn=on_gen_ref_notices,
+            inputs=[gen_scope_state, gen_weights_state, ref_enable, gen_a2v_audio,
+                    ref_pictures, ref_videos, ref_audios, lang_dd],
+            outputs=gen_ref_notice_md, show_progress="hidden",
+        )
+
+        # The comfort guide under the Generate button on a sequence-rows family
+        # (MiniMax H3): comfort.single_comfort_frames at this size, with the
+        # keyframe images that ride and the Reference cards that are sent
+        # (h3_requests.references_sent) -- the operation panel's Duration
+        # marker, as one line. Hidden when the family has no rows line (LTX).
+        kf_pairs = [c for slot in kf_slots for c in (slot[0], slot[1])]
+
+        def on_gen_comfort(w, h, nf, cfg_v, scope_v, weights_v, lang,
+                           enable_v, pics, vids, auds, a2v_audio_v, *kf_flat_pairs):
+            c = scope_constraints(scope_v)
+            weights_v = weights_v or {}
+            keyframe_count = sum(1 for i in range(0, len(kf_flat_pairs), 2)
+                                 if kf_flat_pairs[i] and kf_flat_pairs[i + 1])
+            files = (reference_files(pics, vids, auds)
+                     if references_sent(c, enable_v,
+                                        weights_v.get("transformer_role"),
+                                        bool(a2v_audio_v)) else [])
+            frames = single_comfort_frames(
+                (cfg_v or {}).get("limits"), _family(scope_v) or "",
+                weights_v.get("transformer_quant_class"), w, h, c["num_frames"],
+                keyframe_count=keyframe_count,
+                references=sequence_references(files))
+            if frames is None:
+                return gr.update(value="", visible=False)
+            return gr.update(value=single_comfort_text(frames, nf, lang), visible=True)
+
+        gr.on(
+            triggers=[width.change, height.change, num_frames.change,
+                      config_state.change, gen_scope_state.change,
+                      gen_weights_state.change, lang_dd.change, ref_enable.change,
+                      ref_pictures.change, ref_videos.change, ref_audios.change,
+                      gen_a2v_audio.change, *(c.change for c in kf_pairs)],
+            fn=on_gen_comfort,
+            inputs=[width, height, num_frames, config_state, gen_scope_state,
+                    gen_weights_state, lang_dd, ref_enable, ref_pictures,
+                    ref_videos, ref_audios, gen_a2v_audio, *kf_pairs],
+            outputs=gen_comfort_md, show_progress="hidden",
+        )
+
         # Theme: pure-frontend toggle (no backend round-trip). Matches the mount
         # site's dark-default js.
         theme_dd.change(
@@ -1659,6 +1895,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                      accel_vram16_v, accel_pi_h3_v,
                      accel_spark_h3_v, accel_spark_h3_ratio_v,
                      accel_spark_h3_full_steps_v,
+                     gen_a2v_strength_v, gen_weights_v,
+                     ref_enable_v, ref_pictures_v, ref_videos_v, ref_audios_v,
+                     accel_keep_reference_latents_v,
+                     accel_keep_text_conditioning_v, accel_te_combined_read_v,
                      nag_enabled_v, nag_scale_v, nag_tau_v, nag_alpha_v,
                      nag_method_v, vsf_scale_v, attention_backend_v, accel_prefetch_v,
                      accel_keep_resident_v, accel_fused_dequant_v, accel_vae_v,
@@ -1701,7 +1941,16 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     pi_h3=pi_h3_v, sol_vae=sol_vae_v,
                     spark_h3=bool(accel_spark_h3_v),
                     spark_h3_ratio_percent=accel_spark_h3_ratio_v,
-                    spark_h3_full_steps=accel_spark_h3_full_steps_v)
+                    spark_h3_full_steps=accel_spark_h3_full_steps_v,
+                    source_audio_strength=gen_a2v_strength_v,
+                    transformer_role=(gen_weights_v or {}).get("transformer_role"),
+                    reference_enabled=bool(ref_enable_v),
+                    reference_pictures=ref_pictures_v,
+                    reference_videos=ref_videos_v,
+                    reference_audios=ref_audios_v,
+                    keep_reference_latents=bool(accel_keep_reference_latents_v),
+                    keep_text_conditioning=bool(accel_keep_text_conditioning_v),
+                    te_combined_read=bool(accel_te_combined_read_v))
                 return
 
             rows = batch_rows_v or []
@@ -1709,6 +1958,12 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 yield L("batch_msg_no_wav", lang_v), "", None
                 return
 
+            # The loaded base model decides the route: with
+            # constraints.source_audio (MiniMax H3) every row goes to POST
+            # /generate on that model's grid and size multiple
+            # (batch.generate_route); otherwise the LTX chain route below.
+            constraints_v = scope_constraints(gen_scope_v)
+            on_generate = takes(constraints_v, "source_audio")
             try:
                 width_i, height_i = int(width_v), int(height_v)
                 seed_i = int(seed_v)
@@ -1716,7 +1971,12 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             except (TypeError, ValueError):
                 yield L("msg_bad_dimension", lang_v), "", None
                 return
-            if width_i % 64 != 0 or height_i % 64 != 0:
+            if on_generate:
+                multiple = constraints_v["dimension_multiple"]
+                if width_i % multiple != 0 or height_i % multiple != 0:
+                    yield L("msg_bad_dimension_rule", lang_v).format(m=multiple), "", None
+                    return
+            elif width_i % 64 != 0 or height_i % 64 != 0:
                 yield L("msg_bad_dimension", lang_v), "", None
                 return
 
@@ -1826,6 +2086,22 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 spark_h3=bool(accel_spark_h3_v),
                 spark_h3_ratio_percent=accel_spark_h3_ratio_v,
                 spark_h3_full_steps=accel_spark_h3_full_steps_v,
+                # The loaded base model (it decides the route) and, for the
+                # POST /generate route (MiniMax H3), what the Generate tab's
+                # single send carries: the sampling sliders, the Settings
+                # rows and the A2V Strength -- frozen here like the rest.
+                constraints=constraints_v,
+                num_inference_steps=steps_v,
+                shift_video=shift_video_v,
+                shift_audio=shift_audio_v,
+                vram16_mode=bool(accel_vram16_v),
+                pi_h3=split_fast_vae(accel_pi_h3_v)[0],
+                sol_vae=split_fast_vae(accel_pi_h3_v)[1],
+                source_audio_strength=gen_a2v_strength_v,
+                keep_reference_latents=bool(accel_keep_reference_latents_v),
+                # Both routes (LTX takes it too).
+                keep_text_conditioning=bool(accel_keep_text_conditioning_v),
+                te_combined_read=bool(accel_te_combined_read_v),
             )
 
             ok, msg = get_runner().start(snapshot, rows, api)
@@ -1877,15 +2153,25 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     # ``sampling``). Placed before the NAG block so the
                     # trailing order shared with the Chain flow is unchanged.
                     gen_scope_state, steps, shift_video, shift_audio,
-                    # VRAM 16GB mode (MiniMax H3, single-only): here for the
-                    # same reason as the sliders above. pi-H3 (MiniMax H3,
-                    # single-only) right after it, for the same reason.
+                    # VRAM 16GB mode (MiniMax H3; not the Chain flow): here
+                    # for the same reason as the sliders above. pi-H3
+                    # (MiniMax H3) right after it, for the same reason.
                     accel_vram16, accel_pi_h3,
                     # Spark-H3 (MiniMax H3): the toggle and its two sliders,
                     # here for the same reason (the Chain flow appends them
                     # after its stage-2 window instead).
                     accel_spark_h3, accel_spark_h3_ratio,
                     accel_spark_h3_full_steps,
+                    # MiniMax H3 (single, A2V and the A2V batch): the A2V
+                    # Strength, the loaded weights' kind, the Reference
+                    # accordion (Enable + its three inputs) and the three
+                    # Settings rows -- here for the same reason (ahead of the
+                    # NAG block, so the trailing order shared with the Chain
+                    # flow is unchanged).
+                    gen_a2v_strength, gen_weights_state,
+                    ref_enable, ref_pictures, ref_videos, ref_audios,
+                    accel_keep_reference_latents, accel_keep_text_conditioning,
+                    accel_te_combined_read,
                     nag_enabled, nag_scale, nag_tau, nag_alpha,
                     nag_method, vsf_scale, attention_backend, accel_prefetch,
                     accel_keep_resident, accel_fused_dequant, accel_vae,
@@ -1919,9 +2205,11 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # update too (gradio's .change semantics do not distinguish a
         # user edit from a value set by another event's output), so no extra
         # wiring is needed here to keep those in sync.
+        # The loaded base model's scope is the last input: on one that takes
+        # A2V on POST /generate (MiniMax H3) the suggestion lands on ITS grid.
         gen_a2v_audio.change(
             a2v_audio_change_handler,
-            inputs=[gen_a2v_audio, frame_rate, lang_state],
+            inputs=[gen_a2v_audio, frame_rate, lang_state, gen_scope_state],
             outputs=[num_frames],
         )
 
@@ -1954,17 +2242,23 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         )
 
         # Live "max duration" readout tracks resolution / fps edits (independent
-        # of the Duration / spill listeners so it never interferes with them).
-        def on_batch_maxdur(width_v, height_v, fps_v, config_v, lang):
+        # of the Duration / spill listeners so it never interferes with them),
+        # and the loaded base model: its LTX spill-free part is left out for a
+        # rows-line family (MiniMax H3), as on the Generate tab.
+        def on_batch_maxdur(width_v, height_v, fps_v, config_v, scope_v, lang):
             return gr.update(value=batch_maxdur_text(width_v, height_v, fps_v,
-                                                     config_v, lang))
+                                                     config_v, lang, _family(scope_v)))
 
+        _maxdur_inputs = [width, height, frame_rate, config_state, gen_scope_state,
+                          lang_state]
         for _mctrl in (width, height, frame_rate):
             _mctrl.change(
                 on_batch_maxdur,
-                inputs=[width, height, frame_rate, config_state, lang_state],
+                inputs=_maxdur_inputs,
                 outputs=batch_maxdur_md,
             )
+        gen_scope_state.change(on_batch_maxdur, inputs=_maxdur_inputs,
+                               outputs=batch_maxdur_md, show_progress="hidden")
 
         # "Set audios": scan the wav folder, merge over any existing manifest,
         # persist the CSV, and (re)build the table + image dropdown + summary.
@@ -1973,7 +2267,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # same rule the WebView2 frontend uses), so a row over it is excluded
         # here and comes back on the next Set audios once the value is raised.
         def on_batch_set_audios(wav_dir, img_dir, width_v, height_v, fps_v,
-                                num_frames_v, config_v, lang):
+                                num_frames_v, config_v, lang, scope=None):
             # Locked while a run is in flight: re-scanning would rewrite the CSV
             # the runner owns and desync the displayed rows from its state. Leave
             # the table, rows-state, dropdown, maxdur and summary all untouched
@@ -1989,9 +2283,18 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                         gr.update(choices=[IMAGE_SHARED], value=IMAGE_SHARED),
                         gr.update(), gr.update(value=""))
             fps = _resolve_fps(fps_v)
-            scanned = batch_manifest.scan_wav_folder(
-                wav_dir, fps, frames_for=suggest_frames_for_audio,
-                max_frames=num_frames_v)
+            # ``scope`` (gen_scope_state): on a base model that takes A2V on
+            # POST /generate (MiniMax H3) the rows are sized on ITS grid
+            # (batch.scan_wav_folder_h3); otherwise the LTX scan as before.
+            constraints_v = scope_constraints(scope)
+            if takes(constraints_v, "source_audio"):
+                scanned = scan_wav_folder_h3(
+                    wav_dir, fps, constraints_v["num_frames"],
+                    max_frames=num_frames_v)
+            else:
+                scanned = batch_manifest.scan_wav_folder(
+                    wav_dir, fps, frames_for=suggest_frames_for_audio,
+                    max_frames=num_frames_v)
             if not scanned:
                 gr.Warning(L("batch_msg_no_wav", lang))
             existing = batch_manifest.read_manifest(wav_dir)
@@ -2002,10 +2305,13 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             for w in warnings:
                 gr.Warning(w)
             # spill (comfortable-limit) advisory — count of over-threshold rows.
+            # LTX's table: none for a rows-line family (MiniMax H3), the
+            # Generate tab's rule (constraints.comfort_table_missing).
             spill_free = ((config_v or {}).get("limits") or {}).get(
                 "spill_free_frames") or {}
-            spill = batch_manifest.compute_spill_warnings(
-                rows, width_v, height_v, spill_free)
+            spill = ([] if comfort_table_missing(config_v, _family(scope))
+                     else batch_manifest.compute_spill_warnings(
+                         rows, width_v, height_v, spill_free))
             if spill:
                 key = f"{int(width_v)}x{int(height_v)}"
                 gr.Warning(L("batch_warn_spill", lang).format(
@@ -2014,13 +2320,13 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     gr.update(choices=batch_image_choices(img_dir),
                               value=IMAGE_SHARED),
                     gr.update(value=batch_maxdur_text(width_v, height_v, fps_v,
-                                                      config_v, lang)),
+                                                      config_v, lang, _family(scope))),
                     gr.update(value=batch_summary_text(rows, lang)))
 
         batch_set_btn.click(
             on_batch_set_audios,
             inputs=[batch_wav_dir, batch_img_dir, width, height, frame_rate,
-                    num_frames, config_state, lang_state],
+                    num_frames, config_state, lang_state, gen_scope_state],
             outputs=[batch_table, batch_rows_state, batch_img_dd,
                      batch_maxdur_md, batch_summary_md],
         )
@@ -2370,8 +2676,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # order (attention_backend, accel_prefetch, accel_keep_resident,
         # accel_fused_dequant, accel_vae, accel_keep_resident_embeddings),
         # followed by the Output embed-mp4-metadata checkbox, the
-        # chain-only stage-2 window dropdown and, LAST, the MiniMax H3
-        # Spark-H3 toggle and its two sliders.
+        # chain-only stage-2 window dropdown, the MiniMax H3 Spark-H3 toggle
+        # and its two sliders and, LAST, the Settings row "Text encoder
+        # conditioning cache" (every family takes it; the key rides only when
+        # it is on).
         # generate_chain keeps
         # ``src_audio`` as its last POSITIONAL parameter (never wired from this
         # tab, and relied on positionally by tests/test_gradio_v2v_a2v.py's
@@ -2383,18 +2691,19 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # ALL of them (and the ``args[:-N]`` slice) by one -- a silent
         # mis-wiring otherwise. tests/test_gradio_ui.py locks the order.
         def chain_dispatch(*args):
-            yield from chain_generate(*args[:-11],
-                                      attention_backend=args[-11],
-                                      block_swap_prefetch=args[-10],
-                                      keep_resident=args[-9],
-                                      fused_gguf_dequant_kernel=args[-8],
-                                      vae_mode=args[-7],
-                                      keep_resident_embeddings=args[-6],
-                                      embed_mp4_metadata=args[-5],
-                                      stage2_window=args[-4],
-                                      spark_h3=bool(args[-3]),
-                                      spark_h3_ratio_percent=args[-2],
-                                      spark_h3_full_steps=args[-1])
+            yield from chain_generate(*args[:-12],
+                                      attention_backend=args[-12],
+                                      block_swap_prefetch=args[-11],
+                                      keep_resident=args[-10],
+                                      fused_gguf_dequant_kernel=args[-9],
+                                      vae_mode=args[-8],
+                                      keep_resident_embeddings=args[-7],
+                                      embed_mp4_metadata=args[-6],
+                                      stage2_window=args[-5],
+                                      spark_h3=bool(args[-4]),
+                                      spark_h3_ratio_percent=args[-3],
+                                      spark_h3_full_steps=args[-2],
+                                      keep_text_conditioning=bool(args[-1]))
 
         chain_generate_btn.click(
             on_generate_btn_start, inputs=lang_state, outputs=chain_generate_btn,
@@ -2414,9 +2723,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             # the VAE radio (PrunaVAED, VERIFICATION_LOG §52) AND the
             # keep-resident-embeddings checkbox, then the Output
             # embed-mp4-metadata checkbox, then the stage-2 window
-            # dropdown, then the Spark-H3 toggle and its two sliders, are
-            # APPENDED last (in that order) and reach the handler as
-            # keywords via chain_dispatch above.
+            # dropdown, then the Spark-H3 toggle and its two sliders, then the
+            # "Text encoder conditioning cache" checkbox, are APPENDED last
+            # (in that order) and reach the handler as keywords via
+            # chain_dispatch above.
             inputs=[prompt, negative, chain_width, chain_height,
                     chain_crop_enabled, chain_crop_w, chain_crop_h, chain_fps, chain_seed,
                     chain_overlap, chain_overlap_strength,
@@ -2429,7 +2739,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     accel_keep_resident_embeddings, output_embed_mp4_metadata,
                     chain_stage2_window,
                     accel_spark_h3, accel_spark_h3_ratio,
-                    accel_spark_h3_full_steps],
+                    accel_spark_h3_full_steps,
+                    accel_keep_text_conditioning],
             outputs=[chain_progress, chain_job, chain_video],
         ).then(
             make_generate_btn_restore("btn_concat"),
@@ -2678,15 +2989,27 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             # Each keyframe slot's strength slider, as kf_strength_<slot>.
             **{f"kf_strength_{slot_n}": slot[3]
                for slot_n, slot in enumerate(kf_slots, start=1)},
+            # The reference-video (IC-LoRA) accordion and its adapter dropdown.
+            "gen_iclora_accordion": iclora_accordion,
+            "gen_iclora_adapter": adapter,
+            # The shared Negative Prompt accordion's NAG / VSF method radio.
+            "nag_method": nag_method,
+            "accel_keep_reference_latents": accel_keep_reference_latents,
+            "accel_te_combined_read": accel_te_combined_read,
         }
         # chain_engine_state sits between the category dropdowns and
         # the gated controls, so the gated updates stay the TAIL.
         # gen_scope_state (the loaded base model's constraints for the
-        # Generate tab) follows it, likewise ahead of the gated tail.
+        # Generate tab) follows it, likewise ahead of the gated tail, and
+        # after it gen_weights_state (the loaded transformer's weight kind,
+        # read from the SAME /models body: a weight swap within one base model
+        # changes only this one, so every refresh -- the Refresh button, the
+        # page load and the post-Load re-pull -- writes it).
         model_refresh_outputs = [
             *model_all_dds,
             chain_engine_state,
             gen_scope_state,
+            gen_weights_state,
             *(_gated_components[control] for control in GATED_CONTROLS),
         ]
 
@@ -2764,6 +3087,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
 
             def gated_update(control):
                 if control in hidden:
+                    # A block without a value (RESET_VALUES None) is only
+                    # hidden (feature_scope.py).
+                    if RESET_VALUES[control] is None:
+                        return gr.update(visible=False)
                     return gr.update(visible=False, value=RESET_VALUES[control])
                 if control == "accel_pi_h3":
                     return _fast_vae_shown_update(status_json, fast_vae)
@@ -2774,7 +3101,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                           value=model_active_value(models_json, cat))
                 for cat in MODEL_CATEGORIES
             ) + (_chain_engine_state(models_json, status_json),
-                 active_scope(models_json)) + tuple(
+                 active_scope(models_json),
+                 weights_from_models(models_json)) + tuple(
                 gated_update(control) for control in GATED_CONTROLS
             )
 
@@ -2849,6 +3177,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         model_base_dd.input(on_base_model_change,
                             inputs=[model_base_dd, lang_state],
                             outputs=model_dds)
+
 
         def on_model_load_start(lang):
             # Disable the button + show the "takes minutes" notice while the
@@ -2985,4 +3314,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
     # "Set audios" closure: lets a test drive the scan/merge/write path with an
     # explicit frame cap without a live event round-trip.
     demo.on_batch_set_audios = on_batch_set_audios  # type: ignore[attr-defined]
+    # MiniMax H3 closures: the scope-driven parts, the Reference tag line and
+    # notices and the comfort guide.
+    demo.on_gen_scope_h3 = on_gen_scope_h3  # type: ignore[attr-defined]
+    demo.on_ref_tags = on_ref_tags  # type: ignore[attr-defined]
+    demo.on_gen_ref_notices = on_gen_ref_notices  # type: ignore[attr-defined]
+    demo.on_gen_comfort = on_gen_comfort  # type: ignore[attr-defined]
     return demo

@@ -21,13 +21,20 @@ the same inputs (tests/test_gradio_stage2_window.py pins the numbers):
 The window table itself is NOT copied: the names and ``v_tile`` values are read
 from ``chain_math.STAGE2_WINDOW_PRESETS`` (the single source of truth), minus
 ``full_length``, which is the fixed A2V wire value and never a choice.
+
+Also the Generate tab's comfort guide for a sequence-rows family (MiniMax H3,
+台帳 §1-119): the line is ``shell/comfortTable.ts``' ``resolveSequenceRowsBudget``
+(:func:`resolve_sequence_rows_budget`) and the frame count is
+``h3_client_math.h3_comfort_frames`` (:func:`single_comfort_frames`).
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable, Mapping
 
 import chain_math
+import h3_client_math
 
 from .i18n import L, _DEFAULT_LANG
 
@@ -236,6 +243,82 @@ def pi_h3_availability(status_json: dict | None) -> dict[str, bool] | None:
         return None
     return {choice: value for choice, value in available.items()
             if isinstance(choice, str) and isinstance(value, bool)}
+
+
+def _usable_rows_budget(value) -> float | None:
+    """A served rows line is usable only as a positive finite number."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value if math.isfinite(value) and value > 0 else None
+
+
+def resolve_sequence_rows_budget(limits: Mapping | None, engine_family: str | None,
+                                 quant_class: str | None = None) -> float | None:
+    """The sequence-rows line (S, the DiT's total rows) of ``engine_family``'s
+    served profile -- port of ``shell/comfortTable.ts``' ``resolveSequenceRowsBudget``.
+
+    ``limits.comfort_budgets[engine_family].single_rows_budget`` as a positive
+    finite number; ``None`` with no table, an unknown family (``""`` before the
+    first ``GET /models``), a missing profile, a ``null`` value (every LTX
+    profile is served with ``single_rows_budget: null``) or an unusable one.
+    ``quant_class`` (``GET /models``' ``transformer_quant_class``) picks the
+    profile's per-kind line ``single_rows_budget_by_quant_class[quant_class]``
+    when that is usable; anything else falls back to ``single_rows_budget``."""
+    table = (limits or {}).get("comfort_budgets")
+    if not isinstance(table, Mapping) or not engine_family:
+        return None
+    profile = table.get(engine_family)
+    if not isinstance(profile, Mapping):
+        return None
+    if quant_class:
+        by_class = profile.get("single_rows_budget_by_quant_class")
+        if isinstance(by_class, Mapping) and quant_class in by_class:
+            per_class = _usable_rows_budget(by_class[quant_class])
+            if per_class is not None:
+                return per_class
+    return _usable_rows_budget(profile.get("single_rows_budget"))
+
+
+def single_comfort_frames(limits: Mapping | None, engine_family: str | None,
+                          quant_class: str | None, width, height,
+                          frames_grid: Mapping, *, keyframe_count: int = 0,
+                          references: Iterable[h3_client_math.H3Reference] = ()) -> int | None:
+    """The Generate tab's comfort guide on a sequence-rows family: the largest
+    frame count on the grid whose rows fit the served line
+    (``h3_client_math.h3_comfort_frames``), the operation panel's Duration
+    marker. ``None`` when the family has no rows line (LTX) or the size is
+    below one latent cell.
+
+    ``frames_grid`` is the served ``constraints.num_frames``; its ``min`` /
+    ``max`` bound the search, the max further capped by ``limits.
+    max_num_frames`` (``frameLimitsFor``). ``keyframe_count`` is the number of
+    keyframe images that ride and ``references`` the Reference cards that are
+    sent (``h3_requests.sequence_references``)."""
+    budget = resolve_sequence_rows_budget(limits, engine_family, quant_class)
+    if budget is None:
+        return None
+    max_frames = frames_grid["max"]
+    config_max = _usable_rows_budget((limits or {}).get("max_num_frames"))
+    if config_max is not None:
+        max_frames = min(max_frames, config_max)
+    return h3_client_math.h3_comfort_frames(
+        width, height, budget=budget, min_frames=frames_grid["min"],
+        max_frames=max(frames_grid["min"], max_frames),
+        keyframe_count=keyframe_count, references=references)
+
+
+def single_comfort_text(frames: int, num_frames, lang: str = _DEFAULT_LANG) -> str:
+    """The one line under the Generate button: the guide's frame count, and,
+    once Frames is past it, the operation panel's warning for the rows line
+    (generation is expected to fail out of VRAM, not merely slow down)."""
+    text = L("h3_comfort_line", lang).format(frames=frames)
+    try:
+        over = int(num_frames) > frames
+    except (TypeError, ValueError):
+        over = False
+    if over:
+        text = f"{text} — **{L('h3_comfort_over', lang)}**"
+    return text
 
 
 def stage2_window_choices_for(lang, config, engine_state, attention_backend,

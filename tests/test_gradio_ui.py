@@ -116,8 +116,12 @@ def test_tab_order_is_generate_chain_style_jobs_mp4info_settings():
     demo = _demo()
     tabs = [c.label for c in demo.blocks.values() if isinstance(c, gr.Tab)]
     en = LABELS["en"]
-    assert tabs == [en["tab_gen"], en["tab_concat"], en["tab_style_lora"],
-                    en["tab_jobs"], en["tab_mp4info"], en["tab_settings"]]
+    # MiniMax H3's chain tab sits right after the LTX Clip Chain tab (built
+    # hidden; shown on the loaded base model's constraints.chain), and its Edit
+    # tab right after that (shown on constraints.retake / outpaint / inpaint).
+    assert tabs == [en["tab_gen"], en["tab_concat"], en["tab_h3_chain"],
+                    en["tab_h3_edit"], en["tab_style_lora"], en["tab_jobs"],
+                    en["tab_mp4info"], en["tab_settings"]]
 
 
 def test_top_bar_load_unload_buttons_removed():
@@ -776,6 +780,39 @@ def test_acceleration_labels_switch_language():
         assert updates[idx][attr] == LABELS["ja"][key]
 
 
+#: dispatch()'s MiniMax H3 positionals at their idle values, in wiring order
+#: (right after the three Spark-H3 controls): the A2V Strength, the loaded
+#: weights' kind, the Reference accordion's Enable + pictures / videos /
+#: audios, the three Settings rows (reference latents, text conditioning
+#: cache, combined read) and the three Dynamic Prompts checkboxes (off, off,
+#: on: the server's defaults; stage 6 put them right after the rows).
+_H3_DISPATCH_DEFAULTS = (
+    0.5, {"transformer_role": None, "transformer_quant_class": None},
+    False, None, None, None,
+    False, False, False,
+    False, False, True,
+)
+
+#: MiniMax H3's chain tab's two wirings (gradio_ui/h3_chain_ui.py) take every
+#: Settings control too, but read them back BY NAME (h3_shared.read_tail), not
+#: by position; their order is pinned by tests/test_gradio_h3_chain.py. The
+#: positional-order canaries below leave them out.
+_H3_CHAIN_FLOWS = ("h3_chain_generate", "h3_chain_on_summary")
+#: MiniMax H3's Edit tab's five wirings (gradio_ui/h3_edit_ui.py: the three
+#: areas' generate wirings and the Inpainting and Outpainting guides), the same
+#: way; their order is pinned by tests/test_gradio_h3_edit.py. In sorted
+#: order, like the lists below.
+_H3_EDIT_FLOWS = ("h3_edit_inpaint_generate", "h3_edit_on_inpaint_guide",
+                  "h3_edit_on_outpaint_guide", "h3_edit_outpaint_generate",
+                  "h3_edit_retake_generate")
+#: MiniMax H3's Batch Chained Start wiring (gradio_ui/h3_batch_chain_ui.py):
+#: the chain tab's values and every Settings control, read the same way; its
+#: order is pinned by tests/test_gradio_h3_batch_chain.py. First, to keep
+#: _H3_FLOWS in sorted order.
+_H3_BATCH_CHAIN_FLOWS = ("h3_batch_chain_start",)
+_H3_FLOWS = _H3_BATCH_CHAIN_FLOWS + _H3_CHAIN_FLOWS + _H3_EDIT_FLOWS
+
+
 def _wiring_inputs(dep):
     """``dep.inputs`` with the Generate flow's TRAILING keyframe components
     (4 x KF_MAX_SLOTS of them) removed.
@@ -789,18 +826,19 @@ def _wiring_inputs(dep):
 
     The Chain flow likewise has inputs appended after the shared block -- the
     stage-2 window dropdown (§3-165), which the Generate flow does not have,
-    and after it the three Spark-H3 controls (which the Generate flow takes
-    ahead of the NAG block instead) -- so those four are stripped too (their
-    positions are pinned by
-    ``tests/test_gradio_stage2_window.py::test_chain_stage2_window_is_the_last_chain_input``
-    and the Spark-H3 tests below).
+    after it the three Spark-H3 controls, the "Text encoder conditioning
+    cache" checkbox and the three Dynamic Prompts checkboxes (which the
+    Generate flow takes ahead of the NAG block instead) -- so those eight are
+    stripped too (their positions are pinned by
+    ``tests/test_gradio_stage2_window.py::test_chain_stage2_window_is_the_last_chain_input``,
+    the Spark-H3 tests below and ``tests/test_gradio_dynamic_prompts.py``).
     """
     ins = list(dep.inputs)
     name = getattr(dep.fn, "__name__", "")
     if name == "dispatch":
         ins = ins[:-4 * KF_MAX_SLOTS]
     elif name == "chain_dispatch":
-        ins = ins[:-4]
+        ins = ins[:-8]
     return ins
 
 
@@ -1103,7 +1141,8 @@ def test_generate_and_chain_trailing_inputs_order_is_locked():
         _one(gr.Checkbox, "output_lbl_embed_mp4_metadata"),
     ]
     deps = [d for d in demo.fns.values()
-            if expected[-1] in getattr(d, "inputs", [])]
+            if expected[-1] in getattr(d, "inputs", [])
+            and getattr(d.fn, "__name__", "") not in _H3_FLOWS]
     assert len(deps) == 2, "expected exactly the generate + chain flows"
     for dep in deps:
         assert _wiring_inputs(dep)[-8:] == expected
@@ -1154,7 +1193,8 @@ def test_embed_mp4_metadata_checkbox_is_wired_last_into_generate_and_chain():
     box = next(c for c in demo.blocks.values()
                if isinstance(c, gr.Checkbox)
                and c.label == en["output_lbl_embed_mp4_metadata"])
-    deps = [d for d in demo.fns.values() if box in getattr(d, "inputs", [])]
+    deps = [d for d in demo.fns.values() if box in getattr(d, "inputs", [])
+            and getattr(d.fn, "__name__", "") not in _H3_FLOWS]
     assert len(deps) == 2, "embed-mp4-metadata checkbox not wired into 2 flows"
     assert {getattr(d.fn, "__name__", "") for d in deps} == {
         "dispatch", "chain_dispatch"}
@@ -1483,7 +1523,7 @@ def test_batch_dispatch_rejects_non_64_width_with_zero_api_calls():
     dep = next(d for d in demo.fns.values()
                if getattr(d.fn, "__name__", "") == "dispatch")
     rows = [BatchRow(queue=1, wav="a.wav", image="", stat=STAT_WAITING, frames=49)]
-    # The 50 scalar positionals in ui.py's dispatch() order (no keyframe tail).
+    # The 62 scalar positionals in ui.py's dispatch() order (no keyframe tail).
     args = [
         "prompt <lora:x:1.0>", "",          # prompt_v, negative_v
         500, 320, False, 0, 0,              # width..crop_h (width not ÷64)
@@ -1496,12 +1536,13 @@ def test_batch_dispatch_rejects_non_64_width_with_zero_api_calls():
         True,                               # accel_vram16 (single-only)
         "off",                              # accel_pi_h3 (single-only)
         False, 20, 2,                       # Spark-H3 toggle, ratio %, steps
+        *_H3_DISPATCH_DEFAULTS,             # MiniMax H3: Strength..Dynamic Prompts
         False, 11.0, 2.5, 0.25,             # nag_enabled, scale, tau, alpha
         "nag", 1.0, "sdpa", False,          # method, vsf, attention, prefetch
         False, False, "default", False,     # keep_resident..keep_res_embeds
         False,                              # embed_mp4_metadata
     ]
-    assert len(args) == 50
+    assert len(args) == 62
     out = list(dep.fn(*args))
     assert out == [(LABELS["en"]["msg_bad_dimension"], "", None)]
     assert calls["n"] == 0  # not even list_loras for the <lora:> token
@@ -1563,7 +1604,10 @@ def test_vram16_checkbox_default_hidden_and_wired_into_generate_only():
     assert box.visible is False
     assert box.info == en["accel_info_vram16"]
     deps = [d for d in demo.fns.values() if box in getattr(d, "inputs", [])]
-    assert [getattr(d.fn, "__name__", "") for d in deps] == ["dispatch"]
+    # Plus MiniMax H3's chain and Edit tabs, which send it too (read by name).
+    assert sorted(getattr(d.fn, "__name__", "") for d in deps) == [
+        "dispatch", *_H3_FLOWS]
+    deps = [d for d in deps if getattr(d.fn, "__name__", "") == "dispatch"]
     shift_audio = next(c for c in demo.blocks.values()
                        if isinstance(c, gr.Slider)
                        and c.label == en["lbl_shift_audio"])
@@ -1609,10 +1653,13 @@ def test_fast_vae_radio_six_choices_hidden_and_wired_into_generate_and_model_ref
     # the two pure UI wirings that lock the sliders, plus the three model
     # refresh wirings (the Refresh button; the page load and the post-Load
     # re-pull through the quiet variant), which need the current value to
-    # put it back to "off" when its version is filtered out.
-    assert names == ["dispatch", "on_gen_scope_change", "on_pi_h3_change",
+    # put it back to "off" when its version is filtered out. MiniMax H3's
+    # chain tab reads it too: its generate and summary wirings and its own
+    # sampling row's two lock wirings (gradio_ui/h3_shared.wire_sampling_row);
+    # so does its Edit tab: its five wirings and its own sampling row's two.
+    assert names == ["dispatch", *_H3_FLOWS, "on_gen_scope_change", "on_pi_h3_change",
                      "refresh_model_dropdowns", "refresh_model_dropdowns_quiet",
-                     "refresh_model_dropdowns_quiet"]
+                     "refresh_model_dropdowns_quiet", *["sampling_row_updates"] * 4]
     dispatch_dep = next(d for d in demo.fns.values()
                         if getattr(d.fn, "__name__", "") == "dispatch")
     # Each of the three refresh wirings takes exactly (lang_state, radio), in
@@ -1687,6 +1734,7 @@ def test_fast_vae_radio_is_split_into_pi_h3_and_sol_vae_by_dispatch(monkeypatch)
         "en", 1.0, 60.0, None, False, [], "", "same", "", "add", "", True, {}, 20, 12.0, 3.0, True,
     ]
     tail = [False, 20, 2,  # Spark-H3 toggle, ratio %, steps
+            *_H3_DISPATCH_DEFAULTS,  # MiniMax H3: Strength..Dynamic Prompts
             False, 11.0, 2.5, 0.25, "nag", 1.0, "sdpa", False, False, False, "default", False, False]
     for value in ("off", "4steps", "2steps", "v15_4steps", "v15_2steps", "sol", None):
         list(dep.fn(*base, value, *tail))
@@ -1804,7 +1852,8 @@ def test_spark_h3_controls_are_wired_into_generate_and_chain():
     for c in parts:
         names = sorted(getattr(d.fn, "__name__", "")
                        for d in demo.fns.values() if c in getattr(d, "inputs", []))
-        assert names == ["chain_dispatch", "dispatch"], names
+        # Plus MiniMax H3's chain and Edit tabs (read by name).
+        assert names == ["chain_dispatch", "dispatch", *_H3_FLOWS], names
     dispatch_dep = next(d for d in demo.fns.values()
                         if getattr(d.fn, "__name__", "") == "dispatch")
     ins = list(dispatch_dep.inputs)
@@ -1812,17 +1861,21 @@ def test_spark_h3_controls_are_wired_into_generate_and_chain():
     assert ins[i + 1:i + 4] == parts
     chain_dep = next(d for d in demo.fns.values()
                      if getattr(d.fn, "__name__", "") == "chain_dispatch")
-    assert list(chain_dep.inputs)[-3:] == parts
+    # Right before the "Text encoder conditioning cache" checkbox, which only
+    # the three Dynamic Prompts checkboxes follow (the Chain flow's last
+    # inputs).
+    assert list(chain_dep.inputs)[-7:-4] == parts
 
 
 def _dispatch_args(*, spark, batch_rows=None, wav_dir=""):
-    """dispatch()'s 50 scalar positionals (no keyframe tail) for an H3-shaped
+    """dispatch()'s 62 scalar positionals (no keyframe tail) for an H3-shaped
     single request; ``spark`` is the (toggle, ratio %, steps) triple."""
     return [
         "p", "", 640, 384, False, 0, 0, 124, 24.0, -1, "none", 1.0, 1.0, 1.0, None, {},
         "en", 1.0, 60.0, None, batch_rows is not None, batch_rows or [], wav_dir,
         "same", "", "add", "", True, {}, 20, 12.0, 3.0, True, "off",
         *spark,
+        *_H3_DISPATCH_DEFAULTS,
         False, 11.0, 2.5, 0.25, "nag", 1.0, "sdpa", False, False, False, "default",
         False, False,
     ]
@@ -1847,7 +1900,7 @@ def test_dispatch_forwards_the_spark_h3_values_to_generate(monkeypatch):
     dep = next(d for d in demo.fns.values() if getattr(d.fn, "__name__", "") == "dispatch")
     for spark in ((False, 20, 2), (True, 13, 1)):
         args = _dispatch_args(spark=spark)
-        assert len(args) == 50
+        assert len(args) == 62
         list(dep.fn(*args))
     assert seen == [(False, 20, 2), (True, 13, 1)]
 

@@ -1,9 +1,11 @@
-"""バッチA2V計画のための純ローカルロジック（HTTP不使用）。
+"""バッチA2V計画のための純ローカルロジック（HTTP不使用。送り先の系統は呼び出し側の
+``tools/batch.py`` が ``GET /models`` で決めて、MiniMax H3 なら格子を渡す）。
 
 このモジュールは ``gradio_ui`` を一切 import しない ―― ``gradio_ui`` パッケージ
 は ``__init__.py`` 経由で最終的に ``gradio`` を import してしまう
-（重い・stdout汚染リスクがある。``Docs/MCP_SERVER_DESIGN.md`` §2 の D2）。代わりに以下の
-2ファイルのロジックを写経する:
+（重い・stdout汚染リスクがある。``Docs/MCP_SERVER_DESIGN.md`` §2 の D2）。import するのは
+純Pythonの ``chain_math`` と ``h3_client_math``（Gradio と共有する MiniMax H3 の計算）
+だけ。LTX の形は以下の2ファイルのロジックを写経する:
 
 * ``gradio_ui/handlers.py`` の ``suggest_frames_for_audio``
   （フレーム数提案の正本 ―― ``chain_math.audio_latents_required`` と
@@ -23,6 +25,12 @@
 固定している。**ロジックを変更する場合は本家側とこのファイルとパリティ
 テストの3点を必ず同時に更新すること。**
 
+MiniMax H3 の形（``plan_rows`` の ``grid`` 引数。``constraints.num_frames`` の格子）
+は、操作パネルの ``webui/src/modes/batch/useBatchForm.ts`` の H3 の枝と同じく、
+フレーム数を ``h3_client_math.suggest_frames_for_single_audio``（格子の上限まで）で
+提案し、上限なしで数えたフレーム数が実効上限（``min(max_frames, 481, 格子の上限)``）
+を超える行を ``"over-cap"`` にする。走査の規約は LTX の形と同じ。
+
 wav以外のファイルは stdlib ``wave`` で長さを測定できないため、走査結果では
 可視のSkip行（``skip_reason="wav-only-alpha"``）になります（既知の制限で、
 Gradio の Generate タブの Batch A2V と同じ）。
@@ -38,8 +46,11 @@ from __future__ import annotations
 
 import math
 import wave
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+
+import h3_client_math
 
 # gradio_ui/manifest.py の MANIFEST_NAME / AUTOSAVE_NAME / ALLOWED_AUDIO_EXTENSIONS
 # と同じ値（写経 -- 変更時は両方更新）。
@@ -52,6 +63,11 @@ _ALLOWED_AUDIO_EXTENSIONS = (".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg")
 _ALLOWED_IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
 
 _DEFAULT_MAX_FRAMES = 481
+
+#: The grid the LTX form's suggestion lands on (8n+1 in ``[9, 481]``,
+#: :func:`suggest_frames_for_audio`), in the keys of the served
+#: ``constraints.num_frames``; ``plan_a2v_batch`` returns it as ``num_frames_grid``.
+LTX_NUM_FRAMES_GRID: dict[str, int] = {"step": 8, "offset": 1, "min": 9, "max": _DEFAULT_MAX_FRAMES}
 
 
 # --------------------------------------------------------------------------- #
@@ -162,6 +178,8 @@ def plan_rows(
     fps: Any,
     image_dir: Path | str | None = None,
     max_frames: int = _DEFAULT_MAX_FRAMES,
+    *,
+    grid: Mapping[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """``wav_dir`` を走査し、行の辞書リストを返す（``tools/batch.py`` から
     ``anyio.to_thread.run_sync`` 経由で呼ばれるブロッキング関数）。
@@ -172,7 +190,28 @@ def plan_rows(
     ``skip_reason="wav-only-alpha"`` の可視Skip行（除外はしない）。実効上限
     （``min(max_frames, _DEFAULT_MAX_FRAMES)``）超は ``skip_reason="over-cap"``。それ以外は
     ``suggest_frames_for_audio`` でフレーム数を提案する。
+
+    ``grid``（配信の ``constraints.num_frames`` の ``step``・``offset``・``min``・``max``）を
+    渡すと MiniMax H3 の形になる（モジュールdocstring）。``fps`` はそのとき呼び出し側が
+    配信の ``constraints.frame_rate`` に合わせた値。
     """
+    if grid is None:
+        def over_cap(dur: float) -> bool:
+            return over_frame_limit(dur, fps, max_frames)
+
+        def frames_for(dur: float) -> int:
+            return suggest_frames_for_audio(dur, fps)
+    else:
+        fps_v = _resolve_fps(fps)
+        cap = min(int(max_frames or _DEFAULT_MAX_FRAMES), _DEFAULT_MAX_FRAMES, grid["max"])
+        uncapped = {**grid, "max": math.inf}
+
+        def over_cap(dur: float) -> bool:
+            return h3_client_math.suggest_frames_for_single_audio(dur, fps_v, uncapped) > cap
+
+        def frames_for(dur: float) -> int:
+            return int(h3_client_math.suggest_frames_for_single_audio(dur, fps_v, grid))
+
     wav_dir = Path(wav_dir)
     reserved = {_MANIFEST_NAME, _AUTOSAVE_NAME}
 
@@ -211,7 +250,7 @@ def plan_rows(
             })
             continue
 
-        if over_frame_limit(dur, fps, max_frames):
+        if over_cap(dur):
             rows.append({
                 "index": i,
                 "wav_path": str(p),
@@ -228,7 +267,7 @@ def plan_rows(
             "wav_path": str(p),
             "filename": p.name,
             "duration_seconds": dur,
-            "suggested_num_frames": suggest_frames_for_audio(dur, fps),
+            "suggested_num_frames": frames_for(dur),
             "image_path": image_path,
             "skip_reason": "",
         })

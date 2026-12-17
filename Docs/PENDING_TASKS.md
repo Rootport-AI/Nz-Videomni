@@ -1,6 +1,6 @@
 # 未着手タスク台帳
 
-- 作成: 2026-07-15／最終更新: 2026-12-16
+- 作成: 2026-07-15／最終更新: 2026-12-18
 - 位置づけ: **セッション開始時に「次に何をすべきか」を確認するための台帳であり、セッションの入口は本書ただ 1 つである**（引き継ぎ専用の文書＝`NEXT_SESSION_HANDOFF.md`・`NEXT_SESSION_WORKORDER.md`のような役割の重複する文書は、新設しない）。プロジェクト全体（バックエンド `Nz-Videomni` と、フロントエンド `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2`）の課題をここへ一本化している。優先度の高い順に次の4つへ分ける（**運用規則の正本は末尾「本台帳の位置づけ（運用規則）」節**）。
   1. **近日中の改修項目** — 実装・修正の内容が具体的で、まだ着手していないもの。**全項目が片づいて空になったら、本節は見出しごと削除する**（次に着手すべき項目が出た時点で節ごと立て直す）。
   2. **実装済み・ユーザーのテスト待ち** — 実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。書式は**チェックリスト形式**である——各項目を「何を操作して確認するか → どうなれば合格か」の1〜2行にし、`- [ ]`の箇条書きを画面・機能ごとの小見出しでまとめる。テストではなく仕様の是非をオーナーが判断する項目は「オーナー判断待ち」の小見出しへ分ける。**全項目が合格して空になったら、本節は見出しごと削除する**（次に確認待ちの項目が出た時点で節ごと立て直す）。
@@ -10,6 +10,18 @@
 - **旧番号（旧§3-xx・旧§4-xx等）の読み替えと欠番の対応は、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)冒頭の「『旧』ラベルの定義と本書の成り立ち」を参照。**
 
 ---
+
+## 1. 近日中の改修項目
+
+実装・修正の内容が具体的で、まだ着手していないもの。全項目が片づいて空になったら、本節は見出しごと削除する。
+
+### 1-316. Gradio UI のキャッチアップ（LTX 側）（起票：2026-12-17）
+
+- **概要**: バックエンドに同梱した Gradio UI（ブラウザで開く画面。以下 Gradio）を、LTX（LTX 2.3・LTX 2.5）について操作パネルの機能に追いつかせる。MiniMax H3 の分は、別のテーマ「MiniMax H3 について、Gradio UI と MCP〔AI エージェント向けの道具の口〕を操作パネルに追いつかせる」で扱っており、本項は LTX の分だけを扱う。
+- **最初の一手**: 何が足りないかの棚卸し（操作パネルの LTX の機能と Gradio の突き合わせ）。いまは一覧を持たない。分かっているのは、Gradio に LTX 用の Retake・Outpainting・Inpainting の画面が無いこと（H3 のテーマの棚卸しで確認）。
+- **棚卸しから外すもの**: Dynamic Prompts は、H3 のテーマ（裁定 121 の段 6）で LTX の送り口にも入った（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14 の「Dynamic Prompts」）。
+- **関連**: H3 の分の設計の正本は、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121。着手のときに参照する。
+- **出典**: オーナー裁定 2026-12-17（H3 のテーマの範囲から LTX の分を外し、本項として起票）。
 
 ## 3. 将来の研究課題
 
@@ -64,12 +76,6 @@
 - **範囲**: テストとモックのみ（製品コードは不変）。
 - **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §163（実測と裁定）・§160.5・§162.4（不安定の記録）、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-234・3-236（直した前例）。
 
-#### 3-243. MiniMax H3 の Gradio UI の整理（起票：2026-10-21）
-
-- **概要**: Gradio には、H3 が拒否する機能の操作部が見えたまま残っている（Clip Chain タブ〔LTX の格子を送るので H3 では 422〕、音声から動画生成のアコーディオン（H3 は単発の `source_audio` で受けられる。設計正本 §3.1）、バッチ A2V のアコーディオン、Style LoRA タブ、参照動画による制御のアコーディオン、ネガティブプロンプトの NAG 方式）。使うと 422 になる。操作パネルと同じく、機能名で閉じるか灰色にするかを部品ごとに決めて整える。閉じる仕組みは `gradio_ui/feature_scope.py` の表（既に PrunaVAED・埋め込み処理器の常駐・VRAM 16GB mode・Fused GGUF・キーフレームの強度を閉じている）。
-- **前提**: H3 の機能実装が一通り完了してから着手する。開発途上で閉じると、機能を足すたびに開け直す手間が出るため、それまでは触らない（オーナー裁定 2026-10-21）。
-- **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §166.10（観測）・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-244（§1-102 ② の取り下げ）。
-
 #### 3-245. MiniMax H3 のヘッド群（Head group）拡大の再評価（起票：2026-10-21）
 
 - **概要**: VRAM 16GB mode のヘッド群を現行の 8 から 14 または 28 へ広げると 1 ステップが速くなる（A-G5 の実測）が、割り当てが増えて快適上限のフレーム数を下げる可能性がある。再評価して採否を決める。
@@ -109,13 +115,6 @@
 - **観測（2026-11-02）**: H3 の 1 本の V2V（クリップ 56 フレーム）でも同じ約 8 ミリ秒の不足を観測（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §193.7 ④）。
 - **出典**: §1-103（H3 の A2V。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-257）の事前調査（2026-10-25）で見つかった副産物。A2V では Strength 1.0 のとき元の波形を映像の長さで切って載せるので、この差は出ない。
 
-#### 3-259. Gradio の Ref2VA（参照素材からの生成）の受け口と、MCP の連結の文脈フレームの既定（起票：2026-10-28）
-
-- **概要**: MiniMax H3 の Ref2VA を、Gradio の Generate タブ（単発）と Chain タブ（連結の各クリップ）からも使えるようにする。あわせて、MCP の `submit_chain` の `source_video_context_frames` の既定（73）を系統で変えるかを決める。
-- **前提**: API は `POST /generate` の `references`（仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2）と `POST /generate/chain` の `clips[i].references`（同 §6.2b (h)）で確定している。Gradio の Chain タブは LTX 専用で、LTX の検査（25 以上・8n+1）を画面側で行うので、H3 の連結には使えない。Gradio は H3 の整理（§3-243）と合わせて扱う。説明文の書き方（3 種のアップロードの id・札 `<Picture n>` など・重みの種別の確かめ方）は、MCP の `submit_generate` の説明（`MCP_SERVER_DESIGN.md` D39）が手本になる。
-- **MCP の V2V の文脈フレーム**: MCP の `submit_chain` は `source_video_context_frames`（既定 73）をそのまま送るので、22 を指定しないと H3 の V2V は 422（`source_video.context_frames must be 22 …`）になる（説明文には 22 の指定を書いてある）。
-- **出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.2・§3.3（参照付きの連結・入力動画からの続き）・裁定 82・裁定 87・裁定 90・裁定 109 ⑩、`MCP_SERVER_DESIGN.md` D39。
-
 #### 3-269. MiniMax H3 の V2V の凍結フレーム（入力動画から引き継ぐ文脈）の増量の検討（起票：2026-11-02）
 
 - **概要**: H3 の Chained の V2V〔入力した動画の続きを作る機能〕で入力動画から引き継ぐフレーム（凍結フレーム。固定して生成し直さない区間）は、いまは連結の重なりと同じ 22 フレームの固定である（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §2 裁定 90）。受け渡すフレーム数を増やせば、入力の末尾の BGM（背景音楽）が続きへ自然に繋がる見込みが上がる（オーナーの仮説）。試行を重ねて、繋がらないのが不運か設計（文脈の短さ）かを見分けてから決める。
@@ -147,7 +146,7 @@
 #### 3-281. 軽い症状の原因究明（受け皿）（起票：2026-11-11）
 
 - **概要**: 再現はするが実害が小さい症状の原因究明を溜め、ある程度の数が溜まったところでまとめて調べる受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
-  - GPU の負荷が高い段（MiniMax H3 のノイズ除去の開始など）で、MCP〔AI エージェント向けの道具の口〕の `wait_for_job` がバックエンドとの接続を失う（`Server disconnected` → `BACKEND_UNREACHABLE`〔接続できない〕）。門の台本は再試行で続き、ジョブ自体は影響を受けません。観測は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §121.10・§205.19・§206.10。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-297 の GPU での確認（2026-11-24）でも、ジョブの実行中に合計 12 回返し、そのあいだサーバーのログにエラーは無く、サーバーへ直接問い合わせるとジョブは running のまま進んでいました（同 §233.13）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-300 の GPU での確認（2026-11-25）でも、ジョブの実行中に 3 回返しました（同 §234.6）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-299 の GPU での確認（2026-11-25。LTX 2.3・LTX 2.5）でも返しました（同 §236）。原因は調べていません。
+  - GPU の負荷が高い段（MiniMax H3 のノイズ除去の開始など）で、MCP〔AI エージェント向けの道具の口〕の `wait_for_job` がバックエンドとの接続を失う（`Server disconnected` → `BACKEND_UNREACHABLE`〔接続できない〕）。門の台本は再試行で続き、ジョブ自体は影響を受けません。観測は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §121.10・§205.19・§206.10。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-297 の GPU での確認（2026-11-24）でも、ジョブの実行中に合計 12 回返し、そのあいだサーバーのログにエラーは無く、サーバーへ直接問い合わせるとジョブは running のまま進んでいました（同 §233.13）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-300 の GPU での確認（2026-11-25）でも、ジョブの実行中に 3 回返しました（同 §234.6）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-299 の GPU での確認（2026-11-25。LTX 2.3・LTX 2.5）でも返しました（同 §236）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-318 の MCP の GPU での確認（2026-12-17）の 1 回目でも、重みの読み込み中に 1 回返しました（「Server disconnected without sending a response」。台本に先例と同じ再試行を足して流し直すと、起きませんでした。同 §261.2）。原因は調べていません。
   - Gradio の試験（`tests/test_gradio_*.py`）の実行中に、試験の既定の向き先（`http://127.0.0.1:8000/api/v1/loras/reload`）への 500 の警告が出る（変更の前からある。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §227.7）。どの試験が実際の通信を出しているかは調べていません。
   - MiniMax H3 の pi-H3 の Retake で、冒頭と末尾の凍結部分に、ちらつくブロックノイズが出た（オーナーの実機での確認 2026-11-23。裁定は「今回は直さず記録する」）。事実と関連の記録は設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.7 の「知られている性質」。原因は調べていません。
   - MiniMax H3 のサーバーのログで、テキストエンコーダーの段（encode）の進捗が「6/5」「5/4」のように、番号が総数を超えて表示される（オーナーが以前から見ていた症状で、実害が少ないため放置していた。オーナー指示 2026-11-25）。単発（`generate text encode`）は「3/5 → 4/5 → 5/5 → 6/5」や「3/4 → 4/4 → 5/4」、連結（`chain text encode`）は「3/4 → 4/4 → 5/4」と、段の最後の行だけが総数を 1 超えます（段の最初の行は「1/N」で、0 ではなく 1 から始まります）。キャッシュの ON／OFF にかかわらず出ており（1-298 の GPU での確認のログ `Docs/Outputs-archive/h3-tecache-gates-2026-11-25/logs/server.stderr.log` の単発の 6/5 と連結の 5/4、`Docs/Outputs-archive/h3-refcache-gates-2026-11-24/logs/server.console.excerpt.log` の 1-297 の確認の 5/4）、1-298 の変更で起きたものではありません。判断材料として、番号と総数を出している場所は、worker 側が `engine_h3/pipeline_h3.py` の `_encode`（`self._progress("encode", index, total)`。総数は `encode_steps`）、ログの行を組み立てる側が `services/engines/ltx/adapter.py` の `_log_stage_progress` を呼ぶ手前（`done = idx if is_step else idx + 1`。`encode` は `_STEP_STAGES` に入っていないので `idx + 1` の側を通る）です。worker 側の最後の呼び出し（`self._progress("encode", 3 + int(has_neg), total)` など）は番号に総数と同じ値を渡すので、`+ 1` された行が総数を超える、というところまでは読み取れましたが、原因としては確かめていません（原因は未調査）。実害の範囲: `encode` の段の進捗の番号は、操作パネルの進捗の帯の位置の計算に使われていません（`_progress_frac` は `encode` で番号を読まない。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §235.3 の棚卸し）。ログの見た目だけの症状です。
@@ -162,6 +161,13 @@
 - **概要**: VRAM 16GB mode の w4a8 は、qkv をヘッド群の片ごとに計算するたびに、カーネルが入力を 8 ビットに量子化し直す（1 ブロック 21 回）。int8 と fp8 の `scaled` の経路のように 1 ブロック 1 回にすれば、1 ステップの約 1 割の差（int8 比。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210.6・§211.6）が縮む見込み（推測）。
 - **前提**: comfy-kitchen の公開の関数には「量子化済みの入力を受ける w4a8 のカーネル」が無く、公開 API の外の内部を使うことになる。int8 の共有（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5 の例外）と同じく、版と記号の検査・外れたときの戻り道・ComfyUI の経路とのビット一致の確認が要る（裁定 101 ②の忠実さの原則）。
 - **出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5（w4a8）、記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210.6・§211。
+
+#### 3-317. Edit（Retake・Outpainting・Inpainting）でもネガティブプロンプトを使えるようにする（起票：2026-12-17）
+
+- **概要**: 操作パネルと Gradio UI の Edit（Retake・Outpainting・Inpainting）から、ネガティブプロンプトを送れるようにする。いまはどちらも送らない。Gradio UI の Edit（H3 の分は、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121 のテーマで新設した。同 ③・§6.14）も操作パネルに揃えて送らないので、本項で両方をまとめて扱う。オーナーの判断（2026-12-17）は「UI/UX の悪影響がないなら、将来的に Edit でもネガティブプロンプトを使えるようにしたほうがよい」。
+- **前提（いまの状態）**: Retake の画面から送らないことは、オーナー裁定 2026-11-10 で現状維持（送らない。LTX でも送っていない。要るときに別に起票）とされ、理由の記述は無い（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-127 の「留保」・記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §202.9）。Outpainting・Inpainting については、送らないと決めた記述が見つからない。操作パネルでは、共有のネガティブプロンプトのアコーディオン（`webui/src/shell/AppShell.tsx` の `NagAccordion`）が Edit タブでも見えたまま灰色にならず、入力しても Edit の要求には載らない（黙って効かない）。Edit のフォーム（`webui/src/modes/edit/`）は `nagRequestFields` を使っていない。サーバーは Edit 系の要求でもネガティブプロンプトを受ける（MiniMax H3 は VSF 方式〔Value Sign Flip。負のプロンプトの値の符号を反転する方式〕だけで、NAG 方式〔要求の `neg_method` の既定値。本書 §4-48〕は 422。設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.5「API とフィーチャースコープ」）。
+- **着手するときに確かめること**: H3 の Outpainting・Inpainting と VSF の組み合わせ、LTX の Retake・Inpainting とネガティブプロンプトの組み合わせは、試験・実機の記録が見当たらない（実機での確認が要る）。費用として、ネガティブプロンプトの符号化のぶん生成が延びる（設計正本 §3.5「費用」）。有効で本文が空なら生成を止める規則（単発・連結と同じ）も Edit に要る。
+- **出典**: オーナー指示 2026-12-17（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-127 の「留保」にある「要るときに別に起票」にあたる）。
 
 ### 研究課題（上の改修項目より優先度が下）
 

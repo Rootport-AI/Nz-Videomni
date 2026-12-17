@@ -44,6 +44,12 @@ Package layout (one cohesive concern per module):
                       thread inside the server process feeds one row at a time
                       into the REST API, so an unattended overnight run
                       survives the browser's SSE stream dropping.
+  * ``h3_requests`` — MiniMax H3 request parts, pure (no ``gradio``): which
+                      H3 parts the loaded base model takes (its
+                      ``constraints`` keys), single A2V's ``source_audio``,
+                      the Reference (Ref2VA) body and notices, the Settings
+                      rows that ride as request flags. Ports of the WebView2
+                      frontend's rules; shared by every H3 screen.
   * ``handlers``   — ``make_generate_handler()`` / ``make_chain_handler()``,
                       the yield-based generate/chain flows factored out so
                       they are unit-testable with a mock transport.

@@ -19,11 +19,13 @@ import wave
 from pathlib import Path
 
 import anyio
+import httpx
 import pytest
 from mcp.server.fastmcp.exceptions import ToolError
 
 from mcp_server import batch_planning
-from mcp_server.client import set_client
+from mcp_server.client import BackendClient, set_client
+from mcp_server.settings import Settings
 from mcp_server.tools import batch
 
 _DURATIONS = (0.1, 0.5, 1, 2, 3, 5, 6, 10, 19, 20, 30)
@@ -201,8 +203,11 @@ def _reset_client():
     set_client(None)
 
 
-def test_plan_a2v_batch_works_with_no_client_installed(tmp_path):
-    set_client(None)  # no backend client at all -- plan_a2v_batch must not need HTTP
+def test_plan_a2v_batch_works_with_no_backend_and_says_it_planned_the_ltx_shape(tmp_path):
+    # No backend to reach (a real socket to a port nothing listens on): the
+    # plan still comes back, in the LTX shape, with a note saying /models was
+    # not read.
+    set_client(_unreachable_client(tmp_path))
     _make_wav(tmp_path / "a.wav", seconds=2.0)
 
     result = anyio.run(batch.plan_a2v_batch, str(tmp_path), 24.0)
@@ -212,9 +217,15 @@ def test_plan_a2v_batch_works_with_no_client_installed(tmp_path):
     assert result["counts"] == {"total": 1, "plannable": 1, "skipped": 0}
     assert result["rows"][0]["filename"] == "a.wav"
     assert "next_steps" in result and result["next_steps"]
+    assert result["target"] == "submit_chain"
+    assert result["num_frames_grid"] == {"step": 8, "offset": 1, "min": 9, "max": 481}
+    assert result["rows"] == batch_planning.plan_rows(tmp_path, 24.0)
+    assert "GET /models" in result["note"] and "LTX" in result["note"]
+    assert "読め" not in result["note"]   # what was found, not a claim it was unread
 
 
 def test_plan_a2v_batch_counts_mixed_rows(tmp_path):
+    set_client(_unreachable_client(tmp_path))  # plan_a2v_batch reads GET /models: never a live backend
     _make_wav(tmp_path / "ok.wav", seconds=2.0)
     (tmp_path / "bad.mp3").write_bytes(b"\x00")
     _make_wav(tmp_path / "toolong.wav", seconds=30.0)
@@ -238,3 +249,169 @@ def test_plan_a2v_batch_missing_image_dir_raises(tmp_path):
         anyio.run(batch.plan_a2v_batch, str(tmp_path), 24.0, "S:/no-such-image-dir-xyz")
 
     assert "IMAGE_DIR_NOT_FOUND" in str(exc_info.value)
+
+
+# ------------------------------------------- the send target from GET /models
+#
+# plan_a2v_batch reads GET /models once: a base model serving
+# constraints.source_audio (MiniMax H3) gets the single-generate A2V plan on its
+# own grid and frame rate (the operation panel's useBatchForm.ts H3 branch);
+# anything else, or a listing that cannot be read, the LTX plan as before.
+
+#: MiniMax H3's served num_frames grid (17n+5, 22..481).
+_H3_GRID = {"step": 17, "offset": 5, "min": 22, "max": 481}
+
+
+def _unreachable_client(tmp_path: Path) -> BackendClient:
+    """A real-socket client to a port nothing listens on (no backend at all)."""
+    return BackendClient(Settings(base_url="http://127.0.0.1:1", api_key=None, output_dir=tmp_path))
+
+
+def _models_client(captured: dict, models) -> BackendClient:
+    """GET /models -> ``models`` (None = an error envelope); counts the calls."""
+    captured.setdefault("calls", [])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["calls"].append((request.method, request.url.path.removeprefix("/api/v1")))
+        if models is None:
+            return httpx.Response(500, json={"error": {"code": "INTERNAL", "message": "boom"}})
+        return httpx.Response(200, json=models)
+
+    settings = Settings(base_url="http://testserver", api_key=None, output_dir=Path("."))
+    return BackendClient(settings, transport=httpx.MockTransport(handler))
+
+
+def _listing(constraints: dict) -> dict:
+    return {"base_models": [{"id": "Active", "active": True, "constraints": constraints}]}
+
+
+def _h3_listing() -> dict:
+    from services.engines.h3 import adapter as h3
+
+    return _listing(h3.REQUEST_RULES.constraints())
+
+
+def _ltx_listing() -> dict:
+    from services.engines.ltx.request_rules import LTX_REQUEST_RULES
+
+    return _listing(LTX_REQUEST_RULES.constraints())
+
+
+def test_plan_rows_on_the_h3_grid(tmp_path):
+    _make_wav(tmp_path / "a_short.wav", seconds=0.5)
+    _make_wav(tmp_path / "b_two.wav", seconds=2.0)
+    _make_wav(tmp_path / "c_five.wav", seconds=5.0)
+    _make_wav(tmp_path / "d_long.wav", seconds=30.0)
+    (tmp_path / "e.mp3").write_bytes(b"\x00")
+    now = time.time()
+    for i, name in enumerate(("a_short.wav", "b_two.wav", "c_five.wav", "d_long.wav", "e.mp3")):
+        os.utime(tmp_path / name, (now - 100 + i, now - 100 + i))
+
+    rows = batch_planning.plan_rows(tmp_path, 24.0, grid=_H3_GRID)
+
+    # The largest 17n+5 the audio covers at 24 fps (h3_client_math), never under
+    # 22 (a too-short audio is the server's 422, as on the panel); 30 s is past
+    # 481 uncapped (719) -> over-cap; the mp3 cannot be measured.
+    assert [(r["filename"], r["suggested_num_frames"], r["skip_reason"]) for r in rows] == [
+        ("a_short.wav", 22, ""),
+        ("b_two.wav", 39, ""),
+        ("c_five.wav", 107, ""),
+        ("d_long.wav", None, "over-cap"),
+        ("e.mp3", None, "wav-only-alpha"),
+    ]
+    # max_frames caps the uncapped count (107 > 100), and never past the grid's max.
+    capped = batch_planning.plan_rows(tmp_path, 24.0, max_frames=100, grid=_H3_GRID)
+    assert capped[2]["skip_reason"] == "over-cap"
+    assert batch_planning.plan_rows(tmp_path, 24.0, max_frames=9999, grid=_H3_GRID)[3]["skip_reason"] == (
+        "over-cap"
+    )
+
+
+def test_plan_rows_on_the_h3_grid_is_the_shared_modules_arithmetic(tmp_path):
+    import h3_client_math
+
+    for dur in _DURATIONS:
+        wav_dir = tmp_path / f"d{dur}"
+        wav_dir.mkdir()
+        _make_wav(wav_dir / "x.wav", seconds=dur)
+        (row,) = batch_planning.plan_rows(wav_dir, 24.0, grid=_H3_GRID)
+        measured = row["duration_seconds"]
+        raw = h3_client_math.suggest_frames_for_single_audio(measured, 24.0, {**_H3_GRID, "max": float("inf")})
+        if raw > 481:
+            assert row["skip_reason"] == "over-cap", dur
+        else:
+            assert row["suggested_num_frames"] == h3_client_math.suggest_frames_for_single_audio(
+                measured, 24.0, _H3_GRID), dur
+            assert (row["suggested_num_frames"] - 5) % 17 == 0, dur
+
+
+def test_plan_a2v_batch_on_h3_plans_submit_generate(tmp_path):
+    _make_wav(tmp_path / "a.wav", seconds=2.0)
+    captured: dict = {}
+    set_client(_models_client(captured, _h3_listing()))
+
+    # The given fps is put into the served frame_rate (24 fixed on H3).
+    result = anyio.run(batch.plan_a2v_batch, str(tmp_path), 30.0)
+
+    assert captured["calls"] == [("GET", "/models")]
+    assert result["target"] == "submit_generate"
+    assert result["num_frames_grid"] == _H3_GRID
+    assert result["fps"] == 24.0
+    assert result["rows"][0]["suggested_num_frames"] == 39
+    assert result["rows"] == batch_planning.plan_rows(tmp_path, 24.0, grid=_H3_GRID)
+    assert "submit_generate(" in result["next_steps"] and "source_audio_id=audio_id" in result["next_steps"]
+    assert "submit_chain(" not in result["next_steps"]
+    assert "note" not in result
+
+
+def test_plan_a2v_batch_on_ltx_plans_submit_chain_as_before(tmp_path):
+    _make_wav(tmp_path / "a.wav", seconds=2.0)
+    captured: dict = {}
+    set_client(_models_client(captured, _ltx_listing()))
+
+    result = anyio.run(batch.plan_a2v_batch, str(tmp_path), 30.0)
+
+    assert captured["calls"] == [("GET", "/models")]
+    assert result["target"] == "submit_chain"
+    assert result["num_frames_grid"] == {"step": 8, "offset": 1, "min": 9, "max": 481}
+    assert result["fps"] == 30.0
+    assert result["rows"] == batch_planning.plan_rows(tmp_path, 30.0)
+    assert result["next_steps"] == batch._NEXT_STEPS
+    assert "note" not in result
+
+
+def test_plan_a2v_batch_with_an_unreadable_listing_plans_the_ltx_shape_with_a_note(tmp_path):
+    _make_wav(tmp_path / "a.wav", seconds=2.0)
+    captured: dict = {}
+    set_client(_models_client(captured, None))
+
+    result = anyio.run(batch.plan_a2v_batch, str(tmp_path), 24.0)
+
+    assert captured["calls"] == [("GET", "/models")]
+    assert result["target"] == "submit_chain"
+    assert result["rows"] == batch_planning.plan_rows(tmp_path, 24.0)
+    assert "GET /models" in result["note"]
+
+
+def test_plan_a2v_batch_checks_the_folders_before_reading_the_listing(tmp_path):
+    captured: dict = {}
+    set_client(_models_client(captured, _h3_listing()))
+    with pytest.raises(ToolError):
+        anyio.run(batch.plan_a2v_batch, "S:/does-not-exist-xyz-mcp-test", 24.0)
+    assert captured["calls"] == []
+
+
+def test_plan_a2v_batch_through_the_real_app_on_h3(three_family_client, tmp_path):
+    client = three_family_client
+    assert client.post("/api/v1/pipeline/load", json={"base_model": "MiniMaxH3"}).status_code == 200
+    settings = Settings(base_url="http://testserver", api_key=None, output_dir=tmp_path)
+    set_client(BackendClient(settings, transport=httpx.ASGITransport(app=client.app)))
+    wav_dir = tmp_path / "wavs"
+    wav_dir.mkdir()
+    _make_wav(wav_dir / "a.wav", seconds=5.0)
+
+    result = anyio.run(batch.plan_a2v_batch, str(wav_dir), 24.0)
+
+    assert (result["target"], result["fps"]) == ("submit_generate", 24.0)
+    assert result["num_frames_grid"] == _H3_GRID
+    assert result["rows"][0]["suggested_num_frames"] == 107

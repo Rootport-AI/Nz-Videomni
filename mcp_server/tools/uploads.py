@@ -166,7 +166,9 @@ async def upload_audio(file_path: str) -> dict[str, Any]:
     """ローカルの音声ファイルをアップロードします（POST /upload/audio）。
 
     ``submit_chain`` の ``source_audio_id``（A2V: アップロードした音声に映像を
-    同期させて生成する機能）に渡す ``audio_id`` を得るための前段ツールです。
+    同期させて生成する機能）に渡す ``audio_id`` を得るための前段ツールです
+    （MiniMax H3 では ``submit_generate`` の ``source_audio_id`` と、連結の
+    ``clips[i].source_audio`` の ``audio_id`` にも使えます）。
     MiniMax H3 の Ref2VA では、この ``audio_id`` を参照音声として
     ``references``（``kind="audio"``）の ``id`` にも使えます。
     許可される拡張子・最大サイズはバックエンドの設定に従います。

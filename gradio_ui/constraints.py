@@ -23,11 +23,16 @@ sampling sliders. It never branches on an engine id: a server that sends no
 block (an older backend, or before the first ``GET /models``) reads as
 :data:`LTX_CONSTRAINTS`, so LTX keeps its fixed look (8 steps, CFG 1.0, 8n+1, ÷64).
 
-The Clip Chain tab, the batch and A2V paths (POST /generate/chain) are not
-touched: they are LTX-only. They send LTX's frame grid (8n+1) and 8 steps,
-which MiniMax H3's chain refuses with a 422 (it takes 17n+5 clips; a chain
-that happens to be on both grids, e.g. 73 / 209 / 345 / 481 frames, runs on
-H3 at 8 steps). The operation panel's Chained screen is H3's chain client.
+MiniMax H3's own parts ride in the same block, each under a key only that
+family publishes (``source_audio``, ``chain``, ``reference``, ``retake``,
+``outpaint``, ``inpaint``; :data:`gradio_ui.h3_requests.H3_CONSTRAINT_KEYS`).
+:func:`normalize_constraints` passes them through, and their presence is the
+one signal that shows and sends each part (``h3_requests.takes``). The LTX
+Clip Chain tab and the LTX A2V paths (POST /generate/chain) are not touched:
+they send LTX's frame grid (8n+1) and 8 steps. The weight kind of the loaded
+transformer (``transformer_role`` etc.) is NOT part of a scope: it lives in a
+State of its own (``h3_requests.weights_from_models``), so swapping weights
+within one base model does not reset the sliders.
 """
 
 from __future__ import annotations
@@ -36,6 +41,7 @@ import copy
 
 import gradio as gr
 
+from .h3_requests import H3_CONSTRAINT_KEYS
 from .i18n import L, _DEFAULT_LANG
 
 #: The constraints of the LTX base models -- the fallback for a server that
@@ -148,6 +154,17 @@ def normalize_constraints(raw) -> dict:
         }
         if presets:
             out["pi_h3"] = presets
+    # MiniMax H3's parts: kept as served (a deep copy) when the key holds an
+    # object; ``source_audio`` only when its Strength slider is complete (the
+    # Generate tab's slider reads it). A missing or broken key adds nothing,
+    # so a server without them (LTX) reads as before.
+    for key in H3_CONSTRAINT_KEYS:
+        block = raw.get(key)
+        if not isinstance(block, dict):
+            continue
+        if key == "source_audio" and not _usable_slider(block.get("strength")):
+            continue
+        out[key] = copy.deepcopy(block)
     return out
 
 
@@ -356,7 +373,8 @@ def comfort_table_missing(config: dict | None, engine_family: str | None) -> boo
     ``single_rows_budget`` that is not ``None`` (a rows-line family, MiniMax
     H3) -- the cases the Single tab drops its spill-free warning (the
     ``spill_free_frames`` table is LTX's). LTX's ``spill_free_frames``
-    warning is not shown for a rows-line family; Gradio builds no H3 marker.
+    warning is not shown for a rows-line family; that family's guide is the
+    sequence-rows line (:func:`gradio_ui.comfort.single_comfort_frames`).
     The judgment is on the value, not on the key: the server serves
     ``single_rows_budget: None`` on the LTX profiles too. An unknown family,
     or a server that serves no ``comfort_budgets`` at all, is NOT "missing":

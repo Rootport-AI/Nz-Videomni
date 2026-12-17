@@ -82,24 +82,20 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   ネガティブプロンプト）、テキストエンコーダーの 1 回の読み込みでまとめて処理します
   （生成結果は変わりません。実験的な機能で、実機で確かめてあるのは
   RTX 4070 Ti SUPER だけです）。
-  H3 の連結（submit_chain）では色調補正の Latent anchor（latent_anchor。既定
-  false）も選べます。連結するクリップが増えると色調（コントラスト・彩度）が
-  濃くなることがあり、2 本目以降のクリップをクリップ 1 の色調へ寄せて補正します。
-  値は latent_anchor_strength（補正の強さ。0〜1、既定 1.0）・
-  latent_anchor_ramp_end_frame（なじませ区間。強さが最大になるフレーム番号。
-  23〜F−22、F は 2 本目以降で最も短いクリップの長さ。省略でサーバーの既定）・
-  latent_anchor_start_frame / latent_anchor_end_frame（クリップ 1 の色調の
-  基準区間。17 フレーム刻み・51 フレーム以上。省略でクリップ 1 全体）・
-  latent_anchor_cap_contrast_pct（上限・濃さ。0〜100、既定 20）・
-  latent_anchor_cap_color_pct（上限・色味。0〜200、既定 100）で、範囲と既定値の
-  正本は list_models の constraints.chain.latent_anchor です。オンにすると出力が
-  変わり、細部が少し甘くなることや、内容（場面転換など）が変わることがあります。
-  pi-H3・撮り直し・クリップが 1 つのときは使えず
-  422 VALIDATION_ERROR、LTX では latent_anchor=true が 422 FEATURE_UNSUPPORTED
-  です。V2V（source_video_id）でも使え、そのときクリップ 1 の先頭 22 フレーム
-  （入力動画の末尾）は基準に使いません。この MCP の既定は off で、操作パネルの
-  既定（on）とは違います。
-  H3 では VRAM 16GB mode（submit_generate の vram16_mode。省略で
+  H3 の連結（submit_chain）では色調補正の Latent anchor も使えます（連結する
+  クリップが増えると濃くなる色調を、2 本目以降でクリップ 1 の色調へ寄せます。
+  オンにすると出力が変わり、細部が少し甘くなることや内容が変わることがあります）。
+  latent_anchor を省略すると、操作パネルの既定（オン）と同じく、H3 で 2 クリップ
+  以上かつ pi_h3 が off ならオン、それ以外はオフです。切るには false、true は常に
+  オンの指定です（使えない条件では 422）。値（latent_anchor_strength・
+  latent_anchor_ramp_end_frame・latent_anchor_start_frame / latent_anchor_end_frame・
+  latent_anchor_cap_contrast_pct・latent_anchor_cap_color_pct）の意味は submit_chain
+  の説明、範囲と既定値の正本は list_models の constraints.chain.latent_anchor です。
+  Dynamic Prompts（submit_generate と submit_chain の dynamic_prompts_enabled。
+  既定 false。全ベースモデル共通）を true にすると、プロンプトの {a|b} の選択や
+  __name__ のワイルドカードをサーバーが展開します（dynamic_prompts_link_seed で
+  展開を seed に連動、dynamic_prompts_write_template で展開前のプロンプトの記録）。
+  H3 では VRAM 16GB mode（submit_generate と submit_chain の vram16_mode。省略で
   既定 on。切るときだけ false）も選べ、収まらないときはジョブが failed になり、
   job_status の error が「GPU_OOM: …」で始まって案内（解像度かフレーム数を
   下げるか、VRAM 16GB mode を切ってください）を含みます。LTX で vram16_mode=true を送ると 422
@@ -113,16 +109,18 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   対応します。連結の
   冒頭画像（clips[0].conditioning_images。strength は指定しない。指定すると
   422 FEATURE_UNSUPPORTED の keyframe_strength）も使えます。V2V
-  （source_video_id）は H3 では引き継ぐフレーム数が 22 固定なので、
-  source_video_context_frames=22 を指定してください（既定の 73 のままでは
-  422 VALIDATION_ERROR。入力動画があればクリップ 0 は 39 フレーム以上で、
+  （source_video_id）は H3 では引き継ぐフレーム数が 22 固定で、
+  source_video_context_frames は省略します（省略で系統の既定。H3 は 22、
+  LTX は 73。入力動画があればクリップ 0 は 39 フレーム以上で、
   1 本でも可）。撮り直し（Retake）は H3 でも使えます（下の「撮り直し」の節）。
   ネガティブプロンプトは H3 では VSF 方式だけで、submit_generate でも
   submit_chain でも nag_enabled=true と neg_method="vsf" を指定すれば使えます
   （既定の neg_method="nag" は 422 FEATURE_UNSUPPORTED の nag）。
-  連結の最上位の source_audio_id・素材（末尾）・reference_video_id
-  は 422 FEATURE_UNSUPPORTED になります（クリップごとの A2V は API と
-  操作パネルだけ。使えない機能は
+  H3 の連結の A2V は、クリップごとの clips[i].source_audio か、最上位の
+  source_audio_id（2 クリップ以上。長い音声 1 本を、自分の音声を持たないクリップへ
+  submit_chain が配ります。強さは source_audio_strength。詳細は submit_chain の
+  説明の「V2V / A2V」）で使えます。素材（末尾）・
+  reference_video_id は 422 FEATURE_UNSUPPORTED になります（使えない機能は
   unsupported_features を見てください）。H3 でも submit_generate と submit_chain の loras（スタイル LoRA・
   Turbo LoRA。名前は H3 を選んでいるときの list_loras で確認）は使えます。
   H3 では loras の各要素の audio_strength は無視されます（422 にはならず、
@@ -161,7 +159,7 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   長尺IC-LoRAも含みます）が使えます。submit_chain のモードは、撮り直し
   （Retake）と end_source_video_id / end_source_image_id（素材（末尾））を
   含めて LTX 2.5 でもすべて使えます。submit_chain で LTX 2.5 では使えないのは
-  vae_mode（既定値以外）と、MiniMax H3 専用の pi_h3（"off" 以外）・sol_vae=true・spark_h3=true・keep_reference_latents=true・te_combined_read=true・latent_anchor=true だけです（keep_resident・attention_backend・
+  vae_mode（既定値以外）と、MiniMax H3 専用の pi_h3（"off" 以外）・sol_vae=true・spark_h3=true・keep_reference_latents=true・te_combined_read=true・latent_anchor=true・vram16_mode=true・clips[i].source_audio・clips[i].references（1 件以上）です（source_audio_strength は送る前にエラー。keep_resident・attention_backend・
   nag_enabled は submit_chain でも使えます）。keep_resident_embeddings は
   submit_chain でも LTX 2.5 専用で、LTX 2.3 では 422 になります。
   撮り直し（Retake）は submit_chain の引数（retake_* の 6 引数）、画角拡張
@@ -176,8 +174,10 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   submit_generate / submit_chain の embed_mp4_metadata は既定 on で、
   生成条件を mp4 に埋め込みます。埋め込んだ内容は get_mp4_info で読めます。
   plan_a2v_batch はフォルダの wav を走査して1行ずつの計画を返すだけで、
-  アップロードとジョブ投入は行いません（返ってきた手順に沿って
-  upload_audio と submit_chain を呼んでください）。
+  アップロードとジョブ投入は行いません。選択中のベースモデルを GET /models で
+  読み、MiniMax H3 なら submit_generate（17n+5）、それ以外は submit_chain
+  （8n+1）の計画を返します（確かめられないときは LTX の形と note）。返ってきた
+  next_steps に沿って upload_audio と送り先のツールを呼んでください。
   Inpainting（部分の描き直し）は MCP では MiniMax H3 のみ対応です
   （submit_generate の inpaint_* の 4 引数。元動画の ID は reference_video_id、
   マスクの ID は inpaint_mask_video_id。width/height は元動画の実寸を 32 の

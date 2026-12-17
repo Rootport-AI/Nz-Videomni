@@ -23,23 +23,6 @@
 - **関連**: H3 の分の設計の正本は、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121。着手のときに参照する。
 - **出典**: オーナー裁定 2026-12-17（H3 のテーマの範囲から LTX の分を外し、本項として起票）。
 
-## 2. 実装済み・ユーザーのテスト待ち
-
-実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。各項目は「何を操作して確認するか → どうなれば合格か」のチェックリストで書く。全項目が合格して空になったら、本節は見出しごと削除する。
-
-### 1-318. MiniMax H3 の Gradio と MCP のキャッチアップの、GPU での確認（起票：2026-12-17）
-
-- **概要**: MiniMax H3 について、Gradio と MCP を操作パネルに追いつかせる（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121）。オーナーの実機の確認（2026-12-18）は、Gradio の「クリップ連結（MiniMax H3）」タブの Latent anchor の 3 つの数値の欄が 0 のときにサーバーに断られる 1 点を除いて合格し、MCP の出力の目視も合格した。その不具合は、0 を空欄と同じに扱う形に直した。残るのは、直しの確かめ直し（生成 1 本）だけ。合格したら、main へ `--no-ff` で取り込み、本項を閉じ、本書の §3-243・§3-259 もクローズする（裁定 121 ⑦）。
-- **出典**: 合格の記録と、不具合の原因と直しは記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §262（それまでの機械の試験と MCP の GPU での確認は同 §255〜§261）、直した後の作りは [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14 の「H3 の連結のタブ」。本節が実機確認の項目の正本。
-
-#### Gradio の Latent anchor の欄の直し（MiniMax H3 の Gradio と MCP のキャッチアップ）
-
-前提: サーバーを再起動し（Gradio の直しを読み込むため）、ブラウザーで Gradio（`/ui`）のページを開き直す。「設定」タブの「Language」で「日本語」を選ぶ（下の名前は日本語の画面の文字で書いている）。「設定」タブの「モデル」区画で、「ベースモデル」に「MiniMax H3」、「動画モデル (checkpoint)」に Ref2VA の重み（一覧での名前は `minimax_h3_ref2va_pruned_int8_convrot`）を選んで「選択したモデルを読込」を押す。「設定」の「テキストエンコーダーの条件付けのキャッシュ」をオンにする。
-
-監督が後で読む記録: 記録の欄（この生成の `metadata.json`）は、オーナーの確認の後に監督が読む。`request.latent_anchor` のなじませ区間・開始・終点が 34・1・56（56 フレームのクリップ 2 つの既定）で、`request.keep_text_conditioning` が true であること（Gradio の条件付けのキャッシュの配線も、この 1 本で確かめる）。
-
-- [ ] 「クリップ連結（MiniMax H3）」タブで、「幅」640・「高さ」384・「ステップ数」4・クリップ 2 つ（最初の状態）・各クリップの「フレーム数」56 にし、Turbo LoRA のタグ入りのプロンプトを入れる（冒頭の素材は、無しでも、画像でも動画でもよい）。「Latent anchor」のアコーディオンを開く → 3 つの数値の欄（「なじませ区間（終わりのフレーム）」「色調の基準区間の開始（フレーム）」「色調の基準区間の終点（フレーム）」）が 0 で、説明文が「0 ならクリップの長さに合わせた既定値です。」「0 なら 1 フレーム目です。」「0 ならクリップ1の最後のフレームです。」になっている。欄は 0 のまま触らずに「連結生成」→ 完了する（生成 1 本）。
-
 ## 3. 将来の研究課題
 
 調査・検討段階の大きめのテーマ。着手時期は未定。欠番の対応は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)冒頭を参照。
@@ -93,13 +76,6 @@
 - **範囲**: テストとモックのみ（製品コードは不変）。
 - **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §163（実測と裁定）・§160.5・§162.4（不安定の記録）、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-234・3-236（直した前例）。
 
-#### 3-243. MiniMax H3 の Gradio UI の整理（起票：2026-10-21）
-
-- **状態**: 実装済み（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121 のテーマ。Gradio の H3 の区画の正本は同 §6.14。Style LoRA タブは閉じない）。§2 の 1-318 の実機の確認の合格の後にクローズする（同 ⑦）。
-- **概要**: Gradio には、H3 が拒否する機能の操作部が見えたまま残っている（Clip Chain タブ〔LTX の格子を送るので H3 では 422〕、音声から動画生成のアコーディオン（H3 は単発の `source_audio` で受けられる。設計正本 §3.1）、バッチ A2V のアコーディオン、Style LoRA タブ、参照動画による制御のアコーディオン、ネガティブプロンプトの NAG 方式）。使うと 422 になる。操作パネルと同じく、機能名で閉じるか灰色にするかを部品ごとに決めて整える。閉じる仕組みは `gradio_ui/feature_scope.py` の表（既に PrunaVAED・埋め込み処理器の常駐・VRAM 16GB mode・Fused GGUF・キーフレームの強度を閉じている）。
-- **前提**: H3 の機能実装が一通り完了してから着手する。開発途上で閉じると、機能を足すたびに開け直す手間が出るため、それまでは触らない（オーナー裁定 2026-10-21）。
-- **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §166.10（観測）・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-244（§1-102 ② の取り下げ）。
-
 #### 3-245. MiniMax H3 のヘッド群（Head group）拡大の再評価（起票：2026-10-21）
 
 - **概要**: VRAM 16GB mode のヘッド群を現行の 8 から 14 または 28 へ広げると 1 ステップが速くなる（A-G5 の実測）が、割り当てが増えて快適上限のフレーム数を下げる可能性がある。再評価して採否を決める。
@@ -139,13 +115,6 @@
 - **観測（2026-11-02）**: H3 の 1 本の V2V（クリップ 56 フレーム）でも同じ約 8 ミリ秒の不足を観測（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §193.7 ④）。
 - **出典**: §1-103（H3 の A2V。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-257）の事前調査（2026-10-25）で見つかった副産物。A2V では Strength 1.0 のとき元の波形を映像の長さで切って載せるので、この差は出ない。
 
-#### 3-259. Gradio の Ref2VA（参照素材からの生成）の受け口（起票：2026-10-28）
-
-- **状態**: 実装済み（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121 のテーマ。単発は Generate タブの Reference、連結の各クリップは H3 の連結のタブ「クリップ連結（MiniMax H3）」のスロット。Gradio の H3 の区画の正本は同 §6.14。下の「前提」の Chain タブの記述は LTX の Clip Chain タブのこと）。§2 の 1-318 の実機の確認の合格の後にクローズする（同 ⑦）。
-- **概要**: MiniMax H3 の Ref2VA を、Gradio の Generate タブ（単発）と Chain タブ（連結の各クリップ）からも使えるようにする。
-- **前提**: API は `POST /generate` の `references`（仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2）と `POST /generate/chain` の `clips[i].references`（同 §6.2b (h)）で確定している。Gradio の Chain タブは LTX 専用で、LTX の検査（25 以上・8n+1）を画面側で行うので、H3 の連結には使えない。Gradio は H3 の整理（§3-243）と合わせて扱う。説明文の書き方（3 種のアップロードの id・札 `<Picture n>` など・重みの種別の確かめ方）は、MCP の `submit_generate` の説明（`MCP_SERVER_DESIGN.md` D39）が手本になる。
-- **出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.2・§3.3（参照付きの連結）・裁定 82・裁定 87・裁定 109 ⑩・裁定 121、`MCP_SERVER_DESIGN.md` D39。
-
 #### 3-269. MiniMax H3 の V2V の凍結フレーム（入力動画から引き継ぐ文脈）の増量の検討（起票：2026-11-02）
 
 - **概要**: H3 の Chained の V2V〔入力した動画の続きを作る機能〕で入力動画から引き継ぐフレーム（凍結フレーム。固定して生成し直さない区間）は、いまは連結の重なりと同じ 22 フレームの固定である（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §2 裁定 90）。受け渡すフレーム数を増やせば、入力の末尾の BGM（背景音楽）が続きへ自然に繋がる見込みが上がる（オーナーの仮説）。試行を重ねて、繋がらないのが不運か設計（文脈の短さ）かを見分けてから決める。
@@ -177,7 +146,7 @@
 #### 3-281. 軽い症状の原因究明（受け皿）（起票：2026-11-11）
 
 - **概要**: 再現はするが実害が小さい症状の原因究明を溜め、ある程度の数が溜まったところでまとめて調べる受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
-  - GPU の負荷が高い段（MiniMax H3 のノイズ除去の開始など）で、MCP〔AI エージェント向けの道具の口〕の `wait_for_job` がバックエンドとの接続を失う（`Server disconnected` → `BACKEND_UNREACHABLE`〔接続できない〕）。門の台本は再試行で続き、ジョブ自体は影響を受けません。観測は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §121.10・§205.19・§206.10。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-297 の GPU での確認（2026-11-24）でも、ジョブの実行中に合計 12 回返し、そのあいだサーバーのログにエラーは無く、サーバーへ直接問い合わせるとジョブは running のまま進んでいました（同 §233.13）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-300 の GPU での確認（2026-11-25）でも、ジョブの実行中に 3 回返しました（同 §234.6）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-299 の GPU での確認（2026-11-25。LTX 2.3・LTX 2.5）でも返しました（同 §236）。本書 1-318 の MCP の GPU での確認（2026-12-17）の 1 回目でも、重みの読み込み中に 1 回返しました（「Server disconnected without sending a response」。台本に先例と同じ再試行を足して流し直すと、起きませんでした。同 §261.2）。原因は調べていません。
+  - GPU の負荷が高い段（MiniMax H3 のノイズ除去の開始など）で、MCP〔AI エージェント向けの道具の口〕の `wait_for_job` がバックエンドとの接続を失う（`Server disconnected` → `BACKEND_UNREACHABLE`〔接続できない〕）。門の台本は再試行で続き、ジョブ自体は影響を受けません。観測は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §121.10・§205.19・§206.10。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-297 の GPU での確認（2026-11-24）でも、ジョブの実行中に合計 12 回返し、そのあいだサーバーのログにエラーは無く、サーバーへ直接問い合わせるとジョブは running のまま進んでいました（同 §233.13）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-300 の GPU での確認（2026-11-25）でも、ジョブの実行中に 3 回返しました（同 §234.6）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-299 の GPU での確認（2026-11-25。LTX 2.3・LTX 2.5）でも返しました（同 §236）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-318 の MCP の GPU での確認（2026-12-17）の 1 回目でも、重みの読み込み中に 1 回返しました（「Server disconnected without sending a response」。台本に先例と同じ再試行を足して流し直すと、起きませんでした。同 §261.2）。原因は調べていません。
   - Gradio の試験（`tests/test_gradio_*.py`）の実行中に、試験の既定の向き先（`http://127.0.0.1:8000/api/v1/loras/reload`）への 500 の警告が出る（変更の前からある。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §227.7）。どの試験が実際の通信を出しているかは調べていません。
   - MiniMax H3 の pi-H3 の Retake で、冒頭と末尾の凍結部分に、ちらつくブロックノイズが出た（オーナーの実機での確認 2026-11-23。裁定は「今回は直さず記録する」）。事実と関連の記録は設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.7 の「知られている性質」。原因は調べていません。
   - MiniMax H3 のサーバーのログで、テキストエンコーダーの段（encode）の進捗が「6/5」「5/4」のように、番号が総数を超えて表示される（オーナーが以前から見ていた症状で、実害が少ないため放置していた。オーナー指示 2026-11-25）。単発（`generate text encode`）は「3/5 → 4/5 → 5/5 → 6/5」や「3/4 → 4/4 → 5/4」、連結（`chain text encode`）は「3/4 → 4/4 → 5/4」と、段の最後の行だけが総数を 1 超えます（段の最初の行は「1/N」で、0 ではなく 1 から始まります）。キャッシュの ON／OFF にかかわらず出ており（1-298 の GPU での確認のログ `Docs/Outputs-archive/h3-tecache-gates-2026-11-25/logs/server.stderr.log` の単発の 6/5 と連結の 5/4、`Docs/Outputs-archive/h3-refcache-gates-2026-11-24/logs/server.console.excerpt.log` の 1-297 の確認の 5/4）、1-298 の変更で起きたものではありません。判断材料として、番号と総数を出している場所は、worker 側が `engine_h3/pipeline_h3.py` の `_encode`（`self._progress("encode", index, total)`。総数は `encode_steps`）、ログの行を組み立てる側が `services/engines/ltx/adapter.py` の `_log_stage_progress` を呼ぶ手前（`done = idx if is_step else idx + 1`。`encode` は `_STEP_STAGES` に入っていないので `idx + 1` の側を通る）です。worker 側の最後の呼び出し（`self._progress("encode", 3 + int(has_neg), total)` など）は番号に総数と同じ値を渡すので、`+ 1` された行が総数を超える、というところまでは読み取れましたが、原因としては確かめていません（原因は未調査）。実害の範囲: `encode` の段の進捗の番号は、操作パネルの進捗の帯の位置の計算に使われていません（`_progress_frac` は `encode` で番号を読まない。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §235.3 の棚卸し）。ログの見た目だけの症状です。

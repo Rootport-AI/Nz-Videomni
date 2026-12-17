@@ -29794,3 +29794,53 @@ LTX 2.3 の記録には段の秒数が無いので、ワーカーのログの、
 - **既知の失敗 6 件**: これまでの全件で毎回出ていた `tests/test_video_io.py` の 6 件（同梱の FFmpeg 9 で `-vsync` が廃止された件。§248.2 ほか）は、この回は出ませんでした。同じファイルの 78 件はすべて合格し、スキップは 0 件でした。`services/video_io.py` と `tests/test_video_io.py` は、2026-11-02 の `fa32f5ce` 以降、変わっていません（git の履歴）。出なくなった理由は調べていません。
 - **終わったあと**: 取り残された `engine.worker` のプロセスはありませんでした。GPU のメモリの使用は、回す前が 813MiB、あとが 806MiB で、ほぼ変わっていません。
 - 件数は、試験を回した担当の報告によります。
+
+## 255. MiniMax H3 の Gradio と MCP のキャッチアップ（裁定 121）の段 0（共有モジュール）と段 1（MCP）: 機械の試験と点検（2026-12-17）
+
+### 255.1 結論と、確かめたこと
+
+- **結論を先に**: MiniMax H3 について Gradio と MCP を AviUtl2 の操作パネルに追いつかせるテーマ（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121）のうち、段 0（Gradio と MCP が共有する純粋なモジュール `h3_client_math.py`）と段 1（MCP）を dev に入れました。アプリの試験の全件は、合格 4,895・失敗 0・エラー 0・飛ばし 92 でした（255.3）。GPU を使う確認はオーナーの帰宅の後で、項目は台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 1-318 です。
+- LTX へ送る本文は、`submit_chain` で文脈フレーム（`source_video_context_frames`）を省略したときにその鍵が消えるほかは、変更前のコードとバイト単位で同じです（255.4）。
+- MCP の変更の中身と判断の正本は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D49 で、本節では繰り返しません。API・エンジン・操作パネルは変えていません（裁定 121 ⑩）。本節は、段 0・段 1 の機械の確認の一次正本とします。
+
+### 255.2 コミット（dev）
+
+| 段 | コミット | 中身 |
+|---|---|---|
+| 0 | `7cb62585` | `h3_client_math.py`（リポジトリ直下。標準ライブラリだけを import する）と `tests/test_h3_client_math.py`。操作パネルの `webui/src/modes/single/audioFit.ts`（単発の A2V のフレーム数と長さの検査）・`webui/src/modes/chained/chainUtils.ts` の `clipStartFrames`（連結のクリップの開始位置）・`webui/src/shell/h3SequenceRows.ts`（系列の行数と快適上限のフレーム数）の移植 |
+| 1 | `1501b22b` | `mcp_server/` と、MCP の試験 3 ファイル（`tests/test_mcp_tools_generate.py`・`tests/test_mcp_batch_planning.py`・`tests/test_mcp_registration.py`）。中身は D49 |
+
+- 文書（D49・裁定 121・README・仕様書 v0.5.142）と、本節・台帳 §2 の 1-318 は、段 1 の文書のコミットで入れます（コミットは監督が行う）。
+
+### 255.3 機械の試験（2026-12-17）
+
+| 物差し | 結果 |
+|---|---|
+| 共有モジュールの試験（`tests/test_h3_client_math.py`。段 0） | 86 件合格 |
+| MCP の試験と共有モジュールの試験（段 1） | 392 件合格 |
+| アプリの試験の全件（`.\.venv\Scripts\python.exe -m pytest`） | 計 4,987 件で、合格 4,895・失敗 0・エラー 0・飛ばし 92（547 秒） |
+
+- **回し方**: 環境変数 `LTX_MCP_BASE_URL=http://127.0.0.1:1`（何も待ち受けていない番号。MCP の試験が本物のバックエンドへつながらないようにする）を付け、同梱の FFmpeg（`tools\ffmpeg\bin`）を PATH の先頭に置いて回しました。実行の前と後に、18620 番の待ち受けも `engine.worker` のプロセスも無いことを確かめました。
+- **基準との比較**: 基準の §254.9（計 4,847 件で、合格 4,755・飛ばし 92）から、合格が 140 件増えました。増えた分は、段 0・段 1 で足した試験です。飛ばしの数は基準と同じです。
+- **段 0 の移植の確かめ方**: 試験は、操作パネルの試験（`modes/single/audioFit.test.ts`・`modes/chained/chainUtils.test.ts` の `clipStartFrames`・`modes/chained/h3ChainAudio.test.ts`・`shell/h3SequenceRows.test.ts`）の期待値を写した表と、クリップの開始位置がサーバーの `h3_chain_math.compute_h3_chain_layout`（`[0]` と `seam_start_frames` を並べたもの）と総当たりで一致することです。差分の点検で、移植の忠実さと、表の写しが元の試験と一致することを確かめ、直すべき点はありませんでした。
+- **段 1 の試験の顔ぶれ**は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) §10 の表です。
+- 件数は、試験を回した担当の報告によります。
+
+### 255.4 LTX が変わらないことの確かめ方
+
+- **本文**: `tests/test_mcp_tools_generate.py` が、変更前のコードで取った LTX の連結の本文（既定の 2 クリップ・73 を明示した V2V・最上位の音声の A2V）を期待値に持ち、バイト単位の一致を縛ります。文脈フレームを省略したときは、その鍵だけが消えることも縛ります。
+- **省略してよい理由**: 要求の `source_video.context_frames` について「明示か省略か」を見るのは H3 のアダプタ（`services/engines/h3/adapter.py`。省略なら 22 を書き戻し、22 以外の明示を断る）だけであることを、コードを読んで確かめました。LTX の系統では、省略はサーバーの既定 73 になります（仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2 の補足）。
+- **LTX の連結で増えるもの**: クリップが 2 つ以上で `pi_h3` が `"off"` のとき（Latent anchor の省略の判定）と、最上位の `source_audio_id` があるときに、`GET /models` を読む往復が 1 回増えます。読めなくても連結は失敗しません（D49 ⑥）。送る本文は変わりません。
+
+### 255.5 点検で採った直し・採らなかったもの（要点）
+
+- **説明文の点検**（AI エージェントが読んで誤読しないか）で直したもの: H3 の連結の A2V はクリップ 2〜24 件であること（1 件は `submit_generate`）、H3 の `unsupported_features` に残る `a2v` は API の連結の最上位の `source_audio` のことで、`submit_chain` の `source_audio_id` は配るので使えること、音声は連結全体を覆う長さが要ること、`latent_anchor` を省略したときの効果、断りの文は判定した事実だけを書くこと、など。
+- **外したもの**: 計画に無い防御 2 つ（重なりの値の無い `constraints.chain` を「読めない」として扱う・`plan_a2v_batch` で配信の形の誤りを「読めない」として扱う）。どちらも、読めた配信について「読めなかった」という事実と違う文を出すためです。配信の `chain` は整数の `overlap_frames` を必ず持ちます（`services/engines/ltx/request_rules.py`）。
+- **足さなかったもの**: 撮り直し（`retake_video_id`）と配る音声の併用を、送る前に断る検査。説明文に書くだけにし、判定はサーバーの 422 に任せます（D15・D22 と同じ）。
+
+### 255.6 既知の限界と申し送り
+
+- **既存の連結の試験の多くは、「確かめられない」の道を通って合格しています。** 偽物の応答が `GET /models` で例外を出すか一覧を返さないため、`latent_anchor` を省略しても送らず、戻り値に `note` が付く道です。新しい既定の主な道（H3 の 2 クリップ以上で送る・LTX では送らない）は、新しい試験と、本物の受付を通す試験（mock の 3 系統のアプリ）で確かめています。
+- **Outpainting・Inpainting の読み取りの扱いが広がりました。** `GET /models` の読み取りの失敗を広く「鍵なし」に倒すため、`submit_generate` の Outpainting・Inpainting でも、`ToolError` 以外の例外（読み込みの時間切れなど）が「鍵なし」になりました（以前は例外が上がった）。H3 では、サーバーの 422 か送る前の拒否になり、黙って別の結果にはなりません（D49 ⑥）。
+- **GPU での確認は、まだしていません。** オーナーの帰宅の後に、監督が台本で流します（流す前にオーナーに GPU の了承をいただく）。項目は台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 1-318 です。
+- Gradio の段（段 2 以降）は、本節に含みません。

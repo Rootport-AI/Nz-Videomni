@@ -19,8 +19,24 @@
 
 - **概要**: バックエンドに同梱した Gradio UI（ブラウザで開く画面。以下 Gradio）を、LTX（LTX 2.3・LTX 2.5）について操作パネルの機能に追いつかせる。MiniMax H3 の分は、別のテーマ「MiniMax H3 について、Gradio UI と MCP〔AI エージェント向けの道具の口〕を操作パネルに追いつかせる」で扱っており、本項は LTX の分だけを扱う。
 - **最初の一手**: 何が足りないかの棚卸し（操作パネルの LTX の機能と Gradio の突き合わせ）。いまは一覧を持たない。分かっているのは、Gradio に LTX 用の Retake・Outpainting・Inpainting の画面が無いこと（H3 のテーマの棚卸しで確認）。
-- **関連**: H3 の分の設計の正本は、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) に H3 のテーマで新しく書く節。着手のときに参照する。
+- **関連**: H3 の分の設計の正本は、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121。着手のときに参照する。
 - **出典**: オーナー裁定 2026-12-17（H3 のテーマの範囲から LTX の分を外し、本項として起票）。
+
+## 2. 実装済み・ユーザーのテスト待ち
+
+実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。各項目は「何を操作して確認するか → どうなれば合格か」のチェックリストで書く。全項目が合格して空になったら、本節は見出しごと削除する。
+
+### 1-318. MiniMax H3 の Gradio と MCP のキャッチアップの、GPU での確認（起票：2026-12-17）
+
+- **概要**: MiniMax H3 について、Gradio と MCP を操作パネルに追いつかせる（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121）。下の項目は機械の試験に合格済みで、残るのは GPU での生成と目視の確認。テーマの全部の確認が合格したら、本書の §3-243・§3-259 もクローズする（裁定 121 ⑦）。
+- **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §255（段 0・段 1）、MCP の判断は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D49。本節が実機確認の項目の正本。
+
+#### MCP（MiniMax H3 の Gradio と MCP のキャッチアップ）
+
+前提: 監督が MCP の道具を台本で呼んで流し、記録（`metadata.json`）を読む。**流す前にオーナーに GPU の了承をいただく。** dev の `1501b22b` 以降で、バックエンドのベースモデルは MiniMax H3。口の動きの目視はオーナー。
+
+- [ ] H3・冒頭が動画・2 クリップの連結を、文脈フレームと Latent anchor を指定せずに MCP から流す → 完了し、記録の `request.source_video.context_frames` が 22、`request.latent_anchor` がある。
+- [ ] H3・3 クリップの連結に `source_audio_id` と `vram16_mode=false` を付けて MCP から流す → 完了し、記録の `a2v.clips` の `offset_frames` がクリップの開始位置と一致し、口の動きが音声と合っている（目視）。
 
 ## 3. 将来の研究課題
 
@@ -120,12 +136,11 @@
 - **観測（2026-11-02）**: H3 の 1 本の V2V（クリップ 56 フレーム）でも同じ約 8 ミリ秒の不足を観測（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §193.7 ④）。
 - **出典**: §1-103（H3 の A2V。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-257）の事前調査（2026-10-25）で見つかった副産物。A2V では Strength 1.0 のとき元の波形を映像の長さで切って載せるので、この差は出ない。
 
-#### 3-259. Gradio の Ref2VA（参照素材からの生成）の受け口と、MCP の連結の文脈フレームの既定（起票：2026-10-28）
+#### 3-259. Gradio の Ref2VA（参照素材からの生成）の受け口（起票：2026-10-28）
 
-- **概要**: MiniMax H3 の Ref2VA を、Gradio の Generate タブ（単発）と Chain タブ（連結の各クリップ）からも使えるようにする。あわせて、MCP の `submit_chain` の `source_video_context_frames` の既定（73）を系統で変えるかを決める。
+- **概要**: MiniMax H3 の Ref2VA を、Gradio の Generate タブ（単発）と Chain タブ（連結の各クリップ）からも使えるようにする。設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121 のテーマで作っており、テーマの完了後にクローズする（同 ⑦）。
 - **前提**: API は `POST /generate` の `references`（仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2）と `POST /generate/chain` の `clips[i].references`（同 §6.2b (h)）で確定している。Gradio の Chain タブは LTX 専用で、LTX の検査（25 以上・8n+1）を画面側で行うので、H3 の連結には使えない。Gradio は H3 の整理（§3-243）と合わせて扱う。説明文の書き方（3 種のアップロードの id・札 `<Picture n>` など・重みの種別の確かめ方）は、MCP の `submit_generate` の説明（`MCP_SERVER_DESIGN.md` D39）が手本になる。
-- **MCP の V2V の文脈フレーム**: MCP の `submit_chain` は `source_video_context_frames`（既定 73）をそのまま送るので、22 を指定しないと H3 の V2V は 422（`source_video.context_frames must be 22 …`）になる（説明文には 22 の指定を書いてある）。
-- **出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.2・§3.3（参照付きの連結・入力動画からの続き）・裁定 82・裁定 87・裁定 90・裁定 109 ⑩、`MCP_SERVER_DESIGN.md` D39。
+- **出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.2・§3.3（参照付きの連結）・裁定 82・裁定 87・裁定 109 ⑩・裁定 121、`MCP_SERVER_DESIGN.md` D39。
 
 #### 3-269. MiniMax H3 の V2V の凍結フレーム（入力動画から引き継ぐ文脈）の増量の検討（起票：2026-11-02）
 
@@ -176,7 +191,7 @@
 
 #### 3-317. Edit（Retake・Outpainting・Inpainting）でもネガティブプロンプトを使えるようにする（起票：2026-12-17）
 
-- **概要**: 操作パネルと Gradio UI の Edit（Retake・Outpainting・Inpainting）から、ネガティブプロンプトを送れるようにする。いまはどちらも送らない。Gradio UI の Edit（H3 の分を、Gradio UI と MCP を操作パネルに追いつかせるテーマで新設する）も操作パネルに揃えて送らないので、本項で両方をまとめて扱う。オーナーの判断（2026-12-17）は「UI/UX の悪影響がないなら、将来的に Edit でもネガティブプロンプトを使えるようにしたほうがよい」。
+- **概要**: 操作パネルと Gradio UI の Edit（Retake・Outpainting・Inpainting）から、ネガティブプロンプトを送れるようにする。いまはどちらも送らない。Gradio UI の Edit（H3 の分を、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121 のテーマで新設する。同 ③）も操作パネルに揃えて送らないので、本項で両方をまとめて扱う。オーナーの判断（2026-12-17）は「UI/UX の悪影響がないなら、将来的に Edit でもネガティブプロンプトを使えるようにしたほうがよい」。
 - **前提（いまの状態）**: Retake の画面から送らないことは、オーナー裁定 2026-11-10 で現状維持（送らない。LTX でも送っていない。要るときに別に起票）とされ、理由の記述は無い（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-127 の「留保」・記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §202.9）。Outpainting・Inpainting については、送らないと決めた記述が見つからない。操作パネルでは、共有のネガティブプロンプトのアコーディオン（`webui/src/shell/AppShell.tsx` の `NagAccordion`）が Edit タブでも見えたまま灰色にならず、入力しても Edit の要求には載らない（黙って効かない）。Edit のフォーム（`webui/src/modes/edit/`）は `nagRequestFields` を使っていない。サーバーは Edit 系の要求でもネガティブプロンプトを受ける（MiniMax H3 は VSF 方式〔Value Sign Flip。負のプロンプトの値の符号を反転する方式〕だけで、NAG 方式〔要求の `neg_method` の既定値。本書 §4-48〕は 422。設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.5「API とフィーチャースコープ」）。
 - **着手するときに確かめること**: H3 の Outpainting・Inpainting と VSF の組み合わせ、LTX の Retake・Inpainting とネガティブプロンプトの組み合わせは、試験・実機の記録が見当たらない（実機での確認が要る）。費用として、ネガティブプロンプトの符号化のぶん生成が延びる（設計正本 §3.5「費用」）。有効で本文が空なら生成を止める規則（単発・連結と同じ）も Edit に要る。
 - **出典**: オーナー指示 2026-12-17（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-127 の「留保」にある「要るときに別に起票」にあたる）。

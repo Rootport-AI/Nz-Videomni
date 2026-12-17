@@ -271,11 +271,14 @@ def test_every_refresh_wiring_writes_the_weights_state_and_nothing_else_does():
     assert writers == ["refresh_model_dropdowns", "refresh_model_dropdowns_quiet",
                        "refresh_model_dropdowns_quiet"]
     # The H3 handlers read it (dispatch, the notices, the comfort guide; the
-    # H3 chain tab's generate and summary wirings).
+    # H3 chain tab's generate and summary wirings; the H3 Edit tab's three
+    # generate wirings and the Inpainting and Outpainting guides).
     readers = sorted(getattr(d.fn, "__name__", "") for d in demo.fns.values()
                      if weights_state in getattr(d, "inputs", []))
     assert readers == ["dispatch", "h3_chain_generate", "h3_chain_on_summary",
-                       "on_gen_comfort", "on_gen_ref_notices"]
+                       "h3_edit_inpaint_generate", "h3_edit_on_inpaint_guide",
+                       "h3_edit_on_outpaint_guide", "h3_edit_outpaint_generate",
+                       "h3_edit_retake_generate", "on_gen_comfort", "on_gen_ref_notices"]
 
 
 def test_a_failed_refresh_leaves_the_weights_state_as_it_is():
@@ -399,8 +402,13 @@ def test_the_rows_ride_the_generate_flows_and_not_the_comfort_or_relabel_wirings
     # The conditioning cache: the Clip Chain flow too (LTX takes it).
     # All three: the H3 chain tab's generate wiring, and its summary wiring,
     # which takes the same values as the generate wiring (its comfort guide
-    # does not read the rows).
-    h3_chain = ["h3_chain_generate", "h3_chain_on_summary"]
+    # does not read the rows); likewise the H3 Edit tab's three generate
+    # wirings and the Inpainting and Outpainting guides. None of the summaries
+    # is triggered by the rows (test_gradio_h3_chain.py / test_gradio_h3_edit.py).
+    h3_chain = ["h3_chain_generate", "h3_chain_on_summary",
+                "h3_edit_inpaint_generate", "h3_edit_on_inpaint_guide",
+                "h3_edit_on_outpaint_guide", "h3_edit_outpaint_generate",
+                "h3_edit_retake_generate"]
     for key, flows in (("accel_lbl_keep_reference_latents", ["dispatch", *h3_chain]),
                        ("accel_lbl_keep_text_conditioning",
                         ["chain_dispatch", "dispatch", *h3_chain]),

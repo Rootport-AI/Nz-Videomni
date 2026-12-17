@@ -701,18 +701,45 @@ def test_13_one_summary_wiring_hidden_and_always_last():
     assert len(dep.targets) == 5 + 24 * 6 + 5
 
 
+def test_13_the_settings_rows_do_not_trigger_the_summary_wiring():
+    """The three Settings rows ride the chain's generate wiring, and its
+    summary wiring reads them (it takes the generate wiring's values), but none
+    of them triggers the summary: the comfort guide does not depend on them --
+    the intent test_gradio_h3_scope's rows test kept for the Generate tab's
+    comfort and relabel wirings, kept here on the chain tab's side."""
+    demo = build_ui(_BASE, api_key=None)
+    en = LABELS["en"]
+    dep = _dep(demo, "h3_chain_on_summary")
+    triggers = {block_id for block_id, _event in dep.targets}
+    for key in ("accel_lbl_keep_reference_latents", "accel_lbl_keep_text_conditioning",
+                "accel_lbl_te_combined_read"):
+        box = next(c for c in demo.blocks.values()
+                   if isinstance(c, gr.Checkbox) and c.label == en[key])
+        assert box in list(dep.inputs), key
+        assert box._id not in triggers, key
+
+
 def test_13_every_scope_wiring_of_the_tab_hides_its_progress_and_no_load_is_added():
     demo = build_ui(_BASE, api_key=None)
+    steps = demo.h3_chain.sampling.steps
     scope_state = list(_dep(demo, "h3_chain_on_scope").inputs)[0]
     tab_fns = {"h3_chain_on_scope", "h3_chain_on_summary", "sampling_row_updates"}
+
+    def on_this_tab(d) -> bool:
+        # sampling_row_updates also wires the H3 Edit tab's own sampling row
+        # (tests/test_gradio_h3_edit.py); keep this tab's (its steps slider).
+        return (getattr(d.fn, "__name__", "") != "sampling_row_updates"
+                or list(d.outputs)[0] is steps)
+
     wired = [d for d in demo.fns.values()
              if getattr(d.fn, "__name__", "") in tab_fns
-             and any(t[0] == scope_state._id for t in d.targets)]
+             and any(t[0] == scope_state._id for t in d.targets) and on_this_tab(d)]
     assert sorted(d.fn.__name__ for d in wired) == sorted(tab_fns)
     assert all(d.show_progress == "hidden" for d in wired)
     # The pi-H3 radio's lock wiring too.
     assert len([d for d in demo.fns.values()
-                if getattr(d.fn, "__name__", "") == "sampling_row_updates"]) == 2
+                if getattr(d.fn, "__name__", "") == "sampling_row_updates"
+                and on_this_tab(d)]) == 2
     # ui.py's four page-load events, no more (VERIFICATION_LOG §35).
     assert sum(1 for d in demo.fns.values() if any(t[1] == "load" for t in d.targets)) == 4
 

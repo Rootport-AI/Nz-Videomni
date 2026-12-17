@@ -77,6 +77,7 @@ from .h3_requests import (
 )
 from .feature_scope import GATED_CONTROLS, RESET_VALUES, hidden_controls
 from .h3_chain_ui import build_h3_chain_tab, wire_h3_chain
+from .h3_edit_ui import build_h3_edit_tab, wire_h3_edit
 from .h3_shared import H3Shared
 from .manifest import (
     IMAGE_SHARED,
@@ -1213,6 +1214,12 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             # Shown only while the loaded base model publishes
             # constraints.chain (gradio_ui/h3_chain_ui.py; wired below).
             h3_chain_controls = build_h3_chain_tab(reg)
+
+            # ======================== Edit (MiniMax H3) =======================
+            # Retake / Outpainting / Inpainting, shown while the loaded base
+            # model publishes constraints.retake / outpaint / inpaint
+            # (gradio_ui/h3_edit_ui.py; wired below).
+            h3_edit_controls = build_h3_edit_tab(reg)
 
             # =========================== Style LoRA ==========================
             # Style/character LoRA browser. GET /loras -> gallery of the
@@ -2804,6 +2811,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             make_generate_btn_restore=make_generate_btn_restore,
         )
         wire_h3_chain(h3_chain_controls, h3_shared)
+        # ---- Edit (MiniMax H3) ----
+        wire_h3_edit(h3_edit_controls, h3_shared)
 
         # ---- Jobs tab events ----
         def on_jobs_refresh(lang):
@@ -3350,4 +3359,6 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
     demo.on_gen_comfort = on_gen_comfort  # type: ignore[attr-defined]
     # MiniMax H3's chain tab: its controls and wired functions.
     demo.h3_chain = h3_chain_controls  # type: ignore[attr-defined]
+    # MiniMax H3's Edit tab: its controls and wired functions.
+    demo.h3_edit = h3_edit_controls  # type: ignore[attr-defined]
     return demo

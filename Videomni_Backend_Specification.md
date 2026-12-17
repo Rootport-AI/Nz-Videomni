@@ -36,7 +36,7 @@ LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16
 
 | 項目 | 値 |
 |------|----|
-| 版 | **v0.5.145**（**正本は下の「改訂履歴」の最終行である。本欄はその写しなので、履歴へ1行足したら必ずここも合わせること**——過去に2度、履歴だけ進んで本欄が取り残された） |
+| 版 | **v0.5.146**（**正本は下の「改訂履歴」の最終行である。本欄はその写しなので、履歴へ1行足したら必ずここも合わせること**——過去に2度、履歴だけ進んで本欄が取り残された） |
 | 日付 | **2026-12-17**（v0.5 本体は 2026-07-02。以後の更新は下の改訂履歴を参照） |
 | 対象 | LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16GB VRAM 向け・アプリ1プロセス＋エンジン系統ごとのワーカー・FastAPI + Gradio） |
 | 前版 | `LTX23_Backend_Specification_v04_Phase1_T2V_I2V.md`（v04・全面改訂の元。本書で置換） |
@@ -199,6 +199,7 @@ LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16
 | v0.5.143 | 2026-12-17 | **MiniMax H3 について Gradio UI の土台を AviUtl2 の操作パネルに追いつかせたのに合わせ、§12.2（Gradio 検証 UI）の記述を改めた（文書のみ。API の契約・サーバーの動き・エラーコードは変わらない）**。Gradio は、`GET /models` の `constraints` に MiniMax H3 だけが配る鍵があるときに、Generate タブの A2V とバッチ A2V を単発の `POST /generate` の `source_audio` で送り、Reference アコーディオンの参照を `references` で送り、生成ボタンの下に快適上限の目安の 1 行を出す。IC-LoRA の参照動画のアコーディオン・ネガティブプロンプトの方式のラジオ（VSF にする）・Clip Chain タブを、MiniMax H3 では閉じる。Settings タブに `keep_reference_latents`・`keep_text_conditioning`・`te_combined_read` の 3 つのチェックボックスを足した（どれも既定 off で、on のときだけ載せる。LTX の送る本文は、`keep_text_conditioning` を on にしたときにその鍵が付くほかは変わらない）。設計は `Docs/MINIMAX_H3_DESIGN.md` 裁定 121・§6.14、記録は `Docs/VERIFICATION_LOG.md` §256 |
 | v0.5.144 | 2026-12-17 | **MiniMax H3 について Gradio UI に H3 の連結のタブを足したのに合わせ、§12.2（Gradio 検証 UI）にタブ「クリップ連結（MiniMax H3）」の記述を足し、§6.2b (h) の「参照付きの連結」「クリップごとの A2V」の限界と「限界」、(o) の「入口」の Gradio の記述を改めた（文書のみ。API の契約・サーバーの動き・エラーコードは変わらない）**。Gradio は、`GET /models` の `constraints.chain` があるとき（MiniMax H3）だけ LTX の Clip Chain タブの代わりにこのタブを出し、`POST /generate/chain` で、入力動画からの続き（`source_video.context_frames` に配信の重なりを明示）・クリップ 0 の冒頭画像（`strength` なし）・`clips[i].references`・`clips[i].source_audio`（長い音声は自分の音声を持たないクリップへ `S_i` で配る）・`latent_anchor`（操作パネルと同じ条件で 6 つの値）を送る。設計は `Docs/MINIMAX_H3_DESIGN.md` 裁定 121・§6.14、記録は `Docs/VERIFICATION_LOG.md` §257 |
 | v0.5.145 | 2026-12-17 | **MiniMax H3 について Gradio UI に Edit のタブを足したのに合わせ、§12.2（Gradio 検証 UI）にタブ「Edit（MiniMax H3）」の記述を足した（文書のみ。API の契約・サーバーの動き・エラーコードは変わらない）**。Gradio は、`GET /models` の `constraints` に `retake`・`outpaint`・`inpaint` のどれかがあるとき（MiniMax H3）だけこのタブを出し、Retake を `POST /generate/chain` の `retake`、Outpainting と Inpainting を `POST /generate` の `outpaint`・`inpaint` で、AviUtl2 の操作パネルの MiniMax H3 の本文と同じ形で送る（Negative の欄は送らない）。Outpainting と Inpainting の元動画の幅・高さ・フレーム数は利用者が手で入れ、食い違いはサーバーの 422 の文をそのまま出す。設計は `Docs/MINIMAX_H3_DESIGN.md` 裁定 121・§6.14、記録は `Docs/VERIFICATION_LOG.md` §258 |
+| v0.5.146 | 2026-12-17 | **MiniMax H3 について Gradio UI にバッチChained を足したのに合わせ、§12.2（Gradio 検証 UI）にアコーディオン「バッチChained: MiniMax H3」の記述を足した（文書のみ。API の契約・サーバーの動き・エラーコードは変わらない）**。Gradio は、クリップ連結（MiniMax H3）タブの中に、`GET /models` の `constraints` に `reference` があるとき（MiniMax H3）だけこのアコーディオンを出し、冒頭素材フォルダと参照素材フォルダのファイルから行を作って、行ごとに `POST /generate/chain` を 1 本ずつ送る。本文はそのタブの本文で、冒頭素材（動画は `source_video` で `context_frames` に配信の重なりを明示、画像はクリップ 0 の `conditioning_images`〔`strength` なし〕）と各クリップの `references` だけを行の値に差し替える。Joined のとき、冒頭素材が動画の行は `POST /jobs/{id}/join` の結合版を保存する。設計は `Docs/MINIMAX_H3_DESIGN.md` 裁定 121・§6.14、記録は `Docs/VERIFICATION_LOG.md` §259 |
 
 ### 0.2 スコープ
 
@@ -2537,6 +2538,13 @@ GET        /api/v1/jobs/{job_id}/video -> mp4
 - **参照と音声**: 重みが FL2VA（`transformer_role`）のときと、そのクリップに音声があるときは、そのクリップの `references` を送らない。クリップ自身の音声は `offset_frames` 0 で、長い音声は自分の音声を持たないクリップへ、各クリップの開始位置 `S_i` で送る（最上位の `source_audio` は送らない）。
 - **Latent anchor**: `constraints.chain.latent_anchor` があり、チェック（既定 on）が on で、pi-H3 で固定されずクリップが 2 つ以上のときだけ、6 つの値をすべて明示して送る（空欄の値はクライアントが §6.2b (o) の既定の式で埋める）。
 - **検査**: 送る前に断るのは、プロンプトが空・Negative が on で文が空・LoRA のタグが知らない名前のときだけ。大きさ・フレーム数・クリップ数・Latent anchor の範囲はサーバーの 422 の文をそのままタブの進捗欄に出す（文の `clips[i]` は使うクリップだけを 0 から数えた番号）。素材（冒頭）が動画のあいだは、Clip Chain タブと同じ Join の欄（`POST /jobs/{id}/join`）を出す。
+
+**バッチChained: MiniMax H3（クリップ連結（MiniMax H3）タブの中のアコーディオン。2026-12-17）**: 読み込み中のベースモデルの `constraints` に `reference` があるとき（MiniMax H3）だけ、タブの 2 列の下に出す。冒頭素材フォルダと参照素材フォルダ（表の 1 行に 1 フォルダ）のファイルから行を作り、行ごとに `POST /generate/chain` を 1 本ずつ送る（サーバーの中のスレッドで流し、結果の表は 2 秒ごとに読み直す）。中身と操作パネルとの既知の差の正本は `Docs/MINIMAX_H3_DESIGN.md` §6.14 の「バッチChained」で、ここには要点だけを書く。
+
+- **走査**: 各フォルダの直下のファイルだけを、`GET /config` の `upload` の拡張子の一覧で選ぶ（隠しファイルとシステムファイルは除く）。行の数はファイルが最も多い欄のファイルの数で、出力の名前はその欄の同じ行のファイル名の拡張子を `.mp4` にしたもの（同じ名前があれば `_2` などを付ける）。
+- **送るもの**: クリップ連結（MiniMax H3）タブと同じ本文（サンプリングの 3 値〔pi-H3 のときは `pi_h3`〕・Negative の欄・Settings の欄・`crop_output`・`loras`・`latent_anchor`・各クリップの `num_frames` と `prompt`。どれも開始の時点で凍結）で、冒頭素材と参照だけを行の値に差し替える。冒頭素材が動画の行は `source_video`（`context_frames` に `constraints.chain.overlap_frames` を明示）、画像の行はクリップ 0 の `conditioning_images`（`frame_idx` 0。`strength` なし）、参照は各クリップの `references`（重みが FL2VA のときは送らない）。タブに付けた素材と音声は送らない。同じファイルのアップロードは、1 回のバッチの中で 1 回。
+- **開始を止める条件**（何も送らない）: 実行中・プロンプトが空・Negative が on で文が空・LoRA のタグが知らない名前・タブに音声が付いている・表に読めない行がある・流せる行が無い・重みが FL2VA（`transformer_role`）で、流す行に参照がある。
+- **流し方**: 1 行ずつ。409 のときは 3 秒おいて送り直し、3 回送っても 409 ならその行を失敗にする。Joined（既定 on）のとき、冒頭素材が動画の行は `POST /jobs/{id}/join`（`handle_crossfade_ms` 300・`source_tail_seconds` 5）の結合版を保存する。停止は次の行を送らず、実行中のジョブに `DELETE /jobs/{id}` を送る（その行は保存しない。§7.2）。
 
 **Edit（MiniMax H3）タブ（2026-12-17）**: 読み込み中のベースモデルの `constraints` に `retake`・`outpaint`・`inpaint` のどれかがあるとき（MiniMax H3）だけ出し、中の 3 つのアコーディオン（Retake・Outpainting・Inpainting）を、それぞれの鍵があるときだけ出す。中身と操作パネルとの既知の差の正本は `Docs/MINIMAX_H3_DESIGN.md` §6.14 の「Edit のタブ」で、ここには要点だけを書く。
 

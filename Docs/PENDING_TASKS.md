@@ -29,7 +29,7 @@
 ### 1-318. MiniMax H3 の Gradio と MCP のキャッチアップの、GPU での確認（起票：2026-12-17）
 
 - **概要**: MiniMax H3 について、Gradio と MCP を操作パネルに追いつかせる（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121）。下の項目は機械の試験に合格済みで、残るのは GPU での生成と目視の確認（Gradio は画面の表示の確認も）。テーマの全部の確認が合格したら、本書の §3-243・§3-259 もクローズする（裁定 121 ⑦）。
-- **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §255（段 0・段 1）・§256（段 2）、MCP の判断は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D49、Gradio の区画は [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14。本節が実機確認の項目の正本。
+- **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §255（段 0・段 1）・§256（段 2）・§257（段 3）、MCP の判断は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D49、Gradio の区画は [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14。本節が実機確認の項目の正本。
 
 #### MCP（MiniMax H3 の Gradio と MCP のキャッチアップ）
 
@@ -40,7 +40,7 @@
 
 #### Gradio（MiniMax H3 の Gradio と MCP のキャッチアップ）
 
-前提: オーナーがブラウザーで Gradio（`/ui`）を開いて確かめる。dev の `d0c8c8b2` 以降。ベースモデルや重みを替えるのは Settings タブの「モデル」区画の「選択したモデルを読込」（下の「Load」はこのボタン）。H3 の重みは FL2VA・Ref2VA・w4a8 のものを使う。生成は合計 4 本で、寸法は小さくてよい（Ref2VA の項目は、4 ステップの Turbo LoRA では参照がほとんど効かないので、既定の 20 ステップで）。
+前提: オーナーがブラウザーで Gradio（`/ui`）を開いて確かめる。dev の `d0c8c8b2` 以降（H3 の連結のタブ「クリップ連結（MiniMax H3）」の項目は `03e9ce54` 以降）。ベースモデルや重みを替えるのは Settings タブの「モデル」区画の「選択したモデルを読込」（下の「Load」はこのボタン）。H3 の重みは FL2VA・Ref2VA・w4a8 のものを使う。生成は合計 7 本で、寸法は小さくてよい（参照画像を付ける項目は、4 ステップの Turbo LoRA では参照がほとんど効かないので、Ref2VA の重みと既定の 20 ステップで）。
 
 - [ ] LTX を読み込んで Gradio を開く → Clip Chain タブが今までどおり出る。Settings の「テキストエンコーダーの条件付けのキャッシュ」は出て、「参照素材の潜在の常駐」「まとめ読み」は出ない（生成なし）。
 - [ ] H3 を読み込む → LTX の Clip Chain タブと参照動画のアコーディオンが消え、ネガティブプロンプトの方式が VSF だけになり、Generate タブに A2V の Strength と Reference のアコーディオン、Settings に H3 の 2 行が出る。LTX へ戻すと元に戻る（NAG のラジオが出る）（生成なし）。
@@ -49,6 +49,11 @@
 - [ ] Ref2VA の重みで、画像 1 枚を付け、プロンプトに札 `<Picture 1>` を書いて生成 → 参照の人物が出る（1 本）。札とファイル名の対応の 1 行が出る。同じ H3 の中で FL2VA の重みに替えて Load すると「無視されます」の注意文に変わる。
 - [ ] H3 で幅・高さ・フレーム数を変える → 快適上限の目安の 1 行が変わる。int8 と w4a8 の重みを替えて Load すると目安の値が変わる（生成なし）。
 - [ ] H3 のバッチ A2V に wav を 2 つ入れて「Set audios」→ 行のフレーム数が 17n+5 で、LTX の溢れの警告が出ない。開始すると 2 行とも完了して保存される（2 本）。
+- [ ] H3 の連結のタブで、冒頭画像・2 クリップ・2 つ目のクリップに参照画像 1 枚・Latent anchor オンで生成 → 完了する（1 本）。
+- [ ] H3 の連結のタブで、冒頭動画・2 クリップで生成 → 完了し、Join で元動画とつながる（1 本）。
+- [ ] H3 の連結のタブで、長い wav・3 クリップで生成 → 口が全クリップで合う（1 本）。
+- [ ] H3 の連結のタブを開いたまま LTX を読み込む → タブが消え、画面が固まらず、LTX の Clip Chain が出る（生成なし）。
+- [ ] H3 の連結のタブで 24 スロットのうち数個に参照ファイルを付け、幅・フレーム数を変える → 目安の行と札の行が追いつき、操作が重くなりすぎない（生成なし）。
 
 ## 3. 将来の研究課題
 
@@ -151,6 +156,7 @@
 
 #### 3-259. Gradio の Ref2VA（参照素材からの生成）の受け口（起票：2026-10-28）
 
+- **状態**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121 のテーマで、単発（Generate タブの Reference）と連結の各クリップ（H3 の連結のタブ「クリップ連結（MiniMax H3）」のスロット）の受け口を作った（Gradio の H3 の区画の正本は同 §6.14。下の「前提」の Chain タブの記述は LTX の Clip Chain タブのこと）。オーナーの確認は §2 の 1-318 の Gradio の項目で、テーマの全部の確認が合格したらクローズする（同 ⑦）。
 - **概要**: MiniMax H3 の Ref2VA を、Gradio の Generate タブ（単発）と Chain タブ（連結の各クリップ）からも使えるようにする。設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121 のテーマで作っており、テーマの完了後にクローズする（同 ⑦）。
 - **前提**: API は `POST /generate` の `references`（仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2）と `POST /generate/chain` の `clips[i].references`（同 §6.2b (h)）で確定している。Gradio の Chain タブは LTX 専用で、LTX の検査（25 以上・8n+1）を画面側で行うので、H3 の連結には使えない。Gradio は H3 の整理（§3-243）と合わせて扱う。説明文の書き方（3 種のアップロードの id・札 `<Picture n>` など・重みの種別の確かめ方）は、MCP の `submit_generate` の説明（`MCP_SERVER_DESIGN.md` D39）が手本になる。
 - **出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.2・§3.3（参照付きの連結）・裁定 82・裁定 87・裁定 109 ⑩・裁定 121、`MCP_SERVER_DESIGN.md` D39。

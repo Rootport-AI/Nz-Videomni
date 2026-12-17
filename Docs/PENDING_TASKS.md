@@ -29,7 +29,7 @@
 ### 1-318. MiniMax H3 の Gradio と MCP のキャッチアップの、GPU での確認（起票：2026-12-17）
 
 - **概要**: MiniMax H3 について、Gradio と MCP を操作パネルに追いつかせる（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121）。下の項目は機械の試験に合格済みで、残るのは GPU での生成と目視の確認（Gradio は画面の表示の確認も）。テーマの全部の確認が合格したら、本書の §3-243・§3-259 もクローズする（裁定 121 ⑦）。
-- **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §255（段 0・段 1）・§256（段 2）・§257（段 3）、MCP の判断は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D49、Gradio の区画は [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14。本節が実機確認の項目の正本。
+- **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §255（段 0・段 1）・§256（段 2）・§257（段 3）・§258（段 4）、MCP の判断は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D49、Gradio の区画は [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14。本節が実機確認の項目の正本。
 
 #### MCP（MiniMax H3 の Gradio と MCP のキャッチアップ）
 
@@ -40,7 +40,7 @@
 
 #### Gradio（MiniMax H3 の Gradio と MCP のキャッチアップ）
 
-前提: オーナーがブラウザーで Gradio（`/ui`）を開いて確かめる。dev の `d0c8c8b2` 以降（H3 の連結のタブ「クリップ連結（MiniMax H3）」の項目は `03e9ce54` 以降）。ベースモデルや重みを替えるのは Settings タブの「モデル」区画の「選択したモデルを読込」（下の「Load」はこのボタン）。H3 の重みは FL2VA・Ref2VA・w4a8 のものを使う。生成は合計 7 本で、寸法は小さくてよい（参照画像を付ける項目は、4 ステップの Turbo LoRA では参照がほとんど効かないので、Ref2VA の重みと既定の 20 ステップで）。
+前提: オーナーがブラウザーで Gradio（`/ui`）を開いて確かめる。dev の `d0c8c8b2` 以降（H3 の連結のタブ「クリップ連結（MiniMax H3）」の項目は `03e9ce54` 以降、タブ「Edit（MiniMax H3）」の項目は `15b53ee0` 以降）。ベースモデルや重みを替えるのは Settings タブの「モデル」区画の「選択したモデルを読込」（下の「Load」はこのボタン）。H3 の重みは FL2VA・Ref2VA・w4a8 のものを使う。生成は合計 10 本で、寸法は小さくてよい（参照画像を付ける項目は、4 ステップの Turbo LoRA では参照がほとんど効かないので、Ref2VA の重みと既定の 20 ステップで）。Edit の項目で使う素材（元動画と、Inpainting の白黒のマスク動画）と、各素材の寸法（幅・高さ・フレーム数）の一覧は、監督が事前に用意する。
 
 - [ ] LTX を読み込んで Gradio を開く → Clip Chain タブが今までどおり出る。Settings の「テキストエンコーダーの条件付けのキャッシュ」は出て、「参照素材の潜在の常駐」「まとめ読み」は出ない（生成なし）。
 - [ ] H3 を読み込む → LTX の Clip Chain タブと参照動画のアコーディオンが消え、ネガティブプロンプトの方式が VSF だけになり、Generate タブに A2V の Strength と Reference のアコーディオン、Settings に H3 の 2 行が出る。LTX へ戻すと元に戻る（NAG のラジオが出る）（生成なし）。
@@ -54,6 +54,11 @@
 - [ ] H3 の連結のタブで、長い wav・3 クリップで生成 → 口が全クリップで合う（1 本）。
 - [ ] H3 の連結のタブを開いたまま LTX を読み込む → タブが消え、画面が固まらず、LTX の Clip Chain が出る（生成なし）。
 - [ ] H3 の連結のタブで 24 スロットのうち数個に参照ファイルを付け、幅・フレーム数を変える → 目安の行と札の行が追いつき、操作が重くなりすぎない（生成なし）。
+- [ ] H3 を読み込む → タブ「Edit（MiniMax H3）」と、中の Retake・Outpainting・Inpainting の 3 つのアコーディオンが出る。LTX を読み込むとタブが消える（生成なし）。
+- [ ] Edit の Retake で、元動画・開始秒・窓のフレーム数を入れて生成 → 指定の区間だけが変わる（1 本）。
+- [ ] Edit の Outpainting で、元動画の幅・高さ・フレーム数を手で入れ、4 辺を入れて生成 → 外側だけが広がり、元の部分は保たれる（1 本）。4 辺を変えると目安の 1 行が変わる。
+- [ ] Edit の Inpainting で、元動画の幅・高さ・フレーム数を手で入れ、白黒のマスク動画を付けて生成 → マスクの中だけが変わる（1 本）。
+- [ ] Edit の Outpainting で元動画の幅を実寸と違う値にして生成 → サーバーの断りの文（JSON を含む）が表示される（生成なし）。
 
 ## 3. 将来の研究課題
 
@@ -210,7 +215,7 @@
 
 #### 3-317. Edit（Retake・Outpainting・Inpainting）でもネガティブプロンプトを使えるようにする（起票：2026-12-17）
 
-- **概要**: 操作パネルと Gradio UI の Edit（Retake・Outpainting・Inpainting）から、ネガティブプロンプトを送れるようにする。いまはどちらも送らない。Gradio UI の Edit（H3 の分を、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121 のテーマで新設する。同 ③）も操作パネルに揃えて送らないので、本項で両方をまとめて扱う。オーナーの判断（2026-12-17）は「UI/UX の悪影響がないなら、将来的に Edit でもネガティブプロンプトを使えるようにしたほうがよい」。
+- **概要**: 操作パネルと Gradio UI の Edit（Retake・Outpainting・Inpainting）から、ネガティブプロンプトを送れるようにする。いまはどちらも送らない。Gradio UI の Edit（H3 の分は、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121 のテーマで新設した。同 ③・§6.14）も操作パネルに揃えて送らないので、本項で両方をまとめて扱う。オーナーの判断（2026-12-17）は「UI/UX の悪影響がないなら、将来的に Edit でもネガティブプロンプトを使えるようにしたほうがよい」。
 - **前提（いまの状態）**: Retake の画面から送らないことは、オーナー裁定 2026-11-10 で現状維持（送らない。LTX でも送っていない。要るときに別に起票）とされ、理由の記述は無い（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-127 の「留保」・記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §202.9）。Outpainting・Inpainting については、送らないと決めた記述が見つからない。操作パネルでは、共有のネガティブプロンプトのアコーディオン（`webui/src/shell/AppShell.tsx` の `NagAccordion`）が Edit タブでも見えたまま灰色にならず、入力しても Edit の要求には載らない（黙って効かない）。Edit のフォーム（`webui/src/modes/edit/`）は `nagRequestFields` を使っていない。サーバーは Edit 系の要求でもネガティブプロンプトを受ける（MiniMax H3 は VSF 方式〔Value Sign Flip。負のプロンプトの値の符号を反転する方式〕だけで、NAG 方式〔要求の `neg_method` の既定値。本書 §4-48〕は 422。設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.5「API とフィーチャースコープ」）。
 - **着手するときに確かめること**: H3 の Outpainting・Inpainting と VSF の組み合わせ、LTX の Retake・Inpainting とネガティブプロンプトの組み合わせは、試験・実機の記録が見当たらない（実機での確認が要る）。費用として、ネガティブプロンプトの符号化のぶん生成が延びる（設計正本 §3.5「費用」）。有効で本文が空なら生成を止める規則（単発・連結と同じ）も Edit に要る。
 - **出典**: オーナー指示 2026-12-17（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-127 の「留保」にある「要るときに別に起票」にあたる）。

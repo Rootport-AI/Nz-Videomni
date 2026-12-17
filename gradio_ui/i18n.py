@@ -223,6 +223,54 @@ LABELS: dict[str, dict[str, str]] = {
         # Frames is past the guide.
         "h3_comfort_line": "Comfort-limit guide: {frames} frames",
         "h3_comfort_over": "Beyond this point generation is expected to fail (out of VRAM).",
+        # --- MiniMax H3's chain tab (gradio_ui/h3_chain_ui.py; shown while the
+        # loaded base model publishes constraints.chain). The Latent anchor and
+        # start-source wording is the WebUI's (chained.latentAnchor,
+        # chained.sourceInput, chained.clipReferenceA2vWindow).
+        "tab_h3_chain": "Clip Chain (MiniMax H3)",
+        "h3c_rule_line": ("Width and height: multiples of {m}. Each clip: {rule} frames "
+                          "({min}–{max}). Overlaps the neighbouring clip by {overlap} frames."),
+        "h3c_lbl_width": "Width",
+        "h3c_lbl_height": "Height",
+        "h3c_lbl_start_video": "Start source: video (continue it, V2V)",
+        "h3c_lbl_start_image": "Start source: image (clip 1's opening image)",
+        "h3c_cap_start": ("Generates a video that continues from the attached material "
+                          "(video or image). Attach one of the two."),
+        "h3c_lbl_long_audio": "Long audio (Audio to video, distributed to the clips)",
+        "h3c_cap_audio": ("The long audio goes to every clip that has no audio of its own, "
+                          "from that clip's start on the audio. A clip's own audio is used "
+                          "from its beginning. Each clip's Strength sets its audio strength. "
+                          "A clip that uses audio sends no references."),
+        "h3c_anchor_accordion": "Latent anchor",
+        "h3c_anchor_enable": "Use Latent anchor",
+        "h3c_anchor_info_enable": ("As more clips are chained, the colour tone can grow "
+                                   "stronger. This corrects it."),
+        "h3c_anchor_note_pi_h3": "Not available while pi-H3 is on.",
+        "h3c_anchor_note_single": "Not available with a single clip.",
+        "h3c_anchor_lbl_strength": "Correction strength",
+        "h3c_anchor_info_strength": ("How closely to bring the colour tone to clip 1's. Higher "
+                                     "strength may blur fine detail."),
+        "h3c_anchor_lbl_ramp": "Blend-in span (end frame)",
+        "h3c_anchor_info_ramp": ("The span until the correction reaches full strength. Prevents "
+                                 "sudden colour-tone changes at the clip seams and blends them "
+                                 "in naturally. Blank: the default for these clips."),
+        "h3c_anchor_lbl_start": "Colour reference range start (frame)",
+        "h3c_anchor_info_start": ("The part of clip 1 the colour correction uses as its "
+                                  "reference. Blank: frame 1."),
+        "h3c_anchor_lbl_end": "Colour reference range end (frame)",
+        "h3c_anchor_info_end": "Blank: clip 1's last frame.",
+        "h3c_anchor_lbl_cap_contrast": "Correction limits: Intensity",
+        "h3c_anchor_info_cap_contrast": ("Keeps the contrast and saturation correction from "
+                                         "going too far."),
+        "h3c_anchor_lbl_cap_color": "Correction limits: Tint",
+        "h3c_anchor_info_cap_color": ("Keeps the brightness and hue correction from going "
+                                      "too far."),
+        "h3c_cap_tags": ("Each clip's references are tagged per kind, in the order of the "
+                         "files: `<Picture 1>`, `<Video 1>`, `<Audio 1>`…"),
+        "h3c_lbl_frames": "Frames",
+        "h3c_lbl_clip_audio": "Audio to video (this clip's own audio)",
+        "h3c_comfort_line": "Clip {n} — comfort-limit guide: {frames} frames",
+        "h3c_comfort_over": "Past the guide: clip {clips}",
         "lbl_qmode": "Quality mode",
         "qmode_fast": "Fast (distilled) — 8 steps / CFG 1.0",
         "qmode_hq": "High quality (two_stage_hq) — backend support pending",
@@ -842,6 +890,46 @@ LABELS: dict[str, dict[str, str]] = {
         "ref_notice_none": "参照ファイルがありません。",
         "h3_comfort_line": "快適上限の目安: {frames}フレーム",
         "h3_comfort_over": "VRAM不足で生成に失敗する可能性があります。",
+        "tab_h3_chain": "クリップ連結（MiniMax H3）",
+        "h3c_rule_line": ("幅と高さは {m} の倍数。各クリップは {rule} フレーム（{min}〜{max}）。"
+                          "隣のクリップと {overlap} フレーム重なります。"),
+        "h3c_lbl_width": "幅",
+        "h3c_lbl_height": "高さ",
+        "h3c_lbl_start_video": "素材（冒頭）: 動画（続きを生成する・V2V）",
+        "h3c_lbl_start_image": "素材（冒頭）: 画像（クリップ1の開始画像）",
+        "h3c_cap_start": ("入力された素材（動画 or 画像）に続く動画を生成します。"
+                          "動画か画像のどちらか一方を付けてください。"),
+        "h3c_lbl_long_audio": "長い音声（音声から生成・各クリップに割り当て）",
+        "h3c_cap_audio": ("長い音声は、自分の音声を持たないクリップへ、そのクリップの開始位置から"
+                          "割り当てます。クリップ自身の音声は先頭から使います。音声の強さは各クリップの"
+                          "「強さ」で指定します。音声を使うクリップでは参照素材は送られません。"),
+        "h3c_anchor_accordion": "Latent anchor",
+        "h3c_anchor_enable": "Latent anchor を使う",
+        "h3c_anchor_info_enable": "連結クリップ数が増えると、色調が濃くなる場合があります。それを補正します。",
+        "h3c_anchor_note_pi_h3": "pi-H3 がオンのときは使えません。",
+        "h3c_anchor_note_single": "クリップが 1 つのときは使えません。",
+        "h3c_anchor_lbl_strength": "補正の強さ",
+        "h3c_anchor_info_strength": ("クリップ1の色調にどれだけ近づけるかを指定します。"
+                                     "強度が上がると細部がボヤける場合があります。"),
+        "h3c_anchor_lbl_ramp": "なじませ区間（終わりのフレーム）",
+        "h3c_anchor_info_ramp": ("補正の強さが最大になるまでの区間を指定します。クリップの繋ぎ目での"
+                                 "色調の急変を防ぎ、自然になじませます。空欄ならクリップに合わせた"
+                                 "既定値です。"),
+        "h3c_anchor_lbl_start": "色調の基準区間の開始（フレーム）",
+        "h3c_anchor_info_start": ("クリップ1のうち、色調補正の基準にする区間を指定します。"
+                                  "空欄なら 1 フレーム目です。"),
+        "h3c_anchor_lbl_end": "色調の基準区間の終点（フレーム）",
+        "h3c_anchor_info_end": "空欄ならクリップ1の最後のフレームです。",
+        "h3c_anchor_lbl_cap_contrast": "補正の上限: 濃さ",
+        "h3c_anchor_info_cap_contrast": "コントラスト・彩度の補正の効きすぎを防ぎます。",
+        "h3c_anchor_lbl_cap_color": "補正の上限: 色味",
+        "h3c_anchor_info_cap_color": "明るさ・色合いの補正の効きすぎを防ぎます。",
+        "h3c_cap_tags": ("各クリップの参照素材の札は、種類ごとにファイルの並び順で付きます"
+                         "（`<Picture 1>`・`<Video 1>`・`<Audio 1>`…）。"),
+        "h3c_lbl_frames": "フレーム数",
+        "h3c_lbl_clip_audio": "音声から生成（このクリップ自身の音声）",
+        "h3c_comfort_line": "クリップ{n} — 快適上限の目安: {frames}フレーム",
+        "h3c_comfort_over": "目安を超えたクリップ: {clips}",
         "lbl_qmode": "品質モード",
         "qmode_fast": "高速 (distilled) — 8ステップ / CFG 1.0",
         "qmode_hq": "高品質 (two_stage_hq) — バックエンド未対応",

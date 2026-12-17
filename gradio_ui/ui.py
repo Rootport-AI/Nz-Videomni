@@ -76,6 +76,8 @@ from .h3_requests import (
     weights_from_models,
 )
 from .feature_scope import GATED_CONTROLS, RESET_VALUES, hidden_controls
+from .h3_chain_ui import build_h3_chain_tab, wire_h3_chain
+from .h3_shared import H3Shared
 from .manifest import (
     IMAGE_SHARED,
     MAX_FRAMES,
@@ -1206,6 +1208,11 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                                       interactive=False, container=False)
                             chain_joined_video = reg(gr.Video(label=L("v2v_lbl_joined")),
                                                      "v2v_lbl_joined")
+
+            # ===================== Clip Chain (MiniMax H3) ====================
+            # Shown only while the loaded base model publishes
+            # constraints.chain (gradio_ui/h3_chain_ui.py; wired below).
+            h3_chain_controls = build_h3_chain_tab(reg)
 
             # =========================== Style LoRA ==========================
             # Style/character LoRA browser. GET /loras -> gallery of the
@@ -2777,6 +2784,27 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             outputs=[v2v_join_msg, chain_joined_video],
         )
 
+        # ---- Clip Chain (MiniMax H3) ----
+        # The controls outside the tab its wiring reads (gradio_ui/h3_shared.py).
+        h3_shared = H3Shared(
+            api=api, prompt=prompt,
+            nag=(negative, nag_enabled, nag_scale, nag_tau, nag_alpha, nag_method,
+                 vsf_scale),
+            config_state=config_state, gen_scope_state=gen_scope_state,
+            gen_weights_state=gen_weights_state, lang_state=lang_state,
+            lang_dd=lang_dd, poll_interval=poll_interval, poll_timeout=poll_timeout,
+            fast_vae=accel_pi_h3,
+            settings=(attention_backend, accel_prefetch, accel_keep_resident,
+                      accel_fused_dequant, accel_vae, accel_keep_resident_embeddings,
+                      output_embed_mp4_metadata, accel_vram16, accel_pi_h3,
+                      accel_spark_h3, accel_spark_h3_ratio, accel_spark_h3_full_steps,
+                      accel_keep_reference_latents, accel_keep_text_conditioning,
+                      accel_te_combined_read),
+            on_generate_btn_start=on_generate_btn_start,
+            make_generate_btn_restore=make_generate_btn_restore,
+        )
+        wire_h3_chain(h3_chain_controls, h3_shared)
+
         # ---- Jobs tab events ----
         def on_jobs_refresh(lang):
             try:
@@ -3320,4 +3348,6 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
     demo.on_ref_tags = on_ref_tags  # type: ignore[attr-defined]
     demo.on_gen_ref_notices = on_gen_ref_notices  # type: ignore[attr-defined]
     demo.on_gen_comfort = on_gen_comfort  # type: ignore[attr-defined]
+    # MiniMax H3's chain tab: its controls and wired functions.
+    demo.h3_chain = h3_chain_controls  # type: ignore[attr-defined]
     return demo

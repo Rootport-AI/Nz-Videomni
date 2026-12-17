@@ -116,8 +116,11 @@ def test_tab_order_is_generate_chain_style_jobs_mp4info_settings():
     demo = _demo()
     tabs = [c.label for c in demo.blocks.values() if isinstance(c, gr.Tab)]
     en = LABELS["en"]
-    assert tabs == [en["tab_gen"], en["tab_concat"], en["tab_style_lora"],
-                    en["tab_jobs"], en["tab_mp4info"], en["tab_settings"]]
+    # MiniMax H3's chain tab sits right after the LTX Clip Chain tab (built
+    # hidden; shown on the loaded base model's constraints.chain).
+    assert tabs == [en["tab_gen"], en["tab_concat"], en["tab_h3_chain"],
+                    en["tab_style_lora"], en["tab_jobs"], en["tab_mp4info"],
+                    en["tab_settings"]]
 
 
 def test_top_bar_load_unload_buttons_removed():
@@ -787,6 +790,12 @@ _H3_DISPATCH_DEFAULTS = (
     False, False, False,
 )
 
+#: MiniMax H3's chain tab's two wirings (gradio_ui/h3_chain_ui.py) take every
+#: Settings control too, but read them back BY NAME (h3_shared.read_tail), not
+#: by position; their order is pinned by tests/test_gradio_h3_chain.py. The
+#: positional-order canaries below leave them out.
+_H3_CHAIN_FLOWS = ("h3_chain_generate", "h3_chain_on_summary")
+
 
 def _wiring_inputs(dep):
     """``dep.inputs`` with the Generate flow's TRAILING keyframe components
@@ -1115,7 +1124,8 @@ def test_generate_and_chain_trailing_inputs_order_is_locked():
         _one(gr.Checkbox, "output_lbl_embed_mp4_metadata"),
     ]
     deps = [d for d in demo.fns.values()
-            if expected[-1] in getattr(d, "inputs", [])]
+            if expected[-1] in getattr(d, "inputs", [])
+            and getattr(d.fn, "__name__", "") not in _H3_CHAIN_FLOWS]
     assert len(deps) == 2, "expected exactly the generate + chain flows"
     for dep in deps:
         assert _wiring_inputs(dep)[-8:] == expected
@@ -1166,7 +1176,8 @@ def test_embed_mp4_metadata_checkbox_is_wired_last_into_generate_and_chain():
     box = next(c for c in demo.blocks.values()
                if isinstance(c, gr.Checkbox)
                and c.label == en["output_lbl_embed_mp4_metadata"])
-    deps = [d for d in demo.fns.values() if box in getattr(d, "inputs", [])]
+    deps = [d for d in demo.fns.values() if box in getattr(d, "inputs", [])
+            and getattr(d.fn, "__name__", "") not in _H3_CHAIN_FLOWS]
     assert len(deps) == 2, "embed-mp4-metadata checkbox not wired into 2 flows"
     assert {getattr(d.fn, "__name__", "") for d in deps} == {
         "dispatch", "chain_dispatch"}
@@ -1576,7 +1587,10 @@ def test_vram16_checkbox_default_hidden_and_wired_into_generate_only():
     assert box.visible is False
     assert box.info == en["accel_info_vram16"]
     deps = [d for d in demo.fns.values() if box in getattr(d, "inputs", [])]
-    assert [getattr(d.fn, "__name__", "") for d in deps] == ["dispatch"]
+    # Plus MiniMax H3's chain tab, which sends it too (read by name).
+    assert sorted(getattr(d.fn, "__name__", "") for d in deps) == [
+        "dispatch", *_H3_CHAIN_FLOWS]
+    deps = [d for d in deps if getattr(d.fn, "__name__", "") == "dispatch"]
     shift_audio = next(c for c in demo.blocks.values()
                        if isinstance(c, gr.Slider)
                        and c.label == en["lbl_shift_audio"])
@@ -1622,10 +1636,13 @@ def test_fast_vae_radio_six_choices_hidden_and_wired_into_generate_and_model_ref
     # the two pure UI wirings that lock the sliders, plus the three model
     # refresh wirings (the Refresh button; the page load and the post-Load
     # re-pull through the quiet variant), which need the current value to
-    # put it back to "off" when its version is filtered out.
-    assert names == ["dispatch", "on_gen_scope_change", "on_pi_h3_change",
+    # put it back to "off" when its version is filtered out. MiniMax H3's
+    # chain tab reads it too: its generate and summary wirings and its own
+    # sampling row's two lock wirings (gradio_ui/h3_shared.wire_sampling_row).
+    assert names == ["dispatch", *_H3_CHAIN_FLOWS, "on_gen_scope_change", "on_pi_h3_change",
                      "refresh_model_dropdowns", "refresh_model_dropdowns_quiet",
-                     "refresh_model_dropdowns_quiet"]
+                     "refresh_model_dropdowns_quiet", "sampling_row_updates",
+                     "sampling_row_updates"]
     dispatch_dep = next(d for d in demo.fns.values()
                         if getattr(d.fn, "__name__", "") == "dispatch")
     # Each of the three refresh wirings takes exactly (lang_state, radio), in
@@ -1818,7 +1835,8 @@ def test_spark_h3_controls_are_wired_into_generate_and_chain():
     for c in parts:
         names = sorted(getattr(d.fn, "__name__", "")
                        for d in demo.fns.values() if c in getattr(d, "inputs", []))
-        assert names == ["chain_dispatch", "dispatch"], names
+        # Plus MiniMax H3's chain tab (read by name).
+        assert names == ["chain_dispatch", "dispatch", *_H3_CHAIN_FLOWS], names
     dispatch_dep = next(d for d in demo.fns.values()
                         if getattr(d.fn, "__name__", "") == "dispatch")
     ins = list(dispatch_dep.inputs)

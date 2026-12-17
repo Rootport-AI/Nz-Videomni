@@ -270,10 +270,12 @@ def test_every_refresh_wiring_writes_the_weights_state_and_nothing_else_does():
                      if weights_state in getattr(d, "outputs", []))
     assert writers == ["refresh_model_dropdowns", "refresh_model_dropdowns_quiet",
                        "refresh_model_dropdowns_quiet"]
-    # The H3 handlers read it (dispatch, the notices, the comfort guide).
+    # The H3 handlers read it (dispatch, the notices, the comfort guide; the
+    # H3 chain tab's generate and summary wirings).
     readers = sorted(getattr(d.fn, "__name__", "") for d in demo.fns.values()
                      if weights_state in getattr(d, "inputs", []))
-    assert readers == ["dispatch", "on_gen_comfort", "on_gen_ref_notices"]
+    assert readers == ["dispatch", "h3_chain_generate", "h3_chain_on_summary",
+                       "on_gen_comfort", "on_gen_ref_notices"]
 
 
 def test_a_failed_refresh_leaves_the_weights_state_as_it_is():
@@ -395,9 +397,14 @@ def test_the_rows_ride_the_generate_flows_and_not_the_comfort_or_relabel_wirings
     en = LABELS["en"]
     # The H3-only rows: the Generate flow (single, A2V, the A2V batch).
     # The conditioning cache: the Clip Chain flow too (LTX takes it).
-    for key, flows in (("accel_lbl_keep_reference_latents", ["dispatch"]),
-                       ("accel_lbl_keep_text_conditioning", ["chain_dispatch", "dispatch"]),
-                       ("accel_lbl_te_combined_read", ["dispatch"])):
+    # All three: the H3 chain tab's generate wiring, and its summary wiring,
+    # which takes the same values as the generate wiring (its comfort guide
+    # does not read the rows).
+    h3_chain = ["h3_chain_generate", "h3_chain_on_summary"]
+    for key, flows in (("accel_lbl_keep_reference_latents", ["dispatch", *h3_chain]),
+                       ("accel_lbl_keep_text_conditioning",
+                        ["chain_dispatch", "dispatch", *h3_chain]),
+                       ("accel_lbl_te_combined_read", ["dispatch", *h3_chain])):
         box = next(c for c in demo.blocks.values()
                    if isinstance(c, gr.Checkbox) and c.label == en[key])
         names = sorted(getattr(d.fn, "__name__", "") for d in demo.fns.values()

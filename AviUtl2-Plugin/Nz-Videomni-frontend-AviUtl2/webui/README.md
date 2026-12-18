@@ -14,7 +14,7 @@ and optional chunked upsampling), **Edit** (video-editing tools, with its own su
 2026-08-10, see `../../../Docs/PENDING_TASKS_CLOSED.md` §3-73), **Outpainting**
 (shipped 2026-08-09, `../../../Docs/PENDING_TASKS_CLOSED.md` §3-70) and
 **Inpainting** (repaints only the inside of a mask that AviUtl2 renders from a
-timeline **partial filter**; runs on both LTX 2.3 and LTX 2.5; shipped
+timeline **partial filter**; runs on LTX 2.3, LTX 2.5 and MiniMax H3; shipped
 2026-09-15, design canon `../../../Docs/INPAINTING_DESIGN.md`, completion
 records `../../../Docs/PENDING_TASKS_CLOSED.md` §3-55-02 and, for LTX 2.5,
 §3-150) and **Alpha Gen** (makes a black-and-white matte video from a video, at

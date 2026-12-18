@@ -127,12 +127,9 @@ class ApiClient:
         return r.json()["image_id"]
 
     def upload_video(self, path: str) -> str:
-        # Video upload (POST /upload/video): the IC-LoRA control adapters'
-        # reference video and the Clip Chain V2V source video. Videos can be
-        # large (the server caps them at ``upload.max_video_size_mb``), so
-        # use a longer timeout than image uploads. Returns the server's
-        # ``video_id`` (sent as ``reference_video_id`` or as
-        # ``source_video.video_id``).
+        # Video upload (POST /upload/video). Videos can be large (the server
+        # caps them at ``upload.max_video_size_mb``), so use a longer timeout
+        # than image uploads. Returns the server's ``video_id``.
         with open(path, "rb") as fh:
             files = {"file": (Path(path).name, fh.read())}
         r = self.client.post(self._url("/api/v1/upload/video"), files=files,
@@ -141,10 +138,9 @@ class ApiClient:
         return r.json()["video_id"]
 
     def upload_audio(self, path: str) -> str:
-        # Source-audio upload (POST /upload/audio) for A2V (audio-driven
-        # generation). The server caps audio at ``upload.max_audio_size_mb``,
-        # so a 120s timeout is plenty. Returns the server's ``audio_id``
-        # (passed to /generate/chain as ``source_audio.audio_id``).
+        # Audio upload (POST /upload/audio). The server caps audio at
+        # ``upload.max_audio_size_mb``, so a 120s timeout is plenty. Returns
+        # the server's ``audio_id``.
         with open(path, "rb") as fh:
             files = {"file": (Path(path).name, fh.read())}
         r = self.client.post(self._url("/api/v1/upload/audio"), files=files,

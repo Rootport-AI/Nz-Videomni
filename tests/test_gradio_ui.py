@@ -1590,8 +1590,9 @@ def test_on_qmode_change_warns_in_the_ui_language(monkeypatch):
 def test_vram16_checkbox_default_hidden_and_wired_into_generate_only():
     # MiniMax H3's VRAM 16GB mode: on by default, built INVISIBLE like the
     # other gated control (the /models pull decides), and an input of the
-    # single Generate flow only -- placed ahead of the trailing Acceleration
-    # block that flow shares with the Chain flow, so no negative index moves.
+    # single Generate flow (and the H3 screens below), not of LTX's Chain flow
+    # -- placed ahead of the trailing Acceleration block that flow shares with
+    # the Chain flow, so no negative index moves.
     from gradio_ui.handlers import VRAM16_MODE_DEFAULT_H3
 
     demo = _demo()
@@ -1649,13 +1650,14 @@ def test_fast_vae_radio_six_choices_hidden_and_wired_into_generate_and_model_ref
     assert caption.visible is False
     names = sorted(getattr(d.fn, "__name__", "")
                    for d in demo.fns.values() if radio in getattr(d, "inputs", []))
-    # The single Generate flow's dispatch (no chain_dispatch, no batch), plus
+    # The single Generate flow's dispatch (no chain_dispatch), plus
     # the two pure UI wirings that lock the sliders, plus the three model
     # refresh wirings (the Refresh button; the page load and the post-Load
     # re-pull through the quiet variant), which need the current value to
     # put it back to "off" when its version is filtered out. MiniMax H3's
-    # chain tab reads it too: its generate and summary wirings and its own
-    # sampling row's two lock wirings (gradio_ui/h3_shared.wire_sampling_row);
+    # chain tab reads it too: its generate and summary wirings, its Batch
+    # Chained start and its own sampling row's two lock wirings
+    # (gradio_ui/h3_shared.wire_sampling_row);
     # so does its Edit tab: its five wirings and its own sampling row's two.
     assert names == ["dispatch", *_H3_FLOWS, "on_gen_scope_change", "on_pi_h3_change",
                      "refresh_model_dropdowns", "refresh_model_dropdowns_quiet",

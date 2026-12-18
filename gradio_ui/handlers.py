@@ -1767,7 +1767,7 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
         # Clip-count floor: plain chain needs 2-24, V2V allows 1-24 (the frozen
         # source tail IS the prior segment). A2V is capped at 1 HERE ONLY — the
         # API accepts multi-clip A2V (long A2V, VERIFICATION_LOG §56),
-        # but this GUI has no per-clip audio timeline to show, so long A2V stays
+        # but this LTX tab has no per-clip audio timeline to show, so long A2V stays
         # with the AviUtl2 front end and Gradio keeps offering the single-clip
         # form.
         if mode == MODE_V2V:

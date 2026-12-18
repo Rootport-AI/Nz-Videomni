@@ -56,7 +56,7 @@ def test_suggest_frames_for_audio_matches_gradio_ui_handlers_exhaustively():
 
 
 # Normal domain only (fps > 0, max_frames >= 1): outside it the copies differ
-# on purpose (batch_planning.raw_frame_count's docstring, PENDING_TASKS §1-69).
+# on purpose (batch_planning.raw_frame_count's docstring, PENDING_TASKS_CLOSED.md §3-191).
 _PARITY_FPS = (24, 30, 23.976, 60, 29.97)
 _PARITY_MAX_FRAMES = (9, 49, 481, 9999)
 

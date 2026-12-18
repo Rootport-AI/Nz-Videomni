@@ -1,4 +1,4 @@
-"""What the MiniMax H3 screens of the Gradio UI share (the chain; later Edit and
+"""What the MiniMax H3 screens of the Gradio UI share (the chain, Edit and
 the batch chain): the hand-over of the controls that live outside each screen,
 and the request parts every H3 send is built from.
 

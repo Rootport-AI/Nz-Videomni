@@ -6,8 +6,8 @@
 
 - マルチエンジン機構（ベースモデルの切り替え、記述子、エンジン系統ごとのワーカーと仮想環境）の土台は [`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) である。本書はその上に載る H3 固有の取り決めだけを書く。
 - 調査の記録は [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) である（**参考資料**。設計の正本ではない）。本書と記述が食い違った場合は本書を採る。
-- 次の作業の入口は台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) の MiniMax H3 の項目である。
-- **現在の実装範囲**: T2V と I2V（キーフレーム最大 10 枚。0〜F−1 の任意のフレームに置ける。§3）・常駐・アダプタ・系統登録・記述子・事前検査（DiT の量子化は int8 ConvRot・fp8・w4a8。ConvRot なしの int8 と、一部のブロックを BF16 のまま残したファイルも受ける。§5・§7。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210・§211・§221）・API の系統別制約・操作パネル・Gradio・MCP・VRAM 16GB mode（§6.5）・LoRA（§6.6）・単発の A2V（音声から映像。§3.1）・Ref2VA（参照素材からの生成。§3.2）・連結（Chained。T2V のクリップの連結・入力動画からの続き〔V2V〕・クリップ 0 の冒頭画像〔i2v〕。クリップごとの Ref2VA の参照とクリップごとの A2V を付けられる。§3.3）・Retake（入力動画の区間の描き直し。§3.4）・ネガティブプロンプト（VSF。§3.5）・Outpainting（キャンバスの拡張。§3.6。門はすべて合格して完結し、操作パネルは配布済み。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §205）・Inpainting（マスクによる部分の描き直し。§3.7。門と実機確認はすべて合格して完結。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §208）・インストーラ `install-MiniMaxH3.bat`（仮想環境の構築と重みの取得を 1 回で行う。§10）・Spark-H3（疎な注意。§6.11。実装済みで、開発機の GPU での確認と、オーナーの実機での確認〔開発機と、検証用の別の機械（RTX 30 シリーズ）〕に合格〔記録簿 §239・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-247・1-301〕）・テキストエンコーダーのまとめ読み（複数のプロンプトをテキストエンコーダーの 1 回の読み込みで処理する。§6.12。実装済みで、開発機の GPU での確認とオーナーの実機での確認に合格〔記録簿 §244・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-305〕）・テキストエンコーダーの先読み（計算の裏で次の層を読んでおく。スイッチなし。§4・裁定 116。実装済みで、開発機の GPU での確認とオーナーの実機での確認に合格〔記録簿 §245・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-306〕）・Latent anchor（連結の色調のクリープ補正。Clip 2 以降の潜在を Clip 1 の色調へ寄せる。§6.13・裁定 117。実装済みで、開発機の GPU での確認・オーナーの目視・実機の確認に合格〔記録簿 §249・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-308〕。実機の確認の指摘への修正〔裁定 117 ⑭〕も、オーナーの実機での再確認に合格〔[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-309〕）・Gradio の MiniMax H3 の区画（Gradio と MCP を操作パネルに追いつかせるテーマ。§6.14・裁定 121。すべての段を実装済みで、オーナーの実機での確認は、そこで見つかった Latent anchor の欄の不具合の 1 点を除いて合格〔記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §262〕。その直しの確かめ直しも合格〔記録簿 §262.8・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-318・3-243・3-259〕）。範囲の全体は §11。実測と検証の記録は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md)・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)（節と番号の対応は §11）。
+- 次の作業の入口は台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) の MiniMax H3 の項目である。本書が台帳 `PENDING_TASKS.md` の項として案内している番号のうち、閉じたものは [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) にある（2026-11-02 の採番規定からは同じ番号。それより前に閉じたものは、同書の見出しの「§… からクローズ」で探す）。
+- **現在の実装範囲**: T2V と I2V（キーフレーム最大 10 枚。0〜F−1 の任意のフレームに置ける。§3）・常駐・アダプタ・系統登録・記述子・事前検査（DiT の量子化は int8 ConvRot・fp8・w4a8。ConvRot なしの int8 と、一部のブロックを BF16 のまま残したファイルも受ける。§5・§7。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210・§211・§221）・API の系統別制約・操作パネル・Gradio・MCP・VRAM 16GB mode（§6.5）・LoRA（§6.6）・単発の A2V（音声から映像。§3.1）・Ref2VA（参照素材からの生成。§3.2）・連結（Chained。T2V のクリップの連結・入力動画からの続き〔V2V〕・クリップ 0 の冒頭画像〔i2v〕。クリップごとの Ref2VA の参照とクリップごとの A2V を付けられる。§3.3）・Retake（入力動画の区間の描き直し。§3.4）・ネガティブプロンプト（VSF。§3.5）・Outpainting（キャンバスの拡張。§3.6。門はすべて合格して完結し、操作パネルは配布済み。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §205）・Inpainting（マスクによる部分の描き直し。§3.7。門と実機確認はすべて合格して完結。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §208）・インストーラ `install-MiniMaxH3.bat`（仮想環境の構築と重みの取得を 1 回で行う。§10）・pi-H3（低ステップの差分と DWD。§6.7）・Sol-H3-VAE（軽量化した動画VAE の復号器。§6.8）・参照素材の潜在の常駐（§6.9）・テキストエンコーダーの条件付けのキャッシュ（§6.10）・Spark-H3（疎な注意。§6.11。実装済みで、開発機の GPU での確認と、オーナーの実機での確認〔開発機と、検証用の別の機械（RTX 30 シリーズ）〕に合格〔記録簿 §239・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-247・1-301〕）・テキストエンコーダーのまとめ読み（複数のプロンプトをテキストエンコーダーの 1 回の読み込みで処理する。§6.12。実装済みで、開発機の GPU での確認とオーナーの実機での確認に合格〔記録簿 §244・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-305〕）・テキストエンコーダーの先読み（計算の裏で次の層を読んでおく。スイッチなし。§4・裁定 116。実装済みで、開発機の GPU での確認とオーナーの実機での確認に合格〔記録簿 §245・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-306〕）・Latent anchor（連結の色調のクリープ補正。Clip 2 以降の潜在を Clip 1 の色調へ寄せる。§6.13・裁定 117。実装済みで、開発機の GPU での確認・オーナーの目視・実機の確認に合格〔記録簿 §249・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-308〕。実機の確認の指摘への修正〔裁定 117 ⑭〕も、オーナーの実機での再確認に合格〔[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-309〕）・Gradio の MiniMax H3 の区画（Gradio と MCP を操作パネルに追いつかせるテーマ。§6.14・裁定 121。すべての段を実装済みで、オーナーの実機での確認は、そこで見つかった Latent anchor の欄の不具合の 1 点を除いて合格〔記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §262〕。その直しの確かめ直しも合格〔記録簿 §262.8・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-318・3-243・3-259〕）。範囲の全体は §11。実測と検証の記録は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md)・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)（節と番号の対応は §11）。
 
 本書のうち **【オーナー裁定】** と書いた規則は、オーナーの承認なしに変えない設計上の約束である。
 
@@ -478,7 +478,7 @@
   - **⑪ 操作パネルの作り（監督裁定。オーナー承認の計画）**: 足した状態は Chained 画面の 1 つだけ（引き継ぐ元のクリップの id か、無し）で、連結のフォームには置きません（置くとバッチ機能に届くため）。クリップの並びとこの状態から、各クリップが実際に使うカード（自分のものか、引き継ぐ元のものか）の対応を 1 か所で導き、送信の本文・快適上限・注意文の使用数・アップロード待ちはそれを通して読みます。「変更あり」の判定は全カードを見ます。「on のカードが消えたら off」は導出で満たし、「Audio to video が on になったら off」は、各カードが画面へ登録し直す既存の関数で満たします（見張りの処理は置きません）。共用の Reference アコーディオンには任意の引数を足して Chained からだけ渡すので、Single とバッチ v2v-ref-long の表には出ません。
   - **状態**: 操作パネル（dev の `2311d120`。配布用のプラグインを含む）と MCP（dev の `79e4b903`）を実装し、実機に配置しました（2026-11-24）。残るのはオーナーの実機での確認です（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §1-296）。main へは、その確認のあとで取り込みます。
     > **更新（2026-11-24）**: オーナーの実機での確認は、台帳 §1-296 に書いていた項目がすべて合格した（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §232.11）。そのあと③の案内を足した（dev の `561312ef`。配布用のプラグインは `a52b74e5`）。残るのは、その案内のオーナーの実機での確認（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §1-296）。
-    > **更新（2026-11-25）**: 案内のオーナーの実機での確認も合格し、オーナーの実機での確認はすべて済んだ（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §232.13。台帳の項目は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-296 へ移した）。main へ取り込む前のアプリの試験の全件 1 回は通った（同 §233.15）。main への取り込みは、そのあとに行う。
+    > **更新（2026-11-25）**: 案内のオーナーの実機での確認も合格し、オーナーの実機での確認はすべて済んだ（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §232.13。台帳の項目は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-296 へ移した）。main へ取り込む前のアプリの試験の全件 1 回は通った（同 §233.15）。main への取り込みは、そのあとに行う。（その後、main へ取り込んだ。2026-11-25）
 
 - **裁定 110 【オーナー裁定・監督裁定】**: MiniMax H3 の参照素材（Ref2VA の参照画像・参照動画・参照音声）を符号化した潜在を、ワーカーのメインメモリに置いて使い回すときの裁定です（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §1-297。2026-11-24）。オーナーの裁定と、オーナーが了承した計画の要点をまとめます。仕組みの正本は §6.9 です。計画の検証・敵対的なレビューの採否・機械の門・計測の数値・GPU での確認の結果は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §233 にだけ書きます（本書には写しません）。操作パネルの作りはフロントエンド `Docs/DEVLOG.md` §182、MCP の引数は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D40 です。
   - **① 対象と置き場（オーナー裁定）**: 対象は MiniMax H3 だけで、Single と Chained の両方です。置き場はメインメモリです。省くのは参照の符号化の段だけで、素材の読み込みとテキストエンコーダーの段は残ります（テキストエンコーダーの段の使い回しは台帳 §1-298 の守備範囲）。使い回したときと符号化し直したときで、生成結果が変わらないことが絶対の条件です。
@@ -496,7 +496,7 @@
     > **更新（2026-11-24）**: GPU での一致の確認 G1・G2 は、どちらも合格した（使い回したときと符号化し直したときで mp4 の SHA-256 が一致した。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §233.13）。
   - **状態**: エンジン（dev の `56b01c11`）、API・アダプタ・MCP（`234f6c5f`）、操作パネル（`b74c6b51`。配布用のプラグインを含む）を実装し、実機に配置しました（2026-11-24）。残るのは、GPU での一致の確認（オーナーの了承を待っている）と、オーナーの実機での確認です（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 1-297）。main へは、その確認のあとで取り込みます。
     > **更新（2026-11-24）**: GPU での一致の確認は合格した（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §233.13）。残るのは、オーナーの実機での確認（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 1-297）。
-    > **更新（2026-11-25）**: オーナーの実機での確認は合格した（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §233.14。Single の 2 項目は参照に画像を使ったが、オーナーの裁定で合格として扱う。台帳の項目は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-297 へ移した）。main へ取り込む前のアプリの試験の全件 1 回は通った（同 §233.15）。main への取り込みは、そのあとに行う。
+    > **更新（2026-11-25）**: オーナーの実機での確認は合格した（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §233.14。Single の 2 項目は参照に画像を使ったが、オーナーの裁定で合格として扱う。台帳の項目は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-297 へ移した）。main へ取り込む前のアプリの試験の全件 1 回は通った（同 §233.15）。main への取り込みは、そのあとに行う。（その後、main へ取り込んだ。2026-11-25）
 
 - **裁定 111 【オーナー裁定・監督裁定】**: MiniMax H3 のテキストエンコーダーの出力（条件付け）を、ワーカーのメインメモリに置いて使い回すときの裁定です（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-298。2026-11-25）。オーナーの裁定と、オーナーが了承した計画の要点をまとめます。仕組みの正本は §6.10 です。計画の検証・敵対的なレビューの採否・機械の門・GPU での確認の結果・メインメモリの消費の記録は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §235 にだけ書きます（本書には写しません）。操作パネルの作りはフロントエンド `Docs/DEVLOG.md` §184、MCP の引数は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D42 です。
   - **① 置き場と項目（オーナー裁定）**: キャッシュは VRAM ではなくメインメモリに置きます。Settings の「Acceleration: / 生成の高速化:」の欄に項目を新設し、ON／OFF できるようにします。参照素材の潜在の常駐（裁定 110）と同時に ON にできます。
@@ -2002,7 +2002,7 @@ diffusers／PEFT の分離 QKV の LoRA・量子化 LoRA・LoHa／LoKr／DoRA・
 - **注意書きの見た目**: 赤い太字です（選択 B。既存のこはく色の注意の見た目は使い回さない）。ただし、オーナーの実機での確認（2026-11-23）では、文言は正しく出たものの、赤い太字で表示されませんでした（オーナーは合格扱い。記録簿 §227.11、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-280）。
 - **選択は保存されません**（選択 D）。Gradio の設定はどれも保存されない作りで、ページを開き直すと off に戻ります（保存の仕組みは台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-6 で保留）。
 - **重みの組み合わせが合わないとき**、Gradio が出す先頭の決まり文句は変えません（選択 H。pi-H3 に限らない既存の文）。事実を書いたサーバーの文は、その下にそのまま出ます。
-- **MCP**（`mcp_server/tools/generate.py`）: `submit_generate` と `submit_chain` の引数の最後に `pi_h3`（既定 `"off"`）を置き、`"off"` 以外のときだけ要求に載せます（`vae_mode` と同じ規則。選択 E。連結・V2V・Retake でも効くため両方の道具に足す）。送る前の検査（ステップ数や shift との食い違い）は足さず、サーバーの 422 を正本にします（選択 F）。道具の説明文に `pi_h3` の項を足し、古くなる記述（H3 のステップ数と shift、LTX 2.5 で使えない引数）を直しました。道具の本数と名前は変えていません。
+- **MCP**（`mcp_server/tools/generate.py`）: `submit_generate` と `submit_chain` に引数 `pi_h3`（既定 `"off"`）を置き、`"off"` 以外のときだけ要求に載せます（`vae_mode` と同じ規則。選択 E。連結・V2V・Retake でも効くため両方の道具に足す）。送る前の検査（ステップ数や shift との食い違い）は足さず、サーバーの 422 を正本にします（選択 F）。道具の説明文に `pi_h3` の項を足し、古くなる記述（H3 のステップ数と shift、LTX 2.5 で使えない引数）を直しました。道具の本数と名前は変えていません。
 - **インストーラー**: 取得の指定と台本の処理は段 1 のままです。記述子 `scripts/manifests/40-minimaxh3.json` の `_note` に 1 文、`scripts/install_model.ps1` の H3 のライセンスの案内に pi-H3 の 1 行を足しました。pi-H3 のファイルの照合値（SHA-256）の検査は足しません（選択 G。照合の仕組みは本体の重みの種別の判定にも使われ、巻き込みが大きい。取得のあとの大きさの検査は既存の仕組みで働く）。
   > **更新（2026-12-12）**: → 2026-12-12 裁定 118 ⑤で更新。H3 のライセンスの案内にあった pi-H3 の 1 行は、pi-H3 のバッチ（`install-MiniMaxH3-pi-H3.bat`）の案内へ移す。SHA-256 の検査を足さないことは変わらない。
 
@@ -2174,7 +2174,7 @@ diffusers／PEFT の分離 QKV の LoRA・量子化 LoRA・LoHa／LoKr／DoRA・
   > **更新（2026-12-12）**: → 2026-12-12 裁定 118 ⑦で更新。選択肢は 6 つになる（順とラベルは操作パネルと同じ「Off」「Sol」「pi-H3(v1) 4s」「pi-H3(v1) 2s」「pi-H3(v1.5) 4s」「pi-H3(v1.5) 2s」）。導入されていない版はラジオから外し（今の値が外れたら `off` に戻す）、ラジオの説明に未導入の版の 1 文を足す。
   - ラジオの説明は固定の 1 段落で、pi-H3 の 2 つの説明と、Sol の解説文（裁定 108 ②）を並べます。
   - 注意書きは、裁定 107 ①の文を `<strong>` で赤い太字にし、そのあとに普通の書体で「生成が高速になる代わりに、動画の品質は劣化します。」（英語は「Generation is faster, but video quality is reduced.」）を続けます（裁定 108 ①）。
-- **MCP**（`mcp_server/tools/generate.py`）: `submit_generate` と `submit_chain` の引数の最後（`pi_h3` の後ろ）に `sol_vae`（既定 `False`）を置き、真のときだけ要求に載せます。`pi_h3` との同時指定は送る前に検査せず、サーバーの 422 を正本にします（`pi_h3` の選択 F と同じ）。道具の説明文と、サーバーの案内文（`mcp_server/server.py`）の「LTX で断る機能」の列挙に足しました。道具の本数と名前は変えていません。
+- **MCP**（`mcp_server/tools/generate.py`）: `submit_generate` と `submit_chain` に引数 `sol_vae`（既定 `False`）を置き、真のときだけ要求に載せます。`pi_h3` との同時指定は送る前に検査せず、サーバーの 422 を正本にします（`pi_h3` の選択 F と同じ）。道具の説明文と、サーバーの案内文（`mcp_server/server.py`）の「LTX で断る機能」の列挙に足しました。道具の本数と名前は変えていません。
 
 ### 操作パネル（段 2）
 
@@ -2335,7 +2335,7 @@ diffusers／PEFT の分離 QKV の LoRA・量子化 LoRA・LoHa／LoKr／DoRA・
 
 ### MCP と Gradio
 
-- **MCP**（`mcp_server/tools/generate.py`）: `submit_generate` と `submit_chain` の引数の最後（`sol_vae` の後ろ）に `keep_reference_latents`（既定 `False`）を置き、真のときだけ要求に載せます。引数の形は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D40 です。
+- **MCP**（`mcp_server/tools/generate.py`）: `submit_generate` と `submit_chain` に引数 `keep_reference_latents`（既定 `False`）を置き、真のときだけ要求に載せます。引数の形は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D40 です。
 - **Gradio**: 変えていません（裁定 110 ③）。Gradio は知らない機能名を無視する作りなので、`unsupported_features` に名前が増えても壊れません。
   > **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 2 の分）。Gradio の Settings に「参照素材の潜在の常駐（MiniMax H3）」のチェックボックスを足した。`unsupported_features` に `keep_reference_latents` があるあいだ（LTX）は隠して off に戻し、オンのときだけ鍵を送る（§6.14 の「Settings の 3 行」）。
 
@@ -2507,7 +2507,7 @@ diffusers／PEFT の分離 QKV の LoRA・量子化 LoRA・LoHa／LoKr／DoRA・
 
 ### MCP と Gradio
 
-- **MCP**（`mcp_server/tools/generate.py`）: `submit_generate` と `submit_chain` の引数のいちばん後ろに `keep_text_conditioning`（既定 `False`）を置き、真のときだけ要求に載せます。引数の形は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D42、LTX でも使えるようにした説明文の直しは同 D43 です。
+- **MCP**（`mcp_server/tools/generate.py`）: `submit_generate` と `submit_chain` に引数 `keep_text_conditioning`（既定 `False`）を置き、真のときだけ要求に載せます。引数の形は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D42、LTX でも使えるようにした説明文の直しは同 D43 です。
 - **Gradio**: 変えていません（裁定 111 ⑧）。
   > **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 2 の分）。Gradio の Settings に「テキストエンコーダーの条件付けのキャッシュ」のチェックボックスを足した。3 つのベースモデルでいつも出し、オンのときだけ、LTX の送り口も含む全部の送り口で鍵を送る（§6.14 の「Settings の 3 行」）。
 
@@ -2617,7 +2617,7 @@ Sage と同じ扱いです（裁定 113 ⑥）。Sage の判定の流れの正�
     > **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 4 の分）。Edit のタブ（Retake・Outpainting・Inpainting）にも、Spark-H3 の 3 つの欄は同じ条件で載る（§6.14 の「Edit のタブ」）。生成ボタンの下の 2 つの注意文は、このタブにも出さない。
     > **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 5 の分）。H3 の連結のタブの中のバッチChained にも、Spark-H3 の 3 つの欄は同じ条件で載る（開始の時点の値で凍結。§6.14 の「バッチChained」）。2 つの注意文は、このバッチにも出さない。
   - 選択は保存しません（ページを開き直すと既定に戻る。pi-H3 と同じ）。
-- **MCP**（`mcp_server/tools/generate.py`）: `submit_generate` と `submit_chain` の引数の並びのいちばん後ろに、`spark_h3: bool = False`・`spark_h3_topk_ratio: float = 0.2`・`spark_h3_full_steps: int = 2` を足しました。`spark_h3` が `True` のときだけ 3 つをまとめて送ります。範囲の検査はサーバーの 422 に任せます。`backend_status` の説明文（`mcp_server/tools/system.py`）に `spark_h3_available` を、サーバーの案内文（`mcp_server/server.py`）にも Spark を足しました。設計の判断は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) の D44 です。
+- **MCP**（`mcp_server/tools/generate.py`）: `submit_generate` と `submit_chain` に、引数 `spark_h3: bool = False`・`spark_h3_topk_ratio: float = 0.2`・`spark_h3_full_steps: int = 2` を足しました。`spark_h3` が `True` のときだけ 3 つをまとめて送ります。範囲の検査はサーバーの 422 に任せます。`backend_status` の説明文（`mcp_server/tools/system.py`）に `spark_h3_available` を、サーバーの案内文（`mcp_server/server.py`）にも Spark を足しました。設計の判断は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) の D44 です。
 
 ### インストーラー
 
@@ -2892,7 +2892,7 @@ Sage と同じ扱いです（裁定 113 ⑥）。Sage の判定の流れの正�
 
 ### MCP と Gradio
 
-- **MCP**（`mcp_server/tools/generate.py`）: `submit_generate` と `submit_chain` の引数のいちばん後ろに `te_combined_read`（既定 `False`）を置き、真のときだけ要求に載せます。引数の形は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D45 です。
+- **MCP**（`mcp_server/tools/generate.py`）: `submit_generate` と `submit_chain` に引数 `te_combined_read`（既定 `False`）を置き、真のときだけ要求に載せます。引数の形は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D45 です。
 - **Gradio**: 変えていません（裁定 115 ⑧）。インストーラーも変えていません。
   > **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 2 の分）。Gradio の Settings に「テキストエンコーダーのまとめ読み」のチェックボックスを足した。`unsupported_features` に `te_combined_read` があるあいだ（LTX）は隠して off に戻し、オンのときだけ鍵を送る（§6.14 の「Settings の 3 行」）。Gradio の H3 には、まだ連結の区画が無いので、効くのはネガティブプロンプトのある単発・A2V・バッチ A2V だけ。
   > **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 3 の分）。H3 の連結のタブにも鍵が載るので、Gradio からの 2 クリップ以上の連結にも効く（§6.14 の「Settings の 3 行」）。
@@ -2924,7 +2924,7 @@ Sage と同じ扱いです（裁定 113 ⑥）。Sage の判定の流れの正�
 
 ## 6.13 Latent anchor（連結の色調のクリープ補正。Clip 2 以降の潜在を Clip 1 の色調へ寄せる）
 
-**結論**: 連結の要求の欄 `latent_anchor`（オブジェクト。既定は `null`＝オフ。MiniMax H3 専用）があるジョブでは、Clip 2 以降の各クリップのノイズ除去が終わった直後に、そのクリップが新しく作った映像の潜在 `[7:T′]` を、24 チャンネルごとに平均と標準偏差で Clip 1 の基準区間の統計（μ0・σ0）へ寄せます。補正した潜在が、そのクリップの記録・全体の連結（1 本の復号）・次のクリップの固定行の元の 3 つすべてに使われるので、補正は出力にも引き継ぎにも効きます。固定行 `[0:7]` と音声には触れません。継ぎ目では強さ 0 から始め、なじませ区間の終わりで最大にします。オフのジョブは、送り物もエンジンの計算も記録も、この機能が入る前と同じです（要求の写しに `"latent_anchor": null` が入ることを除く）。裁定は裁定 117、スパイクの記録は [`Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md`](Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md)、潜在の時間方向の構造は調査ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §19、API の契約は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2b (o) です。**入口は、操作パネルの Chained タブのアコーディオン「Latent anchor」（既定オン）、API の連結の `POST /generate/chain`、MCP の `submit_chain`（既定オフ）です。Gradio には入口がありません（裁定 117 ⑨）。開発機の GPU での確認、オーナーの目視、実機の確認に合格しています（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §249・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-308）。実機の確認の指摘への修正（裁定 117 ⑭）も、オーナーの実機での再確認に合格しています（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-309）。**
+**結論**: 連結の要求の欄 `latent_anchor`（オブジェクト。既定は `null`＝オフ。MiniMax H3 専用）があるジョブでは、Clip 2 以降の各クリップのノイズ除去が終わった直後に、そのクリップが新しく作った映像の潜在 `[7:T′]` を、24 チャンネルごとに平均と標準偏差で Clip 1 の基準区間の統計（μ0・σ0）へ寄せます。補正した潜在が、そのクリップの記録・全体の連結（1 本の復号）・次のクリップの固定行の元の 3 つすべてに使われるので、補正は出力にも引き継ぎにも効きます。固定行 `[0:7]` と音声には触れません。継ぎ目では強さ 0 から始め、なじませ区間の終わりで最大にします。オフのジョブは、送り物もエンジンの計算も記録も、この機能が入る前と同じです（要求の写しに `"latent_anchor": null` が入ることを除く）。裁定は裁定 117、スパイクの記録は [`Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md`](Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md)、潜在の時間方向の構造は調査ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §19、API の契約は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2b (o) です。**入口は、操作パネルの Chained タブのアコーディオン「Latent anchor」（既定オン）、API の連結の `POST /generate/chain`、MCP の `submit_chain`（省略すると操作パネルと同じ条件で送る。裁定 121 ⑧・[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D49 ④）です。Gradio には入口がありません（裁定 117 ⑨）。開発機の GPU での確認、オーナーの目視、実機の確認に合格しています（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §249・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-308）。実機の確認の指摘への修正（裁定 117 ⑭）も、オーナーの実機での再確認に合格しています（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-309）。**
 
 > **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 3 の分）。Gradio にも入口ができた（H3 の連結のタブのアコーディオン「Latent anchor」。既定オン）。中身は下の「MCP と Gradio」の同じ日の更新注記と §6.14 の「H3 の連結のタブ」。
 
@@ -3052,7 +3052,7 @@ x′    = μ + (x − μ)(1 + k·w_j·(g − 1)) + k·w_j·δ
 | ファイル | 役割 |
 |---|---|
 | `gradio_ui/h3_requests.py`（段 2 で新設。`gradio` を読み込まない純粋な関数だけ） | 出し分けの判定 `takes`・単発の A2V の `source_audio`・Settings の 3 行の鍵・Reference の本文と注意文・札とファイル名の 1 行・重みの種類の読み取り `weights_from_models`。後の段の区画も使う |
-| `h3_client_math.py`（リポジトリ直下。段 0） | 単発の A2V のフレーム数の提案と音声の長さの判定・系列の行数と快適上限のフレーム数（操作パネルの計算の写し。裁定 121 ⑤） |
+| `h3_client_math.py`（リポジトリ直下。段 0） | 単発の A2V のフレーム数の提案と音声の長さの判定・連結の各クリップの開始位置（`clip_start_frames`）・系列の行数と快適上限のフレーム数（操作パネルの計算の写し。裁定 121 ⑤） |
 | `gradio_ui/comfort.py` | 快適上限の目安の線の選び方 `resolve_sequence_rows_budget` と、フレーム数 `single_comfort_frames`・1 行の文 `single_comfort_text` |
 | `gradio_ui/constraints.py` | `normalize_constraints` が H3 の鍵を通す |
 | `gradio_ui/feature_scope.py` | 機能名（`unsupported_features`）で閉じる部品の表 `FEATURE_UI` と、閉じたときに書く値 `RESET_VALUES` |
@@ -3382,6 +3382,7 @@ DiffSynth-Studio の H3 部品を**移植**する（Apache-2.0。移植したフ
 | `engine_h3/w4a8_linear.py` | w4a8 の量子化層 `H3W4A8Linear`（`w4a8_int8_linear` を ComfyUI と同じ引数で呼ぶ。入力の共有はしない。§5） |
 | `engine_h3/dit.py` | DiT 本体・枝刈り版の AdaLN・attention（SDPA／SageAttention）・行の並べ替え。VRAM 16GB mode の分岐（`vram16`）と `tokens_box` を持つ（§6.5）。注意の入口 `attend`（Spark-H3 の分岐。§6.11） |
 | `h3_chain_math.py`（リポジトリ直下・torch 非依存。サーバー側が `engine_h3` を import しない境界のため直下に置く） | 連結の幾何（クリップ長の列から、潜在の長さ・重なり・音声の固定行の数・音声の余りと継ぎ目ごとの旗・合計の上限と最小長の検査を求める）。アプリ側の事前検査・mock・エンジンが同じ関数を import する（§3.3）。Latent anchor のフレームと潜在の写像（`h3_latent_of_frame`・`h3_latent_first_frame`）・範囲と刻み（`latent_anchor_ramp_range`・`latent_anchor_window_stops`）・既定（`resolve_latent_anchor_defaults`）・違反の判定（`latent_anchor_violation`）・恒等の判定（`latent_anchor_applies`）・潜在への変換（`latent_anchor_geometry`）と定数（`LATENT_ANCHOR_*`）も持つ（§6.13） |
+| `h3_client_math.py`（リポジトリ直下・標準ライブラリだけを読む） | Gradio と MCP が共有する、操作パネルの H3 の計算の写し（裁定 121 ⑤）。中身は §6.14 の「部品の置き場所」 |
 | `engine_h3/latent_anchor.py` | Latent anchor の補正の純関数（torch・CPU の float32）。チャンネルの統計 `channel_stats`・Clip 1 の基準区間の統計 `anchor_stats`・ランプの重み `ramp_weights`・補正と記録 `apply_latent_anchor`（§6.13） |
 | `h3_lora_format.py`（リポジトリ直下・torch 非依存） | LoRA の鍵の写像と「対応・非対応」の判定。アプリとワーカーが同じ関数を import する（§6.6） |
 | `engine_h3/lora.py` | LoRA の読み込み・付け外し（hook と buffer）・FP32 の加算（§6.6） |
@@ -3423,7 +3424,7 @@ DiffSynth-Studio の H3 部品を**移植**する（Apache-2.0。移植したフ
 
 ### ワーカーのメッセージ
 
-アダプタの `_build_load_payload` がそのまま写せるよう、キー名はここで固定する。
+アダプタの `_build_load_payload` がそのまま写せるよう、キー名はワーカーと同じにする。下は主な鍵で、`generate` と連結の鍵の全部の正本は `engine_h3/worker.py` の `_GENERATE_FIELDS`・`_CHAIN_FIELDS`・`_CHAIN_CLIP_FIELDS` である。
 
 - **`load`**: `transformer_path`・`text_encoder_path`・`video_vae_path`・`audio_vae_path`・`tokenizer_dir`・`blocks_on_gpu`・`attention_backend`・`block_swap_prefetch`・`deterministic`（`attention_backend` と `block_swap_prefetch` は、ジョブごとの値が無いときの既定になる）
 - **`generate`**: `prompt`・`seed`・`width`・`height`・`num_frames`・`frame_rate`・`num_inference_steps`・`shift_video`・`shift_audio`・`images`・`keep_resident`・`attention_backend`・`block_swap_prefetch`・`vram16_mode`・`source_audio`・`references`・`output_path`（ステップ数と shift は省略可。省略時は既定値。`source_audio` は A2V のときだけ、`references` は Ref2VA のときだけ）
@@ -3515,6 +3516,7 @@ DiffSynth-Studio の H3 部品を**移植**する（Apache-2.0。移植したフ
 | BF16 のブロックを含む重みの快適上限の線（台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-292・1-291・1-315。記録は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §222・§254） | 重みの種類 `"bf16_blocks"` と記述子の線（バックエンドだけ）とテスト。線は初め概算の値で置き（1-292。オーナーの実機確認〔印の位置〕は合格した。記録簿 §222.11）、2026-12-16 に開発機の較正で実測の線に置き換えた（1-291。記録簿 §254）。実測の線でのオーナーの実機確認〔印の位置〕も合格した（1-315。記録簿 §254.8。裁定 106） |
 | 以後 | 台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) の MiniMax H3 の項目 |
 
+- pi-H3（裁定 107）以降のテーマの段と記録の節は、各裁定の「状態」の項を見る。
 - 快適上限のマーカーは、Single と Chained の各クリップに総行数の線で出す（裁定 94・95。第 2 弾の時点では較正の前で、記述子に `comfort` を持たせず、マーカーを出していなかった）。
 
 > **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新。表の A2V と Ref2VA の行の「Gradio は触っていない」「MCP と Gradio は触っていない」は、その弾の範囲のことである。Gradio の H3 の A2V と Ref2VA は、裁定 121 で作った（§6.14）。MCP の Ref2VA は、裁定 109 で入れた（§12）。

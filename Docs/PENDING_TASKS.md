@@ -17,9 +17,9 @@
 
 ### 1-316. Gradio UI のキャッチアップ（LTX 側）（起票：2026-12-17）
 
-- **概要**: バックエンドに同梱した Gradio UI（ブラウザで開く画面。以下 Gradio）を、LTX（LTX 2.3・LTX 2.5）について操作パネルの機能に追いつかせる。MiniMax H3 の分は、別のテーマ「MiniMax H3 について、Gradio UI と MCP〔AI エージェント向けの道具の口〕を操作パネルに追いつかせる」で扱っており、本項は LTX の分だけを扱う。
+- **概要**: バックエンドに同梱した Gradio UI（ブラウザで開く画面。以下 Gradio）を、LTX（LTX 2.3・LTX 2.5）について操作パネルの機能に追いつかせる。MiniMax H3 の分は、別のテーマ「MiniMax H3 について、Gradio UI と MCP〔AI エージェント向けの道具の口〕を操作パネルに追いつかせる」で済んでいる（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-318・3-243・3-259）。本項は LTX の分だけを扱う。
 - **最初の一手**: 何が足りないかの棚卸し（操作パネルの LTX の機能と Gradio の突き合わせ）。いまは一覧を持たない。分かっているのは、Gradio に LTX 用の Retake・Outpainting・Inpainting の画面が無いこと（H3 のテーマの棚卸しで確認）。
-- **棚卸しから外すもの**: Dynamic Prompts は、H3 のテーマ（裁定 121 の段 6）で LTX の送り口にも入った（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14 の「Dynamic Prompts」）。
+- **棚卸しから外すもの**: Dynamic Prompts は、H3 のテーマ（裁定 121 の段 6）で LTX の送り口にも入った（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14 の「Dynamic Prompts」）。Settings の「テキストエンコーダーの条件付けのキャッシュ」も、同じテーマ（段 2）で LTX の全部の送り口に入った（同 §6.14 の「Settings の 3 行」）。
 - **関連**: H3 の分の設計の正本は、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121。着手のときに参照する。
 - **出典**: オーナー裁定 2026-12-17（H3 のテーマの範囲から LTX の分を外し、本項として起票）。
 
@@ -138,8 +138,15 @@
   - (f) `webui/src/shell/SettingsPanel.tsx` の VRAM 16GB mode の行の注釈が、すぐ上の行として Embeddings processor の常駐の行を挙げているが、いまは間に pi-H3 の行がある（同 §226.4）。
   - (g) `webui/src/modes/batch/buildA2vChainPayload.ts` の `A2vChainPayload` の注釈が、生成の高速化の欄を「6 つ」とし「`accelerationRequestFields` が出す欄は全部ここに要る（無いと型検査で落ちる）」と書くが、その関数は `vram16_mode`・`embed_mp4_metadata`・`pi_h3` も出し、ここに無くても型検査は通る。
   - (h) Gradio の Settings の pi-H3 の注意書きが、赤い太字で表示されない（文言は正しい。オーナーの実機での確認 2026-11-23 で、オーナーは合格扱いとした。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §227.11）。部品（`gradio_ui/ui.py` の `gr.Markdown`）にはクラス `pi-h3-warning` を付けてあり、`gradio_ui/styles.py` に同じ名前の定義（赤の文字色と太字）がある。
+  - (i) MCP の `plan_a2v_batch` が LTX の形で返す手順（`mcp_server/tools/batch.py` の `_NEXT_STEPS`）の `submit_chain` に `frame_rate=fps` が無い。24 より大きい fps で計画して手順どおりに送ると既定の 24fps で送られ、音声の長さの検査で 422（`SOURCE_AUDIO_TOO_SHORT`）になりうる。MiniMax H3 の手順（`_NEXT_STEPS_H3`）は渡している。
+  - (j) Gradio の A2V の注意書き（`gradio_ui/i18n.py` の `gen_a2v_note`。日英）が、MiniMax H3 のときも「上のドロップダウンの IC-LoRA と併用できる」と案内する（H3 ではそのドロップダウンは隠れる）。
+  - (k) MiniMax H3 で Alpha Gen を頼むと、422 の文が「LTX 2.3 は Alpha Gen に対応していません。」で始まる（`api/errors.py` の `ALPHA_GEN_LTX23_DETAIL` が固定）。
+  - (l) MCP の `submit_alpha_gen` は `keep_text_conditioning` を受けず送らないので、MCP から Alpha Gen を挟むと、LTX 2.5 のワーカーが保持していたテキストの条件付けを手放す（`AlphaGenRequest` の既定は `False`）。操作パネルはオンのとき送っている。
+  - (m) `tests/test_mcp_tools_generate.py` の Latent anchor の 2 本（`test_latent_anchor_false_sends_none_of_its_keys`・`test_latent_anchor_true_sends_the_nested_object_frames_only_when_given`）は、試験の handler が `GET /models` に一覧を返さず、省略の Latent anchor が送られないことに頼っていて、壊れやすい。
+  - (n) 試験の名前が中身と食い違う: `tests/test_gradio_ui.py` の `test_vram16_checkbox_default_hidden_and_wired_into_generate_only`（H3 の画面にも載る）、`tests/test_gradio_h3_scope.py` の `test_the_rows_ride_the_generate_flows_and_not_the_comfort_or_relabel_wirings`（目安の配線を含む）。
+  - (o) MCP の案内文（`mcp_server/server.py` の `INSTRUCTIONS`）に、2 系統だった頃の書き方が残っている。`keep_resident_embeddings` と Alpha Gen は「LTX 2.3 を選んでいるときに 422」とだけ書き、MiniMax H3 も断ることが無い。`vae_mode`（PrunaVAED）を断るのが LTX 2.5 と MiniMax H3 であることも書いていない。道具の説明文（`mcp_server/tools/generate.py`）は 2026-12-18 に直したが、この定数は直していない。
   - (a)・(b) の事実と場所は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11（1 と 2）。
-- **前提**: (a)・(b) は 1-279 の敵対的レビューで見つかり（記録簿 §206.6 の提-3）、コードの読解で確かめました。(c) は 1-124 の実装で見つかりました。(d) は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-292 の、(e)〜(g) は同 1-293 の実装で、(h) は同 1-294 のオーナーの実機での確認で見つけたものです。どれも実害の観測はありません。
+- **前提**: (a)・(b) は 1-279 の敵対的レビューで見つかり（記録簿 §206.6 の提-3）、コードの読解で確かめました。(c) は 1-124 の実装で見つかりました。(d) は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-292 の、(e)〜(g) は同 1-293 の実装で、(h) は同 1-294 のオーナーの実機での確認で見つけたものです。(i)〜(o) は 2026-12-18 の文書と注釈の敵対的レビューで見つけ、オーナーの裁定（2026-12-18）で今回は直さずに積みました。どれも実害の観測はありません。
 - **留意**: 直すときは 1-279 の原則「終端の状態は後片付けの後に最後に書く」（記録簿 §206.4・§206.5）に揃える。新しい件が見つかったら本項に足し、別番号を立てません。
 - **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11。
 

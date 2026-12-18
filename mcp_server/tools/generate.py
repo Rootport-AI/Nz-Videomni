@@ -25,7 +25,8 @@ API の連結の既定は 8 で、H3 は「送られたかどうか」で見分�
 同じ名前でも中身が違う。VERIFICATION_LOG §76・設計正本 MINIMAX_H3_DESIGN §4）、
 ``keep_resident_embeddings``（既定は ``KEEP_RESIDENT_EMBEDDINGS_DEFAULT``。
 **LTX 2.5 専用**で、埋め込み処理器のジョブ間常駐。VERIFICATION_LOG §92。他の
-項目と違い、LTX 2.3 を選んでいるときに既定以外にすると422になる向きである）、
+項目と違い、LTX 2.5 以外（LTX 2.3・MiniMax H3）を選んでいるときに既定以外にすると
+422になる向きである）、
 ``fused_gguf_dequant_kernel``（既定は ``FUSED_GGUF_DEQUANT_KERNEL_DEFAULT``。GGUF
 逆量子化の Triton 1カーネル化。出力は純 PyTorch 実装とビット単位で一致する。
 既定の向きは実機ゲートの全合格を条件にオーナーが決めた。VERIFICATION_LOG
@@ -33,8 +34,8 @@ API の連結の既定は 8 で、H3 は「送られたかどうか」で見分�
 VERIFICATION_LOG §52。公開はオーナー裁定で、``Docs/PRUNAVAED_WORKORDER.md``
 §0 の表・§6.3）を公開する。
 
-ネストオブジェクトを取る2機能も平たい引数で公開する: ``submit_chain`` の
-撮り直し（``retake_*`` 5引数 → ``retake`` ネスト）と、``submit_generate`` の
+ネストオブジェクトを取る機能も平たい引数で公開する: ``submit_chain`` の
+撮り直し（``retake_*`` 6引数 → ``retake`` ネスト）と、``submit_generate`` の
 画角拡張（``outpaint_*`` 7引数 → ``outpaint`` ネスト）。どちらも正本はAPI側
 （``RetakeSpec`` / ``OutpaintSpec``）で、MCPは引数をネストへ詰め替えて送る
 （``Docs/MCP_SERVER_DESIGN.md`` §2 の D19・D20、記録は VERIFICATION_LOG §86）。
@@ -69,7 +70,7 @@ H3 22）。
 
 ``pi_h3``（MiniMax H3 の高速化 pi-H3。``"off"`` / ``"4steps"`` / ``"2steps"`` /
 ``"v15_4steps"`` / ``"v15_2steps"``。``"4steps"``・``"2steps"`` は v1.0、``v15_*`` は v1.5）は
-``submit_generate`` と ``submit_chain`` の引数の最後に置き、``"off"`` 以外のときだけ
+``submit_generate`` と ``submit_chain`` の引数で、``"off"`` 以外のときだけ
 送る（``vae_mode`` と同じ規則）。ステップ数・shift との食い違いも、版が導入されているか
 （``GET /status`` の ``pi_h3.available``）も送る前に検査せず、サーバーの 422 に任せる。
 LTX では ``"off"`` 以外が 422（``Docs/MCP_SERVER_DESIGN.md`` §2 の D37・D47）。
@@ -378,9 +379,10 @@ async def submit_generate(
     ``keep_resident`` も LTX 2.5 で使えます（既定off。
     2.5 が常駐させるのはテキストエンコーダの重み1つだけで約7.7GiBです）。
     ``keep_resident_embeddings``（埋め込み処理器のジョブ間常駐）は
-    **LTX 2.5 専用**です（既定off）。**これは他の引数と向きが逆で、LTX 2.3 を
-    選んでいるときに true を送ると 422 FEATURE_UNSUPPORTED になります**
-    ——「LTX 2.5 で使えない機能」ではなく「LTX 2.3 で使えない機能」です。
+    **LTX 2.5 専用**です（既定off）。**これは他の引数と向きが逆で、LTX 2.5 以外
+    （LTX 2.3・MiniMax H3）を選んでいるときに true を送ると 422 FEATURE_UNSUPPORTED
+    になります**——「LTX 2.5 で使えない機能」ではなく「LTX 2.3 と MiniMax H3 で
+    使えない機能」です。
     ``attention_backend``（SageAttention）も LTX 2.5 で
     使えます（既定 ``"sdpa"``）。**これだけは他の高速化と違い、
     ``"sage"`` にすると同じシードでも生成結果の細部が変わります**。
@@ -665,8 +667,8 @@ async def submit_generate(
             両方onにするとメモリ増分は加算になります。実際に効いたかはジョブ
             完了後のメタデータの ``keep_resident_embeddings_used``（``"on"`` /
             ``"off"`` の2値。降格経路が無いので ``"on->off"`` は出ません）に
-            記録されます。**LTX 2.3 を選んでいるときに true を送ると 422
-            FEATURE_UNSUPPORTED になります**（2.3 にはこの部品がありません）。
+            記録されます。**LTX 2.5 以外（LTX 2.3・MiniMax H3）を選んでいるときに
+            true を送ると 422 FEATURE_UNSUPPORTED になります**（この部品がありません）。
         fused_gguf_dequant_kernel: GGUF（K量子化 Q4_K/Q5_K/Q6_K）の逆量子化を
             Tritonの1カーネルにまとめて高速化します（**既定on**＝
             ``FUSED_GGUF_DEQUANT_KERNEL_DEFAULT``。実機で約17.5%短縮、記録は
@@ -691,10 +693,10 @@ async def submit_generate(
             実際に何で復元したかはジョブ完了後のメタデータの ``vae_mode_used``
             （``"off"`` / ``"on"`` / ``"on->off"``。``"on->off"`` は「頼んだが
             重みが無かったので既定で完走した」）に記録されます。
-            **LTX 2.5 では ``"prune_vaed"`` を指定すると 422 FEATURE_UNSUPPORTED
-            になります（``"default"`` は通ります）。LTX 2.5 でも ``vae_mode_used``
-            は記録されますが、値はそのジョブが読み込んだデコーダの実名
-            （``"conv"`` または ``"diff"``）です**（語彙の正本は仕様書
+            **LTX 2.5 と MiniMax H3 では ``"prune_vaed"`` を指定すると 422
+            FEATURE_UNSUPPORTED になります（``"default"`` は通ります）。LTX 2.5
+            でも ``vae_mode_used`` は記録されますが、値はそのジョブが読み込んだ
+            デコーダの実名（``"conv"`` または ``"diff"``）です**（語彙の正本は仕様書
             ``Videomni_Backend_Specification.md`` §6.6）。
         outpaint_pad_left, outpaint_pad_right, outpaint_pad_top,
         outpaint_pad_bottom: 画角拡張で描き足す幅（px、0〜4096、既定0）。
@@ -1040,7 +1042,7 @@ async def submit_generate(
     if reference_video_id:
         payload["reference_video_id"] = reference_video_id
     if source_audio_id is not None:
-        # 強度の既定（1.0）はサーバーの pydantic が補う。MCP は値を発明しない。
+        # 強度の既定（0.5）はサーバーの pydantic が補う。MCP は値を発明しない。
         source_audio_payload: dict[str, Any] = {"audio_id": source_audio_id}
         if source_audio_strength is not None:
             source_audio_payload["strength"] = source_audio_strength
@@ -1294,8 +1296,8 @@ async def submit_chain(
     常駐させるのはテキストエンコーダの重み1つだけです）。
     ``keep_resident_embeddings``（埋め込み処理器のジョブ間常駐）は
     **LTX 2.5 専用**で、連結生成でも使えます（既定off）。**これは向きが逆で、
-    LTX 2.3 を選んでいるときに true を送ると 422 FEATURE_UNSUPPORTED に
-    なります（LTX 2.3 の側で使えない機能です）。**
+    LTX 2.5 以外（LTX 2.3・MiniMax H3）を選んでいるときに true を送ると 422
+    FEATURE_UNSUPPORTED になります（LTX 2.3 と MiniMax H3 で使えない機能です）。**
     **``attention_backend``（SageAttention）も LTX 2.5 の連結生成で使えます**
     （既定は ``"sdpa"``。チェーンの全クリップ・全ステージへ一律に効きます。
     速さは動画の大きさに強く依存し、1280x768・2クリップ×121フレームで約1.10倍、
@@ -1592,8 +1594,8 @@ async def submit_chain(
             ``Docs/VERIFICATION_LOG.md`` §76）。
         keep_resident_embeddings: submit_generate と同じ意味（**LTX 2.5 専用・
             既定off**。生成結果は変わりません。チェーンでも1つの設定がチェーン
-            全体に効き、埋め込み処理器の構築はジョブあたり1回です。**LTX 2.3 で
-            true にすると 422 になります**）。
+            全体に効き、埋め込み処理器の構築はジョブあたり1回です。**LTX 2.3・
+            MiniMax H3 で true にすると 422 になります**）。
         fused_gguf_dequant_kernel: submit_generate と同じ意味（**既定on**。
             生成結果は変わりません＝純 PyTorch 実装とビット一致。実行できない
             環境では黙って純 PyTorch 実装へ降格します。チェーン全体・全ステージ
@@ -1604,7 +1606,7 @@ async def submit_chain(
             既定のままなら標準のデコーダで復元します**（キーは送りません）。
             チェーン全体・全クリップ・全ステージ共通で効きます。結果は
             ``vae_mode_used`` に記録されます）。
-            **LTX 2.5では既定以外（``"prune_vaed"``）にすると422になります。
+            **LTX 2.5 と MiniMax H3 では既定以外（``"prune_vaed"``）にすると422になります。
             ``vae_mode_used`` は LTX 2.5 でも記録され、値はそのジョブが読み込んだ
             デコーダの実名（``"conv"`` または ``"diff"``）になります**（語彙の正本
             は仕様書 ``Videomni_Backend_Specification.md`` §6.6）。
@@ -2063,7 +2065,7 @@ async def submit_alpha_gen(
 ) -> dict[str, Any]:
     """動画から白黒のアルファマット動画を作るジョブを登録します（POST /generate/alpha）。
 
-    **LTX 2.5 専用**です。LTX 2.3 を選んでいるときは 422
+    **LTX 2.5 専用**です。LTX 2.5 以外（LTX 2.3・MiniMax H3）を選んでいるときは 422
     FEATURE_UNSUPPORTED になります（``load_pipeline(base_model="LTX25")`` で
     切り替えてください）。白＝不透明・黒＝透明・灰＝半透明のマットを、
     元動画と同じ寸法・同じフレーム数で返します。

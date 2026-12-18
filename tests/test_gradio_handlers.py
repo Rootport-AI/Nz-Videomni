@@ -904,10 +904,10 @@ def test_generate_bad_num_frames_precheck_zero_calls():
 
 
 # --------------------------------------------------------------------------- #
-# A2V (Generate tab, 案A): a src_audio upload routes make_generate_handler's
+# A2V (Generate tab, 案A): on LTX a src_audio upload routes make_generate_handler's
 # ``generate`` to POST /generate/chain as a single-clip chain instead of
 # POST /generate. Style/character <lora:...> tokens ARE allowed (wired into the
-# chain payload's ``loras``); only the reference-video CONTROL adapter is not.
+# chain payload's ``loras``).
 # --------------------------------------------------------------------------- #
 def test_generate_a2v_conflict_with_adapter_without_reference_zero_calls(tmp_path):
     """A2V + a reference-video CONTROL adapter (canny/pose/upscaler) WITHOUT a
@@ -4477,7 +4477,8 @@ def test_mp4_info_transport_error_returns_exception_text():
 # --------------------------------------------------------------------------- #
 # VRAM 16GB mode (vram16_mode): MiniMax H3 only. The server field defaults to
 # None (= the family default, on for H3); the Gradio mirror is on, so the key
-# rides only as ``false``. Single Generate flow only (the Chain tab is LTX-only).
+# rides only as ``false``. Tested here on the Generate flow; the H3 screens send
+# it too (h3_shared.h3_settings_fields), LTX's Chain tab does not.
 # --------------------------------------------------------------------------- #
 
 

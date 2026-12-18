@@ -388,7 +388,7 @@ inpaint:
 
 - **時間軸ののりしろ**（§17）。画面には灰色の見本だけを置きます。
 - **マスク描画の停止ボタンと、停止用の呼び出し**（§18）。
-- **マスク動画そのものをファイルとして受け取る導線。** マスクは常にAviUtl2が作ります（LTX のみ。H3 は MCP から使えます。[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D36）。
+- **マスク動画そのものをファイルとして受け取る導線。** マスクは常にAviUtl2が作ります（LTX のみ。H3 は MCP と Gradio の「Edit（MiniMax H3）」タブから、利用者が作ったマスク動画で使えます。[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D36・[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14）。
 - **マスクの可視化**（§13）。タイムラインにも操作パネルにも出しません。
 - **チェーン（クリップ連結）への展開。**
 - **MCPサーバーの道具としての追加。**（LTX のみ。H3 は MCP から使えます。[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D36）

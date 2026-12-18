@@ -240,9 +240,10 @@ STAGE_DECODE = "decode"
 _DENOISE_STAGE_NAMES = {1: STAGE_1_DENOISE, 2: STAGE_2_DENOISE}
 
 #: ``progress(stage, index, total, *, outer_index=None, outer_total=None)``.
-#: ``index`` is the number of COMPLETED units for coarse stages and completed
-#: steps for the denoise stages, matching what the 2.3 adapter already assumes
-#: for each name.
+#: ``index`` is the number of completed steps for the denoise stages and for
+#: ``encode`` (0 = started), and 0-based for ``decode`` (``done - 1``: chunk
+#: index+1 has just completed), matching what the app's receipt loop
+#: (``_RealBackend._read_worker_events``) assumes for each name.
 #:
 #: The two keyword-only arguments are the chain's position (which clip, which
 #: tile) and are the SAME pair the 2.3 worker emits from

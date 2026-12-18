@@ -48,7 +48,9 @@ when asked for — an absent key is off), ``keep_text_conditioning`` (the bool
 bool ``True``; only when asked for — an absent key is off) and ``keep_resident`` (only when asked for — an
 absent key is the release request, the LTX contract). The progress stages are LTX's single-stage
 ones (``encode`` / ``stage1_denoise`` / ``decode``), read with
-``one_stage=True``; the A2V audio encode is a step of ``encode`` (its own name,
+``one_stage=True``; the ``index`` of ``encode`` and of ``decode`` is the count of
+completed steps (0 = started; ``_RealBackendH3._COMPLETED_COUNT_STAGES``);
+the A2V audio encode is a step of ``encode`` (its own name,
 ``audio_encode``, is a phase in ``done.h3.phases`` only), and a stage name the
 reader does not know holds the bar where it is.
 ``generate_chain`` carries the same keys minus ``num_frames`` / ``images`` /
@@ -1205,6 +1207,8 @@ class _RealBackendH3(_RealBackend):
     #: Fixed, not configurable: the package ships in this repository.
     _ENGINE_DIR_VALUE = "./engine_h3"
     _ENGINE_PYTHON_LABEL = "engine_python_h3"
+    #: H3's ``decode`` counts completed units too (0 = started), unlike LTX's.
+    _COMPLETED_COUNT_STAGES = frozenset({"encode", "decode"})
 
     @classmethod
     def _engine_python_value(cls, config: AppConfig) -> str | None:

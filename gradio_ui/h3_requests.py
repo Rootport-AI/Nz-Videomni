@@ -1,6 +1,6 @@
 """MiniMax H3 request parts for the Gradio UI -- pure, no ``gradio`` import.
 
-The pieces the Generate tab (single A2V, Ref2VA), the batch A2V and the later
+The pieces the Generate tab (single A2V, Ref2VA), the batch A2V and the
 H3 screens (the chain, Edit and the batch chain) share, ported from the
 operation panel so the two GUIs send the same fields for the same choices:
 
@@ -16,8 +16,9 @@ operation panel so the two GUIs send the same fields for the same choices:
   a card is a file and its number is its position in that input. Two of the
   panel's rules are deliberately NOT ported:
 
-  - the per-kind 15-second cut (``max_sec``): the engine stops at the seconds
-    on its own (``ReferenceLimits``);
+  - the per-kind 15-second cut (``max_sec``): the engine stops only each file
+    at 15 seconds, so a kind's total can exceed 15 (a known difference from the
+    panel, ``Docs/MINIMAX_H3_DESIGN.md`` §6.14);
   - the mixed-total cap (12 cards, the panel's ``overTotal``): the panel leaves
     out the cards past it in the order they were ADDED, across the kinds,
     which this form's inputs cannot reproduce; the server's 422 names the cap.

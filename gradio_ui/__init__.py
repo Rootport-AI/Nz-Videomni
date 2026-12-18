@@ -32,10 +32,11 @@ Package layout (one cohesive concern per module):
                       envelope.
   * ``validation`` — ``check_chain_total()``, the clip-chain total-timeline
                       precheck that mirrors the server's chain_math validator.
-  * ``comfort``    — the Clip Chain tab's Stage-2 window dropdown: the window
+  * ``comfort``    — the Clip Chain tab's Stage-2 window dropdown (the window
                       choices, the chain comfort budget for the current
-                      engine + acceleration settings, and the option labels
-                      (ports of the WebUI's rules).
+                      engine + acceleration settings, the option labels),
+                      MiniMax H3's comfort guide and the ``GET /status``
+                      readers (ports of the WebUI's rules).
   * ``manifest``   — Batch A2V CSV manifest, the pure-Python data layer: scan
                       a wav folder into rows, read/write/merge the CSV that
                       lives next to the audio files, resolve output paths. No
@@ -60,6 +61,9 @@ Package layout (one cohesive concern per module):
                       would be dropped).
   * ``ui``         — ``build_ui()``, assembling the top common bar, the shared
                       prompt area above the tabs, and the ``gr.Tabs``.
+  * the rest (``h3_shared``, ``h3_chain*``, ``h3_edit*``, ``h3_batch_chain*``,
+    ``constraints``, ``dynamic_prompts``) — the file table (部品の置き場所) of
+    ``Docs/MINIMAX_H3_DESIGN.md`` §6.14.
 
 The dark default is wired at the mount site (main.py passes a ``js=``
 dark-default); the Theme dropdown uses a pure-frontend js handler, and the

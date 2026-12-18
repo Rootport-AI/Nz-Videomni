@@ -108,7 +108,7 @@ async def upload_image(file_path: str) -> dict[str, Any]:
 async def upload_video(file_path: str, max_frames: int | None = None) -> dict[str, Any]:
     """ローカルの動画ファイルをアップロードします（POST /upload/video）。
 
-    5通りの用途で使う参照/継続動画のアップロードです:
+    次のような用途で使う参照/継続動画のアップロードです:
     (1) ``submit_generate`` / ``submit_chain`` の ``reference_video_id``
         （IC-LoRA制御アダプタの参照動画。画角拡張〔outpaint〕の元動画も
         この口です）、
@@ -131,7 +131,7 @@ async def upload_video(file_path: str, max_frames: int | None = None) -> dict[st
     （例: 100000）を渡してください。小さい値を渡すと**動画そのものが切り
     詰められて保存されます**。
     なお解像度（width / height）はこの応答からは分かりません。画角拡張の
-    キャンバス（128の倍数）を逆算するには、アップロード前にローカルで
+    キャンバス（LTX は128の倍数、H3 は32の倍数）を逆算するには、アップロード前にローカルで
     ffprobe 等により解像度を確認してください。
 
     Args:

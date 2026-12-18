@@ -1,6 +1,7 @@
 """UI assembly: ``build_ui()`` assembles the top common bar, the shared
 prompt / Negative Prompt (NAG) area above the tabs, and gr.Tabs (Generate /
-Clip Chain / Style LoRA / Jobs / MP4 Info / Settings).
+Clip Chain / Clip Chain (MiniMax H3) / Edit (MiniMax H3) / Style LoRA / Jobs /
+MP4 Info / Settings).
 """
 
 from __future__ import annotations
@@ -529,8 +530,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             refresh_btn = reg(gr.Button(L("btn_refresh"), scale=0), "btn_refresh", "value")
 
         # ---- unified draft prompt (always visible, above the tabs) ----
-        # Single source of truth for BOTH the Generate and Clip Chain flows:
-        # wired DIRECTLY into generate_btn.click and chain_generate_btn.click
+        # Single source of truth for the Generate and Clip Chain flows and the
+        # H3 screens (H3Shared.prompt): wired DIRECTLY into each generate click
         # (no hidden mirror to copy from, so no copy-order race / stale value).
         # Style-LoRA thumbnails append their <lora:...> token here too, so a
         # selection is visible from whichever tab the user is on.
@@ -542,9 +543,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # The NAG block (nag_enabled, method NAG or VSF) is the ONLY way a
         # negative prompt has any effect: the distilled model is frozen at
         # CFG=1, so a plain negative_prompt is otherwise a no-op. One negative
-        # prompt is shared by Generate / Clip Chain / Batch A2V (same rationale
-        # as the shared prompt box above), so this accordion sits outside
-        # gr.Tabs() rather than being duplicated per tab.
+        # prompt is shared by Generate / Clip Chain / Batch A2V and the H3
+        # chain screens (H3Shared.nag; same rationale as the shared prompt box
+        # above), so this accordion sits outside gr.Tabs() rather than being
+        # duplicated per tab.
         with gr.Accordion(L("nag_accordion"), open=False) as nag_accordion:
             reg(nag_accordion, "nag_accordion", "label")
             reg(gr.Markdown(L("nag_note"), elem_classes=["note"]), "nag_note", "value")
@@ -797,8 +799,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                         # the handler's last positional input). Style LoRAs
                         # (<lora:> tokens), keyframe images, AND the
                         # reference-video CONTROL adapter above (dropdown +
-                        # ref_video) can all combine with audio -- this handler
-                        # always sends a single-clip chain, and a chain
+                        # ref_video) can all combine with audio -- on LTX this
+                        # handler always sends a single-clip chain, and a chain
                         # accepts a reference_video_id on any clip count the
                         # ``clips`` field allows (owner decision; VERIFICATION_LOG
                         # §57). All three are wired
@@ -1448,10 +1450,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 # refresh_model_dropdowns once the ACTIVE base model does not
                 # name ``vram16_mode`` in its unsupported_features (both LTX
                 # families do), hidden + reset otherwise (feature_scope.py).
-                # Wired into the Generate flow only (single, and the A2V batch's
-                # POST /generate route; Gradio's Clip Chain flow is LTX-only),
-                # ahead of the trailing Acceleration block shared with the Chain
-                # flow -- see dispatch() below.
+                # Wired into dispatch() (single, and the A2V batch's POST
+                # /generate route; ahead of the trailing Acceleration block
+                # shared with the Chain flow) and the H3 screens
+                # (H3Shared.settings); not into LTX's chain_dispatch().
                 accel_vram16 = reg(gr.Checkbox(
                     value=VRAM16_MODE_DEFAULT_H3,
                     label=L("accel_lbl_vram16"),
@@ -1479,11 +1481,11 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 # built INVISIBLE, shown by refresh_model_dropdowns when the
                 # ACTIVE base model does not name ``pi_h3`` (both LTX families
                 # do), hidden + reset to "off" otherwise (feature_scope.py).
-                # Wired into the Generate flow only (single, and the A2V
-                # batch's POST /generate route), right after accel_vram16
-                # (see dispatch()). While a choice is on, the
-                # Generate tab's steps / shift sliders show the server's
-                # constraints.pi_h3 values, locked, and are not sent
+                # Wired into dispatch() (single, and the A2V batch's POST
+                # /generate route; right after accel_vram16) and the H3 screens
+                # (H3Shared.settings); not into LTX's chain_dispatch(). While a
+                # choice is on, the Generate tab's steps / shift sliders show
+                # the server's constraints.pi_h3 values, locked, and are not sent
                 # (constraints.pi_h3_locked_values). The warning below it is not
                 # gated (a gated control's value is rewritten on reset); its
                 # visibility follows the radio's .change.
@@ -1515,8 +1517,9 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 # name them, hidden + reset to off otherwise;
                 # feature_scope.py). "Text encoder conditioning cache" is taken
                 # by every family, so it is always shown and rides on every
-                # send (dispatch() and chain_dispatch(); each key only when
-                # on). None of the three choices is saved.
+                # send (dispatch(), chain_dispatch() and the H3 screens'
+                # H3Shared.settings; each key only when on). None of the three
+                # choices is saved.
                 accel_keep_reference_latents = reg(gr.Checkbox(
                     value=False,
                     label=L("accel_lbl_keep_reference_latents"),

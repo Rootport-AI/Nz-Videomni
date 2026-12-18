@@ -21,9 +21,10 @@ All three carry the prompt with its ``<lora:...>`` tags taken out and those
 tags, the size, the served fps, the seed, the three sampling values (none while
 pi-H3 locks them) and the Settings fields. None carries a Negative field: the
 panel's Edit screens send none (owner ruling 2026-12-17), so the shared
-Negative controls are read and left unused. Gradio cannot measure the source
-video, so its width, height and the frame count are typed in; nothing here
-refuses a size, a frame count or a mismatch -- the server's 422 does.
+Negative controls ride in the wiring's inputs but are not used. Gradio cannot
+measure the source video, so its width, height and the frame count are typed
+in; nothing here refuses a size, a frame count or a mismatch -- the server's
+422 does.
 
 :func:`read_h3_edit_form`, :func:`edit_uploads` and the ``build_*`` functions
 take values, paths and ids only and call no ``gr.*``.
@@ -344,8 +345,8 @@ def make_h3_edit_handler(api: ApiClient, kind: str, lang: str = _DEFAULT_LANG):
     *H3Shared.tail_inputs()]``) and yields ``(progress, job_id, video_path)``.
     Refuses before any call only what the Gradio flows refuse there: an empty
     prompt, a missing source (or mask) video, a ``<lora:...>`` tag that names
-    no LoRA (or a LoRA list that cannot be read). The Negative controls are
-    not read: the Edit bodies carry no Negative field."""
+    no LoRA (or a LoRA list that cannot be read). The Negative controls ride
+    in the inputs but are not used: the Edit bodies carry no Negative field."""
     default_lang = lang
     send = api.generate_chain if kind == "retake" else api.generate
 

@@ -117,7 +117,8 @@ SAMPLING_KEYS = ("num_inference_steps", "shift_video", "shift_audio")
 NAG_KEYS = ("negative_prompt", "nag_enabled", "nag_scale", "nag_tau", "nag_alpha",
             "neg_method", "vsf_scale")
 #: The Settings rows' three checkboxes (the original intent of
-#: test_gradio_h3_scope's rows test: they ride the generate flows only).
+#: test_gradio_h3_scope's rows test: they are inputs of the guide wirings too,
+#: never their triggers).
 ROW_KEYS = ("accel_lbl_keep_reference_latents", "accel_lbl_keep_text_conditioning",
             "accel_lbl_te_combined_read")
 
@@ -671,7 +672,7 @@ def test_9_one_guide_wiring_per_area_hidden_and_always_last_and_not_on_the_rows(
                                for name in ("source_width", "source_height", "frames")]
     assert all(event == "change" for _id, event in dep.targets)
     assert len(dep.targets) == n_own_triggers + 4
-    # The Settings rows ride the generate flows only, never the guide's triggers.
+    # The Settings rows are the guide's inputs too, never its triggers.
     triggers = {block_id for block_id, _event in dep.targets}
     for key in ROW_KEYS:
         box = _checkbox(demo, key)

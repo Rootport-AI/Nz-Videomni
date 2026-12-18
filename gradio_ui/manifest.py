@@ -17,8 +17,9 @@ importing it here would make every consumer of :mod:`gradio_ui.manifest`
 (including a future headless batch worker) pay for a ``gradio`` import it may
 not otherwise need. The frame-count suggestion (``frames_for``), by contrast,
 IS injected as a plain callable by the caller — that keeps the "which frame
-count does the app actually pick" policy in exactly one place
-(``gradio_ui.handlers.suggest_frames_for_audio``) while this module stays
+count does the app actually pick" policy in exactly one place per family
+(``gradio_ui.handlers.suggest_frames_for_audio``; MiniMax H3's
+``gradio_ui.batch.h3_row_judgment``) while this module stays
 policy-free.
 """
 

@@ -1047,7 +1047,7 @@ def test_submit_chain_payload_contract_defaults_only_and_chunked_upsample_always
     assert "end_source" not in body
     # Docs/PENDING_TASKS_CLOSED.md §3-115 (closed 2026-09-01): the retake nest
     # rides only on retake_video_id, so a defaults-only call's body is
-    # byte-identical to what it was before the five retake_* arguments existed.
+    # byte-identical to what it was before the retake_* arguments existed.
     assert "retake" not in body
 
 
@@ -1399,7 +1399,7 @@ def test_submit_chain_vae_mode_prune_vaed_included_in_body():
     # PrunaVAED (Docs/PENDING_TASKS_CLOSED.md §3-66, filed as §3-50 at the
     # time): same rule and same direction as submit_generate above. In a
     # chain one vae_mode applies to every clip and every stage
-    # (api/models.py:456-460).
+    # (GenerateChainRequest.vae_mode).
     captured: dict = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -1702,11 +1702,11 @@ def test_submit_chain_a2v_single_clip_happy_path_via_mcp_app(mcp_app, tmp_path):
 
 # ---------------- retake (Docs/PENDING_TASKS_CLOSED.md §3-115, closed 2026-09-01)
 #
-# The five retake_* arguments were appended to submit_chain's signature (the
+# The six retake_* arguments were appended to submit_chain's signature (the
 # same "append at the tail" discipline D13-D16 used for end source), so every
 # existing positional-argument call above keeps working untouched. The nest they
-# build carries ALL FIVE keys even at their defaults, matching RetakeSpec's own
-# defaults (api/models.py:547-599) -- the same shape end_source sends.
+# build (RetakeSpec in api/models.py) carries video_id / window_start_sec /
+# regenerate_audio always; head_px / tail_px / audio_strength only when given.
 
 
 def test_submit_chain_retake_body_exact():
@@ -2309,7 +2309,7 @@ def test_submit_generate_input_schema_exposes_outpaint_arguments():
     assert "outpaint_blend_dilation_stage2" not in props
 
 
-# -------------- inpaint (MiniMax H3 only; Docs/PENDING_TASKS.md §1-124)
+# -------------- inpaint (MiniMax H3 only; Docs/PENDING_TASKS_CLOSED.md §1-124)
 #
 # Like outpaint, the shape is picked by whether the ACTIVE base model publishes
 # ``constraints.inpaint`` (H3 does, LTX does not). Without the key the tool
@@ -2520,10 +2520,10 @@ def test_submit_generate_input_schema_exposes_inpaint_arguments():
 
 
 def test_upload_video_max_frames_rides_on_the_query_and_returns_measurements(tmp_path):
-    # api/uploads.py:57 declares max_frames as a Query parameter, and it doubles
-    # as the "please measure this" opt-in (frame_count / fps come back only when
-    # it is sent) -- which is how an agent works out a retake window's start
-    # second without leaving MCP.
+    # api/uploads.py's upload_video declares max_frames as a Query parameter,
+    # and it doubles as the "please measure this" opt-in (frame_count / fps
+    # come back only when it is sent) -- which is how an agent works out a
+    # retake window's start second without leaving MCP.
     captured: dict = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -3074,7 +3074,7 @@ def test_keep_reference_latents_sent_only_when_true():
 
 
 #: ``submit_chain``'s Latent anchor arguments (D46), appended after
-#: ``te_combined_read``: the very end of that tool's arguments.
+#: ``te_combined_read`` (only the catch-up's arguments follow them).
 _LATENT_ANCHOR_ARGS = (
     "latent_anchor",
     "latent_anchor_strength",
@@ -3131,7 +3131,7 @@ def test_both_tools_expose_keep_text_conditioning_as_an_optional_bool_defaulting
         assert "keep_text_conditioning" not in set(schema.get("required", [])), name
         # Appended at the end, so no earlier call's positional order moves;
         # only the three Spark-H3 arguments (D44) and te_combined_read come
-        # after it (and, on submit_chain, the Latent anchor block, D46).
+        # after it (then the blocks _before_latent_anchor cuts off).
         assert _before_latent_anchor(name, schema["properties"])[-5] == "keep_text_conditioning", name
     assert GenerateRequest.model_fields["keep_text_conditioning"].default is False
     assert GenerateChainRequest.model_fields["keep_text_conditioning"].default is False
@@ -3182,7 +3182,7 @@ def test_both_tools_expose_the_spark_h3_arguments_with_the_server_defaults():
     for name in ("submit_generate", "submit_chain"):
         schema = tools[name].inputSchema
         # Appended at the end when they came; only te_combined_read comes after
-        # (and, on submit_chain, the Latent anchor block, D46).
+        # (then the blocks _before_latent_anchor cuts off).
         assert _before_latent_anchor(name, schema["properties"])[-4:-1] == list(_SPARK_KEYS), name
         assert not set(_SPARK_KEYS) & set(schema.get("required", [])), name
         props = schema["properties"]
@@ -3235,8 +3235,7 @@ def test_instructions_mention_spark_h3():
 
 
 # --------------------------------------------------------------------------- #
-# te_combined_read (MiniMax H3, 台帳 1-303): the last argument of both tools;
-# the key rides only when True.
+# te_combined_read (MiniMax H3, 台帳 1-303): the key rides only when True.
 # --------------------------------------------------------------------------- #
 
 
@@ -3253,7 +3252,7 @@ def test_both_tools_expose_te_combined_read_last_as_an_optional_bool_defaulting_
         assert prop["type"] == "boolean" and prop["default"] is False, name
         assert "te_combined_read" not in set(schema.get("required", [])), name
         # Appended at the end, so no earlier call's positional order moves
-        # (on submit_chain only the Latent anchor block, D46, came after it).
+        # (only the blocks _before_latent_anchor cuts off came after it).
         assert _before_latent_anchor(name, schema["properties"])[-1] == "te_combined_read", name
         description = tools[name].description
         for needle in ("te_combined_read", "RTX 4070 Ti SUPER", "FEATURE_UNSUPPORTED"):
@@ -3294,9 +3293,11 @@ def test_instructions_mention_te_combined_read():
 
 
 # --------------------------------------------------------------------------- #
-# Latent anchor (MiniMax H3, D46, 台帳 §1-308): submit_chain's last seven
-# arguments; the nested object rides only when latent_anchor is True (D44's
-# rule), the three frames only when given.
+# Latent anchor (MiniMax H3, D46, 台帳 §1-308): seven submit_chain arguments
+# after te_combined_read. True always sends the nested object, False never,
+# None follows the panel's rule (the catch-up section below); the three frames
+# ride only when given.
+# The stub handlers here cannot answer GET /models, so None sends nothing in them.
 # --------------------------------------------------------------------------- #
 
 #: The nested object for latent_anchor=True with every other argument left alone.

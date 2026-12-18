@@ -728,10 +728,10 @@ def alpha_gen_invalid(detail: str) -> APIError:
     )
 
 
-#: LTX 2.3 で ``POST /generate/alpha`` を断るときの ``detail``。符号は既存の
+#: ``POST /generate/alpha`` を断るときの ``detail``。符号は既存の
 #: ``FEATURE_UNSUPPORTED``（:func:`alpha_gen_unsupported` が組み立てる）。
-ALPHA_GEN_LTX23_DETAIL = (
-    "LTX 2.3 は Alpha Gen に対応していません。"
+ALPHA_GEN_UNSUPPORTED_DETAIL = (
+    "選択中のベースモデルは Alpha Gen に対応していません。"
     "ベースモデルに「LTX 2.5」を選んでください。"
 )
 
@@ -739,9 +739,9 @@ ALPHA_GEN_LTX23_DETAIL = (
 def alpha_gen_unsupported() -> APIError:
     """``POST /generate/alpha`` 向けの 422 ``FEATURE_UNSUPPORTED``。有効な
     ベースモデルの ``unsupported_features`` に ``alpha_gen`` があるとき
-    （＝LTX 2.3）に使う。文言だけをこのエンドポイント向けにした
-    :func:`feature_unsupported` で、新しい符号は作らない。"""
-    return feature_unsupported("alpha_gen", detail=ALPHA_GEN_LTX23_DETAIL)
+    （＝LTX 2.5 以外のベースモデル）に使う。文言だけをこのエンドポイント
+    向けにした :func:`feature_unsupported` で、新しい符号は作らない。"""
+    return feature_unsupported("alpha_gen", detail=ALPHA_GEN_UNSUPPORTED_DETAIL)
 
 
 def reference_resolution_invalid(width: int, height: int) -> APIError:

@@ -205,6 +205,21 @@ def test_ltx23_refuses_before_looking_at_the_upload(two_family_client):
     assert _job_count(two_family_client) == before
 
 
+def test_h3_refuses_without_naming_ltx23(three_family_client):
+    """台帳 §3-280 (k): MiniMax H3 is refused the same way, and the wording
+    does not call the selected base model LTX 2.3."""
+    r = three_family_client.post("/api/v1/pipeline/load", json={"base_model": "MiniMaxH3"})
+    assert r.status_code == 200, r.text
+    before = _job_count(three_family_client)
+    r = three_family_client.post("/api/v1/generate/alpha", json=_body("no-such-upload"))
+    assert r.status_code == 422, r.text
+    error = r.json()["error"]
+    assert error["code"] == "FEATURE_UNSUPPORTED"
+    assert "LTX 2.5" in error["detail"]
+    assert "LTX 2.3" not in error["detail"]
+    assert _job_count(three_family_client) == before
+
+
 def test_generate_with_alpha_gen_block_is_refused(alpha_client):
     body = {
         "prompt": " ",

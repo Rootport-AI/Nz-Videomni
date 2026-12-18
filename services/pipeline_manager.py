@@ -803,7 +803,6 @@ class PipelineManager:
             # Lost to a concurrent cancel (or a cancel_requested flag set while
             # still queued): finalize as cancelled if DELETE hasn't already.
             self.job_store.cancel_if_queued(job)
-            self.state = self.STATE_READY
             logger.info("Job %s cancelled before dispatch", job.job_id)
             return
 
@@ -1737,7 +1736,6 @@ class PipelineManager:
         # so a cancelled chain can never be resurrected into a running one.
         if not self.job_store.start_job(job):
             self.job_store.cancel_if_queued(job)
-            self.state = self.STATE_READY
             logger.info("Chain job %s cancelled before dispatch", job.job_id)
             return
 

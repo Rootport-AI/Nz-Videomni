@@ -1,6 +1,6 @@
 # 未着手タスク台帳
 
-- 作成: 2026-07-15／最終更新: 2026-12-18
+- 作成: 2026-07-15／最終更新: 2026-12-19
 - 位置づけ: **セッション開始時に「次に何をすべきか」を確認するための台帳であり、セッションの入口は本書ただ 1 つである**（引き継ぎ専用の文書＝`NEXT_SESSION_HANDOFF.md`・`NEXT_SESSION_WORKORDER.md`のような役割の重複する文書は、新設しない）。プロジェクト全体（バックエンド `Nz-Videomni` と、フロントエンド `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2`）の課題をここへ一本化している。優先度の高い順に次の4つへ分ける（**運用規則の正本は末尾「本台帳の位置づけ（運用規則）」節**）。
   1. **近日中の改修項目** — 実装・修正の内容が具体的で、まだ着手していないもの。**全項目が片づいて空になったら、本節は見出しごと削除する**（次に着手すべき項目が出た時点で節ごと立て直す）。
   2. **実装済み・ユーザーのテスト待ち** — 実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。書式は**チェックリスト形式**である——各項目を「何を操作して確認するか → どうなれば合格か」の1〜2行にし、`- [ ]`の箇条書きを画面・機能ごとの小見出しでまとめる。テストではなく仕様の是非をオーナーが判断する項目は「オーナー判断待ち」の小見出しへ分ける。**全項目が合格して空になったら、本節は見出しごと削除する**（次に確認待ちの項目が出た時点で節ごと立て直す）。
@@ -29,6 +29,53 @@
 - **状態**: 起票のみ。棚卸し（何を分けるかの洗い出し）には着手していない。
 - **留意**: 利用者は README の手順で `git clone` して取得するので、過去の履歴もまるごとダウンロードされる。いまの版から外すだけでは、履歴の分のダウンロード量は減らない。履歴をどう扱うかも、棚卸しの後に決める。
 - **出典**: オーナーの指示（2026-12-18）。
+
+## 2. 実装済み・ユーザーのテスト待ち
+
+実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。各項目は「何を操作して確認するか → どうなれば合格か」のチェックリストで書く。全項目が合格して空になったら、本節は見出しごと削除する。
+
+### 3-317. Edit（Retake・Outpainting・Inpainting）でもネガティブプロンプトを使えるようにする（起票：2026-12-17）
+
+- **概要**: 操作パネルの Edit の 3 画面と、Gradio UI の Edit（MiniMax H3）タブから、共有のネガティブプロンプトを送るようにした。有効で本文が空なら、単発・連結と同じく生成を止める。確かめるのは下の「確認の手順」の 1・2・5・6（任意の 9 も）。合格したら [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) へ移す。
+- **出典**: 起票はオーナー指示 2026-12-17（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-127 の「留保」にある「要るときに別に起票」にあたる）。裁定は設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 122、記録は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §267。
+
+### 3-281 の件: サーバーのログで、粗い段の進捗の番号が総数を超える（起票：2026-11-25）
+
+- **概要**: MiniMax H3 の `text encode`・`VAE decode` と、LTX 2.5 の `text encode` の最後の行が「6/5」「4/3」「2/1」のように総数を超えていたのを、ログの行を組み立てる側で直した。MiniMax H3 の連結の encode の行は、クリップごとの組 `[k/N]` に分かれる。確かめるのは「確認の手順」の 1・3（任意の 8 も）。合格したら本節から外し、合格の記録は記録簿に足す。
+- **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §265。
+
+### 3-281 の件: ベースモデルを切り替えたら、切り替え先で最後に使った重みに戻す（起票：2026-11-25）
+
+- **概要**: ベースモデルを切り替えて戻すと重みの選択が default になっていたのを、設計どおり、切り替え先で最後に読み込んだ重みに戻るように直した（使えなくなった重みのカテゴリは default）。確かめるのは「確認の手順」の 4・7。合格したら本節から外し、合格の記録は記録簿に足す。
+- **出典**: 契約の正本は仕様書 [`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.9 (b)、記録は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §266。
+
+#### 確認の手順（上の 3 件をまとめて 1 回で。番号の順に流す）
+
+手順の頭のかっこは、確かめる項目を指す（「進捗の番号」は上の 1 つ目の「3-281 の件」、「重みの選択」は 2 つ目の「3-281 の件」）。
+
+**本数と時間の見積もり**: 必須は生成 5 本・読み込み 3〜4 回で、30 分前後（記録簿の実績からの見積もり。根拠は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §267.5）。
+
+**準備**:
+- サーバーを立ち上げ直し（直しを読み込むため）、サーバーのコンソール（ログの行が流れる黒い画面）が見える状態にしておく。操作パネルは、監督が置いた新しいプラグイン。
+- MiniMax H3 を読み込んでおく（ふだんの Turbo LoRA の 4 ステップでよい）。MiniMax H3 の動画モデル（transformer）の重みが 2 種類以上あること（手順 4 で使う）。
+- AviUtl2 のタイムラインに、音声つきの数秒の動画を 1 本置く（手順 1・2・5・6 の元動画）。Inpainting 用に、その動画の上の段に部分フィルタを置き、描き替える範囲を囲んでおく（手順 2 と 6 で同じものを使う）。
+- ネガティブプロンプトのアコーディオンの「non-CFG Negative」をオンにし、本文に短い文を書いておく（最後までオンのまま）。
+- Retake と Inpainting では、プロンプトを書いてから生成する（空のままだとサーバーに断られる。本書 3-280 の (r)）。
+
+**監督が後で読む記録**: 各生成の `outputs/<ジョブの ID>/metadata.json` の `request` に、ネガティブプロンプトの欄（`nag_enabled` が true・`negative_prompt` が書いた文・`neg_method` が手順 1〜5 は `"vsf"`、手順 6 は `"nag"`）が載っていること。
+
+- [ ] 1.（3-317・進捗の番号）MiniMax H3 のまま、Edit タブの Outpainting で、準備の動画の周りを描き足して 1 本生成する → 完走し、絵が破綻していない。コンソールの `generate text encode` と `generate VAE decode` の行で、どの行も「n/N」の n が N を超えていない（例: ネガティブプロンプトありの Outpainting なら、`generate text encode … 5/5 steps` と `generate VAE decode … 3/3 steps` で終わり、`6/5`・`4/3` が無い）。
+- [ ] 2.（3-317）そのまま Edit タブの Inpainting で、準備の部分フィルタをマスクにして 1 本生成する（プロンプトを書く）→ 完走し、絵が破綻していない。
+- [ ] 3.（進捗の番号）そのまま Chained タブで、クリップ 2 本の連結を 1 本生成する → コンソールに `chain text encode [1/2] started` と `chain text encode [2/2] started` の行が出て、どの行も「n/N」の n が N を超えていない（例: 素材と参照の無い連結で、テキストエンコーダーのまとめ読みがオフなら、1 本目は `[1/2] … 4/4 steps`、2 本目は `[2/2] … 3/3 steps` で終わる）。`chain VAE decode` の最後の行が `3/3 steps`。
+- [ ] 4.（重みの選択の準備）⚙ の Settings を開き、「モデル」区画の「動画モデル (checkpoint)」の名前を控える。default なら、default 以外の重みに変えて「選択したモデルを読込」を押し、読み込みが終わってから名前を控える → 欄が default 以外の名前になっている（手順 7 で使う）。
+- [ ] 5.（3-317）画面左上のベースモデルの選択で LTX 2.3 に切り替え、Edit タブの Retake で 1 本生成する（ネガティブプロンプトはオンのまま。方式は VSF になっている。プロンプトを書く）→ 切り替わる。完走し、絵が破綻していない。
+- [ ] 6.（3-317）ネガティブプロンプトのアコーディオンの方式を NAG に切り替えて、Edit タブの Inpainting で 1 本生成する（プロンプトを書く）→ 完走し、絵が破綻していない。
+- [ ] 7.（重みの選択）画面左上のベースモデルの選択で MiniMax H3 に戻し、⚙ の Settings を開いて（切り替えの読み込みが終わってから）「動画モデル (checkpoint)」の欄を見る → 手順 4 で控えた名前になっている（default に戻っていない）。
+
+**任意**（LTX 2.5 も見るなら。切り替え 1 回・生成 1〜3 本で、10 分ほど延びる）:
+
+- [ ] 8.（任意・進捗の番号）手順 7 の後、ベースモデルを LTX 2.5 に切り替え、Single タブで短い 1 本を生成する → コンソールの `generate text encode` の最後の行が `1/1 steps`（`2/1` でない）。
+- [ ] 9.（任意・3-317）続けて LTX 2.5 で、Edit タブの Retake と Inpainting を 1 本ずつ生成する（ネガティブプロンプトはオンのまま。プロンプトを書く）→ どちらも完走し、絵が破綻していない。
 
 ## 3. 将来の研究課題
 
@@ -140,9 +187,11 @@
 - **概要**: 実害が小さい、または窓が狭いと分かっている既知の不整合を溜め、ある程度の数が溜まったところでまとめて直す受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
   - (p) 読み込み（`services/pipeline_manager.py` の `load`・`reload`）に失敗したとき、`state = ERROR` を書いてから後片付け（`_cleanup_after_error`）をするので、そのあいだは読み込み中の守り（`_reject_while_loading`）が効かず、動いているジョブも無いので `has_active` の守りも効かない。別々の客（操作パネルと MCP など）が、失敗した読み込みの後片付けの数秒に重ねて読み込みを頼むと、2 つ目の読み込みが後片付けの書く UNLOADED で上書きされうる。直すと state の値 `error` の扱い（仕様書と操作パネルの型にもある）に及ぶ。
   - (q) `tests/test_mcp_tools_generate.py` の payload_contract の 3 本（本文の鍵の集合を固定するもの）は、試験の handler が `GET /models` に一覧を返さず、省略の Latent anchor が送られないことに頼っていて、壊れやすい。同じ形の handler は同じファイルの 26 本が使っているが、ほかの 23 本は基準の本文と比べるか特定の鍵だけを見るので、偶然には頼っていない見込み。
-- **前提**: (p) は本文なしの読み込みの守りを設計したとき、(q) は同じ形の Latent anchor の 2 本の試験を直したときに見つけました（2026-12-18。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §264）。どちらも実害の観測はありません。
+  - (r) 操作パネルの Edit の Retake と Inpainting は、プロンプトが空でも生成ボタンを押せて、空の文字列を送る（`webui/src/modes/edit/useRetakeForm.ts`・`useInpaintForm.ts`。`useInpaintForm.test.tsx` が「空文字で送る」を固定）。サーバーは `prompt` に `min_length=1` を置いているので 422 で断る（`api/models.py`。`tests/test_validation.py` が固定。開発用の模擬も同じく断る）。一方、[`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) は「空欄でも構いません」と書き、サーバーの展開後の空の検査は inpaint と retake を外している（`api/generate.py`・`api/generate_chain.py`）。Gradio の Edit（MiniMax H3）タブは 3 区画とも空を止める。コードの読みで確かめただけで、実機では流していない。**直す向き（画面で止める／サーバーが空を受ける）は、オーナーの裁定が要る。**
+  - (s) LTX 2.3 の Outpainting と Inpainting は、復号（decode）の段の開始の合図を 2 回送るので（`engine/pipeline/outpaint_pipeline.py`・`engine/pipeline/inpaint_pipeline.py`）、サーバーのログで 2 回目の復号の開始の行が `VAE decode 1/1 steps` と出る。総数は超えず、ログの見た目だけ。直すなら送る側。
+- **前提**: (p) は本文なしの読み込みの守りを設計したとき、(q) は同じ形の Latent anchor の 2 本の試験を直したときに見つけました（2026-12-18。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §264）。(r)・(s) は 2026-12-19 に見つけました（同 §265・§267）。どれも実害の観測はありません。
 - **留意**: 直すときは 1-279 の原則「終端の状態は後片付けの後に最後に書く」（記録簿 §206.4・§206.5）に揃える。新しい件が見つかったら本項に足し、別番号を立てません。
-- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§264。
+- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§264・§265・§267。
 
 #### 3-281. 軽い症状の原因究明（受け皿）（起票：2026-11-11）
 
@@ -150,8 +199,6 @@
   - GPU の負荷が高い段（MiniMax H3 のノイズ除去の開始など）で、MCP〔AI エージェント向けの道具の口〕の `wait_for_job` がバックエンドとの接続を失う（`Server disconnected` → `BACKEND_UNREACHABLE`〔接続できない〕）。門の台本は再試行で続き、ジョブ自体は影響を受けません。観測は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §121.10・§205.19・§206.10。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-297 の GPU での確認（2026-11-24）でも、ジョブの実行中に合計 12 回返し、そのあいだサーバーのログにエラーは無く、サーバーへ直接問い合わせるとジョブは running のまま進んでいました（同 §233.13）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-300 の GPU での確認（2026-11-25）でも、ジョブの実行中に 3 回返しました（同 §234.6）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-299 の GPU での確認（2026-11-25。LTX 2.3・LTX 2.5）でも返しました（同 §236）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-318 の MCP の GPU での確認（2026-12-17）の 1 回目でも、重みの読み込み中に 1 回返しました（「Server disconnected without sending a response」。台本に先例と同じ再試行を足して流し直すと、起きませんでした。同 §261.2）。原因は調べていません。
   - Gradio の試験（`tests/test_gradio_*.py`）の実行中に、試験の既定の向き先（`http://127.0.0.1:8000/api/v1/loras/reload`）への 500 の警告が出る（変更の前からある。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §227.7）。どの試験が実際の通信を出しているかは調べていません。
   - MiniMax H3 の pi-H3 の Retake で、冒頭と末尾の凍結部分に、ちらつくブロックノイズが出た（オーナーの実機での確認 2026-11-23。裁定は「今回は直さず記録する」）。事実と関連の記録は設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.7 の「知られている性質」。原因は調べていません。
-  - MiniMax H3 のサーバーのログで、テキストエンコーダーの段（encode）の進捗が「6/5」「5/4」のように、番号が総数を超えて表示される（オーナーが以前から見ていた症状で、実害が少ないため放置していた。オーナー指示 2026-11-25）。単発（`generate text encode`）は「3/5 → 4/5 → 5/5 → 6/5」や「3/4 → 4/4 → 5/4」、連結（`chain text encode`）は「3/4 → 4/4 → 5/4」と、段の最後の行だけが総数を 1 超えます（段の最初の行は「1/N」で、0 ではなく 1 から始まります）。キャッシュの ON／OFF にかかわらず出ており（1-298 の GPU での確認のログ `Docs/Outputs-archive/h3-tecache-gates-2026-11-25/logs/server.stderr.log` の単発の 6/5 と連結の 5/4、`Docs/Outputs-archive/h3-refcache-gates-2026-11-24/logs/server.console.excerpt.log` の 1-297 の確認の 5/4。どちらも 2026-12-18 にいまの版から外した。コミット bb3d7db4 の親の版で読める）、1-298 の変更で起きたものではありません。判断材料として、番号と総数を出している場所は、worker 側が `engine_h3/pipeline_h3.py` の `_encode`（`self._progress("encode", index, total)`。総数は `encode_steps`）、ログの行を組み立てる側が `services/engines/ltx/adapter.py` の `_log_stage_progress` を呼ぶ手前（`done = idx if is_step else idx + 1`。`encode` は `_STEP_STAGES` に入っていないので `idx + 1` の側を通る）です。worker 側の最後の呼び出し（`self._progress("encode", 3 + int(has_neg), total)` など）は番号に総数と同じ値を渡すので、`+ 1` された行が総数を超える、というところまでは読み取れましたが、原因としては確かめていません（原因は未調査）。実害の範囲: `encode` の段の進捗の番号は、操作パネルの進捗の帯の位置の計算に使われていません（`_progress_frac` は `encode` で番号を読まない。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §235.3 の棚卸し）。ログの見た目だけの症状です。
-  - ベースモデルを切り替えて戻すと、戻った側の重みの選択が `default` になる（設計の文書の記述と、仕様書・実装が食い違っている）。`POST /pipeline/load` を `base_model` だけ指定して呼ぶと、切り替え先の選択は全部のカテゴリが `default` から始まります（`api/pipeline.py` の `carried = pm.active_models if not base_changed else {}` と、その次の `effective` の行）。読み込みが成功すると、その選択が状態ファイル（`state.json`）のそのベースモデルの欄に書かれ（`services/pipeline_manager.py` の `_remember` → `services/runtime_state.py` の `save`）、前に選んでいた名前は上書きされます。仕様書 [`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.1 の呼び方の表の「`base_model` のみ」の行は、実装と同じことを書いています。一方、設計 [`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §6.3 は「2 回目以降は、`state.json` が覚えている、そのベースモデルで最後に使った組み合わせ」と書いており、`webui/src/shell/useBaseModels.ts` のベースモデルの切り替えの所のコメントと、`services/runtime_state.py` の `save` の説明文も、覚えている選択が戻る前提で書いてあります。覚えている選択が実際に使われるのは、サーバーの起動のときだけです（`api/context.py` の `_restore_selection`）。操作パネルのヘッダーのベースモデルの切り替えは、選択を空にしてベースモデルだけを送るので（`useBaseModels.ts` の `client.loadPipeline({}, id)`）、コードの上では同じ動きになります（実機では未確認）。観測は、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-299 の GPU での確認で、MCP の `load_pipeline` を `base_model` だけで呼んで MiniMax H3 へ戻したとき、H3 の変換器の選択が `default` になったこと（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §236）。**決めること**: 実装を設計 §6.3（覚えている選択へ戻す）に寄せるか、文書を仕様書（`default` から始まる）に寄せるか。オーナーの判断が要ります。
   - MiniMax H3 で、ワーカーが立ち上がって最初のジョブのテキストエンコーダーの段に、読み込みと計算の外の約 13 秒が乗ることがある。オーナーが操作パネルで流した連結 2 本（2026-11-26。どちらも、記録の上では立ち上がって最初のジョブ）のうち 1 本で観測し、もう 1 本では起きませんでした。数字は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §240.9。過去の記録にも「起動して最初のジョブでだけ、段が 14〜18 秒長い」という観測があります（調査ノート [`H3_TE_READ_NOTES.md`](H3_TE_READ_NOTES.md) §3）が、同じものかは確かめていません。原因は確かめていません。オーナーの見解（2026-11-29）: resident transformerの構築などの影響で、初回生成時には生成が遅くなることがある。着手する際は、そのような自然な挙動との切り分けから。
 - **前提**: 症状は門の台本（一時サーバーと MCP の stdio クライアント）で繰り返し観測しました。操作パネルや Gradio で同じ症状が出るかは未確認です。
 - **留意**: 調べるときは仮説を立てて順番に潰す（先行の設計変更へ跳ばない）。新しい件が見つかったら本項に足し、別番号を立てません。
@@ -162,13 +209,6 @@
 - **概要**: VRAM 16GB mode の w4a8 は、qkv をヘッド群の片ごとに計算するたびに、カーネルが入力を 8 ビットに量子化し直す（1 ブロック 21 回）。int8 と fp8 の `scaled` の経路のように 1 ブロック 1 回にすれば、1 ステップの約 1 割の差（int8 比。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210.6・§211.6）が縮む見込み（推測）。
 - **前提**: comfy-kitchen の公開の関数には「量子化済みの入力を受ける w4a8 のカーネル」が無く、公開 API の外の内部を使うことになる。int8 の共有（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5 の例外）と同じく、版と記号の検査・外れたときの戻り道・ComfyUI の経路とのビット一致の確認が要る（裁定 101 ②の忠実さの原則）。
 - **出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5（w4a8）、記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210.6・§211。
-
-#### 3-317. Edit（Retake・Outpainting・Inpainting）でもネガティブプロンプトを使えるようにする（起票：2026-12-17）
-
-- **概要**: 操作パネルと Gradio UI の Edit（Retake・Outpainting・Inpainting）から、ネガティブプロンプトを送れるようにする。いまはどちらも送らない。Gradio UI の Edit（H3 の分は、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121 のテーマで新設した。同 ③・§6.14）も操作パネルに揃えて送らないので、本項で両方をまとめて扱う。オーナーの判断（2026-12-17）は「UI/UX の悪影響がないなら、将来的に Edit でもネガティブプロンプトを使えるようにしたほうがよい」。
-- **前提（いまの状態）**: Retake の画面から送らないことは、オーナー裁定 2026-11-10 で現状維持（送らない。LTX でも送っていない。要るときに別に起票）とされ、理由の記述は無い（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-127 の「留保」・記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §202.9）。Outpainting・Inpainting については、送らないと決めた記述が見つからない。操作パネルでは、共有のネガティブプロンプトのアコーディオン（`webui/src/shell/AppShell.tsx` の `NagAccordion`）が Edit タブでも見えたまま灰色にならず、入力しても Edit の要求には載らない（黙って効かない）。Edit のフォーム（`webui/src/modes/edit/`）は `nagRequestFields` を使っていない。サーバーは Edit 系の要求でもネガティブプロンプトを受ける（MiniMax H3 は VSF 方式〔Value Sign Flip。負のプロンプトの値の符号を反転する方式〕だけで、NAG 方式〔要求の `neg_method` の既定値。本書 §4-48〕は 422。設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.5「API とフィーチャースコープ」）。
-- **着手するときに確かめること**: H3 の Outpainting・Inpainting と VSF の組み合わせ、LTX の Retake・Inpainting とネガティブプロンプトの組み合わせは、試験・実機の記録が見当たらない（実機での確認が要る）。費用として、ネガティブプロンプトの符号化のぶん生成が延びる（設計正本 §3.5「費用」）。有効で本文が空なら生成を止める規則（単発・連結と同じ）も Edit に要る。
-- **出典**: オーナー指示 2026-12-17（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-127 の「留保」にある「要るときに別に起票」にあたる）。
 
 ### 研究課題（上の改修項目より優先度が下）
 

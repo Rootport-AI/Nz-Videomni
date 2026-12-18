@@ -6219,6 +6219,7 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 ### 165.3 変えていないもの
 
 - **Retake 画面は負のプロンプトを送りません**（LTX でも同じ。`modes/edit/useRetakeForm.ts` は `nagRequestFields` を使っていません）。バックエンドの Retake は API からは VSF を受けますが、画面から送るかどうかはオーナーの判断です。
+  - （2026-12-19 追記）Edit の Retake・Outpainting・Inpainting も送るようになりました（§200）。
 - **LTX の見え方と送信本文は変わりません**（NAG のラジオは生きたまま）。
 - `vsf_scale` のスライダー（既定 1.5・0〜10・刻み 0.1）と VSF のラジオのヒント「実用域は scale 1.5〜5」は LTX の値のままです。H3 では仮の値で、実用域の較正はバックエンド台帳 §3-278 です。（2026-11-09 追記）較正の結果、既定・範囲・刻み・ヒント文は LTX と共有のまま確定し、操作パネルの改修は無しになりました（バックエンド記録簿 `VERIFICATION_LOG.md` §203.11）。
 - `shell/useNagSettings.ts`・BRIDGE_CONTRACT・native のコードは変えていません。
@@ -8104,3 +8105,29 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - `bridge/mockBridge.test.ts`: ジョブの実行中の本文なしの読み込みが 409 `JOB_BUSY` になる試験を 1 件足した。(d) で、配信の表の写しの期待値に `bf16_blocks` を足した。
 - `npm run typecheck` 合格、`npx vitest run --exclude "**/backend.integration.test.ts"` 4,403 件合格（2026-12-18）。
 - 開発用の模擬も製品の束に入っているので、プラグインを作り直し、実機の配置先と配布用の写し（`AviUtl2-Plugin/NzVideomni.aux2`）に置きました（`0db0a898`）。
+
+## 200. Edit（Retake・Outpainting・Inpainting）でもネガティブプロンプトを送る — 共有の設定を 3 つのフォームへ通す・有効で本文が空なら止める・理由の表に 1 行ずつ（バックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) 3-317・設計正本 裁定 122。2026-12-19）
+
+### 200.1 結論
+
+- **Edit の Retake・Outpainting・Inpainting も、Create・Chain と同じ共有のネガティブプロンプト（`NagSettings`）を送ります。** 無効なら鍵は 1 つも載らないので、ネガティブプロンプトを使わない利用者の要求は前と同じです。Alpha Gen には渡しません（プロンプトもネガティブプロンプトも持たない）。アコーディオンの見え方は変えていません。
+- 裁定と理由はバックエンド設計正本 [`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) 裁定 122、試験と点検の記録はバックエンド記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §267 です。本節には、操作パネルの作りと、後で触る人への注意だけを書きます。
+
+### 200.2 変えたこと
+
+置き場所は `webui/src/`。コミットは `7c7e2cd7`。
+
+- **配線**: `shell/AppShell.tsx` の `<EditScreen>` に `nag={nagControls.nag}`（Create・Chain と同じ値）を渡し、`modes/edit/EditScreen.tsx` が 3 つのフォーム（`useRetakeForm.ts`・`useOutpaintForm.ts`・`useInpaintForm.ts`）の deps へ通します。
+- **載せる位置と止める規則**: バックエンドの MiniMax H3 の設計書 [`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) の裁定 122 の ④（載せる位置）と ②（止める規則）です。Outpainting は理由を幾何の純関数 `outpaintReasons` が作るので、その関数は変えず、フックの側で配列に足しました。
+- **理由の文言**: `modes/edit/editReasonMessages.ts` の 3 つの表（Outpainting・Retake・Inpainting）に `nagNegativeEmpty` の行を足し、Create の文言（`strings.single.generateReasons.nagNegativeEmpty`）を借ります（Chain の表と同じやり方。新しい文字列は作っていない）。
+
+### 200.3 後で触る人への注意
+
+- **理由の表に行を足し忘れると、押せないのに理由が出ません。** `GenerateReasonsNote` は、表に無いコードを黙って捨てます。Edit のフォームに理由のコードを足すときは、`editReasonMessages.ts` の表にも同じコードの行を足してください。
+- **`nag` の props は任意なので、`AppShell` の 1 行が欠けても型の検査は通ります**（そのときは「ネガティブプロンプトなし」で黙って送られる）。`App.editRoute.test.tsx` の「App / Edit screens receive the shared negative prompt」が、Retake の要求に 7 つの鍵が載ることでこの配線を見張っています（§1-27 の高速化の配線の欠けと同じ型の不具合）。
+
+### 200.4 テストと配置
+
+- Retake と Inpainting（LTX と H3）のフォームと、Outpainting の画面（LTX と H3。フック単独の試験が無いため）で、「有効で本文ありなら 7 つの鍵が親の階層に載る／無効・未指定なら 1 つも載らない／本文が空白だけなら止まって理由の行が出る」を確かめる試験を足し、Retake と Inpainting の画面には理由の行が出る試験、`App.editRoute.test.tsx` には上の配線の試験を足しました。
+- コミットの時点で、`npm run typecheck` 合格、`npx vitest run --exclude "**/backend.integration.test.ts"` 1,221 件合格（全件ではない）。全件の結果はバックエンド記録簿 §267 です。
+- 同じ回のプラグインの作り直しには、バックエンド台帳の「3-281 の件」（ベースモデルを切り替えたら、切り替え先で最後に読み込んだ重みに戻す。`816564a5`）の、開発用の模擬（`bridge/mockBridge.ts`。切り替えで今の選択を覚え、切り替え先の覚えた選択〔無ければ全部 `"default"`〕を載せる。`GET /models` の有効でないベースモデルの `active` も同じ表から返す）と、`api/types.ts` の注釈の直しも入ります。その分の本体のコードは変えていません。プラグインの作り直しと配置の記録は、バックエンド記録簿 §267 です。

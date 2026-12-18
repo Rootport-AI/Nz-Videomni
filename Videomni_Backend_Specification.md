@@ -36,8 +36,8 @@ LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16
 
 | 項目 | 値 |
 |------|----|
-| 版 | **v0.5.151**（**正本は下の「改訂履歴」の最終行である。本欄はその写しなので、履歴へ1行足したら必ずここも合わせること**——過去に2度、履歴だけ進んで本欄が取り残された） |
-| 日付 | **2026-12-18**（v0.5 本体は 2026-07-02。以後の更新は下の改訂履歴を参照） |
+| 版 | **v0.5.152**（**正本は下の「改訂履歴」の最終行である。本欄はその写しなので、履歴へ1行足したら必ずここも合わせること**——過去に2度、履歴だけ進んで本欄が取り残された） |
+| 日付 | **2026-12-19**（v0.5 本体は 2026-07-02。以後の更新は下の改訂履歴を参照） |
 | 対象 | LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16GB VRAM 向け・アプリ1プロセス＋エンジン系統ごとのワーカー・FastAPI + Gradio） |
 | 前版 | `LTX23_Backend_Specification_v04_Phase1_T2V_I2V.md`（v04・全面改訂の元。本書で置換） |
 
@@ -205,6 +205,7 @@ LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16
 | v0.5.149 | 2026-12-18 | **§12.2 の Settings タブの Models セクションのベースモデルのドロップダウンと、§12b.2 のベースモデル軸の説明に、MiniMax H3 を足した（文書のみ。API の契約・サーバーの動き・エラーコードは変わらない）**。どちらも前から `GET /models` の `base_models[]` に従っており、MiniMax H3 も含む。あわせて、§0.3 の `Docs/INPAINTING_DESIGN.md` の行、§6.7 の `single_rows_budget` の Outpainting と Inpainting の記述、§12.2 の Gradio の記述（共有 Negative Prompt の方式のラジオ・Generate タブの部品・Settings の VRAM 16GB mode・「Fast VAE」・Spark-H3 の送り口・「共通」）、付録 B.1 のベースモデルの例を、今の姿に直した |
 | v0.5.150 | 2026-12-18 | **サーバーとワーカーのログを、サーバーを起動するたびに新しい 1 組のファイルにした（サーバーの動きの変更。ログのファイルの名前が変わる。API の契約・エラーコードは変わらない。台帳 `Docs/PENDING_TASKS_CLOSED.md` 1-320）**。名前は `<名前>_<日時>.log`。**§15.1** をログのファイルの名前と作り方の正本に書き直し、表を 5 本（`server`・`ltx_worker`・`ltx25_worker`・`h3_worker`・`utils_worker`）にそろえた（前は `h3_worker` と `utils_worker` が抜けていた）。§4.2・§4.7・§6.1・§6.10 (a)・(d)・(f)・§8.1 のログの名前と §16.1 の手動の例を、§15.1 への参照か新しい名前に直した |
 | v0.5.151 | 2026-12-18 | **台帳 `Docs/PENDING_TASKS.md` 3-280「軽微なデバッグ」の直しのうち、API の振る舞いが変わる 3 件を反映した（どれも断る場面が正しくなる向きの変更。欄・型・既定・応答形は変わらず、エラーコードも増えない）**。① **本文なしの `POST /pipeline/load` も、動いているジョブがあれば 409 `JOB_BUSY`**（これまで本文なし・空の本文の読み込みはジョブを見ていなかった）。§6.1 の補足・§6.8 の `JOB_BUSY` の行と表の後の注記・§6.9(b)・§7.1 を直した。② **`OutpaintSpec.source_video_id` に `min_length=1`**（空文字は 422 `VALIDATION_ERROR`。`InpaintSpec` と同じ）。§6.3。③ **`POST /generate/alpha` を断るときの `detail` を、選択中のベースモデルについての文にした**（MiniMax H3 でも「LTX 2.3 は…」で始まっていた）。文の正本を §6.8 の `FEATURE_UNSUPPORTED` の行にし、§6.10(c) を参照に付け替え、2 系統だった頃の書き方（§6.2 の `alpha_gen` の行・§6.3b・§6.8・§6.10(c)）を直した。記録は `Docs/VERIFICATION_LOG.md` §264 |
+| v0.5.152 | 2026-12-19 | **2 件を反映した**。① **`POST /pipeline/load` でベースモデルを変えるとき、名指ししないカテゴリを、切替先で最後に読み込みに成功した選択（`state.json`）から始めるようにした（サーバーの動きの変更。欄・型・応答形・エラーコードは変わらない。台帳 `Docs/PENDING_TASKS.md` 3-281 の件）**。それまでは全カテゴリ `"default"` から始まり、成功するとその選択で覚えていた選択を上書きしていた。覚えていた名前が事前チェックで落ちたカテゴリは `"default"` に戻して続け、覚えていた組の読み込みが 503 なら覚えていた選択を消して `detail` に 1 文足す。`GET /models` の有効でないベースモデルの `active` も、覚えていた選択を返す。§6.9 の (b)・(c)・(g) を直した。② **AviUtl2 の操作パネルの Edit（Retake・Outpainting・Inpainting）と Gradio UI の Edit（MiniMax H3）タブが、ネガティブプロンプトの欄を送るようにしたのに合わせ、§12.2 の共有 Negative Prompt アコーディオンと Edit（MiniMax H3）タブの「共通」を直した（文書のみ。API の契約・サーバーの動きは変わらない。台帳 3-317）**。記録は `Docs/VERIFICATION_LOG.md` §266・§267 |
 
 ### 0.2 スコープ
 
@@ -1888,8 +1889,8 @@ MiniMax H3 の高速化 pi-H3（§6.2 の `pi_h3`）の選択ごとに、重み�
 |--------|-----------|
 | ボディ無し／空ボディ | **従来と同一**（違うのは、2026-12-18 から、動いているジョブがあると 409 `JOB_BUSY` になる点だけ。§6.1 の補足）。現在のアクティブ選択のままロードし、応答は `{"pipeline_loaded", "pipeline_type", "state"}`（`base_model` キーも `models` キーも含まない） |
 | `models` のみ | 従来の選択適用。応答に `base_model` が加算された（キーの追加のみ） |
-| `base_model` のみ | ベースモデルだけを切り替える。カテゴリ選択は切替先ベースモデルの既定（全カテゴリ `"default"`）から始まる——別のベースモデルには別の登録名の集合があるため、切替前の名前を持ち越すと利用者が選んでいない選択で 404 になるからである |
-| 両方 | 切替先ベースモデルの中で、名指ししたカテゴリだけを上書きする |
+| `base_model` のみ | ベースモデルだけを切り替える。カテゴリ選択は、切替先ベースモデルで最後に読み込みに成功した選択（`state.json` が覚えているもの。(g)）から始まり、覚えていないカテゴリは `"default"`（2026-12-19 から。それまでは全カテゴリ `"default"` から始まっていた）。切替前のベースモデルの名前は持ち越さない（別のベースモデルには別の登録名の集合があるため） |
+| 両方 | 切替先ベースモデルの中で、名指ししたカテゴリだけを上書きする。名指ししないカテゴリは「`base_model` のみ」と同じく覚えている選択から始まる（`"default"` にしたいカテゴリは `"default"` を名指しする） |
 
 - `base_model` 指定時の応答は `{"pipeline_loaded", "pipeline_type", "state", "base_model", "models"}`。
 - **未知の `base_model` は 404 `MODEL_NOT_FOUND`**（既知の id 一覧を `detail` に入れる）。カテゴリ名の検証も**切替先の**記述子から引くため、切替先に存在しないカテゴリを名指しすると同じく 404 になる。
@@ -1908,7 +1909,8 @@ MiniMax H3 の高速化 pi-H3（§6.2 の `pi_h3`）の選択ごとに、重み�
   合格したファイルは、②の `check_kv` へ GGUF の KV と同じ 2 キーを渡す——`general.architecture` は検査に合格したこと自体を根拠に `ltxv`、`model_version` はヘッダの `__metadata__.model_version` をそのまま（無ければキーを入れず、②が WARNING で通す）。したがって LTX 2.5 の safetensors を LTX 2.3 で選ぶと、GGUF と同じ文面の 422 になる。
 - **MiniMax H3（系統 `h3`）は別の経路である。** ①は記述子の系統を見て、DiT を `h3_format.inspect_h3_dit`、テキストエンコーダを `h3_format.inspect_h3_te`（テンソル名の指紋と量子化の記述）にかけ、映像・音声の VAE は汎用の safetensors 検査にかける（`services/model_registry.py` の `_precheck_h3`）。不合格は 422 `MODEL_INCOMPATIBLE` で、`detail` に `H3FormatError` の日本語の理由の文が入る（例は §6.8）。②（KV）は H3 では行わない（KV が無い）。**量子化の形式（2026-11-12〜。台帳 `Docs/PENDING_TASKS.md` 1-283）**: DiT は `int8_tensorwise`（int8 ConvRot）・`float8_e4m3fn`（fp8）・`asym_w4a8_int8`（w4a8）の 3 つを受け、1 ファイルに混在してよい。テキストエンコーダは `int8_tensorwise` だけを受ける。層の形式は重みの dtype ではなく量子化の印で決め、印はファイル先頭のメタデータ式（`__metadata__._quantization_metadata`）を優先し、そこに無い層だけ層ごとの `comfy_quant` を読む。H3 の検出は `sft_quant_format` の判定の規則を通らない（共用するのはメタデータの読み出しの関数 `metadata_layers` とヘッダの読み出し `read_header`）。事前検査はヘッダだけを読むので、GPU の世代による拒否（w4a8 を RTX 20 系で読み込む）は事前検査ではなく読み込みのときに 503 `PIPELINE_LOAD_FAILED` で返る。判定の規則の正本は `Docs/MINIMAX_H3_DESIGN.md` §7、実行の方式は同 §5。
 - **ロード中の二重ロードは 409 `PIPELINE_LOADING`**（新設・下記 (f)）。実行中ジョブがあるときは、本文の有無によらず 409 `JOB_BUSY`（§6.1 の補足）。
-- **切り替えに失敗したときはフォールバックしない。** 記述子ごと元のベースモデルへ戻し、エラーを返す（黙って別のモデルで動かさない、という既存のモデル選択と同じ規律）。
+- **覚えている選択が使えないカテゴリは `"default"` に戻す（2026-12-19〜）。** ベースモデルが変わる読み込みで、覚えている選択から来た名前（名指ししておらず、`"default"` でもないもの）が、解決・上の事前チェック・KV の判定のどれかで落ちたら（404 `MODEL_NOT_FOUND`・422 `MODEL_FILE_MISSING`・422 `MODEL_INCOMPATIBLE` にあたるもの）、そのカテゴリだけを `"default"` にして読み込みを続け、WARNING をログに出す。応答の `models` には実際に読み込んだ名前が載る。名指ししたカテゴリが落ちたときは、これまでどおりそのエラーで断る。`config.yaml` の登録名は有効なベースモデルにだけ付くので、切替先で覚えていた名前が登録名なら、ここで `"default"` に戻る。これは読み込みの前の話で、次の項目の「フォールバックしない」とは別である。
+- **切り替えに失敗したときはフォールバックしない。** 記述子ごと元のベースモデルへ戻し、エラーを返す（黙って別のモデルで動かさない、という既存のモデル選択と同じ規律）。**覚えている選択から来た `"default"` 以外の名前を含む読み込みが 503 `PIPELINE_LOAD_FAILED` になったときは（2026-12-19〜）、切替先の覚えている選択を `state.json` から消し、`detail` の末尾に「覚えていた <表示名> の重みの選択を消しました。もう一度切り替えると default で読み込みます。」を足して返す**（読み込みの失敗は `state.json` に書かれないので、消さないと、重みを名指ししない切り替え〔AviUtl2 の操作パネルのヘッダーの切り替え〕が同じ組で失敗し続ける）。それ以外の失敗（409 `PIPELINE_LOADING` など）では消さない。
 
 #### (c) `GET /models` — 3 層構造へ（`categories` は温存）
 
@@ -1936,6 +1938,8 @@ MiniMax H3 の高速化 pi-H3（§6.2 の `pi_h3`）の選択ごとに、重み�
 ```
 
 **トップレベルの `categories` ブロックはキー・順序・値とも従来のまま**で、意味も従来どおり「アクティブなベースモデルのカテゴリ一覧」である（ベースモデルが 1 つしかなかった時代も同じ意味だった）。旧来の形しか知らないクライアント（`gradio_ui/adapters.py` など）は無改修で動く。**量子化 safetensors（fp8 は 2026-09-25〜、int8 系は 2026-09-26〜）の transformer が並ぶようになっても `entries[]` の形 `{name, path, is_default, exists, source}` は変わらない**——形式を示す欄は足していない（重みの種別は下の `transformer_weight_class` で、ベースモデルの要素の側に出す）。`installed` / `present` / `missing_categories` は、未導入のベースモデルを「選べるが導入案内を出す」形で見せるための材料である。
+
+**`base_models[].categories` の `active`** は、有効なベースモデルではトップレベルの `categories` と同じ今の選択である。**有効でないベースモデルでは、そのベースモデルで最後に読み込みに成功した選択（(g)）のうち、そのベースモデルの `entries` にある名前**で、無い名前（消したファイル・`config.yaml` の登録名）と覚えていないカテゴリは `"default"` になる（2026-12-19 から。それまでは全カテゴリ `"default"`）。これは `base_model` だけの切り替えがまず試す名前にあたる（(b)）。この応答はファイルの中身を読まないので、中身が合わないファイルの名前もそのまま返る（使えるかどうかは読み込みの事前チェックで決まる）。
 
 **`category_order`（配列）は `base_models[]` の各要素に必ず入る**（`api/models_registry.py::list_models` が常に出力する）。中身はそのベースモデルの記述子（`scripts/manifests/<base>.json`）の `categories` のキー宣言順そのもので、表示順の正本はこの配列である——JSON オブジェクトのキー順は転送の途中で保たれる保証が無いため、順序は**値として運ぶ**という決めにしてある。画面のモデル選択欄はこれを読み、交換頻度の高い順（動画モデル → テキストエンコーダ → 動画 VAE → 音声モデル）に並べる。
 
@@ -1977,7 +1981,7 @@ MiniMax H3 の高速化 pi-H3（§6.2 の `pi_h3`）の選択ごとに、重み�
 
 #### (g) サーバー実行時状態（`state.json`）との関係
 
-最後に使ったベースモデルと、ベースモデル別の最後の選択の組み合わせは、リポジトリ直下の `state.json`（git 追跡外・§11.9）に保存され、サーバーを再起動しても復元される。**API 契約の一部ではない**（どのエンドポイントにも現れない）が、`GET /status` の `base_model` と `GET /models` の `active_base_model` が再起動後に既定へ戻らない理由がこれである。
+最後に使ったベースモデルと、ベースモデル別の最後の選択の組み合わせは、リポジトリ直下の `state.json`（git 追跡外・§11.9）に保存され、サーバーを再起動しても復元される。2026-12-19 からは、ベースモデルを切り替えたときの選択（(b)）と、`GET /models` の有効でないベースモデルの `active`（(c)）にも使う。**ファイル自体は API 契約の一部ではない**（どのエンドポイントにも現れない）が、`GET /status` の `base_model` と `GET /models` の `active_base_model` が再起動後に既定へ戻らない理由がこれである。
 
 ### 6.10 LTX 2.5（エンジン系統 `ltx25`）の対応範囲（2026-08-22。連結生成の対応範囲＝下記 (f) を 2026-08-23 に加筆、LoRA と参照動画・高速化 2 つを 2026-08-24 に加筆、モデル骨格の常駐〔`keep_resident`〕と SageAttention〔`attention_backend`〕を 2026-08-25 に加筆、**撮り直し〔Retake〕と素材（末尾）〔End source〕を 2026-08-26 に、画角拡張〔Outpainting〕を 2026-08-29 に、非CFGネガティブプロンプト〔NAG／VSF〕を 2026-08-30 に加筆**、**埋め込み処理器の常駐〔`keep_resident_embeddings`〕を 2026-09-03 に、Inpainting〔本エンジンが持たない機能として〕を 2026-09-15 に加筆**、**生成条件の mp4 埋め込み〔`embed_mp4_metadata`〕を 2026-09-24 に加筆**、**連結生成の Stage-2 の窓〔`stage2_window` の `w25`〜`w61`〕を 2026-09-25 に加筆**、**Alpha Gen〔LTX 2.3 が持たない機能として〕を 2026-10-07 に加筆**）
 
@@ -2508,7 +2512,7 @@ GET        /api/v1/jobs/{job_id}/video -> mp4
 
 タブ構成は **Generate | Clip Chain | クリップ連結（MiniMax H3） | Edit（MiniMax H3） | Style LoRA | Jobs | MP4 Info | Settings**（Clip Chain は LTX 用で、読み込み中のベースモデルの `constraints` に `chain` があるとき〔MiniMax H3〕は隠れる。クリップ連結（MiniMax H3）は、同じ鍵があるときだけ出る。2 つが同時に出ることはない。Edit（MiniMax H3）は、`constraints` に `retake`・`outpaint`・`inpaint` のどれかがあるとき〔MiniMax H3〕だけ出る。2026-12-17）。上段の共通バーは **server status 表示 + Refresh のみ**（旧 Load Model / Unload ボタンは廃止。モデルのロードは Settings→Models、アンロードは Settings→Danger zone に一本化）。**プロンプト**入力はタブの上に常時表示され、Generate / Clip Chain / クリップ連結（MiniMax H3） / Edit（MiniMax H3）で共用する。
 
-**共有 Negative Prompt アコーディオン（2026-07-28追加）**: 共有プロンプトの直下・`Tabs` の外に「Negative Prompt」アコーディオンがあり、Generate/Clip Chain 両タブ（と、MiniMax H3 のときのクリップ連結（MiniMax H3）タブ）から見える単一の入力群を提供する。テキスト欄（既定値 `"blurry, low quality, distorted"`）は「non-CFG Negative」チェックボックスがONのときだけ編集可能で、OFFの間は非活性のまま既定文字列を保持する。「NAG / VSF」ラジオ（NAG では nag_scale/nag_tau/nag_alpha の3スライダー、VSF では vsf_scale のスライダーを出す）を持つ。詳細な設計判断は `Docs/VERIFICATION_LOG.md` §38、APIフィールドは§6.2を参照。読み込み中のベースモデルが NAG 方式を断るとき（`unsupported_features` に `nag`。MiniMax H3）は、方式のラジオを隠して値を VSF にする（隠した部品をサーバーの既定へ戻す規則の例外。2026-12-17。`Docs/MINIMAX_H3_DESIGN.md` §6.14）。Edit（MiniMax H3）タブからもアコーディオンは見えるが、その要求には Negative の欄を載せない（AviUtl2 の操作パネルの Edit と同じ。2026-12-17）。
+**共有 Negative Prompt アコーディオン（2026-07-28追加）**: 共有プロンプトの直下・`Tabs` の外に「Negative Prompt」アコーディオンがあり、Generate/Clip Chain 両タブ（と、MiniMax H3 のときのクリップ連結（MiniMax H3）タブ）から見える単一の入力群を提供する。テキスト欄（既定値 `"blurry, low quality, distorted"`）は「non-CFG Negative」チェックボックスがONのときだけ編集可能で、OFFの間は非活性のまま既定文字列を保持する。「NAG / VSF」ラジオ（NAG では nag_scale/nag_tau/nag_alpha の3スライダー、VSF では vsf_scale のスライダーを出す）を持つ。詳細な設計判断は `Docs/VERIFICATION_LOG.md` §38、APIフィールドは§6.2を参照。読み込み中のベースモデルが NAG 方式を断るとき（`unsupported_features` に `nag`。MiniMax H3）は、方式のラジオを隠して値を VSF にする（隠した部品をサーバーの既定へ戻す規則の例外。2026-12-17。`Docs/MINIMAX_H3_DESIGN.md` §6.14）。Edit（MiniMax H3）タブの要求にも、Generate タブと同じ条件で Negative の欄を載せる（AviUtl2 の操作パネルの Edit と同じ。2026-12-19 から。それまでは載せなかった）。
 
 **Generate タブ**:
 
@@ -2554,7 +2558,7 @@ GET        /api/v1/jobs/{job_id}/video -> mp4
 
 **Edit（MiniMax H3）タブ（2026-12-17）**: 読み込み中のベースモデルの `constraints` に `retake`・`outpaint`・`inpaint` のどれかがあるとき（MiniMax H3）だけ出し、中の 3 つのアコーディオン（Retake・Outpainting・Inpainting）を、それぞれの鍵があるときだけ出す。中身と操作パネルとの既知の差の正本は `Docs/MINIMAX_H3_DESIGN.md` §6.14 の「Edit のタブ」で、ここには要点だけを書く。
 
-- **共通**: 共有のプロンプトと Settings タブの値は Generate タブと共用し、seed・ステップ数と Shift（映像・音声）・出力（進捗・ジョブ ID・動画）はタブに 1 組、生成ボタンはアコーディオンごと。3 つとも、`prompt`（`<lora:...>` を取り出した残り）・`loras`・大きさ・`frame_rate`（配信の値）・`seed`・サンプリングの 3 値（pi-H3 のときは送らず `pi_h3`）・Settings の欄（Generate タブの単発と同じ条件）を送り、Negative の欄は送らない。元動画（Inpainting はそのあとに白黒のマスク動画も）は `POST /upload/video` で送り、返った `video_id` を下の欄に入れる。送る前に断るのは、プロンプトが空（空白だけを含む）・元動画が無い・マスク動画が無い（Inpainting）・LoRA のタグが知らない名前のときだけで、大きさ・フレーム数・寸法の食い違いはサーバーの 422 の文をそのまま進捗欄に出す。
+- **共通**: 共有のプロンプトと Settings タブの値は Generate タブと共用し、seed・ステップ数と Shift（映像・音声）・出力（進捗・ジョブ ID・動画）はタブに 1 組、生成ボタンはアコーディオンごと。3 つとも、`prompt`（`<lora:...>` を取り出した残り）・`loras`・大きさ・`frame_rate`（配信の値）・`seed`・サンプリングの 3 値（pi-H3 のときは送らず `pi_h3`）・Negative の欄（オンのときだけ。2026-12-19 から）・Settings の欄（Generate タブの単発と同じ条件）を送る。元動画（Inpainting はそのあとに白黒のマスク動画も）は `POST /upload/video` で送り、返った `video_id` を下の欄に入れる。送る前に断るのは、プロンプトが空（空白だけを含む）・Negative がオンで文が空・元動画が無い・マスク動画が無い（Inpainting）・LoRA のタグが知らない名前のときだけで、大きさ・フレーム数・寸法の食い違いはサーバーの 422 の文をそのまま進捗欄に出す。
 - **Retake**: `POST /generate/chain` で、窓を 1 つのクリップ（`clips[0].num_frames`）にし、`retake` の `video_id`・`window_start_sec`・`audio_strength` を送る（`head_px`・`tail_px`・`regenerate_audio`・`overlap_*`・`stage2_window` は送らない）。生成サイズ（幅・高さ。刻みは `constraints.dimension_multiple`、既定 1280×704）は利用者が選ぶ。
 - **Outpainting**: `POST /generate` で、`outpaint` の 4 辺・`source_video_id`・`audio_strength`・`blend_dilation_stage1`（既定値でも常に送る）を送る（`reference_video_id`・`blend_dilation_stage2`・`freeze_source_audio` は送らない）。`width`・`height` は、利用者が手で入れた元動画の幅・高さに 4 辺を足した値。
 - **Inpainting**: `POST /generate` で、`inpaint` の `mask_video_id`・`source_video_id`・`window_start_sec`・`audio_strength`・`blend_dilation_stage1` を送る。`width`・`height` は、利用者が手で入れた元動画の幅・高さを 32 の倍数へ切り上げた値。

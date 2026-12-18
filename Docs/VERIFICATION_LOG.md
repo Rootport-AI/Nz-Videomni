@@ -30429,3 +30429,141 @@ LTX 2.3 の記録には段の秒数が無いので、ワーカーのログの、
 1. 読み込み（`load`・`reload`）の失敗の後片付けのあいだ、state が ERROR になり、読み込み中の守りが効かない経路があります（(a) と同じ形。直すと state の値の定義の変更に及ぶ）。→ 3-280 の (p)。
 2. `tests/test_mcp_tools_generate.py` の 26 本の試験の handler が `GET /models` に答えません。とくに payload_contract の 3 本（本文の鍵の集合を固定する試験）は、「省略の Latent anchor を送らない」偶然に頼っています（(m) と同じ形）。→ 3-280 の (q)。
 3. vitest の揺れ: `webui/src/modes/single/SingleScreen.reference.test.tsx` の 185 行付近の `.keyframe-spinner` の待ち合わせが時限切れで落ちました（全件で 1 回。単独と 2 回目の全件では合格）。→ 3-238。
+
+## 265. サーバーのログで、粗い段の進捗の番号が総数を超える件を直す（台帳 3-281 の件）: 原因・直し・機械の試験・差分の点検（2026-12-19）
+
+### 265.1 結論と、確かめたこと
+
+- **結論を先に**: サーバーのログの進捗の行で、MiniMax H3 の `text encode` と `VAE decode`、LTX 2.5 の `text encode` の最後の行が「6/5」「4/3」「2/1」のように総数を 1 超えていたのは、ログの行を組み立てる受け側が、送る側の番号の形を取り違えて 1 を足していたためでした。受け側を直しました（dev の `990ae7f5`）。送る側（エンジン）は変えていません。
+- 機械の試験は 265.5。オーナーの目視（サーバーのコンソール）は、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の「3-281 の件」で行い、結果をここに追記します。
+- 本節を、この直しの記録の一次正本とします。
+
+### 265.2 原因
+
+- **観測（直す前）**: オーナーが以前から見ていた症状です（台帳への記録は 2026-11-25）。テキストエンコーダーの条件付けのキャッシュの ON／OFF にかかわらず出ていました（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-298・1-297 の GPU での確認のサーバーのログの写しで、単発の `6/5` と連結の `5/4`。写しは 2026-12-18 にいまの版から外し、コミット `bb3d7db4` の親の版で読めます）。
+- 受け側（`services/engines/ltx/adapter.py` の `_RealBackend._read_worker_events`。MiniMax H3 と LTX 2.5 も同じものを使う）は、粗い段（ノイズ除去〔denoise〕以外の段）の番号をすべて「0 始まり（番号 i は i+1 個目が済んだ）」とみなして 1 を足していました。
+- 送る側には、「0＝始まった、k＝k 個済んだ」の形で送る段がありました。MiniMax H3 の encode（`engine_h3/pipeline_h3.py` の `_encode`・`_encode_combined`。総数は `encode_steps`）と decode（0〜3。総数 3）、LTX 2.5 の encode（0 と 1。総数 1）です。この形に 1 を足すので、最後の行が「総数＋1／総数」になっていました。encode はどのエンジンもこの形です（LTX 2.3 は開始の 0 だけを送る）。decode がこの形なのは MiniMax H3 だけで、LTX 2.5 の decode は 0 始まりです。
+- もう 1 つ、MiniMax H3 の連結では encode をクリップごとに繰り返すのに、ログの状態の鍵が粗い段では段の名前 1 つだったので、2 本目以降のクリップの最初の行に「started」が出ず、速さの欄が負の値になっていました（前の行が 1 本目の最後の番号だったため）。
+
+### 265.3 直し
+
+- `_RealBackend` にクラスの属性 `_COMPLETED_COUNT_STAGES`（既定は `encode` だけ）を足し、この段の番号は 1 を足さずにそのまま使います（ログの行と進捗の値の両方）。MiniMax H3 の `_RealBackendH3` は `encode` と `decode` に上書きします（`services/engines/h3/adapter.py` の 1 行）。取り決めの説明はこの属性の 1 か所に置き、ほかのコメントは参照に縮めました。`engine25/pipeline25.py` は、取り決めを書いたコメントだけを今の事実に直しました（コードは変えていない）。
+- 鍵をクリップごとにする条件から「denoise の段に限る」を外しました（足すのではなく条件を 1 つ消す直し）。外の位置（何本目のクリップか）を持つ粗い段は MiniMax H3 の連結の encode だけなので、ほかのエンジンの行は変わりません。
+- **進捗の帯の値が変わるのは、MiniMax H3 の連結の decode だけです**（直す前は 0.93 → 0.96 → 0.99 → 1.0、直した後は 0.90 → 0.93 → 0.96 → 0.99。オーナー了承済み）。直した後の値は、値の正本である仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2b (h) の「進捗」（全体の 1 回の `decode` が 0.90〜0.99 を動かす）と一致するので、仕様書は書き換えていません。encode は、どのエンジンでも番号を進捗の値に使っていないので変わりません。
+
+### 265.4 直す前と後のログの行
+
+最後でない行は、前の行から 2 秒未満だと出ません（直す前も後も同じ）。下は間引きが無いときの並びです。
+
+| 場面 | 送る並び（総数） | 直す前 | 直した後 |
+|---|---|---|---|
+| H3 単発・ネガティブプロンプトなし | encode 0〜3（3） | `generate text encode started (3 steps)` → `2/3` → `3/3` → **`4/3`** | `started (3 steps)` → `1/3` → `2/3` → `3/3` |
+| H3 単発・ネガティブプロンプト＋素材 1 つ | encode 0〜5（5） | `started (5 steps)` → `2/5` … `5/5` → **`6/5`** | `started (5 steps)` → `1/5` … `5/5` |
+| H3 連結・1 本目（ネガティブプロンプトあり） | encode 0〜4（4） | `chain text encode started (4 steps)` → … `4/4` → **`5/4`** | `chain text encode [1/2] started (4 steps)` → … `[1/2] 4/4 steps` |
+| H3 連結・2 本目 | encode 0〜3（3） | 「started」が出ず `chain text encode 1/3 steps`（速さが負）→ … → **`4/3`** | `chain text encode [2/2] started (3 steps)` → … `[2/2] 3/3 steps` |
+| H3 の decode（単発・連結） | 0〜3（3） | `VAE decode started (3 steps)` → `2/3` → `3/3` → **`4/3`** | `started (3 steps)` → `1/3` → `2/3` → `3/3` |
+| LTX 2.5 の encode（単発・連結） | 0・1（1） | `text encode started` → **`2/1 steps`** | `started` → `1/1 steps` |
+| LTX 2.3 の連結の encode | 0（1）だけ | `chain text encode started` | 変わらない |
+| LTX 2.3 の Outpainting・Inpainting | encode 0（1）、decode 0（1）を 2 回 | `text encode started`、`VAE decode started` → `VAE decode 1/1 steps` | 変わらない（2 回目の開始が `1/1` と出る見え方は 265.7） |
+| LTX 2.5 の連結の decode | 0（1）のあと 0〜chunks−1（chunks） | `VAE decode started` → `1/chunks` … `chunks/chunks` | 変わらない |
+| LTX 2.3・2.5 の stage1・tile・upsample、全エンジンの denoise | — | — | 変わらない |
+
+- **保管された較正の台本の前提**: `outputs/comfort-calib-h3-*/calib.py`（git の外）の `h3_stage_window` の説明文は、直す前の最後の行（`text encode` の `5/4`・`4/3`、`VAE decode` の `4/3`）を前提に書いてあります。直した後は最後の行が総数どおり（`4/4`・`3/3`・`3/3`）になり、連結の encode はクリップごとの組 `[k/N]` に分かれます。写して使うときは読み替えてください（台本は git の外なので直していません）。
+
+### 265.5 機械の試験
+
+- **足した試験**（`tests/test_step_progress.py`。GPU を使わず、`_RealBackendH3`・`_RealBackend25` に事象の列を流す）: MiniMax H3 の単発（encode 0〜5・総数 5、decode 0〜3・総数 3）と、LTX 2.5 の単発（encode 0・1）のログの行を caplog で検査する 2 本。どの試験にも「行の中の n/N で n が N を超えない」「速さが負でない」の検査を置きました。
+- **書き直した試験**: `test_one_stage_chain_is_one_band_clip_by_clip` は、実物と違う形（encode・decode とも 0〜3・総数 4）を `_RealBackend` に流していたので、`_RealBackendH3` と実物の形（1 本目の encode 0〜4・総数 4、2 本目以降 0〜3・総数 3、decode 0〜3・総数 3）に直し、decode の値 0.90〜0.99 と `[k/N]` の行を検査します。
+- **直す前の形で落ちること**: 昔の「＋1」に戻すと 3 本が落ちることを確かめました。
+- **コミットの時点**: `tests/test_step_progress.py`・`tests/test_logging.py` の 44 件 合格、関連の 15 ファイル 665 件 合格（13 件は GPU 用で飛ばし）。
+- **全件**: 3 件をまとめて流した結果は §267.2 にあります（合格）。
+- 件数は、試験を回した担当の報告によります。
+
+### 265.6 差分の点検
+
+- 別の担当が差分を点検し、不具合は見つかりませんでした。
+
+### 265.7 今回直さず、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) に足した件
+
+- LTX 2.3 の Outpainting・Inpainting は、decode の開始（0）を 2 回送るので（`engine/pipeline/outpaint_pipeline.py`・`engine/pipeline/inpaint_pipeline.py`）、2 回目の復号の開始の行が `VAE decode 1/1 steps` と出ます。総数は超えず、見た目だけです。直すなら送る側です。→ 3-280 の (s)。
+- 計画の段階で別件にしていた `engine25/pipeline25.py` のコメントの食い違い（粗い段の番号は済んだ数、と書いていたが decode は 0 始まり）は、この直しの中で片づけました（265.3）。
+
+## 266. ベースモデルを切り替えたら、切り替え先で最後に使った重みに戻す（台帳 3-281 の件）: 直し・機械の試験・差分の点検（2026-12-19）
+
+### 266.1 結論と、確かめたこと
+
+- **結論を先に**: `POST /pipeline/load` でベースモデルを変えるとき、名指ししないカテゴリを、切り替え先で最後に読み込みに成功した選択（`state.json`）から始めるようにしました（dev の `816564a5`）。それまでは全カテゴリ default から始まり、成功するとその default で覚えていた選択を上書きしていました（観測は §236）。オーナーの裁定（2026-12-19）は、実装を設計 [`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §6.3 に寄せることです。
+- 契約の正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) v0.5.152 の §6.9 (b)・(c)・(g) です。本節は、直しと試験の記録の一次正本とします。
+- 機械の試験は 266.3。オーナーの実機の確認は、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の「3-281 の件」で行い、結果をここに追記します。
+
+### 266.2 直しの要点
+
+- **名前の決め方**（`api/pipeline.py`）: ベースモデルが変わるときの持ち越しを、切り替え先の覚えた選択にしました。`base_model` と一部の `models` を同時に送ったら、省いたカテゴリは覚えた選択で、`"default"` を名指ししたカテゴリは default です。
+- **覚えた名前が使えないとき**: 1 カテゴリぶんの解決・事前検査・KV の判定を同じファイルの関数（`_checked_path`）に括り出し、覚えた選択から来たカテゴリだけ、失敗したら WARNING を出して default でやり直します（ロガーは起動時の復元と同じ `ltx.state`。文は判定した事実だけ）。名指ししたカテゴリは、これまでどおり断ります。
+- **覚えた組の読み込みが 503 のとき**: その組を忘れ（`services/runtime_state.py` に `forget` を足し、`save` と同じ書き込みの道を通す）、`detail` に 1 文足します。409 では忘れません。覚えた名前が全部 default に戻った後の 503 でも忘れません。理由は、読み込みが失敗すると `state.json` は書かれず、操作パネルのヘッダーの切り替えは重みを名指ししないので（`webui/src/shell/useBaseModels.ts`。Settings の重みの欄は有効なベースモデルの分しか出さない〔`useModels.ts`〕）、忘れないと同じ失敗を繰り返して抜け出せないためです（設計の担当と点検の担当が、それぞれコードで確かめた）。その場で default で読み直す案は、待ち時間が倍になり、[`MODEL_MANAGEMENT_DESIGN.md`](MODEL_MANAGEMENT_DESIGN.md) §9 の 1 と食い違うので採りませんでした。
+- **`GET /models`**（`api/models_registry.py`）: 使っていないベースモデルの `active` を、覚えた選択のうち、そのベースモデルの一覧にある名前にしました。Gradio は Settings のドロップダウンの初期値をここから取るので、Gradio のコードは変えていません（選択肢に無い値も渡らない）。
+- **説明文とコメントだけ**: `services/pipeline_manager.py`（1 行）・`gradio_ui/adapters.py`・`gradio_ui/ui.py`・`mcp_server/tools/system.py`・操作パネルの `api/types.ts`。MCP の案内文（`mcp_server/server.py`）の 1 文は、件 3-317 のコミット `7c7e2cd7` に入りました（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D51）。
+- **操作パネルの開発用の模擬**（`bridge/mockBridge.ts`）を新しい動きにそろえました（本体のコードは変えていない。操作パネルの [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §200.4）。
+- **記述子の `default_selection` は、実行時には読まないまま**です（3 つのベースモデルの記述子とも全カテゴリ default で、読んでも動きが変わらない）。設計 §6.3 の表を事実に合わせました。
+
+### 266.3 機械の試験
+
+- **足した試験**（`tests/test_base_model_axis.py`・`tests/test_runtime_state.py`・`tests/test_gradio_models.py`、操作パネルの `bridge/mockBridge.test.ts`）: 切り替えて戻すと覚えた重みに戻る・覚えたファイルが消えた／KV の判定に合わないと default で続く（WARNING）・名指ししたカテゴリと省いたカテゴリ・名指しした名前が使えないなら断る・`/models` の `active`・503 で忘れる／409 では忘れない／全部 default に戻った後の 503 では忘れない・`forget` の 2 本・Gradio の初期値。直す前のコードで、新しい試験が落ちることを確かめました。試験の `state.json` は一時フォルダに置いています。
+- **コミットの時点**: pytest 101 件 合格・関連 42 ファイル 2,184 件 合格、操作パネルの vitest 990 件 合格（全件ではない）、型の検査 合格。
+- **全件**: 3 件をまとめて流した結果は §267.2 にあります（合格）。
+- 件数は、試験を回した担当の報告によります。
+
+### 266.4 差分の点検
+
+- 別の担当が差分を点検し、不具合は見つかりませんでした。
+
+### 266.5 申し送りと、記録だけの件
+
+- **申し送り: 較正と門の台本は `models` を明示すること。** この直しの後は、`base_model` だけの切り替えで、覚えた重みが載ります。較正の台本（`outputs/comfort-calib-*/calib.py` の `cmd_load`。git の外）・門の台本・MCP での確認で重みを固定したいときは、`models` に全カテゴリを明示してください（default にしたいカテゴリは `"default"`）。
+- **記録だけ（直していない）**:
+  1. `config.yaml` の登録名は、有効なベースモデルにだけ付きます（`services/model_registry.py`）。登録名で選んだ重みは、切り替えて戻すと default になります（直す前と同じ）。配布の `config.yaml`・`config.yaml.example` には登録名がありません。使う人が出たら見直します。
+  2. 起動時の復元（`api/context.py` の `_restore_selection`）は名前の解決だけで、事前検査と KV の判定は通しません。切り替えの道とは検査の組が違いますが、起動時は読み込みが失敗しても Settings で選び直せるので、不具合ではありません。
+  3. 有効なベースモデルで、選んでいる名前のファイルが消えると、`/models` の `active` が `entries` に無い名前になりえます（前から）。Gradio のドロップダウンに選択肢に無い値が渡ったときの見え方は確かめていません。この直しは、この場面を増やしません。
+  4. 覚えた組の 503 で忘れるのは、重みと関係の無い失敗（メインメモリの不足など）のときも同じです。選び直せば済みます。
+
+## 267. Edit（Retake・Outpainting・Inpainting）でもネガティブプロンプトを送る（台帳 3-317・設計正本 裁定 122）: 直し・機械の試験・差分の点検（2026-12-19）
+
+### 267.1 結論と、確かめたこと
+
+- **結論を先に**: AviUtl2 の操作パネルの Edit の 3 画面と、Gradio の Edit（MiniMax H3）タブの 3 区画から、共有のネガティブプロンプトを送るようにしました（dev の `7c7e2cd7`）。有効で本文が空なら、単発・連結と同じ規則で止めます。サーバー・エンジン・MCP は前から Edit でもネガティブプロンプトを受けて使っていたので、API・エンジン・アダプターは変えていません。MCP は説明文と案内文だけです（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D51）。
+- 裁定は [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 122、操作パネルの作りは操作パネルの [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §200、Gradio の作りは [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14 の「Edit のタブ」です。本節は、試験と点検の記録の一次正本とします。
+- 実機の確認は、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 3-317 で行い、結果をここに追記します。H3 の Outpainting・Inpainting と VSF、LTX の Retake・Inpainting とネガティブプロンプトの組は、実機の記録がまだありません。
+
+### 267.2 機械の試験
+
+- **操作パネル**: Retake と Inpainting（LTX と H3）のフォームと、Outpainting の画面（LTX と H3）で、「有効で本文ありなら 7 つの鍵が親の階層に載る／無効・未指定なら 1 つも載らない／本文が空白だけなら止まって理由の行が出る」。Retake と Inpainting の画面に理由の行が出ること。`App.editRoute.test.tsx` で、`AppShell` から Retake の要求まで 7 つの鍵が届くこと（props が任意なので、この配線の欠けは型の検査では見つからない）。
+- **Gradio**: `tests/test_gradio_h3_edit.py` の試験 3 を「オンで本文ありなら 7 つの鍵が載り値が一致する、オフなら 1 つも載らない」に反転し、試験 6 に「オンで本文が空白だけ」を 3 区画ぶん足しました（何も送らず、アップロードもしない）。
+- **エンジン**（GPU なし）: `tests/test_h3_outpaint.py` に、Outpainting＋ネガティブプロンプト＋テキストエンコーダーのまとめ読みの組み合わせの 1 本を足しました（`_encode` に負のプロンプト・`others=()`・`has_cond=True` が渡る、素材の段の進捗が `("encode", 5, 5)`、結果にネガティブプロンプトのトークン数が載る）。まとめ読みの道そのものは、単発＋ネガティブプロンプトで前から通っていて試験もあります。Edit で新しいのは、Outpainting・Inpainting の素材の段との組み合わせだけです。
+- **コミットの時点**: 操作パネルの vitest 1,221 件 合格（全件ではない）・型の検査 合格、Gradio と MCP の pytest 370 件 合格、MiniMax H3 のエンジンの試験 17 件 合格（CPU）。
+- **全件**（D・C・B の 3 つのコミットを入れた dev で 1 回。§265・§266 の分もこれで確かめた）:
+
+| 物差し | 結果 |
+|---|---|
+| アプリの試験の全件（`tests`。PATH の先頭に `tools\ffmpeg\bin`。約 10 分半） | 合格 5,261・失敗 0・飛ばし 92 |
+| 操作パネルの型の検査（`npm run typecheck`） | 合格 |
+| 操作パネルの vitest（`backend.integration.test.ts` を除く） | 222 ファイル・4,425 件 合格 |
+
+- **基準との比較**: 前回（§264.4）は、アプリの全件が合格 5,243・飛ばし 92、vitest が 4,403 件でした。飛ばしの数は変わっていません。
+- **安全の守り**: 流した後に、孤児のワーカー（残ったワーカーのプロセス）はありませんでした。
+- 件数は、試験を回した担当の報告によります。
+
+### 267.3 差分の点検とプラグインの作り直し
+
+- 別の担当が差分を点検し、不具合は見つかりませんでした。
+- 操作パネルが変わったので、監督がプラグインを作り直し（`scripts\build.ps1` → `scripts\deploy.ps1`）、実機の配置先と配布用の写し（`AviUtl2-Plugin/NzVideomni.aux2`）に置きました。この回には、件 3-281 の開発用の模擬の直し（`816564a5`。266.2）も入っています。作り直した物・実機の配置先・配布用の写しの 3 つの `.aux2` が同じ中身であることと、作り直した画面の HTML（`webui/dist-single/index.html`）がまるごと埋め込まれていることを確かめました。配布用の写しのコミットは `88f6aa6d` です。
+
+### 267.4 記録だけの件と、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) に足した件
+
+- **記録だけ**: 操作パネルの「テキストエンコーダーのまとめ読み」の注釈（「※Singleでもネガティブプロンプトがある場合…」）は、Edit の Outpainting・Inpainting にも当てはまりますが、誤りではないので変えていません（裁定 122 ⑤）。README の「効く場面」は直しました。
+- **台帳に足した件**: 操作パネルの Retake・Inpainting は、プロンプトが空でも生成ボタンを押せて空の文字列を送り、サーバーは 422 で断ります（コードの読みで確かめただけで、実機では流していない）。一方、[`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) は「空欄でも構いません」と書いています。直す向きにオーナーの裁定が要ります。→ 3-280 の (r)。最後の実機の確認では、Retake・Inpainting にもプロンプトを書いてもらいます。
+
+### 267.5 最後の実機の確認の本数と時間の見積もり（台帳 §2 の 3 件の分）
+
+- **見積もり**: 必須は生成 5 本・モデルの読み込み 3〜4 回（サーバーを立ち上げ直した後の MiniMax H3・手順 4〔選んでいる重みが default のときだけ〕・LTX 2.3 への切り替え・MiniMax H3 への戻し）で、合計 30 分前後（生成の待ち 15〜20 分・読み込み数分・準備 10 分前後）。任意の LTX 2.5（切り替え 1 回・生成 1〜3 本）で 10 分ほど延びます。実測ではなく、次の実績からの見積もりです。
+- **生成**: MiniMax H3 の 4 ステップ・1280×768 で、単発 124 フレームが約 170 秒（§206.8）、Inpainting 73 フレームが約 160 秒（§224.6）、連結 5 本（124 フレームずつ）が約 610〜750 秒（§229.1）。LTX 2.3 は 1280×768・257 フレームで約 120 秒（§52.8）。MiniMax H3 はネガティブプロンプトの符号化のぶん、1 本あたり 10〜20 秒ほど延びます（[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.5 の「費用」）。
+- **読み込み**: MiniMax H3 の読み込みは、サーバーの起動のときに 16〜17 秒でした（§201.7・§203.5）。LTX 2.3 と LTX 2.5 の間の切り替えは、温まった状態で 5.6〜8.0 秒、冷えた状態で 15.1 秒でした（§70.3・§70.4）。MiniMax H3 と LTX の間の切り替えは測っていません。切り替えた直後の 1 本目は遅くなります。

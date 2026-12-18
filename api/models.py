@@ -315,8 +315,9 @@ class OutpaintSpec(BaseModel):
     # MiniMax H3's source video: a ``POST /upload/video`` id. Its LTX
     # counterpart is ``GenerateRequest.reference_video_id``; exactly one of the
     # two carries the source (GenerateRequest's validator), and each family
-    # refuses the other's.
-    source_video_id: str | None = None
+    # refuses the other's. min_length=1: the same rule as
+    # ``InpaintSpec.source_video_id``.
+    source_video_id: str | None = Field(None, min_length=1)
     # MiniMax H3's source-audio Strength (Retake's meaning: 0 = free audio,
     # 1.0 = the original waveform). ``None`` = the family's default
     # (``constraints.outpaint.audio_strength.default``), written back by the

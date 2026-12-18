@@ -194,10 +194,12 @@ export interface InpaintSpec {
  * ({@link BaseModelBlock.transformer_role}). */
 export type TransformerRole = "fl2va" | "ref2va";
 
-/** §1-286: the MiniMax H3 transformer quantisation kinds the server reports
- * ({@link BaseModelBlock.transformer_quant_class}). A file with even one w4a8
- * layer is `"w4a8"`, else one with an fp8 layer is `"fp8"`, else `"int8"`. */
-export type TransformerQuantClass = "int8" | "fp8" | "w4a8";
+/** §1-286 / §1-292: the MiniMax H3 transformer quantisation kinds the server
+ * reports ({@link BaseModelBlock.transformer_quant_class}), judged in this order
+ * by the backend's `h3_format.quant_class`: a file whose body blocks have even
+ * one unquantised layer is `"bf16_blocks"`, else one with a w4a8 layer is
+ * `"w4a8"`, else one with an fp8 layer is `"fp8"`, else `"int8"`. */
+export type TransformerQuantClass = "int8" | "fp8" | "w4a8" | "bf16_blocks";
 
 /** §1-107: one Reference card in {@link GenerateRequest.references}. */
 export interface ReferenceInputBody {
@@ -1289,12 +1291,11 @@ export interface EngineComfortProfile {
    * `Docs/COMFORT_LIMIT_TABLE.md` §17・§18。 */
   single_rows_budget?: number | null;
   /** 台帳 §1-286: 重みの形式の種類ごとの行数の線（鍵は
-   * {@link TransformerQuantClass} の部分集合。MiniMax H3 は `{ w4a8: … }`、
-   * LTX は `{}`）。鍵に無い種類・種類が `null` のときは
-   * {@link single_rows_budget} が既定値として効く。
+   * {@link TransformerQuantClass} の部分集合。LTX は `{}`）。鍵に無い種類・
+   * 種類が `null` のときは {@link single_rows_budget} が既定値として効く。
    *
    * 読む側は必ず `shell/comfortTable.ts` の `resolveSequenceRowsBudget` を
-   * 通すこと。数値の正本はバックエンドの `Docs/COMFORT_LIMIT_TABLE.md` §21。
+   * 通すこと。数値の正本はバックエンドの `Docs/COMFORT_LIMIT_TABLE.md` §21・§22。
    * 古いバックエンドは鍵を送らない。 */
   single_rows_budget_by_quant_class?: Record<string, number> | null;
 }
@@ -1463,10 +1464,10 @@ export interface BaseModelBlock {
    * Optional: a backend older than §1-107 omits the field. */
   transformer_role?: TransformerRole | null;
   /** §1-286: the quantisation kind of the MiniMax H3 transformer the ACTIVE
-   * base model has SELECTED, judged from the file's safetensors header:
-   * `"int8"`, `"fp8"`, `"w4a8"` (a file with any w4a8 layer, mixed ones
-   * included), or `null` for an LTX base model, an inactive one, or a file
-   * the server could not read. It picks the per-kind line in
+   * base model has SELECTED, judged from the file's safetensors header: one
+   * of {@link TransformerQuantClass}, or `null` for an LTX base model, an
+   * inactive one, or a file the server could not read. It picks the per-kind
+   * line in
    * {@link EngineComfortProfile.single_rows_budget_by_quant_class} — read it
    * through `shell/useBaseModels.ts`'s `activeQuantClass`.
    *

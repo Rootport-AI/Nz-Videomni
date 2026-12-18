@@ -71,9 +71,9 @@ export interface BaseModelOption {
    * older than §1-107). */
   transformerRole: TransformerRole | null;
   /** §1-286: the quantisation kind of the MiniMax H3 transformer this base
-   * model has selected (`BaseModelBlock.transformer_quant_class`): `"int8"`,
-   * `"fp8"`, `"w4a8"`, or `null` when the server could not tell, this is an
-   * LTX or non-active base model, or the field was omitted (a backend older
+   * model has selected (`BaseModelBlock.transformer_quant_class`): one of
+   * `TransformerQuantClass`, or `null` when the server could not tell, this is
+   * an LTX or non-active base model, or the field was omitted (a backend older
    * than §1-286). `shell/comfortTable.ts`'s `resolveSequenceRowsBudget` reads
    * `null` as "use the default rows line". */
   quantClass: TransformerQuantClass | null;

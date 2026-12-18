@@ -186,14 +186,15 @@ export const MOCK_CONFIG_BODY = {
         ],
         outpaint_budget: 46080,
       },
-      // §1-286: the w4a8 weights take a lower rows line; int8/fp8 fall back
-      // to `single_rows_budget` (`Docs/COMFORT_LIMIT_TABLE.md` §21).
+      // §1-286 / §1-291: the w4a8 and bf16_blocks weights take lower rows
+      // lines; int8/fp8 fall back to `single_rows_budget`
+      // (`Docs/COMFORT_LIMIT_TABLE.md` §21・§22).
       h3: {
         spatial_factor: 32,
         temporal_factor: 8,
         rows: [],
         single_rows_budget: 219516,
-        single_rows_budget_by_quant_class: { w4a8: 203092 },
+        single_rows_budget_by_quant_class: { w4a8: 203092, bf16_blocks: 168234 },
       },
     },
   },

@@ -193,6 +193,39 @@ def test_load_pipeline_clamps_wait_sec():
     assert seen_read_timeouts == [5, 45]
 
 
+def test_load_pipeline_without_arguments_job_busy_raises_tool_error_with_code():
+    """No arguments and nothing loaded: the pre-check GET, then the bodyless
+    POST, which the SERVER refuses mid-job; the envelope comes back as a
+    ToolError naming the code."""
+    calls: list[tuple[str, str]] = []
+    bodies: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append((request.method, request.url.path))
+        if request.method == "GET":
+            return httpx.Response(200, json={"pipeline_loaded": False})
+        bodies.append(json.loads(request.content))
+        return httpx.Response(
+            409,
+            json={
+                "error": {
+                    "code": "JOB_BUSY",
+                    "message": "A job is already running (the server runs one job at a time)",
+                    "detail": "cannot load while a job is running",
+                }
+            },
+        )
+
+    set_client(_client_for_handler(handler))
+
+    with pytest.raises(ToolError) as exc_info:
+        anyio.run(system.load_pipeline, None, 45)
+
+    assert calls == [("GET", "/api/v1/status"), ("POST", "/api/v1/pipeline/load")]
+    assert bodies == [{}]
+    assert "JOB_BUSY" in str(exc_info.value)
+
+
 # ----- unload_pipeline error translation -----------------------------------
 
 

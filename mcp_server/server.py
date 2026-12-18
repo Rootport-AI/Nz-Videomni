@@ -194,8 +194,8 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   ジョブが進行中に新しい submit_generate / submit_chain / submit_alpha_gen を
   呼ぶと 409 JOB_BUSY
   エラーになります。先に job_status か wait_for_job で完了を確認してから次を
-  投げてください。pipeline の読み込み（load_pipeline）も、models か base_model
-  を渡すとき（ベースモデルや部品の入れ替え）は同様にジョブ実行中はできません。
+  投げてください。pipeline の読み込み（load_pipeline）も同様に、ジョブ実行中は
+  できません。
 
 ■ 基本の流れは「投げて→待つ」（submit + poll）
   生成は時間がかかるため、submit_generate / submit_chain / submit_alpha_gen は

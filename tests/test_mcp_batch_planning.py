@@ -377,6 +377,7 @@ def test_plan_a2v_batch_on_ltx_plans_submit_chain_as_before(tmp_path):
     assert result["fps"] == 30.0
     assert result["rows"] == batch_planning.plan_rows(tmp_path, 30.0)
     assert result["next_steps"] == batch._NEXT_STEPS
+    assert "frame_rate=fps" in result["next_steps"]  # the plan's fps reaches the chain's frame_rate
     assert "note" not in result
 
 

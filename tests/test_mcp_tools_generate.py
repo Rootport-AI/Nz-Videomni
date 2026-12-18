@@ -4044,3 +4044,33 @@ def test_descriptions_and_instructions_describe_the_catch_up():
     models = tools["list_models"].description
     assert "plan_a2v_batch" in models and "source_audio_strength" in models
     assert "MiniMax H3 の ``a2v`` は API の連結の" in models   # H3's a2v != submit_chain's source_audio_id
+
+
+# --------------------------------------------------------------------------- #
+# The instructions name every base model that refuses: keep_resident_embeddings
+# (both tools) and Alpha Gen are refused off LTX 2.5, PrunaVAED off LTX 2.3 (the
+# adapters' refusal tables). The text wraps mid-sentence, so the phrases are
+# looked for with every whitespace removed.
+# --------------------------------------------------------------------------- #
+
+
+def test_instructions_name_every_base_model_that_refuses():
+    from mcp_server.server import INSTRUCTIONS
+
+    flat = "".join(INSTRUCTIONS.split())
+    for needle in (
+        "LTX2.5以外（LTX2.3・MiniMaxH3）を選んでいるときにtrueを送ると422FEATURE_UNSUPPORTED",
+        "submit_chainでもLTX2.5専用で、LTX2.5以外（LTX2.3・MiniMaxH3）では422",
+        'vae_modeの"prune_vaed"（PrunaVAED）が使えるのはLTX2.3だけで、'
+        "LTX2.5とMiniMaxH3では422FEATURE_UNSUPPORTED",
+        "**LTX2.5専用**で、LTX2.5以外（LTX2.3・MiniMaxH3）を選んでいるときは422FEATURE_UNSUPPORTED",
+    ):
+        assert needle in flat, needle
+    # The two-family wording is gone.
+    for stale in (
+        "LTX2.3の側で使えない機能",
+        "LTX2.3を選んでいるときにtrue",
+        "LTX2.5専用で、LTX2.3では422",
+        "**LTX2.5専用**で、LTX2.3を選んでいるときは422",
+    ):
+        assert stale not in flat, stale

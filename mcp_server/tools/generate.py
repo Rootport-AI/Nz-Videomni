@@ -41,9 +41,10 @@ VERIFICATION_LOG §52。公開はオーナー裁定で、``Docs/PRUNAVAED_WORKOR
 （``Docs/MCP_SERVER_DESIGN.md`` §2 の D19・D20、記録は VERIFICATION_LOG §86）。
 画角拡張の送り方は系統で違い、有効なベースモデルの ``constraints.outpaint`` の
 有無で切り替える（MiniMax H3 は ``outpaint.source_video_id``・LoRA 注入なし。
-同 D35）。部分の描き直し（``inpaint_*`` 4引数 → ``inpaint`` ネスト）は MiniMax H3
-の形だけを組み、有効なベースモデルの ``constraints.inpaint`` が無ければ（LTX）
-送る前に断る。
+同 D35）。部分の描き直し（``inpaint_*`` 5引数 → ``inpaint`` ネスト）も同じく
+``constraints.inpaint`` の有無で切り替える（MiniMax H3 は ``inpaint.source_video_id``・
+LoRA 注入なし。LTX は ``reference_video_id``＋in-outpainting LoRA を ``loras`` の先頭に。
+``/models`` を読めないときは LTX の形）。
 
 ``vram16_mode``（MiniMax H3 の VRAM 16GB mode）は ``submit_generate`` と
 ``submit_chain`` の任意引数で公開する（既定 ``None`` は送らない＝ベースモデルの
@@ -149,6 +150,15 @@ from api.models import (
     KEEP_RESIDENT_DEFAULT,
     KEEP_RESIDENT_EMBEDDINGS_DEFAULT,
 )
+# LTX の Outpainting と Inpainting の固定の LoRA・なじませの既定・stage 2 の追従・
+# 素材（末尾）の錨の長さ。正本は操作パネルの値。
+from ltx_client_math import (
+    DEFAULT_BLEND_DILATION_STAGE1 as _OUTPAINT_BLEND_DILATION_STAGE1_DEFAULT,
+    END_SOURCE_CONTEXT_FRAMES,
+    OUTPAINT_LORA_NAME as _OUTPAINT_LORA_NAME,
+    OUTPAINT_LORA_STRENGTH as _OUTPAINT_LORA_STRENGTH,
+    outpaint_stage2_from_stage1 as _outpaint_stage2_from_stage1,
+)
 from mcp_server.client import get_client
 from mcp_server.params import ChainClipArg, ConditioningImageArg, LoraArg, ReferenceArg
 
@@ -158,38 +168,11 @@ _ALPHA_SUBMIT_TIMEOUT = 30.0
 
 logger = logging.getLogger(__name__)
 
-# 画角拡張（outpainting）の既定値。正本は
-# ``api/models.py`` の ``OutpaintSpec``（stage1=5 / stage2=2）と、操作パネル側の
-# ``webui/src/modes/edit/outpaintGeometry.ts``（``DEFAULT_BLEND_DILATION_STAGE1``）。
-_OUTPAINT_BLEND_DILATION_STAGE1_DEFAULT = 5
-# 画角拡張のときに自動で足す control 系アダプタの名前。サーバーは名前を固定せず、
-# preprocess の無い control 系アダプタを要求する（``api/generate.py``）。値は
-# 操作パネルの ``controlLoras.ts`` の ``OUTPAINT_LORA_NAME`` に揃える。
-_OUTPAINT_LORA_NAME = "in-outpainting"
-_OUTPAINT_LORA_STRENGTH = 1.0
-
 # 撮り直し（Retake）の補助引数の既定値。head_px / tail_px / audio_strength は
 # 既定を持たず（None＝送らない）、系統ごとの既定（LTX 25/24・H3 22）はサーバーが
 # 決める。regenerate_audio だけ ``RetakeSpec`` と同じ True を毎回送る
 # （H3 は true を断らない）。
 _RETAKE_REGENERATE_AUDIO_DEFAULT = True
-
-
-def _outpaint_stage2_from_stage1(r: int) -> int:
-    """stage 1 の膨張段数から stage 2 の段数を導く（公式ワークフローの 5:2）。
-
-    操作パネル側の正本 ``webui/src/modes/edit/outpaintGeometry.ts`` の
-    ``stage2FromStage1`` の移植: ``r <= 0`` だけ特例で 0（「膨張なし」を選んだ
-    のに stage 2 だけ膨らむのを防ぐ）、それ以外は ``max(1, round(r * 2 / 5))``。
-
-    Pythonの ``round`` は偶数丸め（banker's rounding）だがJavaScriptの
-    ``Math.round`` は 0.5 切り上げ -- ここでは差が出ない。``r`` は整数なので
-    ``r * 2 / 5`` の小数部は 0 / 0.2 / 0.4 / 0.6 / 0.8 のいずれかにしかならず、
-    ちょうど .5 になる ``r`` が存在しないためである。
-    """
-    if r <= 0:
-        return 0
-    return max(1, round(r * 2 / 5))
 
 
 async def active_base_model_constraints(client: Any) -> dict[str, Any] | None:
@@ -230,13 +213,13 @@ async def _active_base_model_constraints_has(client: Any, key: str) -> bool:
 
     ``key="outpaint"`` なら、鍵があれば MiniMax H3 の Outpainting の形
     （``outpaint.source_video_id``）、無ければ LTX の形（``reference_video_id``
-    ＋in-outpainting LoRA。D20）で送る。``key="inpaint"`` なら、鍵があれば
-    MiniMax H3 の Inpainting の形（``inpaint.source_video_id``）で送り、無ければ
-    送る前に断る（LTX の Inpainting は MCP では未対応）。
+    ＋in-outpainting LoRA。D20）で送る。``key="inpaint"`` も同じく、鍵があれば
+    MiniMax H3 の Inpainting の形（``inpaint.source_video_id``）、無ければ LTX の形
+    （``reference_video_id``＋in-outpainting LoRA）で送る。
 
     ``/models`` を読めない（:func:`active_base_model_constraints` が ``None``）ときは
-    「鍵なし」に倒す。outpaint ならそのまま LTX の形で送り、H3 ならサーバーが 422 で
-    断るので、黙って別の結果になることはない。
+    「鍵なし」に倒す。どちらも LTX の形で送り、H3 ならサーバーが ``reference_video_id``
+    を 422 で断るので、黙って別の結果になることはない。
     """
     constraints = await active_base_model_constraints(client)
     return constraints is not None and constraints.get(key) is not None
@@ -353,6 +336,7 @@ async def submit_generate(
     dynamic_prompts_enabled: bool = DYNAMIC_PROMPTS_ENABLED_DEFAULT,
     dynamic_prompts_link_seed: bool = DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
     dynamic_prompts_write_template: bool = DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT,
+    inpaint_blend_dilation_stage2: int | None = None,
 ) -> dict[str, Any]:
     """1本の動画生成ジョブを登録します（POST /generate、単発のT2V/I2V）。
 
@@ -544,31 +528,46 @@ async def submit_generate(
         です。
       * ネガティブプロンプトの引数（``nag_enabled`` ほか）と併用できます。
 
-    部分の描き直し（inpainting、マスクの白い所だけを描き直し、外は元動画に戻す。
-    **MiniMax H3 専用**）:
+    部分の描き直し（inpainting、マスクの白い所だけを描き直し、外は元動画に戻す）:
       * 元動画（``upload_video`` で取得したID）を ``reference_video_id`` に、
         白黒のマスク動画（``upload_video`` で取得したID。白＝描き直す所）を
-        ``inpaint_mask_video_id`` に渡します（**両方必須**）。このツールが
-        ``reference_video_id`` を ``inpaint.source_video_id`` へ移して送ります
-        （H3 は ``reference_video_id`` の欄を断るため）。マスクは元動画と同じ
-        縦横で、24fps 換算で ``num_frames`` 枚以上が必要です（先頭から使います）。
-      * **``width`` / ``height`` は元動画の実寸を32の倍数に切り上げた値**です
-        （例: 1280x720 → 1280x736）。サーバーは内部で32の倍数まで広げて
-        生成し、出力を元の寸法に切り戻します。切り上げた値と一致しなければ
-        422 ``INPAINT_SOURCE_MISMATCH`` です（詳細に期待値が載ります）。
-        元動画の縦横は偶数・256px以上であること。
-      * ``num_frames`` は 17n+5（22以上）、``frame_rate`` は24です。
+        ``inpaint_mask_video_id`` に渡します（**両方必須**）。マスクは元動画と
+        同じ縦横です。
       * ``inpaint_window_start_sec`` は元動画のどこから窓を切り出すか（秒。
         省略で 0.0＝先頭）。窓の長さは ``num_frames`` で決まります。
-      * ``inpaint_audio_strength`` は元動画の音声をどれだけ残すか（0〜1、
-        省略でサーバーの既定 0.5）。音声トラックの無い元動画では 0 を明示して
-        ください（省略すると 422 ``INPAINT_VIDEO_NO_AUDIO`` になります）。
-      * ``inpaint_blend_dilation_stage1`` はマスクの縁から外へ元の画素に
+      * **系統によって送り方が違い、このツールが選択中のベースモデルに合わせて
+        自動で切り替えます**（``list_models`` の有効なベースモデルの
+        ``constraints.inpaint`` があれば MiniMax H3 の形、無ければ LTX の形）。
+      * **LTX 2.3 / LTX 2.5**: **``width`` / ``height`` は元動画の実寸を128の
+        倍数に切り上げた値**です（例: 1280x720 → 1280x768）。元動画の縦横は
+        256px以上、``num_frames`` は 8n+1 です。**マスクはちょうど ``num_frames``
+        枚**が要り、1 枚目が窓の 1 枚目に当たります（``upload_video`` に
+        ``max_frames=num_frames`` を渡すと、先頭 ``num_frames`` 枚に切り詰めて
+        保存できます）。**このツールが ``in-outpainting`` を ``loras`` の先頭へ
+        自動で追加します**（同名のものが既にあれば何もしません。この 2 点は
+        画角拡張と同じです。導入されていない環境では404です）。制御系の
+        アダプタはこの1本だけにしてください。
+        ``inpaint_blend_dilation_stage1`` / ``_stage2`` は2つの段の
+        なじませ段数で、指定したものだけ送ります（省略はサーバーの既定 5 / 2）。
+        ``inpaint_audio_strength`` は指定すると送られ、422 になります。
+      * **MiniMax H3**: このツールが ``reference_video_id`` を
+        ``inpaint.source_video_id`` へ移して送ります（H3 は
+        ``reference_video_id`` の欄を断るため）。**``width`` / ``height`` は
+        元動画の実寸を32の倍数に切り上げた値**です（例: 1280x720 → 1280x736）。
+        サーバーは内部で32の倍数まで広げて生成し、出力を元の寸法に切り戻します。
+        元動画の縦横は偶数・256px以上、``num_frames`` は 17n+5（22以上）、
+        ``frame_rate`` は24です。マスクは24fps 換算で ``num_frames`` 枚以上が
+        必要です（先頭から使います）。``inpaint_audio_strength`` は元動画の音声を
+        どれだけ残すか（0〜1、省略でサーバーの既定 0.5）。音声トラックの無い
+        元動画では 0 を明示してください（省略すると 422
+        ``INPAINT_VIDEO_NO_AUDIO`` になります）。
+        ``inpaint_blend_dilation_stage1`` はマスクの縁から外へ元の画素に
         なじませる段数（省略でサーバーの既定。既定と範囲の正本は
         ``list_models`` の ``constraints.inpaint.blend_dilation_stage1``）。
-      * **LTX 2.3 / LTX 2.5 の Inpainting は MCP では未対応**です。有効な
-        ベースモデルが ``constraints.inpaint`` を配信していない（LTX）と、
-        POST せずにエラーにします。
+        ``inpaint_blend_dilation_stage2`` は使われません（H3 には段が1つしか
+        ないため）。
+      * どちらの系統でも、キャンバスが切り上げた値と一致しなければ 422
+        ``INPAINT_SOURCE_MISMATCH`` です（詳細に期待値が載ります）。
       * 画角拡張（``outpaint_pad_*``）と同時には使えません（送る前にエラー）。
       * ネガティブプロンプトの引数（``nag_enabled`` ほか）と併用できます。
 
@@ -729,18 +728,20 @@ async def submit_generate(
             使う）。画角拡張をしない（4辺すべて0）のに指定すると、黙って無視
             される代わりにエラーになります。
         inpaint_mask_video_id: 部分の描き直しのマスク動画のID（``upload_video``
-            で取得。白＝描き直す所）。**MiniMax H3 専用。** 指定すると
+            で取得。白＝描き直す所）。指定すると
             ``reference_video_id``（元動画）が必須になります。上の「部分の
             描き直し」の節の条件を満たしてください。省略で描き直しをしません。
-        inpaint_audio_strength: 元動画の音声をどれだけ残すか（0〜1）。省略
-            （``None``）すると送らず、サーバーの既定（0.5）になります。
-        inpaint_blend_dilation_stage1: マスクの縁のなじませ段数。省略
-            （``None``）すると送らず、サーバーの既定になります。
+        inpaint_audio_strength: **MiniMax H3 専用。** 元動画の音声をどれだけ
+            残すか（0〜1）。省略（``None``）すると送らず、サーバーの既定（0.5）に
+            なります。LTX では指定すると送られ、422 になります。
+        inpaint_blend_dilation_stage1: マスクの縁のなじませ段数（LTX は stage 1）。
+            省略（``None``）すると送らず、サーバーの既定になります。
         inpaint_window_start_sec: 元動画から窓を切り出す開始位置（秒）。省略
             （``None``）すると 0.0（先頭）を送ります。
             ``inpaint_audio_strength`` / ``inpaint_blend_dilation_stage1`` /
-            ``inpaint_window_start_sec`` を ``inpaint_mask_video_id`` なしで
-            指定すると、黙って無視される代わりにエラーになります。
+            ``inpaint_window_start_sec`` / ``inpaint_blend_dilation_stage2`` を
+            ``inpaint_mask_video_id`` なしで指定すると、黙って無視される代わりに
+            エラーになります。
         embed_mp4_metadata: 完成した ``output.mp4``（と、結合した
             ``joined.mp4``）に、``metadata.json`` と同じ JSON をコンテナの
             ``comment`` タグとして書き込むか（**既定True**＝
@@ -873,6 +874,10 @@ async def submit_generate(
         dynamic_prompts_write_template: 展開前のプロンプトをメタデータの
             ``dynamic_prompts`` に残すか（既定 ``True``）。``dynamic_prompts_enabled``
             が ``True`` で、この値が ``False`` のときだけ送ります。
+        inpaint_blend_dilation_stage2: 部分の描き直しの仕上げの段（stage 2）の
+            なじませ段数（LTX）。省略（``None``）すると送らず、サーバーの既定
+            （2）になります。stage 1 とは独立で、追従しません。MiniMax H3 では
+            使われません。
 
     Returns:
         job_id, status, created_at, next（次に呼ぶべきツールの案内文）。
@@ -899,10 +904,12 @@ async def submit_generate(
         inpaint_audio_strength is not None
         or inpaint_blend_dilation_stage1 is not None
         or inpaint_window_start_sec is not None
+        or inpaint_blend_dilation_stage2 is not None
     ):
         raise ToolError(
             "INPAINT_MASK_REQUIRED: inpaint_audio_strength / "
-            "inpaint_blend_dilation_stage1 / inpaint_window_start_sec を指定するには "
+            "inpaint_blend_dilation_stage1 / inpaint_window_start_sec / "
+            "inpaint_blend_dilation_stage2 を指定するには "
             "inpaint_mask_video_id も指定してください（マスクが無いと部分の描き直し"
             "そのものが行われず、指定が無視されます）"
         )
@@ -1120,35 +1127,55 @@ async def submit_generate(
                     {"name": _OUTPAINT_LORA_NAME, "strength": _OUTPAINT_LORA_STRENGTH},
                 ]
 
-    # 部分の描き直し（inpainting）。MiniMax H3 の形だけを組む。系統は outpaint と
-    # 同じく有効なベースモデルの ``constraints.inpaint`` の有無で見分ける。
-    # 画角拡張との同時指定は上で断っている（outpaint の枝が先に
-    # ``reference_video_id`` を取り出してしまうため）。
+    # 部分の描き直し（inpainting）。系統は outpaint と同じく有効なベースモデルの
+    # ``constraints.inpaint`` の有無で見分ける（``/models`` を読めないときは LTX の形。
+    # H3 ならサーバーが ``reference_video_id`` を 422 で断る）。画角拡張との同時指定は
+    # 上で断っている（outpaint の枝が先に ``reference_video_id`` を取り出してしまうため）。
+    # 窓の開始は省略なら 0.0（先頭）。
     if inpaint_mask_video_id is not None:
-        if not await _active_base_model_constraints_has(client, "inpaint"):
-            raise ToolError(
-                "INPAINT_UNSUPPORTED: LTX の Inpainting は MCP では未対応です"
-                "（MCP の部分の描き直しは MiniMax H3 のみ対応。有効なベースモデルが "
-                "constraints.inpaint を配信していないか、GET /models を読めませんでした。"
-                "list_models で確かめ、H3 なら load_pipeline(base_model=\"MiniMaxH3\") で"
-                "切り替えてください）"
-            )
-        # 元動画は ``inpaint.source_video_id`` で渡し、``reference_video_id`` は
-        # 送らない（H3 は参照動画の欄を断る）。窓の開始は省略なら 0.0（先頭）。
-        # 音声の Strength・なじませ段数は指定されたときだけ送る（省略はサーバーが
-        # 系統の既定を書き戻す）。
-        inpaint: dict[str, Any] = {
-            "mask_video_id": inpaint_mask_video_id,
-            "source_video_id": payload.pop("reference_video_id"),
-            "window_start_sec": (
-                inpaint_window_start_sec if inpaint_window_start_sec is not None else 0.0
-            ),
-        }
-        if inpaint_audio_strength is not None:
-            inpaint["audio_strength"] = inpaint_audio_strength
-        if inpaint_blend_dilation_stage1 is not None:
-            inpaint["blend_dilation_stage1"] = inpaint_blend_dilation_stage1
-        payload["inpaint"] = inpaint
+        window_start_sec = (
+            inpaint_window_start_sec if inpaint_window_start_sec is not None else 0.0
+        )
+        if await _active_base_model_constraints_has(client, "inpaint"):
+            # MiniMax H3: 元動画は ``inpaint.source_video_id`` で渡し、
+            # ``reference_video_id`` は送らない（H3 は参照動画の欄を断る）。
+            # 音声の Strength・なじませ段数は指定されたときだけ送る（省略はサーバーが
+            # 系統の既定を書き戻す。stage 2 は H3 では使われないが、黙って落とさない）。
+            inpaint: dict[str, Any] = {
+                "mask_video_id": inpaint_mask_video_id,
+                "source_video_id": payload.pop("reference_video_id"),
+                "window_start_sec": window_start_sec,
+            }
+            if inpaint_audio_strength is not None:
+                inpaint["audio_strength"] = inpaint_audio_strength
+            if inpaint_blend_dilation_stage1 is not None:
+                inpaint["blend_dilation_stage1"] = inpaint_blend_dilation_stage1
+            if inpaint_blend_dilation_stage2 is not None:
+                inpaint["blend_dilation_stage2"] = inpaint_blend_dilation_stage2
+            payload["inpaint"] = inpaint
+        else:
+            # LTX: 元動画は ``reference_video_id`` のまま。なじませ段数は指定された
+            # ものだけ送る（サーバーの既定 5 / 2 は操作パネルの既定と同じ）。音声の
+            # Strength は H3 の欄で LTX のサーバーは 422 で断るが、黙って落とさず送る。
+            inpaint = {
+                "mask_video_id": inpaint_mask_video_id,
+                "window_start_sec": window_start_sec,
+            }
+            if inpaint_blend_dilation_stage1 is not None:
+                inpaint["blend_dilation_stage1"] = inpaint_blend_dilation_stage1
+            if inpaint_blend_dilation_stage2 is not None:
+                inpaint["blend_dilation_stage2"] = inpaint_blend_dilation_stage2
+            if inpaint_audio_strength is not None:
+                inpaint["audio_strength"] = inpaint_audio_strength
+            payload["inpaint"] = inpaint
+            # `in-outpainting` の自動注入（画角拡張と同じ規則。重複の判定は name の
+            # 一致だけ）。並びは操作パネル（useInpaintForm.ts）と同じく一覧の先頭。
+            existing_loras = payload.get("loras", [])
+            if not any(lora.get("name") == _OUTPAINT_LORA_NAME for lora in existing_loras):
+                payload["loras"] = [
+                    {"name": _OUTPAINT_LORA_NAME, "strength": _OUTPAINT_LORA_STRENGTH},
+                    *existing_loras,
+                ]
 
     result = await client.post_json("/generate", json=payload, timeout=_SUBMIT_TIMEOUT)
     return {
@@ -1232,7 +1259,7 @@ async def submit_chain(
     vae_mode: Literal["default", "prune_vaed"] = "default",
     end_source_video_id: str | None = None,
     end_source_image_id: str | None = None,
-    end_source_context_frames: int = 72,
+    end_source_context_frames: int = END_SOURCE_CONTEXT_FRAMES,
     end_source_strength: float = 1.0,
     retake_video_id: str | None = None,
     retake_window_start_sec: float | None = None,
@@ -1392,10 +1419,9 @@ async def submit_chain(
         （クリップ1以降は前クリップの潜在表現を引き継ぐ後続セグメントのため）。
       * ``end_source_video_id`` / ``end_source_image_id``（素材（末尾））は
         **クリップが何件でも使えます**。指定した素材の
-        先頭 ``end_source_context_frames`` フレーム（8の倍数。**8を推奨**
-        します——実機比較で最良で、錨が長いほど窓を素材の再現に費やし
-        生成の創造性が下がります。**既定の72は契約上の既定値であって
-        推奨値ではありません**）が最後のクリップの末尾フレームとして
+        先頭 ``end_source_context_frames`` フレーム（8の倍数。既定の8は
+        操作パネルが送る値で、実機比較で最良でした——錨が長いほど窓を素材の
+        再現に費やし、生成の創造性が下がります）が最後のクリップの末尾フレームとして
         凍結されます。素材は ``end_source_context_frames + 1`` フレーム以上
         必要です（因果VAEのプライマ1枚分）。
         **クリップが1件のときは窓内モードで、生成は1つのデノイズ窓の中で
@@ -1618,9 +1644,8 @@ async def submit_chain(
         end_source_image_id: 末尾を凍結する素材の画像ID（``upload_image`` で
             取得）。``end_source_video_id`` とは同時に指定できません。
         end_source_context_frames: 素材の先頭から凍結するフレーム数（8の
-            倍数）。**8を推奨**（実機比較で最良。錨が長いほど素材の再現に
-            窓を費やし、創造性が下がる）。**既定の72は契約上の既定値で
-            あって推奨値ではない**。
+            倍数。既定8＝操作パネルが送る値。実機比較で最良で、錨が長いほど
+            素材の再現に窓を費やし、創造性が下がる）。
         end_source_strength: 素材（末尾）の固定強度（0〜1、既定1.0）。
             1.0＝素材どおりに終わる（既定）。下げるとStage-1での素材への
             なじみ方が緩くなりますが、Stage-2で改めて固定されるため最終

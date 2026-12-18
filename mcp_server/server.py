@@ -186,11 +186,12 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   読み、MiniMax H3 なら submit_generate（17n+5）、それ以外は submit_chain
   （8n+1）の計画を返します（確かめられないときは LTX の形と note）。返ってきた
   next_steps に沿って upload_audio と送り先のツールを呼んでください。
-  Inpainting（部分の描き直し）は MCP では MiniMax H3 のみ対応です
-  （submit_generate の inpaint_* の 4 引数。元動画の ID は reference_video_id、
-  マスクの ID は inpaint_mask_video_id。width/height は元動画の実寸を 32 の
-  倍数に切り上げた値、num_frames は 17n+5）。LTX の Inpainting は API
-  （GenerateRequest.inpaint）と操作パネルにはありますが、MCP では未対応です。
+  Inpainting（部分の描き直し）は submit_generate の inpaint_* の 5 引数で、
+  LTX 2.3 / LTX 2.5 / MiniMax H3 で使えます（元動画の ID は reference_video_id、
+  マスクの ID は inpaint_mask_video_id）。width/height は元動画の実寸を、LTX は
+  128 の倍数、H3 は 32 の倍数に切り上げた値です。LTX のマスクはちょうど
+  num_frames 枚が要ります（upload_video の max_frames で先頭を切り詰められます）。
+  詳細は submit_generate の説明の「部分の描き直し」の節を読んでください。
   Alpha Gen（動画から白黒のマット動画を作る）は submit_alpha_gen です
   （LTX 2.5 専用。下の専用の節を読んでください）。
 
@@ -227,9 +228,8 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   終端付きで繋ぎたい場合は、end_source をクリップ1件ずつ使い、生成物を次の
   素材にして過去へ遡って生成する手動リレー（AviUtl2タイムライン側で組み合わせる）
   が実用的な回避策です。
-  end_source_context_frames は 8 を推奨します——実機比較で最良で、錨が長い
-  ほど窓を素材の再現に費やし、生成の創造性が下がります。既定の 72 は契約上の
-  既定値であって推奨値ではありません。
+  end_source_context_frames の既定は 8 です（操作パネルが送る値）。実機比較で
+  最良で、錨が長いほど窓を素材の再現に費やし、生成の創造性が下がります。
   2件以上で source_video（素材（冒頭））を併用すると**ブリッジモード**になります。
   クリップは通常どおり正順（先頭から順）に生成され、最後のクリップだけが両側で
   条件付けされます——冒頭は1つ前のクリップからののりしろ、末尾は素材（末尾）の

@@ -105,7 +105,12 @@ async def upload_image(file_path: str) -> dict[str, Any]:
     )
 
 
-async def upload_video(file_path: str, max_frames: int | None = None) -> dict[str, Any]:
+async def upload_video(
+    file_path: str,
+    max_frames: int | None = None,
+    trim_start_sec: float | None = None,
+    trim_duration_sec: float | None = None,
+) -> dict[str, Any]:
     """ローカルの動画ファイルをアップロードします（POST /upload/video）。
 
     次のような用途で使う参照/継続動画のアップロードです:
@@ -134,11 +139,23 @@ async def upload_video(file_path: str, max_frames: int | None = None) -> dict[st
     キャンバス（LTX は128の倍数、H3 は32の倍数）を逆算するには、アップロード前にローカルで
     ffprobe 等により解像度を確認してください。
 
+    **``trim_start_sec`` と ``trim_duration_sec``（秒）を両方渡すと、
+    ``[開始, 開始＋長さ)`` の区間だけを切り出して保存します**（``trimmed`` が
+    ``true`` で返ります）。画角拡張は元動画の先頭から使うので、途中の区間を
+    広げたいときはここで切り出してください。片方だけ・開始が負・長さが0以下
+    などの使えない値や、切り出しに失敗したときは、そのまま保存して
+    ``trimmed`` が ``false`` で返ります（エラーにはなりません。``max_frames``
+    も渡していれば、そちらの切り詰めは働きます）。
+    ``max_frames`` と同時に渡すと区間の切り出しが優先され、``max_frames`` での
+    切り詰めはしません（``frame_count`` / ``fps`` は切り出した後の実測値です）。
+
     Args:
         file_path: MCPサーバーを動かしているマシン上のローカルファイルパス。
         max_frames: 先頭から残すフレーム数の上限（省略時は切り詰めなし）。
             1以上を指定すると保存後のファイルの ``frame_count`` / ``fps`` が
             実測されて返ります。
+        trim_start_sec: 切り出す区間の開始（秒）。省略時は送りません。
+        trim_duration_sec: 切り出す区間の長さ（秒）。省略時は送りません。
 
     Returns:
         video_id / original_filename / stored_path / content_type / size_bytes /
@@ -147,6 +164,19 @@ async def upload_video(file_path: str, max_frames: int | None = None) -> dict[st
     """
     client = get_client()
     upload_cfg = client.upload
+    # クエリ引数（api/uploads.py の upload_video が受ける ``trim_start_sec`` /
+    # ``trim_duration_sec`` / ``max_frames``。どれも ``Query(None)``）。指定した
+    # ものだけを送り、どれも無ければクエリごと送らない -- 何も無いリクエストでは
+    # サーバーは切り出しも実測もしない（「Noneまたは空は送らない」のペイロード契約）。
+    query = {
+        name: value
+        for name, value in (
+            ("max_frames", max_frames),
+            ("trim_start_sec", trim_start_sec),
+            ("trim_duration_sec", trim_duration_sec),
+        )
+        if value is not None
+    }
     return await _upload(
         file_path,
         allowed_ext={e.lower() for e in upload_cfg.allowed_video_extensions},
@@ -154,11 +184,7 @@ async def upload_video(file_path: str, max_frames: int | None = None) -> dict[st
         kind="動画",
         endpoint="/upload/video",
         timeout=_VIDEO_TIMEOUT,
-        # クエリ引数（api/uploads.py の upload_video が受ける
-        # ``max_frames: int | None = Query(None)``）。未指定のときはキーごと
-        # 送らない -- max_frames の無いリクエストではサーバーは切り詰めも実測も
-        # しない（「Noneまたは空は送らない」のペイロード契約）。
-        params=None if max_frames is None else {"max_frames": max_frames},
+        params=query or None,
     )
 
 

@@ -2,10 +2,12 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { NativeBridge } from "../../bridge";
+import { en } from "../../i18n/strings";
 import { LanguageProvider } from "../../i18n/LanguageContext";
 import { ToastProvider } from "../../shell/ToastContext";
 import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import type { NagSettings } from "../../shell/nagSettings";
 import type { GenerationPrefill } from "../../timeline/generationPrefill";
 import { EditScreen } from "./EditScreen";
 
@@ -96,6 +98,9 @@ interface RenderOptions {
    * straight through to `EditScreen` — production wiring for the ledger item
    * this file's acceleration tests cover. */
   acceleration?: AccelerationSettings;
+  /** 台帳 §3-317: the shared Negative Prompt accordion's settings, threaded
+   * straight through to `EditScreen`. */
+  nag?: NagSettings;
 }
 
 /** A routed payload that carries NO material — just enough to put `EditScreen`
@@ -144,6 +149,7 @@ function renderPanel(bridge: NativeBridge, options: RenderOptions = {}) {
             prompt={options.prompt}
             onJobSubmitted={options.onJobSubmitted}
             {...(options.acceleration ? { acceleration: options.acceleration } : {})}
+            {...(options.nag ? { nag: options.nag } : {})}
           />
         </div>
       </ToastProvider>
@@ -925,6 +931,90 @@ describe("OutpaintingPanel prompt", () => {
     const { bridge } = createPanelBridge();
     const panel = renderPanel(bridge, { prompt: "   " });
     expect(within(panel.getByRole("note")).getByText(/fill the main prompt/i)).toBeInTheDocument();
+  });
+});
+
+// --- 共有のネガティブプロンプト（台帳 §3-317） ---------------------------------
+// `RenderOptions.nag` threads straight through `EditScreen` into
+// `useOutpaintForm`, which sends it through the same `nagRequestFields` /
+// `isNagNegativeEmpty` contract Create/Chain use.
+describe("OutpaintingPanel negative prompt", () => {
+  const NAG_KEYS = [
+    "negative_prompt",
+    "nag_enabled",
+    "nag_scale",
+    "nag_tau",
+    "nag_alpha",
+    "neg_method",
+    "vsf_scale",
+  ] as const;
+  /** Off the defaults on purpose, so a value that rides along provably came
+   * from `nag`. */
+  const ENABLED_NAG: NagSettings = {
+    text: "blurry, watermark",
+    enabled: true,
+    scale: 9,
+    tau: 3,
+    alpha: 0.5,
+    method: "vsf",
+    vsfScale: 2.5,
+  };
+
+  async function submittedBody(options: RenderOptions): Promise<Record<string, unknown>> {
+    const user = userEvent.setup();
+    const { bridge, request } = createPanelBridge();
+    const panel = renderPanel(bridge, { prompt: PROMPT, ...options });
+    await attachSource(panel, user);
+
+    const generate = panel.getByRole("button", { name: /^generate$/i });
+    await waitFor(() => expect(generate).toBeEnabled());
+    await user.click(generate);
+
+    const isGenerate = ([method, params]: [string, unknown]) =>
+      method === "backend.request" && (params as { path: string }).path.endsWith("/generate");
+    await waitFor(() => expect(request.mock.calls.some((c) => isGenerate(c as [string, unknown]))).toBe(true));
+    const call = request.mock.calls.find((c) => isGenerate(c as [string, unknown])) as
+      | [string, { body: Record<string, unknown> }]
+      | undefined;
+    if (!call) throw new Error("no POST /generate call was made");
+    return call[1].body;
+  }
+
+  it("enabled with a body: the 7 keys ride at the top level with their values, not inside `outpaint`", async () => {
+    const body = await submittedBody({ nag: ENABLED_NAG });
+    expect(body).toMatchObject({
+      negative_prompt: "blurry, watermark",
+      nag_enabled: true,
+      nag_scale: 9,
+      nag_tau: 3,
+      nag_alpha: 0.5,
+      neg_method: "vsf",
+      vsf_scale: 2.5,
+    });
+    for (const key of NAG_KEYS) expect(body.outpaint).not.toHaveProperty(key);
+  });
+
+  it.each([
+    ["omitted", {}],
+    ["disabled", { nag: { ...ENABLED_NAG, enabled: false } }],
+  ] as const)("%s: none of the 7 keys ride along", async (_label, options) => {
+    const body = await submittedBody(options);
+    for (const key of NAG_KEYS) expect(body).not.toHaveProperty(key);
+  });
+
+  it("enabled with a whitespace-only body: Generate stays disabled and the note says why (Create's line)", async () => {
+    const user = userEvent.setup();
+    const { bridge } = createPanelBridge();
+    const panel = renderPanel(bridge, { prompt: PROMPT, nag: { ...ENABLED_NAG, text: "   " } });
+    await attachSource(panel, user);
+
+    // Everything else is in order, so the negative-prompt line is the only one.
+    await waitFor(() =>
+      expect(within(panel.getByRole("note")).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+        en.single.generateReasons.nagNegativeEmpty,
+      ]),
+    );
+    expect(panel.getByRole("button", { name: /^generate$/i })).toBeDisabled();
   });
 });
 

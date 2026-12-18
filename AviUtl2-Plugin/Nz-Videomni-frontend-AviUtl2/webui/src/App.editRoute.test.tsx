@@ -10,6 +10,14 @@ import type { ApiClient } from "./api/client";
 import type { JobResponse } from "./api/types";
 import { AppShell } from "./shell/AppShell";
 import { ACCELERATION_STORAGE_KEY } from "./shell/accelerationSettings";
+import {
+  DEFAULT_NEGATIVE_PROMPT,
+  NAG_ALPHA_DEFAULT,
+  NAG_SCALE_DEFAULT,
+  NAG_TAU_DEFAULT,
+  NEG_METHOD_DEFAULT,
+  VSF_SCALE_DEFAULT,
+} from "./shell/nagSettings";
 import { getReservationState, resetProvisionalReservation } from "./timeline/provisionalReservation";
 import { withExtraUnsupportedFeatures } from "./test/unsupportedFeatures";
 
@@ -289,6 +297,61 @@ describe("App / W0 Edit-系 right-click routing", () => {
   );
 });
 
+/** `videoSelection()` above (span 4.03s inside a 5s file, no playback range
+ * reported) is exactly what the routing tests above want — it never
+ * clears `decideSourceTrim`'s `unknownPlaybackPosition` gate, so
+ * `useRetakeForm`'s `mapping` never resolves and Generate stays disabled
+ * forever. Those tests only assert on the ROUTE (tab switch / reservation),
+ * so that never mattered before. The two wiring tests below click Generate, so
+ * they need a selection the form can actually turn into a window — same numbers
+ * `useRetakeForm.test.tsx`'s own `makeSelection()` uses (a reported playback
+ * range 2.0-12.0s inside a 20s file), proven there to resolve to a valid
+ * 113-frame window. */
+function retakeReadySelection(): ResultOf<"timeline.getSelection"> {
+  return {
+    hasRange: true,
+    rangeStart: 60,
+    rangeEnd: 209, // 150 frames = 5.0s @30fps
+    selected: [
+      {
+        layer: 3,
+        frameStart: 0,
+        frameEnd: 299,
+        effectName: "動画ファイル",
+        filePath: "C:\\v\\retake-take1.mp4",
+        objectName: "take1",
+        textContent: null,
+        mediaWidth: 1280,
+        mediaHeight: 768,
+        mediaDurationSec: 20,
+        hasPlaybackRange: true,
+        playbackStartSec: 2,
+        playbackEndSec: 12,
+      },
+    ],
+    cursorFrame: 60,
+    cursorLayer: 3,
+    rate: 30,
+    scale: 1,
+    sampleRate: 44100,
+  };
+}
+
+/** Clicks Retake's Generate (the route must already have opened Edit) and
+ * returns the `POST /generate/chain` body the spied bridge saw. */
+async function submitRetakeChainBody(spy: { mock: { calls: unknown[][] } }): Promise<Record<string, unknown>> {
+  const generate = await screen.findByRole("button", { name: /redo the selected range/i }, { timeout: 5_000 });
+  await waitFor(() => expect(generate).toBeEnabled(), { timeout: 5_000 });
+  await userEvent.setup().click(generate);
+
+  const isChain = ([method, params]: unknown[]) =>
+    method === "backend.request" && (params as { path?: string }).path?.endsWith("/generate/chain") === true;
+  await waitFor(() => expect(spy.mock.calls.some(isChain)).toBe(true), { timeout: 5_000 });
+  const call = spy.mock.calls.find(isChain) as [string, { body: Record<string, unknown> }] | undefined;
+  if (!call) throw new Error("no POST /generate/chain call was made");
+  return call[1].body;
+}
+
 // §1-27 (2026-09-05): the SPINE gap this ledger item exists to close —
 // `AppShell` never threaded its shared `acceleration` prop down into
 // `EditScreen`, so every job Edit submitted ran the server-default config no
@@ -306,46 +369,6 @@ describe("App / Edit screens receive Settings' acceleration (§1-27)", () => {
   afterEach(() => {
     window.localStorage.clear();
   });
-
-  /** `videoSelection()` above (span 4.03s inside a 5s file, no playback range
-   * reported) is exactly what the OTHER tests in this file want — it never
-   * clears `decideSourceTrim`'s `unknownPlaybackPosition` gate, so
-   * `useRetakeForm`'s `mapping` never resolves and Generate stays disabled
-   * forever. Those tests only assert on the ROUTE (tab switch / reservation),
-   * so that never mattered before. This test clicks Generate, so it needs a
-   * selection the form can actually turn into a window — same numbers
-   * `useRetakeForm.test.tsx`'s own `makeSelection()` uses (a reported playback
-   * range 2.0-12.0s inside a 20s file), proven there to resolve to a valid
-   * 113-frame window. */
-  function retakeReadySelection(): ResultOf<"timeline.getSelection"> {
-    return {
-      hasRange: true,
-      rangeStart: 60,
-      rangeEnd: 209, // 150 frames = 5.0s @30fps
-      selected: [
-        {
-          layer: 3,
-          frameStart: 0,
-          frameEnd: 299,
-          effectName: "動画ファイル",
-          filePath: "C:\\v\\retake-take1.mp4",
-          objectName: "take1",
-          textContent: null,
-          mediaWidth: 1280,
-          mediaHeight: 768,
-          mediaDurationSec: 20,
-          hasPlaybackRange: true,
-          playbackStartSec: 2,
-          playbackEndSec: 12,
-        },
-      ],
-      cursorFrame: 60,
-      cursorLayer: 3,
-      rate: 30,
-      scale: 1,
-      sampleRate: 44100,
-    };
-  }
 
   /** Pins ONLY `attentionBackend` off its server default. `readStoredAcceleration`
    * falls back per-field to `STORED_DEFAULTS` for whatever is absent from the
@@ -368,24 +391,52 @@ describe("App / Edit screens receive Settings' acceleration (§1-27)", () => {
       emit(bridge, "retakeRange", retakeReadySelection());
       await waitForEditPanel();
 
-      const generate = await screen.findByRole(
-        "button",
-        { name: /redo the selected range/i },
-        { timeout: 5_000 },
-      );
-      await waitFor(() => expect(generate).toBeEnabled(), { timeout: 5_000 });
-      await userEvent.setup().click(generate);
+      const body = await submitRetakeChainBody(spy);
+      expect(body.attention_backend).toBe("sage");
+    },
+    20_000,
+  );
+});
 
-      const isChain = ([method, params]: [string, unknown]) =>
-        method === "backend.request" && (params as { path?: string }).path?.endsWith("/generate/chain") === true;
-      await waitFor(() => expect(spy.mock.calls.some((c) => isChain(c as [string, unknown]))).toBe(true), {
-        timeout: 5_000,
+// 台帳 §3-317: the same SPINE check for the shared Negative Prompt accordion.
+// `EditScreen`'s `nag` prop is optional, so a missing `nag={nagControls.nag}`
+// in `AppShell` would type-check and leave every Edit job without its negative
+// prompt — exactly the §1-27 gap above, for a different prop.
+describe("App / Edit screens receive the shared negative prompt (台帳 §3-317)", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    resetProvisionalReservation();
+  });
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it(
+    "with the accordion ON, retakeRange's POST /generate/chain carries the 7 negative-prompt keys at the top level",
+    async () => {
+      const bridge = await renderShell();
+      const user = userEvent.setup();
+      // The accordion lives in `AppShell` outside every tabpanel; its ON state
+      // is session-local, so it is switched on by hand (as `App.nag.test.tsx`).
+      await user.click(screen.getByText(/^negative prompt$/i, { selector: "summary" }));
+      await user.click(screen.getByRole("checkbox", { name: /non-cfg negative/i }));
+
+      const spy = vi.spyOn(bridge, "request");
+      emit(bridge, "retakeRange", retakeReadySelection());
+      await waitForEditPanel();
+
+      const body = await submitRetakeChainBody(spy);
+      // The mock's default base model is LTX 2.3, which keeps the NAG method.
+      expect(body).toMatchObject({
+        negative_prompt: DEFAULT_NEGATIVE_PROMPT,
+        nag_enabled: true,
+        nag_scale: NAG_SCALE_DEFAULT,
+        nag_tau: NAG_TAU_DEFAULT,
+        nag_alpha: NAG_ALPHA_DEFAULT,
+        neg_method: NEG_METHOD_DEFAULT,
+        vsf_scale: VSF_SCALE_DEFAULT,
       });
-      const call = spy.mock.calls.find((c) => isChain(c as [string, unknown])) as
-        | [string, { body: Record<string, unknown> }]
-        | undefined;
-      if (!call) throw new Error("no POST /generate/chain call was made");
-      expect(call[1].body.attention_backend).toBe("sage");
+      expect(body.retake).not.toHaveProperty("negative_prompt");
     },
     20_000,
   );

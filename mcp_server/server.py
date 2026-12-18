@@ -26,7 +26,10 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   一度に1つだけが選択されています。list_models の base_models[] で、導入済みか
   （installed）・現在選択中か（active）・そのベースモデルで使えない機能
   （unsupported_features）を確認してください。切り替えは
-  load_pipeline(base_model="LTX25") のように id を渡します。切り替えは
+  load_pipeline(base_model="LTX25") のように id を渡します。base_model だけを
+  渡すと、切り替え先のベースモデルで最後に読み込んだ重みの選択で読み込みます
+  （使えなくなった重みのカテゴリは default）。重みを固定したいときは models も
+  明示してください（既定に戻したいカテゴリは "default"）。切り替えは
   ワーカーの載せ替えを伴い数秒〜十数秒かかるので、backend_status の
   status.state が ready になったことを確認してから生成を投げてください。
   切り替え直後の1本目の生成はキャッシュが冷えていて遅くなります
@@ -135,6 +138,8 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   neg_method / vsf_scale も効きます）。
   ただし nag_alpha=0 にしても「NAG なし」とビット単位で同じ絵にはならないので、
   無効化したいときは nag_enabled を false にしてください。
+  撮り直し（retake_*）・画角拡張（outpaint_*）・部分の描き直し（inpaint_*）の
+  引数は、ネガティブプロンプトの引数（nag_enabled ほか）と併用できます。
   vae_mode の "prune_vaed"（PrunaVAED）が使えるのは LTX 2.3 だけで、LTX 2.5 と
   MiniMax H3 では 422 FEATURE_UNSUPPORTED です。
   keep_resident（モデル骨格の常駐）が使えるのは LTX 2.3・LTX 2.5・MiniMax H3

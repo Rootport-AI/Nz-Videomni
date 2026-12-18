@@ -49,8 +49,8 @@ export interface NagAccordionProps {
 
 /**
  * The shared "Negative Prompt" accordion (D4), rendered ONCE by `AppShell`
- * directly below `PromptBar` and outside every mode tab — Create/Chain/Batch
- * all read the identical `NagSettings` (`shell/useNagSettings.ts`) this way,
+ * directly below `PromptBar` and outside every mode tab — Create/Chain/Batch/
+ * Edit all read the identical `NagSettings` (`shell/useNagSettings.ts`) this way,
  * mirroring `PromptBar` itself. Presentation-only: every value comes from
  * `nag`, every mutation goes through `controls` — this component owns no
  * state of its own.

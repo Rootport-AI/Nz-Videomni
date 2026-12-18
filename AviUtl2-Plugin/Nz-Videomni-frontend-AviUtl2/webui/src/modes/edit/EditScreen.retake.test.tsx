@@ -18,6 +18,7 @@ import { resolveGenerationConstraints } from "../../shell/generationConstraints"
 import { EditScreen } from "./EditScreen";
 import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import { NAG_OFF } from "../../shell/nagSettings";
 import { clearRetakeCarryOver } from "./useRetakeForm";
 
 /**
@@ -448,6 +449,32 @@ describe("EditScreen — Retake の通し", () => {
     await user.click(button);
     await waitFor(() => expect(chainBody(request)).toBeDefined());
     expect(chainBody(request)).toMatchObject({ stage2_window: "high_resolution" });
+  });
+
+  // 台帳 §3-317: 理由の表（`buildRetakeReasonMessages`）に行が無いと、
+  // `GenerateReasonsNote` はコードを黙って捨て、「押せないのに理由が出ない」になる。
+  it("ネガティブプロンプトが有効で本文が空白だけなら、Generate を押せず Create と同じ理由の行が出る", async () => {
+    render(
+      <LanguageProvider>
+        <ToastProvider>
+          <EditScreen
+            initialIntent={RETAKE_INTENT}
+            prompt="a cat"
+            nativeBridge={createBridge()}
+            onJobSubmitted={vi.fn()}
+            engineLabel="LTX 2.3"
+            nag={{ ...NAG_OFF, enabled: true, text: "   " }}
+          />
+        </ToastProvider>
+      </LanguageProvider>,
+    );
+    // 素材の読み込みが済めばほかの理由は消えるので、残るのはネガの 1 行だけ。
+    await waitFor(() =>
+      expect(within(screen.getByRole("note")).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+        en.single.generateReasons.nagNegativeEmpty,
+      ]),
+    );
+    expect(screen.getByRole("button", { name: "Redo the selected range" })).toBeDisabled();
   });
 });
 

@@ -42,8 +42,9 @@ export interface OutpaintReasonMessageParams {
  * Builds the `code -> line` map `GenerateReasonsNote` consumes for
  * `outpaintGeometry.outpaintReasons`' output.
  *
- * `promptEmpty` reuses Create's shared line (identical instruction, identical
- * wording); everything else is Outpainting-specific copy under
+ * The codes Create shares (`promptEmpty`, `numFramesOffGrid`,
+ * `nagNegativeEmpty`) borrow Create's lines under
+ * `strings.single.generateReasons`; the rest is Outpainting-specific copy under
  * `strings.edit.outpainting.generateReasons`.
  *
  * The return type is the loose `Record<string, string>` the note expects, not a
@@ -81,6 +82,8 @@ export function buildOutpaintReasonMessages(
     canvasHeightTooLarge: t.canvasHeightTooLarge,
     innerTooSmall: t.innerTooSmall(minInnerSide),
     loraMissing: t.loraMissing(loraName),
+    // 台帳 §3-317: `useOutpaintForm` が足すコード。Create の文言を借りる（Chain の表と同じ）。
+    nagNegativeEmpty: strings.single.generateReasons.nagNegativeEmpty,
   };
 }
 
@@ -104,6 +107,8 @@ export function buildRetakeReasonMessages(strings: Strings): Record<string, stri
     // 幅・高さを編集可能にした（2026-08-10）ので、Create/Chain と同じ格子ゲートが
     // Retake にも要る。文言も同じもの（同じ指示・同じ言い回し）を借りる。
     dimensionsOffGrid: strings.single.generateReasons.dimensionsOffGrid,
+    // 台帳 §3-317: Create の文言を借りる。
+    nagNegativeEmpty: strings.single.generateReasons.nagNegativeEmpty,
   };
 }
 
@@ -146,6 +151,8 @@ export function buildInpaintReasonMessages(
     resolutionMismatch: t.resolutionMismatch(filterWidth, filterHeight, targetWidth, targetHeight),
     windowNotCovered: t.windowNotCovered,
     maskRendering: t.maskRendering,
+    // 台帳 §3-317: Create の文言を借りる。
+    nagNegativeEmpty: strings.single.generateReasons.nagNegativeEmpty,
   };
 }
 

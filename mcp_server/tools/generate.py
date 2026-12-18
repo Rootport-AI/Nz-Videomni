@@ -542,6 +542,7 @@ async def submit_generate(
         既定）、stage 2 は送りません（H3 には段が1つしかないため）。既定と範囲の
         正本は ``list_models`` の ``constraints.outpaint.blend_dilation_stage1``
         です。
+      * ネガティブプロンプトの引数（``nag_enabled`` ほか）と併用できます。
 
     部分の描き直し（inpainting、マスクの白い所だけを描き直し、外は元動画に戻す。
     **MiniMax H3 専用**）:
@@ -569,6 +570,7 @@ async def submit_generate(
         ベースモデルが ``constraints.inpaint`` を配信していない（LTX）と、
         POST せずにエラーにします。
       * 画角拡張（``outpaint_pad_*``）と同時には使えません（送る前にエラー）。
+      * ネガティブプロンプトの引数（``nag_enabled`` ほか）と併用できます。
 
     Args:
         prompt: 生成プロンプト（必須）。
@@ -1502,6 +1504,7 @@ async def submit_chain(
         ``end_source_video_id`` / ``end_source_image_id`` /
         ``clips[0].conditioning_images`` とは**すべて排他**です（いずれも1本の
         クリップの端を取り合うため）。
+      * ネガティブプロンプトの引数（``nag_enabled`` ほか）とは併用できます。
 
     Latent anchor（MiniMax H3 の連結の色調補正。``latent_anchor*`` の引数の正本）:
       * Latent anchor は、連結するクリップが増えると濃くなっていく色調（コントラスト・

@@ -11,6 +11,7 @@ import type { AccelerationSettings } from "../../shell/accelerationSettings";
 import { resolveGenerationConstraints } from "../../shell/generationConstraints";
 import type { GenerationConstraints } from "../../shell/generationConstraints";
 import { H3_NO_CONDITIONING, h3ComfortFrames, h3SequenceRows } from "../../shell/h3SequenceRows";
+import type { NagSettings } from "../../shell/nagSettings";
 import { FALLBACK_APP_CONFIG } from "../single/defaultConfig";
 import type { GenerationPrefill } from "../../timeline/generationPrefill";
 import { EditScreen } from "./EditScreen";
@@ -374,6 +375,98 @@ describe("EditScreen — Outpainting（MiniMax H3・§1-125）", () => {
 
     fireEvent.change(duration, { target: { value: String(expected) } });
     expect(panel.queryByText(/units of work/i)).toBeNull();
+  });
+});
+
+// 台帳 §3-317: H3 の形の要求にも、共有のネガティブプロンプトの 7 欄が親の階層に載る。
+describe("EditScreen — Outpainting（MiniMax H3）のネガティブプロンプト（台帳 §3-317）", () => {
+  const NAG_KEYS = [
+    "negative_prompt",
+    "nag_enabled",
+    "nag_scale",
+    "nag_tau",
+    "nag_alpha",
+    "neg_method",
+    "vsf_scale",
+  ] as const;
+  /** H3 で送られうる VSF の形（`AppShell` が方式を VSF に寄せる）。値は既定と違うもの。 */
+  const ENABLED_NAG: NagSettings = {
+    text: "blurry, watermark",
+    enabled: true,
+    scale: 9,
+    tau: 3,
+    alpha: 0.5,
+    method: "vsf",
+    vsfScale: 2.5,
+  };
+
+  function renderNag(nag: NagSettings | undefined) {
+    const { bridge, request } = createBridge();
+    render(
+      <LanguageProvider>
+        <ToastProvider>
+          <div role="tabpanel">
+            <EditScreen
+              nativeBridge={bridge}
+              initialIntent={OUTPAINT_TAB_INTENT}
+              prompt="a wide street"
+              onJobSubmitted={vi.fn()}
+              engineFamily="h3"
+              constraints={H3}
+              loraAudioHidden
+              {...(nag ? { nag } : {})}
+            />
+          </div>
+        </ToastProvider>
+      </LanguageProvider>,
+    );
+    return { request, panel: within(screen.getByRole("tabpanel")) };
+  }
+
+  async function submittedBody(nag: NagSettings | undefined): Promise<Record<string, unknown>> {
+    const user = userEvent.setup();
+    const { panel, request } = renderNag(nag);
+    await attach(panel, user);
+    setPads(panel, { left: 12, right: 20, bottom: 48 });
+    await pressGenerate(panel, user);
+    await waitFor(() => expect(generateBody(request)).toBeDefined());
+    return generateBody(request)!;
+  }
+
+  it("有効で本文があれば、7 つの鍵が値どおり親の階層に載る（入れ子の outpaint には入らない）", async () => {
+    const body = await submittedBody(ENABLED_NAG);
+    expect(body).toMatchObject({
+      negative_prompt: "blurry, watermark",
+      nag_enabled: true,
+      nag_scale: 9,
+      nag_tau: 3,
+      nag_alpha: 0.5,
+      neg_method: "vsf",
+      vsf_scale: 2.5,
+    });
+    for (const key of NAG_KEYS) expect(body.outpaint).not.toHaveProperty(key);
+  });
+
+  it.each([
+    ["未指定", undefined],
+    ["無効", { ...ENABLED_NAG, enabled: false }],
+  ] as const)("%s なら 7 つの鍵は 1 つも載らない", async (_label, nag) => {
+    const body = await submittedBody(nag);
+    for (const key of NAG_KEYS) expect(body).not.toHaveProperty(key);
+  });
+
+  it("有効で本文が空白だけなら Generate を押せず、Create と同じ理由の行が出る", async () => {
+    const user = userEvent.setup();
+    const { panel } = renderNag({ ...ENABLED_NAG, text: "   " });
+    await attach(panel, user);
+    setPads(panel, { left: 12, right: 20, bottom: 48 });
+    // ほかの条件は揃っているので、理由はネガの 1 行だけ。
+    await waitFor(() =>
+      expect(within(panel.getByRole("note")).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+        en.single.generateReasons.nagNegativeEmpty,
+      ]),
+    );
+    expect(panel.getByRole("button", { name: /^generate$/i })).toBeDisabled();
   });
 });
 

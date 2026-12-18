@@ -4,6 +4,7 @@ import { BridgeError, TIMELINE_MASK_PROGRESS_EVENT } from "../../bridge";
 import type { NativeBridge } from "../../bridge";
 import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import type { NagSettings } from "../../shell/nagSettings";
 import {
   getInpaintSlots,
   publishInpaintPartialFilter,
@@ -517,6 +518,76 @@ describe("useInpaintForm — buildRequest", () => {
     const body = result.current.buildRequest("mask-1");
     expect(body).not.toHaveProperty("attention_backend");
     expect(body).not.toHaveProperty("keep_resident");
+  });
+});
+
+// 台帳 §3-317: 共有のネガティブプロンプト（`deps.nag`）が Create/Chain と同じ
+// `nagRequestFields`／`isNagNegativeEmpty` を通って Inpainting にも効く。
+describe("useInpaintForm — ネガティブプロンプト（deps.nag）", () => {
+  const NAG_KEYS = [
+    "negative_prompt",
+    "nag_enabled",
+    "nag_scale",
+    "nag_tau",
+    "nag_alpha",
+    "neg_method",
+    "vsf_scale",
+  ] as const;
+  /** 既定とは違う値にしてあるので、載った値が `nag` から来たことまで分かる。 */
+  const ENABLED_NAG: NagSettings = {
+    text: "blurry, watermark",
+    enabled: true,
+    scale: 9,
+    tau: 3,
+    alpha: 0.5,
+    method: "vsf",
+    vsfScale: 2.5,
+  };
+
+  function renderWithNag(nag: NagSettings | undefined) {
+    const harness = createBridge();
+    return renderHook(
+      (props: { nag: NagSettings | undefined }) =>
+        useInpaintForm({ prompt: "a cat", nativeBridge: harness.bridge, ...(props.nag ? { nag: props.nag } : {}) }),
+      { initialProps: { nag } },
+    );
+  }
+
+  it("有効で本文があれば、7 つの鍵が値どおり親の階層に載る（入れ子の inpaint には入らない）", async () => {
+    seedBothSlots();
+    const { result } = renderWithNag(ENABLED_NAG);
+    await waitFor(() => expect(result.current.isValid).toBe(true));
+    const body = result.current.buildRequest("mask-1");
+    expect(body).toMatchObject({
+      negative_prompt: "blurry, watermark",
+      nag_enabled: true,
+      nag_scale: 9,
+      nag_tau: 3,
+      nag_alpha: 0.5,
+      neg_method: "vsf",
+      vsf_scale: 2.5,
+    });
+    for (const key of NAG_KEYS) expect(body.inpaint).not.toHaveProperty(key);
+  });
+
+  it("未指定・無効なら 7 つの鍵は 1 つも載らず、無効の要求は未指定と同じ形", async () => {
+    seedBothSlots();
+    const { result, rerender } = renderWithNag(undefined);
+    await waitFor(() => expect(result.current.isValid).toBe(true));
+    const omitted = result.current.buildRequest("mask-1");
+    for (const key of NAG_KEYS) expect(omitted).not.toHaveProperty(key);
+
+    rerender({ nag: { ...ENABLED_NAG, enabled: false } });
+    expect(JSON.stringify(result.current.buildRequest("mask-1"))).toBe(JSON.stringify(omitted));
+    expect(result.current.isValid).toBe(true);
+  });
+
+  it("有効で本文が空白だけなら nagNegativeEmpty で止める", async () => {
+    seedBothSlots();
+    const { result } = renderWithNag({ ...ENABLED_NAG, text: "   " });
+    await waitFor(() => expect(result.current.uploadStatus).toBe("ready"));
+    await waitFor(() => expect(result.current.validityReasons).toEqual(["nagNegativeEmpty"]));
+    expect(result.current.isValid).toBe(false);
   });
 });
 

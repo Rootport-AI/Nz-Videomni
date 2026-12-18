@@ -1805,7 +1805,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
       />
 
       {/* NAG (2026-07-28): one shared accordion, outside every mode tab —
-          Create/Chain/Batch all read the same settings (owner decision §UX 1).
+          Create/Chain/Batch/Edit all read the same settings (owner decision §UX 1).
           The NAG radio greys while the loaded base model cannot run the NAG
           method; the method has been moved to VSF above. */}
       <NagAccordion
@@ -1988,6 +1988,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
                  wire, so its jobs always ran the server default config. */
               acceleration={accelerationControls.acceleration}
               dynamicPrompts={dynamicPromptsControls.dynamicPrompts}
+              nag={nagControls.nag}
               /* §3-134 (2026-09-04): the loaded engine picks the Edit
                  sub-tabs' 快適上限 lines (Outpainting's warning threshold among
                  them), the same way it keys Create's and Chained's comfort

@@ -18,6 +18,8 @@ import { comfortFramesForBudget, resolveSequenceRowsBudget } from "../../shell/c
 import type { GenerationConstraints } from "../../shell/generationConstraints";
 import { H3_NO_CONDITIONING, h3ComfortFrames, h3SequenceRows } from "../../shell/h3SequenceRows";
 import type { H3SequenceRows } from "../../shell/h3SequenceRows";
+import { isNagNegativeEmpty, NAG_OFF, nagRequestFields } from "../../shell/nagSettings";
+import type { NagSettings } from "../../shell/nagSettings";
 import { resolveOutpaintComfortBudget } from "../../shell/outpaintBudget";
 import {
   clearInpaintSlots,
@@ -92,7 +94,10 @@ export type InpaintReasonCode =
    * 「窓が部分フィルタより短い」の注意文とは別物 —— あちらはブロックしない。 */
   | "windowNotCovered"
   /** マスクの描画・送信が飛行中。 */
-  | "maskRendering";
+  | "maskRendering"
+  /** 台帳 §3-317: ネガティブプロンプトが有効なのに本文が空（Create/Chain と同じ
+   * `isNagNegativeEmpty`。文言も `single.generateReasons` のものを共有する）。 */
+  | "nagNegativeEmpty";
 
 /** マスク作成の進み具合。`idle` 以外のときは Generate を押せない。 */
 export type InpaintMaskPhase = "idle" | "rendering" | "uploading";
@@ -129,6 +134,9 @@ export interface UseInpaintFormDeps {
   acceleration?: AccelerationSettings | undefined;
   /** Dynamic Prompts settings owned by `AppShell`. */
   dynamicPrompts?: DynamicPromptsSettings | undefined;
+  /** 台帳 §3-317: 共有のネガティブプロンプトの設定（`AppShell` 所有。Create/Chain と
+   * 同じ値）。省略時は `NAG_OFF`（何も送らない）。 */
+  nag?: NagSettings | undefined;
   /**
    * 生成要求を送っている最中か（`EditScreen` の `useGenerationSubmit`）。
    *
@@ -307,6 +315,7 @@ export function useInpaintForm(deps: UseInpaintFormDeps = {}): UseInpaintFormRes
   const submitting = deps.submitting ?? false;
   const config = deps.config ?? FALLBACK_APP_CONFIG;
   const prompt = deps.prompt ?? "";
+  const nag = deps.nag ?? NAG_OFF;
   const bridge = nativeBridge ?? defaultBridge;
   // 台帳 §1-124: H3 の形かどうかの分岐はここ 1 か所（手本 `useOutpaintForm`）。
   // `constraints.inpaint` があること自体が「H3 の形で開く」合図。
@@ -694,6 +703,7 @@ export function useInpaintForm(deps: UseInpaintFormDeps = {}): UseInpaintFormRes
     validityReasons.push("windowNotCovered");
   }
   if (maskPhase !== "idle") validityReasons.push("maskRendering");
+  if (isNagNegativeEmpty(nag)) validityReasons.push("nagNegativeEmpty");
   const isValid = validityReasons.length === 0;
 
   // --- 予約の置き場所 ------------------------------------------------------
@@ -748,6 +758,8 @@ export function useInpaintForm(deps: UseInpaintFormDeps = {}): UseInpaintFormRes
             // なじませ段数は**常に**送る（既定のままでも。画面の数字と送った値を揃える）。
             blend_dilation_stage1: blendStage1,
           },
+          // 台帳 §3-317: ネガの 7 欄は親の階層。無効なら `{}`。
+          ...nagRequestFields(nag),
           ...accelerationRequestFields(acceleration),
           ...dynamicPromptsRequestFields(dynamicPrompts),
         };
@@ -773,6 +785,7 @@ export function useInpaintForm(deps: UseInpaintFormDeps = {}): UseInpaintFormRes
           blend_dilation_stage1: blendStage1,
           blend_dilation_stage2: blendStage2,
         },
+        ...nagRequestFields(nag),
         // 既定から動かしていなければキーごと出ない（リクエストは従来と同形）。
         ...accelerationRequestFields(acceleration),
         ...dynamicPromptsRequestFields(dynamicPrompts),
@@ -789,6 +802,7 @@ export function useInpaintForm(deps: UseInpaintFormDeps = {}): UseInpaintFormRes
       blendStage1,
       blendStage2,
       targetVideoId,
+      nag,
       acceleration,
       dynamicPrompts,
       h3,

@@ -22,6 +22,7 @@ import {
 import { EditScreen } from "./EditScreen";
 import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import { NAG_OFF } from "../../shell/nagSettings";
 
 /**
  * 台帳 §3-55 Inpainting の通し（画面側）。右クリック 2 種でサブタブが開き →
@@ -384,6 +385,33 @@ describe("EditScreen — Inpainting パネルの中身", () => {
       expect(
         screen.getByText(en.edit.inpainting.generateReasons.resolutionMismatch(1920, 1080, 1280, 768)),
       ).toBeTruthy(),
+    );
+    expect(screen.getByRole("button", { name: en.edit.inpainting.generateButton })).toBeDisabled();
+  });
+
+  // 台帳 §3-317: 理由の表（`buildInpaintReasonMessages`）に行が無いと、
+  // `GenerateReasonsNote` はコードを黙って捨て、「押せないのに理由が出ない」になる。
+  it("ネガティブプロンプトが有効で本文が空白だけなら、Generate を押せず Create と同じ理由の行が出る", async () => {
+    seedBothSlots();
+    render(
+      <LanguageProvider>
+        <ToastProvider>
+          <EditScreen
+            initialIntent={intentFor("inpaint-mask")}
+            prompt="a quiet street"
+            nativeBridge={createBridge()}
+            onJobSubmitted={vi.fn()}
+            engineFamily="ltx"
+            nag={{ ...NAG_OFF, enabled: true, text: "   " }}
+          />
+        </ToastProvider>
+      </LanguageProvider>,
+    );
+    // 対象動画の読み込みが済めばほかの理由は消えるので、残るのはネガの 1 行だけ。
+    await waitFor(() =>
+      expect(within(screen.getByRole("note")).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+        en.single.generateReasons.nagNegativeEmpty,
+      ]),
     );
     expect(screen.getByRole("button", { name: en.edit.inpainting.generateButton })).toBeDisabled();
   });

@@ -10,6 +10,8 @@ import { dynamicPromptsRequestFields } from "../../shell/dynamicPromptsSettings"
 import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import { fixedFrameRate as fixedFrameRateOf, LTX_GENERATION_CONSTRAINTS } from "../../shell/generationConstraints";
 import type { GenerationConstraints } from "../../shell/generationConstraints";
+import { isNagNegativeEmpty, NAG_OFF, nagRequestFields } from "../../shell/nagSettings";
+import type { NagSettings } from "../../shell/nagSettings";
 import { deriveGenerationParams } from "../../timeline/deriveGenerationParams";
 import type { GenerationPrefill } from "../../timeline/generationPrefill";
 import type { TimelineSelection } from "../../timeline/menuSelection";
@@ -93,7 +95,10 @@ export type RetakeReasonCode =
   /** 幅か高さが縦横の倍数（`constraints.dimensionMultiple`。LTX は 64）の格子から
    * 外れている（数値欄に手打ちした値）。Create/Chain と
    * 同じ理由コード名なので、文言も `single.generateReasons` のものを共有する。 */
-  | "dimensionsOffGrid";
+  | "dimensionsOffGrid"
+  /** 台帳 §3-317: ネガティブプロンプトが有効なのに本文が空（Create/Chain と同じ
+   * `isNagNegativeEmpty`。文言も `single.generateReasons` のものを共有する）。 */
+  | "nagNegativeEmpty";
 
 /** 右クリック時に撮ったスナップショットのうち、パネルが使う分。 */
 export interface RetakeSnapshot {
@@ -142,6 +147,9 @@ export interface UseRetakeFormDeps {
   acceleration?: AccelerationSettings | undefined;
   /** Dynamic Prompts settings owned by `AppShell`. */
   dynamicPrompts?: DynamicPromptsSettings | undefined;
+  /** 台帳 §3-317: 共有のネガティブプロンプトの設定（`AppShell` 所有。Create/Chain と
+   * 同じ値）。省略時は `NAG_OFF`（何も送らない）。 */
+  nag?: NagSettings | undefined;
   /** §3-165: 読み込み中のベースモデルの engine family と SageAttention の可否
    * （`AppShell` 所有。`useChainForm` と同じ入力）。Stage-2 のクリップ長の
    * ドロップダウンのラベルに出す目安解像度の予算を、Chain と同じ配信テーブルから
@@ -345,6 +353,7 @@ export function useRetakeForm(deps: UseRetakeFormDeps = {}): UseRetakeFormResult
   const engineLabel = deps.engineLabel ?? "";
   const config = deps.config ?? FALLBACK_APP_CONFIG;
   const prompt = deps.prompt ?? "";
+  const nag = deps.nag ?? NAG_OFF;
 
   // --- スナップショット（1 回だけ） ---------------------------------------
   const [snapshot, setSnapshot] = useState<RetakeSnapshot | null>(() => buildSnapshot(initialIntent));
@@ -706,6 +715,7 @@ export function useRetakeForm(deps: UseRetakeFormDeps = {}): UseRetakeFormResult
   ) {
     validityReasons.push("dimensionsOffGrid");
   }
+  if (isNagNegativeEmpty(nag)) validityReasons.push("nagNegativeEmpty");
   const isValid = snapshot !== null && validityReasons.length === 0;
 
   // --- 予約の打ち直し先 ----------------------------------------------------
@@ -795,6 +805,9 @@ export function useRetakeForm(deps: UseRetakeFormDeps = {}): UseRetakeFormResult
           ? { audio_strength: audioStrength ?? audioStrengthRange?.default ?? 0 }
           : { regenerate_audio: regenerateAudio }),
       },
+      // 台帳 §3-317: ネガの 7 欄は親の階層（入れ子の `retake` の中ではない）。
+      // 無効なら `{}` で、要求は従来と同じ形。
+      ...nagRequestFields(nag),
       // §1-27 (2026-09-05): `{}` (no keys) unless the user moved off the
       // server default, keeping this request byte-identical to before.
       ...accelerationRequestFields(acceleration),
@@ -812,6 +825,7 @@ export function useRetakeForm(deps: UseRetakeFormDeps = {}): UseRetakeFormResult
     stage2Window,
     source.state.id,
     regenerateAudio,
+    nag,
     acceleration,
     dynamicPrompts,
     h3,

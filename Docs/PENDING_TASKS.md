@@ -30,6 +30,14 @@
 - **留意**: 利用者は README の手順で `git clone` して取得するので、過去の履歴もまるごとダウンロードされる。いまの版から外すだけでは、履歴の分のダウンロード量は減らない。履歴をどう扱うかも、棚卸しの後に決める。
 - **出典**: オーナーの指示（2026-12-18）。
 
+### 1-320. サーバーログの仕様変更（起票：2026-12-18）
+
+- **概要**: 対象は、サーバーのログ（`logs/server.log`）とワーカーのログ 4 本（`h3_worker.log`・`ltx_worker.log`・`ltx25_worker.log`・`utils_worker.log`）。いまはどれも切れ目なく 1 つのファイルに積み上がっていく。これを、起動するたびに新しいファイルを作る仕様に変える。
+- **いまの作り**: `server.log` は、サーバーの起動時に `main.py` の `configure_logging` が追記で開く。ワーカーのログは、ワーカーの起動時に各エンジンのアダプター（`services/engines/ltx/adapter.py` が LTX 2.3 と LTX 2.5 の分、`services/engines/h3/adapter.py` が H3 の分の名前を決める）と `services/tracking_manager.py`（`utils_worker.log`）が追記で開く。どちらも、切り替え（ローテーション）や自動の削除は無い。
+- **着手のときに決めること**: 古いファイルをどう扱うか。
+- **変えるときに合わせて直す所**: `services/tracking_manager.py` が `utils_worker.log` の末尾を読んで、エラーの文を拾っている。`services/engines/ltx/adapter.py` の `_stderr_tail` も、自分のワーカーのログの末尾を読んでいる。ログのファイル名を文面に書いている所もある（`run.ps1` の案内、webui の追尾の利用不可の文言の `logs/utils_worker.log`、`engine/worker.py`・`engine25/worker.py`・`tracking/worker.py`・`engine/transformer/sage_attention_service.py` のコメント）。
+- **出典**: オーナーの指示と裁定（2026-12-18）。
+
 ## 3. 将来の研究課題
 
 調査・検討段階の大きめのテーマ。着手時期は未定。欠番の対応は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)冒頭を参照。

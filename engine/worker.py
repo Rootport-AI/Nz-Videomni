@@ -253,8 +253,8 @@ def _configure_worker_logging() -> None:
     engine/pipeline/*) log via module loggers; without a handler anywhere in
     the worker process everything below WARNING would be silently dropped, so
     the GGUF/block-swap/model-load breakdown would never reach
-    logs/ltx_worker.log. We add ONE StreamHandler on the root logger pointed at
-    STDERR (which the parent redirects to logs/ltx_worker.log) so those INFO
+    the worker log. We add ONE StreamHandler on the root logger pointed at
+    STDERR (which the parent redirects to the worker log) so those INFO
     lines become visible in the same file, framed with the familiar
     ``[ltx_worker]`` prefix + the emitting module name.
 
@@ -280,7 +280,7 @@ _configure_worker_logging()
 def _log(msg: str) -> None:
     """Human/diagnostic logging -> STDERR only (never the protocol channel).
 
-    Timestamped with the same format as server.log's ``%(asctime)s`` default,
+    Timestamped with the same format as the server log's ``%(asctime)s`` default,
     so the two logs can be cross-referenced by wall-clock time.
     """
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S,%f")[:-3]
@@ -654,7 +654,7 @@ def _resolve_attention(msg: dict) -> tuple[str, bool]:
     if backend == "sage" and not probe_sage():
         # ASCII only, deliberately. This goes straight to STDERR, which on a
         # Japanese Windows is cp932 with errors="backslashreplace" - an em dash
-        # here would land in logs/ltx_worker.log as a backslash-u2014 escape,
+        # here would land in the worker log as a backslash-u2014 escape,
         # right in the middle of the one sentence an operator reads when
         # asking "why did my sage job run slow?". (Nothing crashes either way;
         # backslashreplace is exactly why it does not - this is only

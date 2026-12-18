@@ -739,7 +739,7 @@ def _resolve_attention(msg: dict) -> tuple[str, bool]:
     if backend == "sage" and not probe_sage():
         # ASCII only, deliberately. This goes straight to STDERR, which on a
         # Japanese Windows is cp932 with errors="backslashreplace" - an em dash
-        # here would land in logs/ltx25_worker.log as a backslash-u2014 escape,
+        # here would land in the worker log as a backslash-u2014 escape,
         # right in the middle of the one sentence an operator reads when asking
         # "why did my sage job run slow?". (Nothing crashes either way;
         # backslashreplace is exactly why it does not - this is only legibility,

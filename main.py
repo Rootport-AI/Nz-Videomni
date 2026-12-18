@@ -30,7 +30,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from api.context import RuntimeInfo, build_context
 from api.errors import APIError
 from api.router import api_router
-from config import DEFAULT_CONFIG_PATH, load_config
+from config import DEFAULT_CONFIG_PATH, load_config, log_file
 
 logger = logging.getLogger("ltx")
 
@@ -43,7 +43,7 @@ EXIT_PORT_IN_USE = 3
 def configure_logging(log_dir: Path) -> None:
     log_dir.mkdir(parents=True, exist_ok=True)
     handlers: list[logging.Handler] = [logging.StreamHandler()]
-    handlers.append(logging.FileHandler(log_dir / "server.log", encoding="utf-8"))
+    handlers.append(logging.FileHandler(log_file(log_dir, "server"), encoding="utf-8"))
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -53,8 +53,8 @@ def configure_logging(log_dir: Path) -> None:
     # client (gradio_ui/handlers.py::_poll_job_until_done). httpx/httpcore log
     # every request at INFO ("HTTP Request: GET ... 200 OK"), and because those
     # loggers propagate to the root logger configured above, that one line per
-    # second floods BOTH the console and server.log — drowning the meaningful
-    # job/progress/VRAM lines (historically ~69% of server.log). Raise their
+    # second floods BOTH the console and the server log — drowning the meaningful
+    # job/progress/VRAM lines (historically ~69% of the server log). Raise their
     # threshold to WARNING so routine polling is silent while genuine transport
     # errors still surface. uvicorn's access log is not touched here (it is a
     # separate logger with its own handler and far lower volume — one line per

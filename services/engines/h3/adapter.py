@@ -1201,7 +1201,7 @@ class _RealBackendH3(_RealBackend):
     SELECTION_FIELDS = SELECTION_FIELDS
     REQUIRED_ASSETS = REQUIRED_ASSETS
     _WORKER_MODULE = "engine_h3.worker"
-    _LOG_NAME = "h3_worker.log"
+    _LOG_NAME = "h3_worker"
     #: Fixed, not configurable: the package ships in this repository.
     _ENGINE_DIR_VALUE = "./engine_h3"
     _ENGINE_PYTHON_LABEL = "engine_python_h3"

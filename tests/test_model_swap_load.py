@@ -24,7 +24,7 @@ from fastapi.testclient import TestClient
 
 import main
 from api.errors import APIError
-from config import PROJECT_ROOT, AppConfig
+from config import PROJECT_ROOT, AppConfig, log_file
 from conftest import build_model_layout
 from services.base_models import BaseModelDescriptor, CategoryDescriptor
 from services.low_vram import build_low_vram_settings
@@ -245,6 +245,49 @@ def test_load_payload_all_four_categories_map_to_expected_fields(real_paths):
     assert p["component_audio_vae_path"] == "X_AU"
     # Non-swappable fields untouched.
     assert p["component_text_projection_path"] == str(paths["tp"])
+
+
+def test_load_opens_this_launchs_worker_log_and_tails_it(real_paths, tmp_path, monkeypatch):
+    """``load`` opens ``log_file(log_dir, "ltx_worker")`` for appending and
+    ``_stderr_tail`` reads that same file (2.5 and H3 inherit ``load``).
+
+    No real worker may start and the real ``logs/`` stays untouched: the log
+    dir and the interpreter both point into tmp_path (the default interpreter
+    is the real engine venv's), and ``Popen`` itself raises.
+    """
+    import subprocess
+
+    _cfg, _gemma_root, _paths, descriptor = real_paths
+    fake_python = _touch(tmp_path / "venv" / "python.exe", b"not really an interpreter")
+    log_dir = tmp_path / "logs"
+    cfg = AppConfig.model_validate(
+        {
+            "model": {"backend": "mock", "engine_python": fake_python.as_posix()},
+            "server": {"log_dir": log_dir.as_posix()},
+        }
+    )
+
+    def _refuse(*_a, **_k):
+        raise OSError("no worker may start in this test")
+
+    # An earlier worker launch in this same server run already wrote here.
+    # Longer than the default tail of 2000 characters, so the head is cut off.
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_file(log_dir, "ltx_worker").write_text(
+        "first line\n" + "-" * 2000 + "\nlast line\n", encoding="utf-8"
+    )
+
+    monkeypatch.setattr(subprocess, "Popen", _refuse)
+    backend = _backend(cfg, descriptor)
+    with pytest.raises(RuntimeError, match="failed to launch LTX worker"):
+        backend.load()
+
+    assert backend._log_path == log_file(log_dir, "ltx_worker")
+    assert not (log_dir / "ltx_worker.log").exists()
+    # Still there after the launch: the file was appended to, not truncated.
+    tail = backend._stderr_tail()
+    assert tail.endswith("last line\n")
+    assert "first line" not in tail
 
 
 # --------------------------------------------------------------------------- #

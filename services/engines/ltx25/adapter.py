@@ -762,7 +762,7 @@ class _RealBackend25(_RealBackend):
     SELECTION_FIELDS = SELECTION_FIELDS
     REQUIRED_ASSETS = REQUIRED_ASSETS
     _WORKER_MODULE = "engine25.worker"
-    _LOG_NAME = "ltx25_worker.log"
+    _LOG_NAME = "ltx25_worker"
     #: Fixed, not configurable: the engine25 package ships in this repository,
     #: so there is no installation choice to expose (unlike the interpreter).
     _ENGINE_DIR_VALUE = "./engine25"

@@ -12,6 +12,7 @@ host there without changing ``ServerConfig``.
 from __future__ import annotations
 
 import logging
+import time
 from pathlib import Path
 from typing import Any, Literal
 
@@ -29,6 +30,16 @@ logger = logging.getLogger("ltx.config")
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config.yaml"
+
+#: The date-time in this server launch's log file names, taken once at import,
+#: so the server log and every worker log of one launch share it.
+LOG_STAMP = time.strftime("%Y%m%d_%H%M%S")
+
+
+def log_file(log_dir: Path, name: str) -> Path:
+    """This launch's log file for *name* (``server``, ``h3_worker`` ...) under *log_dir*."""
+    return log_dir / f"{name}_{LOG_STAMP}.log"
+
 
 #: ``model:`` keys that no longer exist: the fixed default weight paths they
 #: held live in the base-model descriptors (``scripts/manifests/*.json``, see

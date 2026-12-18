@@ -60,7 +60,7 @@ from api.errors import (
     track_session_not_found,
     track_unavailable,
 )
-from config import AppConfig
+from config import AppConfig, log_file
 from tracking.geometry import BYTES_PER_PIXEL, clamp_box_to_frame
 from tracking.protocol import (
     EVENT_BOX,
@@ -92,9 +92,10 @@ IDLE_TIMEOUT_S = 60.0
 #: width x height before it becomes an allocation.
 MAX_FRAME_BYTES = 64 * 1024 * 1024
 
-#: Worker stderr sink under ``config.log_dir``. Named for the venv, not for the
-#: model: the next utility AI to live on ``.venv-utils`` logs here too.
-_LOG_NAME = "utils_worker.log"
+#: Name of the worker's stderr log (see :func:`config.log_file`). Named for the
+#: venv, not for the model: the next utility AI to live on ``.venv-utils`` logs
+#: here too.
+_LOG_NAME = "utils_worker"
 
 _WORKER_MODULE = "tracking.worker"
 
@@ -298,7 +299,7 @@ class _WorkerBackend:
         checkpoint = self._checkpoint_path()
         project_root = self.config._abs(".")
         self._log_dir.mkdir(parents=True, exist_ok=True)
-        self._log_path = self._log_dir / _LOG_NAME
+        self._log_path = log_file(self._log_dir, _LOG_NAME)
 
         env = dict(os.environ)
         env["PYTHONUNBUFFERED"] = "1"
@@ -368,7 +369,7 @@ class _WorkerBackend:
     # ---------------------------------------------------------------- I/O
 
     def _stderr_tail(self, n: int = 2000) -> str:
-        """Best-effort tail of ``utils_worker.log`` (for error messages)."""
+        """Best-effort tail of the worker log (for error messages)."""
         if self._log_path is None:
             return ""
         try:
@@ -677,9 +678,9 @@ class TrackingManager:
             session.frames += 1
             session.touched_at = time.monotonic()
             # ``frame_no`` is AviUtl2's own numbering and is NOT interpreted
-            # anywhere (the API echoes it back verbatim). It is logged so a
-            # utils_worker.log can be lined up against the plugin's progress
-            # events, and for nothing else.
+            # anywhere (the API echoes it back verbatim). It is logged so the
+            # worker log can be lined up against the plugin's progress events,
+            # and for nothing else.
             logger.debug(
                 "tracking %s frame=%s -> box=%s score=%.3f",
                 session_id,

@@ -2221,8 +2221,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
 
   /** Alpha Gen 第 2 弾: `POST /generate/alpha` fixture (Docs/API_REFERENCE.md
    * §5.5). The checks run in the server's order, as far as a fixture without a
-   * real file can follow it: engine scope first (LTX 2.3 → 422
-   * `FEATURE_UNSUPPORTED`, the server's `alpha_gen_unsupported` envelope), then
+   * real file can follow it: engine scope first (a base model other than
+   * LTX 2.5 → 422 `FEATURE_UNSUPPORTED`, the server's `alpha_gen_unsupported`
+   * envelope with `api/errors.py`'s `ALPHA_GEN_UNSUPPORTED_DETAIL`), then
    * the body (`reference_video_id` present, `num_frames` 8n+1 in [9, 145] →
    * 422 `VALIDATION_ERROR`). It then builds the SAME internal request the
    * server builds — the one-space prompt, the pinned `alpha-gen` LoRA at 1.0,
@@ -2238,7 +2239,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           error: {
             code: "FEATURE_UNSUPPORTED",
             message: "'alpha_gen' is not supported by the selected base model (選択中のベースモデルでは使えない機能です)",
-            detail: "LTX 2.3 は Alpha Gen に対応していません。ベースモデルに「LTX 2.5」を選んでください。",
+            detail: "選択中のベースモデルは Alpha Gen に対応していません。ベースモデルに「LTX 2.5」を選んでください。",
           },
         },
       };

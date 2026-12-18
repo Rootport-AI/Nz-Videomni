@@ -1916,19 +1916,21 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     return true;
   }
 
-  /** §3-102: `api/errors.py`'s `feature_unsupported` envelope, reproduced
-   * verbatim (bilingual message included): the WebUI shows the server's own
-   * wording, so a fixture that paraphrased it would prove nothing. */
+  /** §3-102: `api/errors.py`'s `feature_unsupported` envelope. The `message`
+   * is reproduced verbatim (bilingual included): the WebUI shows the server's
+   * own wording, so a fixture that paraphrased it would prove nothing. The
+   * real `detail` differs per engine adapter (and between single and Chained),
+   * so only the shape of its first sentence is copied here, with the active
+   * base model's display name as the subject. */
   function featureUnsupported(feature: string, field: string): ResultOf<"backend.request"> {
+    const displayName = MOCK_BASE_MODELS.find((b) => b.id === activeBaseModel)?.display_name ?? activeBaseModel;
     return {
       status: 422,
       body: {
         error: {
           code: "FEATURE_UNSUPPORTED",
           message: `'${feature}' is not supported by the selected base model (選択中のベースモデルでは使えない機能です)`,
-          detail:
-            `LTX 2.5は${feature}に対応していません(リクエストの${field}が既定値ではありません)。` +
-            "この機能を使うにはベースモデルに「LTX 2.3」を選んでください。",
+          detail: `${displayName}は${feature}に対応していません(リクエストの${field}が既定値ではありません)。`,
         },
       },
     };

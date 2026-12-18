@@ -110,7 +110,6 @@ from .presets import (
     # (the warning's display), which would shadow the function.
     chain_preset_warning as compute_chain_preset_warning,
     compute_chain_duration_label,
-    compute_spill_warning,
     format_duration_label,
     pick_default_preset,
     slot_step_state,
@@ -130,12 +129,16 @@ from .constraints import (
     split_fast_vae,
 )
 from .comfort import (
+    COMFORT_TABLE_COLUMNS,
     STAGE2_WINDOW_DEFAULT,
     build_stage2_window_choices,
+    comfort_table_rows,
+    effective_acceleration_fields,
     engine_info_from_models,
     pi_h3_availability,
     single_comfort_frames,
     single_comfort_text,
+    single_ltx_comfort_frames,
     stage2_window_choices_for,
     status_availability,
     weight_class_from_models,
@@ -179,19 +182,18 @@ _GEN_MIN_FROM_LABELS_JS = r"""() => {
 
 def build_spill_rows(config: dict | None,
                      engine_family: str | None = None) -> list[list]:
-    """Rows for the Settings spill-free table: [resolution, max comfortable
-    frames] built from /config limits.spill_free_frames.
+    """Rows for the Settings comfort-limit table: the WebUI's six resolutions
+    x seven columns (:func:`gradio_ui.comfort.comfort_table_rows`) from the
+    /config limits, for the loaded engine family (``engine_family``, from GET
+    /models). Empty unless that family is an LTX one -- also while it is
+    unknown (``None`` / ``""``), as in the WebUI."""
+    return comfort_table_rows((config or {}).get("limits"), engine_family)
 
-    ``spill_free_frames`` is LTX's table, so it is empty when the loaded engine
-    family (``engine_family``, from GET /models) has no
-    ``limits.comfort_budgets`` table or is a rows-line family
-    (``single_rows_budget``) -- the same judgment as the Generate
-    tab's spill warning (:func:`gradio_ui.constraints.comfort_table_missing`).
-    An unknown family (``None`` / ``""``) keeps the LTX rows."""
-    if comfort_table_missing(config, engine_family):
-        return []
-    spill = ((config or {}).get("limits") or {}).get("spill_free_frames") or {}
-    return [[res, frames] for res, frames in spill.items()]
+
+def spill_table_headers(lang: str) -> list[str]:
+    """The Settings comfort-limit table's headers: the resolution, then one
+    per :data:`gradio_ui.comfort.COMFORT_TABLE_COLUMNS`."""
+    return [L("col_res", lang), *(L(key, lang) for key, _source in COMFORT_TABLE_COLUMNS)]
 
 
 # --------------------------------------------------------------------------- #
@@ -285,7 +287,7 @@ def batch_maxdur_text(width, height, fps, config, lang: str,
     ``spill_free_frames`` is LTX's table, so that ceiling is left out for a
     loaded engine family (``engine_family``, from GET /models) without a
     ``limits.comfort_budgets`` table or with a rows line (MiniMax H3) -- the
-    Generate tab's spill-warning rule
+    rule of the Generate tab's LTX comfort guide
     (:func:`gradio_ui.constraints.comfort_table_missing`). An unknown family
     keeps the LTX line."""
     fps_v = _resolve_fps(fps)
@@ -386,10 +388,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         """The loaded engine family held in a gen_scope_state value."""
         return (scope or {}).get("engine_family") if isinstance(scope, dict) else None
 
-    # ``scope`` (gen_scope_state, the LAST input of each config wiring) lets the
-    # Settings spill-free table -- LTX's -- come out empty for a loaded family
-    # without a comfort table (build_spill_rows). Optional, so a call without
-    # it keeps the LTX rows.
+    # ``scope`` (gen_scope_state, the LAST input of each config wiring) is the
+    # loaded family the Settings comfort-limit table is built for
+    # (build_spill_rows: LTX's table, empty for any other family and while the
+    # family is unknown, ``None`` included).
     def on_page_load(current_cfg, lang, scope=None):
         status = refresh_status()
         cfg, err = fetch_config_safe(api, lang)
@@ -406,7 +408,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # Rebuild the adapter choices from /config model.ic_loras; keep the
         # current value (ADAPTER_NONE "None", which is always the first choice).
         adapter_update = gr.update(choices=build_adapter_choices(cfg))
-        # Settings: populate the raw-config viewer + spill-free table.
+        # Settings: populate the raw-config viewer + comfort-limit table.
         # NOTE: chain_preset choices are NOT returned here -- they are refreshed
         # by a dedicated config_state.change listener (see events) so this
         # closure keeps its exact return arity (frozen by test_gradio_handlers).
@@ -435,8 +437,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 next_attempt, gr.update(active=False))
 
     def on_refresh_config(current_cfg, lang, scope=None):
-        # Top-bar Refresh also refreshes the Settings config viewer + spill table
-        # and rebuilds preset/adapter choices. On fetch failure everything is
+        # Top-bar Refresh also refreshes the Settings config viewer + comfort
+        # table and rebuilds preset/adapter choices. On fetch failure everything is
         # left as-is (only the status line, refreshed separately, changes) and
         # a gr.Warning surfaces the failure instead of clobbering good state.
         cfg, err = fetch_config_safe(api, lang)
@@ -495,7 +497,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # {"engine_family", "constraints"} of the LOADED base model, from
         # GET /models (gradio_ui/constraints.py). Refilled by every
         # refresh_model_dropdowns run; its .change re-shapes the Generate
-        # tab (sampling sliders, labels, spill warning). Starts as the LTX
+        # tab (sampling sliders, labels, comfort guides). Starts as the LTX
         # rules, so the tab shows the LTX look until GET /models says
         # otherwise.
         gen_scope_state = gr.State(default_scope())
@@ -604,7 +606,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                      "lbl_preset")
                         with gr.Row():
                             # NOTE: no server-side ``minimum=`` here. A live
-                            # .change listener (duration/spill) preprocesses the
+                            # .change listener (duration/comfort) preprocesses the
                             # value on every keystroke, and Gradio's Number
                             # preprocess raises "Value N is less than minimum" for
                             # any in-progress sub-minimum digit (e.g. "8" while
@@ -665,9 +667,6 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                     # same reason as the width field above.
                                     frame_rate = reg(gr.Number(
                                         value=24, label=L("lbl_fps"), precision=0), "lbl_fps")
-
-                        spill_warning = gr.Markdown("", visible=False,
-                                                    elem_classes=["spill-warning"])
 
                         # Steps / CFG are decorative (fixed at 8 / 1.0) on a
                         # base model without sampling sliders (LTX distilled).
@@ -948,9 +947,15 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                         # the served line at this size and composition, plus
                         # the panel's warning once Frames is past it
                         # (on_gen_comfort). Hidden on LTX, whose guide is the
-                        # spill warning on the left.
+                        # next line.
                         gen_comfort_md = gr.Markdown("", visible=False,
                                                      elem_classes=["note"])
+                        # The comfort guide on LTX (on_gen_ltx_comfort): the
+                        # same one line from the served token budget of the
+                        # acceleration settings and weight class in force, else
+                        # the spill_free_frames table. Hidden on MiniMax H3.
+                        gen_ltx_comfort_md = gr.Markdown("", visible=False,
+                                                         elem_classes=["note"])
                         # The Reference notices (h3_requests.reference_notices,
                         # the operation panel's notices under Generate): shown
                         # only while the base model takes references.
@@ -1589,15 +1594,18 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 ), "dp_lbl_write_template")
                 reg(dp_write_template, "dp_info_write_template", "info")
 
-                # ---- Server config viewer (raw /config + spill-free table) ----
+                # ---- Server config viewer (raw /config + comfort-limit table) ----
                 reg(gr.Markdown(f"### {L('h_server')}"), "h_server", "value")
                 with gr.Accordion(L("sum_config"), open=False) as config_accordion:
                     reg(config_accordion, "sum_config", "label")
                     server_config_json = gr.JSON(value={})
                 reg(gr.Markdown(L("lbl_maxframes")), "lbl_maxframes", "value")
+                # The WebUI's table: six resolutions x seven columns
+                # (build_spill_rows; empty unless an LTX model is loaded).
                 spill_table = gr.Dataframe(
-                    headers=[L("col_res"), L("col_maxframes")],
-                    datatype="str", column_count=(2, "fixed"),
+                    headers=spill_table_headers("en"),
+                    datatype="str",
+                    column_count=(1 + len(COMFORT_TABLE_COLUMNS), "fixed"),
                     interactive=False, value=[],
                 )
                 reg(gr.Markdown(L("cap_over"), elem_classes=["note"]), "cap_over", "value")
@@ -1659,12 +1667,13 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
 
         # ---- events ----
         refresh_btn.click(refresh_status, outputs=status_box)
-        # Top-bar Refresh also refreshes the Settings config viewer + spill table.
-        # The Settings spill-free table is LTX's: the three /config wirings
-        # take gen_scope_state as their last input and build it for the loaded
-        # family (empty without a comfort_budgets table or for a rows-line
-        # family, single_rows_budget); a change of the
-        # loaded base model rebuilds it from the held config (below).
+        # Top-bar Refresh also refreshes the Settings config viewer + comfort
+        # table. The table is LTX's: the three /config wirings take
+        # gen_scope_state as their last input and build it for the loaded
+        # family (build_spill_rows); a change of the held config or of the
+        # loaded base model rebuilds it from both (below), so the page load's
+        # two fetches (/config and /models) end on the right table whichever
+        # lands last.
         def _spill_table_for_scope(cfg_v, scope_v):
             return gr.update(value=build_spill_rows(cfg_v, _family(scope_v)))
 
@@ -1696,22 +1705,13 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             inputs=config_state, outputs=chain_preset,
         )
 
-        # The spill-free warning also needs the loaded engine family (from
-        # gen_scope_state): spill_free_frames is LTX's table. lang_state stays
-        # the LAST input of these wirings (§1-66).
-        def _apply_preset_for_scope(name, cfg_v, scope_v, lang_v):
-            return apply_preset(name, cfg_v, lang_v,
-                                (scope_v or {}).get("engine_family"))
-
-        def _spill_warning_for_scope(w, h, nf, cfg_v, scope_v, lang_v):
-            return compute_spill_warning(w, h, nf, cfg_v, lang_v,
-                                         (scope_v or {}).get("engine_family"))
-
+        # The comfort guides follow the new size through their own
+        # width / height / frames listeners.
         preset.change(
-            _apply_preset_for_scope,
-            inputs=[preset, config_state, gen_scope_state, lang_state],
+            apply_preset,
+            inputs=[preset, config_state],
             outputs=[width, height, num_frames, crop_enabled, crop_w, crop_h,
-                     crop_row, spill_warning],
+                     crop_row],
         ).then(
             format_duration_label, inputs=[num_frames, frame_rate],
             outputs=duration_md,
@@ -1724,38 +1724,24 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         qmode.change(on_qmode_change, inputs=[qmode, lang_state], outputs=qmode)
         crop_enabled.change(on_crop_toggle, inputs=crop_enabled, outputs=crop_row)
 
-        # Spill-free warning: recompute on any manual width/height/num_frames
-        # edit (preset application already includes it in its own outputs above).
-        _spill_inputs = [width, height, num_frames, config_state,
-                         gen_scope_state, lang_state]
-        for _ctrl in (width, height, num_frames):
-            _ctrl.change(
-                _spill_warning_for_scope,
-                inputs=_spill_inputs,
-                outputs=spill_warning,
-            )
-
         # The loaded base model's constraints changed (a refresh / Load picked
         # up another base model): re-shape the sampling sliders and the
-        # width / height / frames labels, re-evaluate the spill warning (LTX's
-        # table; hidden for a family without a comfort table), then re-apply
-        # the HTML ``min`` step-snap base of the three Numbers client-side
-        # from their new labels (see _min_attr_js below for why ``min`` is
-        # not a server-side prop).
+        # width / height / frames labels, then re-apply the HTML ``min``
+        # step-snap base of the three Numbers client-side from their new
+        # labels (see _min_attr_js below for why ``min`` is not a server-side
+        # prop). The comfort guides listen to gen_scope_state themselves.
         # The Settings pi-H3 radio is an input so a reload onto another H3
         # weight keeps the sliders locked while a choice is on.
-        def on_gen_scope_change(scope_v, w, h, nf, cfg_v, lang_v, pi_h3_v):
+        def on_gen_scope_change(scope_v, lang_v, pi_h3_v):
             pi_h3_v, _sol = split_fast_vae(pi_h3_v)
             return single_scope_updates(scope_constraints(scope_v), lang_v,
-                                        pi_h3_v) + (
-                _spill_warning_for_scope(w, h, nf, cfg_v, scope_v, lang_v),)
+                                        pi_h3_v)
 
         gen_scope_state.change(
             on_gen_scope_change,
-            inputs=[gen_scope_state, width, height, num_frames, config_state,
-                    lang_state, accel_pi_h3],
+            inputs=[gen_scope_state, lang_state, accel_pi_h3],
             outputs=[steps, cfg, shift_video, shift_audio, cap_lock,
-                     width, height, num_frames, spill_warning],
+                     width, height, num_frames],
             show_progress="hidden",
         ).then(None, js=_GEN_MIN_FROM_LABELS_JS)
 
@@ -1776,9 +1762,11 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                      accel_pi_h3_warning],
             show_progress="hidden",
         )
-        gen_scope_state.change(_spill_table_for_scope,
-                               inputs=[config_state, gen_scope_state],
-                               outputs=spill_table, show_progress="hidden")
+        gr.on(
+            triggers=[config_state.change, gen_scope_state.change],
+            fn=_spill_table_for_scope, inputs=[config_state, gen_scope_state],
+            outputs=spill_table, show_progress="hidden",
+        )
 
         # ---- MiniMax H3 parts that follow the loaded base model ----
         # Each is shown on the key its constraints publish
@@ -2267,7 +2255,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # Attaching a .wav to the A2V audio field auto-adjusts
         # Frames to fit its measured duration (non-wav / unreadable / cleared
         # attachments are a no-op). num_frames' OWN .change listeners (Duration
-        # readout, spill-free warning — wired above) fire on this programmatic
+        # readout, comfort guides) fire on this programmatic
         # update too (gradio's .change semantics do not distinguish a
         # user edit from a value set by another event's output), so no extra
         # wiring is needed here to keep those in sync.
@@ -2308,7 +2296,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         )
 
         # Live "max duration" readout tracks resolution / fps edits (independent
-        # of the Duration / spill listeners so it never interferes with them),
+        # of the Duration / comfort listeners so it never interferes with them),
         # and the loaded base model: its LTX spill-free part is left out for a
         # rows-line family (MiniMax H3), as on the Generate tab.
         def on_batch_maxdur(width_v, height_v, fps_v, config_v, scope_v, lang):
@@ -2949,8 +2937,9 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # component. Components with language-dependent CHOICES (quality radios,
         # theme dropdown, adapter dropdown) fold a ``choices`` rebuild into the
         # SAME update (values unchanged) so they never appear twice in outputs.
-        # Two components carry language-dependent Dataframe HEADERS (jobs / spill)
-        # and are not label-registered, so they are appended as explicit extras.
+        # Two components carry language-dependent Dataframe HEADERS (jobs /
+        # comfort table) and are not label-registered, so they are appended as
+        # explicit extras.
         lang_switch_extras = [jobs_table, spill_table]
         # The Generate tab's Numbers whose label follows gen_scope_state.
         _scope_labelled = {id(width): "width", id(height): "height",
@@ -2995,7 +2984,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                                 lang)[_scope_labelled[id(component)]]
                 updates.append(gr.update(**kwargs))
             updates.append(gr.update(headers=jobs_table_headers(lang)))
-            updates.append(gr.update(headers=[L("col_res", lang), L("col_maxframes", lang)]))
+            updates.append(gr.update(headers=spill_table_headers(lang)))
             return updates
 
         lang_dd.change(
@@ -3030,7 +3019,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # The width/height/frames Numbers carry NO server-side ``minimum`` (an
         # in-progress sub-minimum keystroke -- e.g. "8" while typing "80" -- would
         # otherwise raise "Value 8 is less than minimum value 64" inside Gradio's
-        # Number preprocess on every live duration/spill .change listener, which
+        # Number preprocess on every live duration/comfort .change listener, which
         # surfaced as the reported queue/join errors). The ``min`` attribute is
         # still wanted on the rendered <input> purely as the browser's arrow-key /
         # spinner step-snap BASE (width/height -> 64n; frames -> 8n+1, i.e. base
@@ -3240,6 +3229,40 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             inputs=[lang_dd, config_state, chain_engine_state, *_accel_inputs],
             outputs=chain_stage2_window, show_progress="hidden",
         )
+
+        # ---- The Generate tab's comfort guide on LTX ----
+        # The operation panel's Duration marker as one line under the Generate
+        # button (comfort.single_ltx_comfort_frames): the row of the loaded
+        # family's served table for the six acceleration values and the
+        # transformer's weight class (chain_engine_state, with the sage /
+        # prefetch availability), else the spill_free_frames table. Hidden on
+        # a family the LTX tables do not apply to (MiniMax H3 has
+        # on_gen_comfort). The language is read from lang_dd (see above).
+        def on_gen_ltx_comfort(w, h, nf, cfg_v, scope_v, engine_v, lang, *accel_values):
+            engine_v = engine_v or {}
+            fields = effective_acceleration_fields(
+                *accel_values, sage_available=engine_v.get("sage_available"),
+                prefetch_available=engine_v.get("prefetch_available"))
+            frames = single_ltx_comfort_frames(
+                (cfg_v or {}).get("limits"), _family(scope_v) or "",
+                engine_v.get("weight_class") or "", fields, w, h,
+                scope_constraints(scope_v)["num_frames"])
+            if frames is None:
+                return gr.update(value="", visible=False)
+            return gr.update(value=single_comfort_text(frames, nf, lang,
+                                                       over_key="ltx_comfort_over"),
+                             visible=True)
+
+        gr.on(
+            triggers=[width.change, height.change, num_frames.change,
+                      config_state.change, gen_scope_state.change,
+                      chain_engine_state.change, lang_dd.change,
+                      *(c.change for c in _accel_inputs)],
+            fn=on_gen_ltx_comfort,
+            inputs=[width, height, num_frames, config_state, gen_scope_state,
+                    chain_engine_state, lang_dd, *_accel_inputs],
+            outputs=gen_ltx_comfort_md, show_progress="hidden",
+        )
         # show_progress="hidden": same rationale as on_page_load's show_progress.
         demo.load(refresh_model_dropdowns_quiet,
                   inputs=[lang_state, accel_pi_h3], outputs=model_refresh_outputs,
@@ -3419,6 +3442,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
     demo.on_ref_tags = on_ref_tags  # type: ignore[attr-defined]
     demo.on_gen_ref_notices = on_gen_ref_notices  # type: ignore[attr-defined]
     demo.on_gen_comfort = on_gen_comfort  # type: ignore[attr-defined]
+    # The Generate tab's comfort guide on LTX.
+    demo.on_gen_ltx_comfort = on_gen_ltx_comfort  # type: ignore[attr-defined]
     # MiniMax H3's chain tab: its controls and wired functions.
     demo.h3_chain = h3_chain_controls  # type: ignore[attr-defined]
     # MiniMax H3's Batch Chained accordion: its controls and wired functions.

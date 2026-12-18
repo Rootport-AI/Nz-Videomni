@@ -16,9 +16,9 @@ Package layout (one cohesive concern per module):
   * ``api_client`` — ``ApiClient``, where the /api/v1/* calls + auth headers
                       live. Holds an injectable ``httpx.Client`` so
                       tests can feed it an ``httpx.MockTransport``.
-  * ``presets``    — ``PRESETS`` fallback table + preset/spill-warning logic
+  * ``presets``    — ``PRESETS`` fallback table + preset logic
                       (``build_preset_choices``, ``pick_default_preset``,
-                      ``compute_spill_warning``, ``apply_preset``).
+                      ``apply_preset``).
   * ``adapters``   — IC-LoRA control-adapter dropdown choices
                       (``ADAPTER_NONE``, ``ADAPTER_FRIENDLY``,
                       ``build_adapter_choices``).
@@ -35,8 +35,9 @@ Package layout (one cohesive concern per module):
   * ``comfort``    — the Clip Chain tab's Stage-2 window dropdown (the window
                       choices, the chain comfort budget for the current
                       engine + acceleration settings, the option labels),
-                      MiniMax H3's comfort guide and the ``GET /status``
-                      readers (ports of the WebUI's rules).
+                      the comfort guides (MiniMax H3's and LTX's line on the
+                      Generate tab, LTX's table on the Settings tab) and the
+                      ``GET /status`` readers (ports of the WebUI's rules).
   * ``manifest``   — Batch A2V CSV manifest, the pure-Python data layer: scan
                       a wav folder into rows, read/write/merge the CSV that
                       lives next to the audio files, resolve output paths. No
@@ -105,7 +106,6 @@ from .presets import (
     PRESETS,
     apply_preset,
     build_preset_choices,
-    compute_spill_warning,
     pick_default_preset,
 )
 from .ui import build_ui
@@ -126,7 +126,6 @@ __all__ = [
     "build_style_gallery",
     "build_ui",
     "check_chain_total",
-    "compute_spill_warning",
     "delete_finished_jobs",
     "format_api_error",
     "format_job_error",

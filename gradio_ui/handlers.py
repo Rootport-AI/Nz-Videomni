@@ -2169,7 +2169,7 @@ _FINISHED_STATES = ("completed", "failed", "cancelled")
 # Settings tab: /config fetch + automatic retry. A failed fetch comes back as
 # a warning instead of being swallowed into ``{}``: a single fetch that raced
 # server startup or hit a transient error would otherwise leave the
-# Settings-tab spill-free table (and preset/adapter choices) empty with no
+# Settings-tab comfort-limit table (and preset/adapter choices) empty with no
 # error and no retry, indistinguishable from "still loading". These two
 # module-level helpers (mirroring ``delete_finished_jobs`` below: take the
 # ApiClient explicitly, no Gradio runtime needed) are shared by ui.py's

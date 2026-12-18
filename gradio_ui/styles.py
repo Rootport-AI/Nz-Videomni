@@ -203,7 +203,8 @@ body.dark .duration-line p {
 }
 
 /* ---- .spill-warning -------------------------------------------------------
-   Spill-free frame-count warning. Amber text in the same family as
+   Inline warnings and notices (the Reference notices, the Clip Chain preset
+   warning, the H3 chain tab's notes). Amber text in the same family as
    Gradio's own warning/alert accents, without a heavy box so it doesn't
    fight the surrounding form layout. */
 .spill-warning {

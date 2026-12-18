@@ -26,16 +26,30 @@ Also the Generate tab's comfort guide for a sequence-rows family (MiniMax H3,
 台帳 §1-119): the line is ``shell/comfortTable.ts``' ``resolveSequenceRowsBudget``
 (:func:`resolve_sequence_rows_budget`) and the frame count is
 ``h3_client_math.h3_comfort_frames`` (:func:`single_comfort_frames`).
+
+And the LTX comfort guide (a token-line family): the Generate tab's line
+(:func:`single_ltx_comfort_frames`, the Duration marker of
+``modes/single/useGenerationForm.ts``) and the Settings tab's table
+(:func:`comfort_table_rows`, ``shell/comfortDisplayTable.ts``), built from
+``shell/comfortTable.ts``' ``resolveComfortRow`` (:func:`resolve_comfort_row`)
+and ``comfortFramesForBudget`` (:func:`comfort_frames_for_budget`), and
+``modes/single/spillUtils.ts``' ``resolveSpillFreeFrames``
+(:func:`resolve_spill_free_frames`). tests/test_gradio_ltx_comfort.py pins them
+to the numbers of the WebUI's own tests.
 """
 
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 
 import chain_math
 import h3_client_math
+from config import LimitsConfig
 
+from .constraints import LTX_CONSTRAINTS, comfort_table_missing
 from .i18n import L, _DEFAULT_LANG
 
 #: The selectable windows, in ``chain_math.STAGE2_WINDOW_PRESETS`` table order.
@@ -307,18 +321,262 @@ def single_comfort_frames(limits: Mapping | None, engine_family: str | None,
         keyframe_count=keyframe_count, references=references)
 
 
-def single_comfort_text(frames: int, num_frames, lang: str = _DEFAULT_LANG) -> str:
+def single_comfort_text(frames: int, num_frames, lang: str = _DEFAULT_LANG,
+                        over_key: str = "h3_comfort_over") -> str:
     """The one line under the Generate button: the guide's frame count, and,
-    once Frames is past it, the operation panel's warning for the rows line
-    (generation is expected to fail out of VRAM, not merely slow down)."""
+    once Frames is past it, the warning ``over_key`` names -- by default the
+    operation panel's warning for the rows line (generation is expected to
+    fail out of VRAM, not merely slow down); LTX passes ``ltx_comfort_over``
+    (generation still works, only much slower)."""
     text = L("h3_comfort_line", lang).format(frames=frames)
     try:
         over = int(num_frames) > frames
     except (TypeError, ValueError):
         over = False
     if over:
-        text = f"{text} — **{L('h3_comfort_over', lang)}**"
+        text = f"{text} — **{L(over_key, lang)}**"
     return text
+
+
+# --------------------------------------------------------------------------- #
+# LTX's comfort guide (a token-line family)
+# --------------------------------------------------------------------------- #
+#: The single budget a row (or the compatibility shim) falls back to when the
+#: served number is unusable: ``config.LimitsConfig``'s own default
+#: (``comfortTable.ts``' ``SINGLE_COMFORT_TOKEN_BUDGET`` mirrors the same).
+SINGLE_COMFORT_TOKEN_BUDGET: int = LimitsConfig.model_fields[
+    "single_comfort_token_budget"].default
+
+_DEFAULT_TEMPORAL_FACTOR = 8
+
+#: The compatibility shim's one row (``comfortTable.ts``'
+#: ``COMPAT_SHIM_REQUIRES``): with no served table, or while the engine family
+#: is unknown, the two scalar budgets apply when all five toggles are on.
+_COMPAT_SHIM_REQUIRES = {
+    "attention_backend": "sage",
+    "block_swap_prefetch": True,
+    "keep_resident": True,
+    "fused_gguf_dequant_kernel": True,
+    "vae_mode": "prune_vaed",
+}
+
+
+@dataclass(frozen=True)
+class ComfortRow:
+    """The row :func:`resolve_comfort_row` settled on, normalised
+    (``comfortTable.ts``' ``ResolvedComfortRow``). ``row_index`` is ``-1`` for
+    the compatibility shim."""
+
+    single_budget: float
+    chain_budget: float
+    alpha_gen_budget: float | None
+    spatial_factor: float
+    temporal_factor: float
+    row_index: int
+
+
+def _usable_factor(value, default: int):
+    """A served factor of at least 1, else ``default``."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return default
+    return value if value >= 1 else default
+
+
+def resolve_comfort_row(limits: Mapping | None, engine_family: str | None,
+                        accel_fields: Mapping, weight_class: str = "") -> ComfortRow | None:
+    """The comfort row for this engine family and these EFFECTIVE acceleration
+    fields (:func:`effective_acceleration_fields`), or ``None`` -- port of
+    ``shell/comfortTable.ts``' ``resolveComfortRow``.
+
+    ``weight_class`` (``GET /models``' ``transformer_weight_class``) joins the
+    match fields when known. No served table, or an unknown family (``""``):
+    the compatibility shim (``row_index`` -1), whose budgets are the two
+    scalar keys. A table without a profile for the family: ``None``.
+    Otherwise the first row whose ``requires`` all match; each unusable number
+    falls back on its own."""
+    fields = dict(accel_fields)
+    if weight_class:
+        fields["weight_class"] = weight_class
+    limits = limits or {}
+    table = limits.get("comfort_budgets")
+    if not isinstance(table, Mapping) or not engine_family:
+        if not _matches_requires(_COMPAT_SHIM_REQUIRES, fields):
+            return None
+        return ComfortRow(
+            single_budget=_usable_budget(limits.get("single_comfort_token_budget"),
+                                         SINGLE_COMFORT_TOKEN_BUDGET),
+            chain_budget=_usable_budget(limits.get("chain_comfort_token_budget"),
+                                        chain_math.CHAIN_COMFORT_TOKEN_BUDGET),
+            alpha_gen_budget=None,
+            spatial_factor=_VAE_SPATIAL_FACTOR,
+            temporal_factor=_DEFAULT_TEMPORAL_FACTOR,
+            row_index=-1,
+        )
+    profile = table.get(engine_family)
+    if not isinstance(profile, Mapping):
+        return None
+    for index, row in enumerate(profile.get("rows") or []):
+        if not isinstance(row, Mapping):
+            continue
+        if not _matches_requires(row.get("requires") or {}, fields):
+            continue
+        return ComfortRow(
+            single_budget=_usable_budget(row.get("single_budget"),
+                                         SINGLE_COMFORT_TOKEN_BUDGET),
+            chain_budget=_usable_budget(row.get("chain_budget"),
+                                        chain_math.CHAIN_COMFORT_TOKEN_BUDGET),
+            alpha_gen_budget=_usable_rows_budget(row.get("alpha_gen_budget")),
+            spatial_factor=_usable_factor(profile.get("spatial_factor"),
+                                          _VAE_SPATIAL_FACTOR),
+            temporal_factor=_usable_factor(profile.get("temporal_factor"),
+                                           _DEFAULT_TEMPORAL_FACTOR),
+            row_index=index,
+        )
+    return None
+
+
+def comfort_frames_for_budget(width, height, budget, min_frames, max_frames,
+                              spatial_factor, temporal_factor) -> int | None:
+    """The comfortable frame count at ``width`` x ``height`` for a token
+    ``budget`` -- port of ``shell/comfortTable.ts``' ``comfortFramesForBudget``:
+    ``cells = floor(w/sf) * floor(h/sf)``, ``n = floor(budget/cells)``,
+    ``tf*(n-1)+1`` clamped into ``[min_frames, max_frames]``. ``None`` when
+    the size is below one cell."""
+    cells = (math.floor(width / spatial_factor)
+             * math.floor(height / spatial_factor))
+    if cells < 1:
+        return None
+    n_latent_max = math.floor(budget / cells)
+    frames = temporal_factor * (n_latent_max - 1) + 1
+    return int(min(max_frames, max(min_frames, frames)))
+
+
+_RESOLUTION_KEY = re.compile(r"([0-9]+)x([0-9]+)")
+
+
+def resolve_spill_free_frames(spill_free_frames: Mapping | None, width: int,
+                              height: int):
+    """``limits.spill_free_frames`` at ``width`` x ``height`` -- port of
+    ``modes/single/spillUtils.ts``' ``resolveSpillFreeFrames``: the exact
+    ``"WxH"`` key, else the key whose pixel area is nearest (the first one on a
+    tie). ``None`` when the table has no ``"WxH"`` key."""
+    table = spill_free_frames or {}
+    exact = f"{width}x{height}"
+    if exact in table:
+        return table[exact]
+    target = width * height
+    best_key, best_diff = None, math.inf
+    for key in table:
+        match = _RESOLUTION_KEY.fullmatch(key) if isinstance(key, str) else None
+        if match is None:
+            continue
+        diff = abs(int(match[1]) * int(match[2]) - target)
+        if diff < best_diff:
+            best_key, best_diff = key, diff
+    return None if best_key is None else table[best_key]
+
+
+def single_ltx_comfort_frames(limits: Mapping | None, engine_family: str | None,
+                              weight_class: str, accel_fields: Mapping, width,
+                              height, frames_grid: Mapping) -> int | None:
+    """The Generate tab's comfort guide on a token-line family (LTX), the
+    operation panel's Duration marker (``useGenerationForm.ts``): the matched
+    row's single budget at this size (:func:`resolve_comfort_row` +
+    :func:`comfort_frames_for_budget`), else ``limits.spill_free_frames``
+    (:func:`resolve_spill_free_frames`).
+
+    ``None`` for a family the LTX tables do not apply to
+    (:func:`gradio_ui.constraints.comfort_table_missing`: no profile, or a
+    rows-line family, whose guide is :func:`single_comfort_frames`), for an
+    unreadable size, or when neither gives a number. ``frames_grid`` is the
+    served ``constraints.num_frames``; its ``min`` / ``max`` bound the count,
+    the max further capped by ``limits.max_num_frames``."""
+    limits = limits or {}
+    if comfort_table_missing({"limits": limits}, engine_family):
+        return None
+    try:
+        w, h = int(width), int(height)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    max_frames = frames_grid["max"]
+    config_max = _usable_rows_budget(limits.get("max_num_frames"))
+    if config_max is not None:
+        max_frames = min(max_frames, config_max)
+    row = resolve_comfort_row(limits, engine_family, accel_fields, weight_class)
+    if row is not None:
+        frames = comfort_frames_for_budget(
+            w, h, row.single_budget, frames_grid["min"],
+            max(frames_grid["min"], max_frames), row.spatial_factor,
+            row.temporal_factor)
+        if frames is not None:
+            return frames
+    return resolve_spill_free_frames(limits.get("spill_free_frames"), w, h)
+
+
+#: The Settings comfort table's rows (``comfortDisplayTable.ts``' LTX table):
+#: six sizes, spelled as the ``spill_free_frames`` keys.
+COMFORT_TABLE_ROWS: tuple[str, ...] = (
+    "512x320", "960x576", "896x1152", "1280x768", "1920x1088", "2560x1472")
+
+#: Its columns, ``(header i18n key, source)``: ``None`` is the legacy table
+#: (``spill_free_frames`` as served), ``(engine_family, weight_class)`` the
+#: single budget of that family's row for that weight class with every
+#: acceleration toggle on.
+COMFORT_TABLE_COLUMNS: tuple[tuple[str, tuple[str, str] | None], ...] = (
+    ("comfort_col_ltx_default", None),
+    ("comfort_col_ltx_4bit", ("ltx", "4bit")),
+    ("comfort_col_ltx_8bit", ("ltx", "8bit")),
+    ("comfort_col_ltx_q6k", ("ltx", "q6k")),
+    ("comfort_col_ltx25_4bit", ("ltx25", "4bit")),
+    ("comfort_col_ltx25_8bit", ("ltx25", "8bit")),
+    ("comfort_col_ltx25_q6k", ("ltx25", "q6k")),
+)
+
+#: The families the table is shown for (``COMFORT_TABLE_BY_ENGINE_FAMILY``);
+#: none for any other family, nor while it is unknown.
+COMFORT_TABLE_FAMILIES = frozenset({"ltx", "ltx25"})
+
+#: The text of a cell without a number.
+COMFORT_TABLE_DASH = "—"
+
+
+def resolve_comfort_cell(limits: Mapping | None, resolution_key: str,
+                         source: tuple[str, str] | None) -> int | None:
+    """One cell of the table -- port of ``comfortDisplayTable.ts``'
+    ``resolveComfortCell``. ``None`` = no number (shown as a dash). A budget
+    column is bounded like the Generate tab's line: at least the LTX minimum
+    frame count, at most ``limits.max_num_frames``."""
+    limits = limits or {}
+    if source is None:
+        return (limits.get("spill_free_frames") or {}).get(resolution_key)
+    family, weight_class = source
+    all_on = effective_acceleration_fields("sage", True, True, True, "prune_vaed",
+                                           False, sage_available=True)
+    row = resolve_comfort_row(limits, family, all_on, weight_class)
+    if row is None:
+        return None
+    width, height = (int(text) for text in resolution_key.split("x"))
+    max_frames = _usable_rows_budget(limits.get("max_num_frames"))
+    if max_frames is None:
+        max_frames = LTX_CONSTRAINTS["num_frames"]["max"]
+    return comfort_frames_for_budget(
+        width, height, row.single_budget, LTX_CONSTRAINTS["num_frames"]["min"],
+        max_frames, row.spatial_factor, row.temporal_factor)
+
+
+def comfort_table_rows(limits: Mapping | None, engine_family: str | None) -> list[list[str]]:
+    """The Settings table's value: one ``[resolution, cell, ...]`` row per
+    :data:`COMFORT_TABLE_ROWS`, empty unless ``engine_family`` is in
+    :data:`COMFORT_TABLE_FAMILIES`."""
+    if engine_family not in COMFORT_TABLE_FAMILIES:
+        return []
+    rows = []
+    for key in COMFORT_TABLE_ROWS:
+        cells = (resolve_comfort_cell(limits, key, source)
+                 for _label, source in COMFORT_TABLE_COLUMNS)
+        rows.append([key, *(COMFORT_TABLE_DASH if cell is None else str(cell)
+                            for cell in cells)])
+    return rows
 
 
 def stage2_window_choices_for(lang, config, engine_state, attention_backend,

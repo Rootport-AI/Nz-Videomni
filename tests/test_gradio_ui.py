@@ -1558,28 +1558,38 @@ def test_batch_dispatch_rejects_non_64_width_with_zero_api_calls():
 
 # --------------------------------------------------------------------------- #
 # §1-66: the comfort-limit and high-quality-mode warnings follow the UI
-# language -- the four wirings pass lang_state as their last input.
+# language -- the comfort guide reads the Language dropdown and reruns on its
+# change, the two qmode wirings pass lang_state as their last input.
 # --------------------------------------------------------------------------- #
-def test_preset_spill_and_qmode_wirings_end_with_lang_state():
+def test_comfort_guide_and_qmode_wirings_follow_the_ui_language():
     demo = _demo()
     dispatch_dep = next(d for d in demo.fns.values()
                         if getattr(d.fn, "__name__", "") == "dispatch")
     lang_state = list(dispatch_dep.inputs)[16]   # dispatch()'s lang_v
     assert isinstance(lang_state, gr.State)
 
-    # The preset / spill wirings go through thin wrappers that also hand the
-    # loaded engine family (gen_scope_state) to apply_preset /
-    # compute_spill_warning (the spill table is LTX's).
-    preset_name, spill_name = "_apply_preset_for_scope", "_spill_warning_for_scope"
-    deps = [d for d in demo.fns.values()
-            if getattr(d.fn, "__name__", "") in (preset_name, spill_name,
-                                                  "on_qmode_change")]
-    # preset.change + 3 x (width/height/num_frames).change + qmode + chain_qmode
-    assert len([d for d in deps if d.fn.__name__ == preset_name]) == 1
-    assert len([d for d in deps if d.fn.__name__ == spill_name]) == 3
-    assert len([d for d in deps
-                if getattr(d.fn, "__name__", "") == "on_qmode_change"]) == 2
-    for d in deps:
+    # The preset writes no worded text any more (the comfort guide follows the
+    # new size through its own listeners): only the seven field updates.
+    preset_deps = [d for d in demo.fns.values()
+                   if getattr(d.fn, "__name__", "") == "apply_preset"]
+    assert len(preset_deps) == 1
+    assert len(list(preset_deps[0].outputs)) == 7
+    # The old exact-match warning's wirings are gone.
+    assert not [d for d in demo.fns.values()
+                if getattr(d.fn, "__name__", "") in ("_apply_preset_for_scope",
+                                                      "_spill_warning_for_scope")]
+
+    lang_dd = next(c for c in demo.blocks.values()
+                   if isinstance(c, gr.Dropdown) and c.label == LABELS["en"]["lbl_lang"])
+    (guide,) = [d for d in demo.fns.values()
+                if getattr(d.fn, "__name__", "") == "on_gen_ltx_comfort"]
+    assert list(guide.inputs)[6] is lang_dd
+    assert (lang_dd._id, "change") in [tuple(t) for t in guide.targets]
+
+    qmode_deps = [d for d in demo.fns.values()
+                  if getattr(d.fn, "__name__", "") == "on_qmode_change"]
+    assert len(qmode_deps) == 2      # qmode + chain_qmode
+    for d in qmode_deps:
         assert list(d.inputs)[-1]._id == lang_state._id
 
 

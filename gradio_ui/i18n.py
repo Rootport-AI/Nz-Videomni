@@ -241,6 +241,9 @@ LABELS: dict[str, dict[str, str]] = {
         # Frames is past the guide.
         "h3_comfort_line": "Comfort-limit guide: {frames} frames",
         "h3_comfort_over": "Beyond this point generation is expected to fail (out of VRAM).",
+        # The same line on LTX (a token-line family) uses h3_comfort_line;
+        # once Frames is past the guide, this follows it.
+        "ltx_comfort_over": "Beyond this point generation still works but becomes much slower.",
         # --- MiniMax H3's chain tab (gradio_ui/h3_chain_ui.py; shown while the
         # loaded base model publishes constraints.chain). The Latent anchor and
         # start-source wording is the WebUI's (chained.latentAnchor,
@@ -393,8 +396,6 @@ LABELS: dict[str, dict[str, str]] = {
         "msg_bad_dimension_rule": "Width and height must be multiples of {m}.",
         "msg_bad_frames_rule": "Frames must be {rule} and between {min} and {max}.",
         "lbl_seed": "Seed (-1 = random)",
-        "warn_spill_limit": ("Exceeds the comfortable limit for {res} ({limit} frames): "
-                              "generation still works but is much slower."),
         # --- generate: keyframe accordion ---
         "lbl_kf_accordion": "Keyframe images (I2V conditioning, up to 10)",
         "lbl_kf_use": "Use",
@@ -692,7 +693,15 @@ LABELS: dict[str, dict[str, str]] = {
                                         "{err}. Use Refresh to try again."),
         "lbl_maxframes": "Comfortable frame-count limits by resolution (for VRAM 16GB, RAM 62GB)",
         "col_res": "Resolution",
-        "col_maxframes": "Max frames",
+        # The comfort table's columns (comfort.COMFORT_TABLE_COLUMNS), the
+        # WebUI's settings.comfortColumn* headers.
+        "comfort_col_ltx_default": "2.3 4-bit default",
+        "comfort_col_ltx_4bit": "2.3 4-bit all on",
+        "comfort_col_ltx_8bit": "2.3 8-bit",
+        "comfort_col_ltx_q6k": "2.3 Q6_K all on",
+        "comfort_col_ltx25_4bit": "2.5 4-bit",
+        "comfort_col_ltx25_8bit": "2.5 8-bit",
+        "comfort_col_ltx25_q6k": "2.5 Q6_K",
         "cap_over": "Exceeding these still works, but generation becomes much slower.",
         "h_danger": "Danger zone",
         "chk_danger": "Allow these operations",
@@ -1000,6 +1009,7 @@ LABELS: dict[str, dict[str, str]] = {
         "ref_notice_none": "参照ファイルがありません。",
         "h3_comfort_line": "快適上限の目安: {frames}フレーム",
         "h3_comfort_over": "VRAM不足で生成に失敗する可能性があります。",
+        "ltx_comfort_over": "これを超えても生成は可能ですが、大幅に低速化します。",
         "tab_h3_chain": "クリップ連結（MiniMax H3）",
         "h3c_rule_line": ("幅と高さは {m} の倍数。各クリップは {rule} フレーム（{min}〜{max}）。"
                           "隣のクリップと {overlap} フレーム重なります。"),
@@ -1129,7 +1139,6 @@ LABELS: dict[str, dict[str, str]] = {
         "msg_bad_dimension_rule": "幅と高さは{m}の倍数にしてください。",
         "msg_bad_frames_rule": "フレーム数は{rule}かつ{min}〜{max}にしてください。",
         "lbl_seed": "シード (-1 = ランダム)",
-        "warn_spill_limit": "解像度 {res} の快適上限 ({limit} フレーム) を超えています: 生成は可能ですが大幅に低速化します。",
         # --- generate: keyframe accordion ---
         "lbl_kf_accordion": "キーフレーム画像 (I2V条件付け・最大10枚)",
         "lbl_kf_use": "使用",
@@ -1391,7 +1400,13 @@ LABELS: dict[str, dict[str, str]] = {
         "warn_config_retry_exhausted": "{n}回試行しましたがサーバ設定を取得できませんでした: {err}。更新ボタンで再試行してください。",
         "lbl_maxframes": "解像度別の快適フレーム数上限（VRAM 16GB・RAM 62GB環境での目安）",
         "col_res": "解像度",
-        "col_maxframes": "最大フレーム数",
+        "comfort_col_ltx_default": "2.3 4bit 既定",
+        "comfort_col_ltx_4bit": "2.3 4bit 全on",
+        "comfort_col_ltx_8bit": "2.3 8bit",
+        "comfort_col_ltx_q6k": "2.3 Q6_K 全on",
+        "comfort_col_ltx25_4bit": "2.5 4bit",
+        "comfort_col_ltx25_8bit": "2.5 8bit",
+        "comfort_col_ltx25_q6k": "2.5 Q6_K",
         "cap_over": "これらを超えても生成は可能ですが、大幅に低速化します。",
         "h_danger": "危険な操作",
         "chk_danger": "これらの操作を許可する",

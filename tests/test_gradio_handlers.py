@@ -20,7 +20,6 @@ from gradio_ui import (
     build_jobs_rows,
     build_preset_choices,
     check_chain_total,
-    compute_spill_warning,
     delete_finished_jobs,
     format_api_error,
     format_job_error,
@@ -30,6 +29,12 @@ from gradio_ui import (
     make_generate_handler,
     pick_default_preset,
 )
+from gradio_ui.comfort import (
+    effective_acceleration_fields,
+    single_comfort_text,
+    single_ltx_comfort_frames,
+)
+from gradio_ui.i18n import LABELS
 from gradio_ui.presets import KF_MAX_SLOTS
 
 
@@ -452,7 +457,7 @@ def test_generate_negative_frame_idx_errors_before_any_api_call(tmp_path):
 
 
 # --------------------------------------------------------------------------- #
-# S2: dynamic presets (/config generation_presets) + spill-free warning.
+# S2: dynamic presets (/config generation_presets) + the LTX comfort guide.
 # --------------------------------------------------------------------------- #
 def _fake_config_with_presets() -> dict:
     return {
@@ -505,19 +510,17 @@ def test_pick_default_preset_fallback_when_config_empty():
 def test_apply_preset_from_server_config_with_crop():
     cfg = _fake_config_with_presets()
     (width, height, frames, crop_enabled, crop_w, crop_h,
-     crop_row_update, spill_update) = apply_preset("standard_720p", cfg)
+     crop_row_update) = apply_preset("standard_720p", cfg)
     assert (width, height, frames) == (1280, 768, 257)
     assert crop_enabled is True
     assert (crop_w, crop_h) == (1280, 720)
     assert crop_row_update["visible"] is True
-    # 257 frames == the spill-free threshold exactly -> not exceeded, no warning.
-    assert spill_update["visible"] is False
 
 
 def test_apply_preset_from_server_config_without_crop():
     cfg = _fake_config_with_presets()
     (width, height, frames, crop_enabled, crop_w, crop_h,
-     crop_row_update, _spill_update) = apply_preset("smoke_test", cfg)
+     crop_row_update) = apply_preset("smoke_test", cfg)
     assert (width, height, frames) == (384, 256, 17)
     assert crop_enabled is False
     assert (crop_w, crop_h) == (0, 0)
@@ -527,7 +530,7 @@ def test_apply_preset_from_server_config_without_crop():
 def test_apply_preset_fallback_when_config_empty():
     # "small" (was "phase1_target") -- 960x576, 121 frames, 960x540 crop.
     (width, height, frames, crop_enabled, crop_w, crop_h,
-     crop_row_update, _spill_update) = apply_preset("small", {})
+     crop_row_update) = apply_preset("small", {})
     assert (width, height, frames) == (960, 576, 121)
     assert crop_enabled is True
     assert (crop_w, crop_h) == (960, 540)
@@ -539,38 +542,50 @@ def test_apply_preset_fallback_unknown_name_uses_minimal():
     assert (width, height, frames) == (512, 320, 49)
 
 
-def test_spill_warning_hidden_at_exact_threshold():
+#: The default acceleration settings (sdpa, no prefetch-resident, default VAE).
+_DEFAULT_ACCEL = effective_acceleration_fields("sdpa", True, False, True, "default", False)
+_LTX_GRID = {"step": 8, "offset": 1, "min": 9, "max": 481}
+
+
+def _ltx_comfort_line(w, h, nf, cfg, lang="en"):
+    """The Generate tab's LTX comfort line (the two steps of
+    ui.on_gen_ltx_comfort) for LTX 2.3 on the default acceleration settings:
+    no served row applies, so the spill_free_frames table answers."""
+    frames = single_ltx_comfort_frames((cfg or {}).get("limits"), "ltx", "",
+                                       _DEFAULT_ACCEL, w, h, _LTX_GRID)
+    if frames is None:
+        return None
+    return single_comfort_text(frames, nf, lang, over_key="ltx_comfort_over")
+
+
+def test_ltx_comfort_line_without_warning_at_exact_threshold():
     cfg = _fake_config_with_presets()
-    upd = compute_spill_warning(1280, 768, 257, cfg)
-    assert upd["visible"] is False
-    assert upd["value"] == ""
+    # 257 frames == the spill-free threshold exactly -> not exceeded.
+    assert _ltx_comfort_line(1280, 768, 257, cfg) == "Comfort-limit guide: 257 frames"
 
 
-def test_spill_warning_shown_when_exceeded():
+def test_ltx_comfort_line_warns_when_exceeded():
     cfg = _fake_config_with_presets()
-    upd = compute_spill_warning(1280, 768, 321, cfg)
-    assert upd["visible"] is True
-    assert "1280x768" in upd["value"]
-    assert "257" in upd["value"]
+    assert _ltx_comfort_line(1280, 768, 321, cfg) == (
+        "Comfort-limit guide: 257 frames — **"
+        f"{LABELS['en']['ltx_comfort_over']}**")
 
 
-def test_spill_warning_hidden_for_unknown_resolution():
+def test_ltx_comfort_line_takes_the_nearest_area_for_an_unlisted_resolution():
+    # 999x999 (998,001 px) is nearest to 1280x768 (983,040 px): the WebUI's
+    # resolveSpillFreeFrames, where the old warning stayed hidden.
     cfg = _fake_config_with_presets()
-    upd = compute_spill_warning(999, 999, 999, cfg)
-    assert upd["visible"] is False
+    assert _ltx_comfort_line(999, 999, 257, cfg) == "Comfort-limit guide: 257 frames"
 
 
-def test_spill_warning_hidden_when_config_empty():
-    upd = compute_spill_warning(1280, 768, 321, {})
-    assert upd["visible"] is False
+def test_ltx_comfort_line_hidden_when_config_empty():
+    assert _ltx_comfort_line(1280, 768, 321, {}) is None
 
 
-def test_spill_warning_japanese():
+def test_ltx_comfort_line_japanese():
     cfg = _fake_config_with_presets()
-    upd = compute_spill_warning(1280, 768, 321, cfg, lang="ja")
-    assert upd["visible"] is True
-    assert "1280x768" in upd["value"]
-    assert "快適上限" in upd["value"]
+    assert _ltx_comfort_line(1280, 768, 321, cfg, lang="ja") == (
+        "快適上限の目安: 257フレーム — **これを超えても生成は可能ですが、大幅に低速化します。**")
 
 
 # --------------------------------------------------------------------------- #
@@ -2038,36 +2053,50 @@ def test_language_switch_returns_update_per_registry_entry():
     assert len(updates) == len(demo.lang_switch_outputs)
     # A Japanese label made it into the batch (spot-check).
     assert any(u.get("label") == "生成" or u.get("value") == "生成" for u in updates)
-    # The last two updates carry localized Dataframe headers (jobs + spill).
+    # The last two updates carry localized Dataframe headers (jobs + the
+    # comfort-limit table's resolution and seven columns).
     assert updates[-2]["headers"][0] == "ジョブID"
-    assert updates[-1]["headers"] == ["解像度", "最大フレーム数"]
+    assert updates[-1]["headers"] == ["解像度", "2.3 4bit 既定", "2.3 4bit 全on", "2.3 8bit",
+                                      "2.3 Q6_K 全on", "2.5 4bit", "2.5 8bit", "2.5 Q6_K"]
 
 
 # --------------------------------------------------------------------------- #
 # Settings /config bug fix: build_spill_rows (pure formatter for the Settings
-# spill-free Dataframe) + fetch_config_safe / on_config_retry_tick (the
+# comfort-limit Dataframe) + fetch_config_safe / on_config_retry_tick (the
 # testable retry logic that replaces the old "swallow into {} forever" bug).
 # --------------------------------------------------------------------------- #
 def test_build_spill_rows_normal():
     from gradio_ui.ui import build_spill_rows
 
+    # A server without a comfort_budgets table: the legacy column reads
+    # spill_free_frames, every budget column the compatibility shim's 44,880
+    # (all toggles on), floor(w/32)*floor(h/32) cells, 8*(n-1)+1 in [9, 481].
     cfg = {"limits": {"spill_free_frames": {"1280x768": 257, "1920x1088": 153}}}
-    rows = build_spill_rows(cfg)
-    assert rows == [["1280x768", 257], ["1920x1088", 153]]
+    assert build_spill_rows(cfg, "ltx") == [
+        ["512x320", "—", *["481"] * 6],
+        ["960x576", "—", *["481"] * 6],
+        ["896x1152", "—", *["345"] * 6],
+        ["1280x768", "257", *["361"] * 6],
+        ["1920x1088", "153", *["169"] * 6],
+        ["2560x1472", "—", *["89"] * 6],
+    ]
 
 
 def test_build_spill_rows_missing_key():
     from gradio_ui.ui import build_spill_rows
 
-    # "limits" present but no "spill_free_frames" key -> empty rows, no crash.
-    assert build_spill_rows({"limits": {}}) == []
-    # "limits" itself absent.
-    assert build_spill_rows({"generation_presets": {}}) == []
+    # "limits" present but no "spill_free_frames" key -> the legacy column is
+    # all dashes, no crash.
+    rows = build_spill_rows({"limits": {}}, "ltx")
+    assert [row[1] for row in rows] == ["—"] * 6
+    # "limits" itself absent: the same table.
+    assert build_spill_rows({"generation_presets": {}}, "ltx") == rows
 
 
 def test_build_spill_rows_empty_config():
     from gradio_ui.ui import build_spill_rows
 
+    # No family (before GET /models): no table, as in the WebUI.
     assert build_spill_rows({}) == []
     assert build_spill_rows(None) == []
 
@@ -2191,11 +2220,14 @@ def test_on_page_load_success_populates_and_disables_timer():
         })
 
     demo.api._client = httpx.Client(transport=httpx.MockTransport(handler))
+    # The Settings comfort table is built for the loaded family (an LTX one
+    # here; none is drawn while the family is unknown).
     (status, cfg, preset_upd, adapter_upd, server_json_upd, spill_upd,
-     timer_upd) = demo.on_page_load({}, "en")
+     timer_upd) = demo.on_page_load({}, "en", {"engine_family": "ltx"})
 
     assert cfg["limits"]["spill_free_frames"]["512x320"] == 49
-    assert spill_upd["value"] == [["512x320", 49]]
+    assert len(spill_upd["value"]) == 6
+    assert spill_upd["value"][0][:2] == ["512x320", "49"]
     assert server_json_upd["value"] == cfg
     assert timer_upd["active"] is False  # success -> timer stays off
 
@@ -2238,10 +2270,11 @@ def test_on_config_retry_success_repopulates_and_stops_timer():
 
     demo.api._client = httpx.Client(transport=httpx.MockTransport(handler))
     (cfg, preset_upd, adapter_upd, server_json_upd, spill_upd,
-     next_attempt, timer_upd) = demo.on_config_retry({}, 1, "en")
+     next_attempt, timer_upd) = demo.on_config_retry({}, 1, "en", {"engine_family": "ltx"})
 
     assert cfg["limits"]["spill_free_frames"]["1280x768"] == 257
-    assert spill_upd["value"] == [["1280x768", 257]]
+    assert len(spill_upd["value"]) == 6
+    assert spill_upd["value"][3][:2] == ["1280x768", "257"]
     assert "choices" in preset_upd
     assert "choices" in adapter_upd
     assert next_attempt == 1

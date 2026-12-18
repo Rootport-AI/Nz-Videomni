@@ -36,7 +36,7 @@
 - **出力**: 同じジョブのフォルダに 2 本を置きます。
   - `output.mp4` — プレビュー用。H.264・元の寸法・音声なし。
   - `matte.mkv` — 合成用の劣化しない灰色のマット。FFV1（可逆圧縮の動画形式）・gray（灰色 1 チャンネル）・全範囲（明るさ 0〜255）・元の寸法・音声なし。
-- **対応するベースモデル**: LTX 2.5 だけです。LTX 2.3 を選んでいるときは 422 で断ります（§4.3）。
+- **対応するベースモデル**: LTX 2.5 だけです。LTX 2.3 と MiniMax H3 では 422 で断ります（§4.3）。
 
 **モードは 2 つです。**
 
@@ -193,7 +193,7 @@
 
 | 順 | 条件 | 応答 |
 |---|---|---|
-| a | LTX 2.3 の判定: 有効なベースモデルの `unsupported_features` に `alpha_gen` がある | 422 `FEATURE_UNSUPPORTED`。文言は「LTX 2.3 は Alpha Gen に対応していません。ベースモデルに「LTX 2.5」を選んでください。」 |
+| a | LTX 2.5 以外（LTX 2.3・MiniMax H3）の判定: 有効なベースモデルの `unsupported_features` に `alpha_gen` がある | 422 `FEATURE_UNSUPPORTED`。文言は「LTX 2.3 は Alpha Gen に対応していません。ベースモデルに「LTX 2.5」を選んでください。」 |
 | b | 本文の形が誤り（8n+1 でない・145 超など） | 422 `VALIDATION_ERROR`（8n+1 の文言は "num_frames must be 8n+1 (9-145)"） |
 | c | 参照と LoRA: 参照動画が無い／`alpha-gen` が未登録・ファイルが無い | 404 `REFERENCE_VIDEO_NOT_FOUND`／`LORA_NOT_FOUND`。`alpha-gen` の登録が control・前処理なしでなければ 422 `ALPHA_GEN_INVALID`（§7） |
 | d | 元寸と fps: 元の動画の寸法が測れない・辺が奇数・辺が 256 画素未満／fps が測れない・丸めた整数が 1〜60 を外れる | 422 `ALPHA_GEN_INVALID` |

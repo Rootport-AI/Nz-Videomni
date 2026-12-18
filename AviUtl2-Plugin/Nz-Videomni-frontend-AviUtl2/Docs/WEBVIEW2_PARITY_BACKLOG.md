@@ -2,6 +2,7 @@
 
 ## 更新記録
 
+- **2026-12-18追記**: 「AviUtl2フロントエンド専用の機能」に、MiniMax H3 の Inpainting と画角拡張は Gradio の「Edit（MiniMax H3）」タブからも送れるようになったことを追記した（バックエンド[`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) 裁定 121）。
 - **2026-09-16追記**: バッチパネルのi2vモード追加（[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-152）を反映。「AviUtl2フロントエンド専用の機能」にi2vモードの項を、「逆方向の差分について」に行画像の生成強度とプロンプト欄の呼び名の差分を、それぞれ追記した。詳細は[`BATCH_A2V_I2V_MODE.md`](BATCH_A2V_I2V_MODE.md)。
 - **2026-09-15追記**: 「逆方向の差分について」節に、**AviUtl2フロントエンド専用の機能**（Gradio検証UIに同じ画面が無く、パリティの対象外として扱うもの）の項を新設した。1件目はInpainting（マスクによる部分再生成。2026-09-15クローズ。バックエンド[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-55-02）で、あわせて同じ立場の画角拡張（Outpainting）と物体追尾にも触れている。
 - **2026-09-06追記**: 「品質負債」節の実バックエンド通し確認の項目を現実に合わせて解消した。実バックエンド通し確認は2026-08-05に`Docs/REAL_BACKEND_CHECKLIST.md`§4.1〜§4.13が全項目合格済みであり、版数も2026-09-06に1.0.0へ統一（rc卒業）した。詳細は本文「品質負債」節を参照。
@@ -269,8 +270,9 @@
 
 以下は「Gradio側が先行していてフロントエンドが追いつく」という本書の通常の向きではなく、**フロントエンドにしか操作画面が無い**機能である。**パリティの対象外**として扱う——どれも操作の起点がAviUtl2のタイムラインそのもので、ブラウザ1枚のGradioには持ち込めないためである（2026-07-15のオーナー方針「Gradio同梱UIとのパリティは最終的に全項目を実装対象とする」は、Gradio側にある機能をフロントエンドへ運ぶ向きの話であり、この逆向きには適用しない）。
 
-- **Inpainting（マスクによる部分再生成）**: `POST /generate`の`inpaint`（[`API_REFERENCE.md`](API_REFERENCE.md) §5.1）を使う唯一の画面がEditタブの「Inpainting」サブタブである。Gradio＝該当UI無し（`gradio_ui/`に`inpaint`の文字列が1つも無い）。**理由は、マスクの出どころがタイムラインの部分フィルタだからである**——利用者が置いた部分フィルタの枠をAviUtl2本体に描かせてマスク動画にする仕組みで（[`BRIDGE_CONTRACT.md`](BRIDGE_CONTRACT.md) §4.24）、タイムラインもプラグインのブリッジも持たないGradioには同じ入力が作れない。機能全体の正本はバックエンド[`INPAINTING_DESIGN.md`](../../../Docs/INPAINTING_DESIGN.md)、クローズ記録は同[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-55-02。
+- **Inpainting（マスクによる部分再生成）**: `POST /generate`の`inpaint`（[`API_REFERENCE.md`](API_REFERENCE.md) §5.1）を使う唯一の画面がEditタブの「Inpainting」サブタブである。Gradio＝該当UI無し。**理由は、マスクの出どころがタイムラインの部分フィルタだからである**——利用者が置いた部分フィルタの枠をAviUtl2本体に描かせてマスク動画にする仕組みで（[`BRIDGE_CONTRACT.md`](BRIDGE_CONTRACT.md) §4.24）、タイムラインもプラグインのブリッジも持たないGradioには同じ入力が作れない。機能全体の正本はバックエンド[`INPAINTING_DESIGN.md`](../../../Docs/INPAINTING_DESIGN.md)、クローズ記録は同[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-55-02。
 - **画角拡張（Outpainting）と物体追尾も同じ立場である**（Gradio＝いずれも該当UI無し）。画角拡張は`POST /generate`の`outpaint`、物体追尾は`/utils/track/*`（[`API_REFERENCE.md`](API_REFERENCE.md) §3.20〜§3.22）を使い、どちらも操作の起点がタイムラインのオブジェクトである。
+- **（2026-12-18追記）MiniMax H3 の Inpainting と画角拡張は、Gradio からも送れるようになった**: Gradio の「Edit（MiniMax H3）」タブで、マスク動画は利用者が用意し、元動画の幅・高さ・フレーム数も手で入れる（正本はバックエンド[`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) §6.14）。上の2項の「Gradio＝該当UI無し」は、LTX の分と物体追尾について今も当てはまる（LTX の分を Gradio に作るかどうかは、バックエンド台帳[`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) 1-316 の棚卸しで決める。上の「対象外」は 2026-09-15 時点の判断）。
 - **バッチパネルのi2vモード（2026-09-16追記）**: 音声フォルダを指定せず画像フォルダだけを指定すると、画像1枚につき`POST /generate`で動画を1本作るモード。Gradioのバッチは音声フォルダ必須のCSVマニフェスト方式で、画像フォルダだけで動くモードを持たない——**Gradio側に対応する画面が無い**。設計正本は[`BATCH_A2V_I2V_MODE.md`](BATCH_A2V_I2V_MODE.md) §1、クローズ記録は[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-152。
 - **Alpha Gen（動画から背景透過用の白黒のマット動画を作る機能。2026-10-14追記）**: `POST /generate/alpha`（[`API_REFERENCE.md`](API_REFERENCE.md) §5.5）を使う画面は、EditタブのAlpha Genサブタブだけである。Gradio＝該当UI無し。Gradio側で行うのは、LoRAの一覧から`alpha-gen`を除くことだけと設計で決めている（正本はバックエンド[`ALPHAGEN_DESIGN.md`](../../../Docs/ALPHAGEN_DESIGN.md) §11、クローズ記録は[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-227）。（2026-10-15追記）出口（`/jobs/{id}/alpha/*`。[`API_REFERENCE.md`](API_REFERENCE.md) §3.18a〜e）を使うのはジョブカードだけで、Gradioに該当する画面は無い。
 

@@ -504,7 +504,7 @@ describe("ObjectTrackingSection — the server cannot track", () => {
 
   it("points at the worker log when the worker is what failed", () => {
     renderSection({ trackingAvailable: false, trackingReason: "worker failed" });
-    expect(screen.getByText(/utils_worker\.log/)).toBeInTheDocument();
+    expect(screen.getByText(/utils_worker_/)).toBeInTheDocument();
     expect(screen.queryByText(/install-UETrack\.bat/)).not.toBeInTheDocument();
   });
 
@@ -516,7 +516,7 @@ describe("ObjectTrackingSection — the server cannot track", () => {
   it("says nothing at all when tracking IS available", () => {
     renderSection({ trackingAvailable: true });
     expect(screen.queryByText(/install-UETrack\.bat/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/utils_worker\.log/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/utils_worker_/)).not.toBeInTheDocument();
     expect(control(/search area/i)[0]).toBeEnabled();
   });
 });

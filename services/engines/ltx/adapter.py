@@ -57,7 +57,7 @@ from api.models import (
     GenerateRequest,
     round_up_128,
 )
-from config import AppConfig
+from config import AppConfig, log_file
 from services import gpu_info, prompt_tokens, video_io
 from services.base_models import BaseModelDescriptor, load_base_models
 from services.engines.ltx.chain_rules import validate_ltx_chain
@@ -1964,11 +1964,11 @@ class _RealBackend:
     REQUIRED_ASSETS: tuple[str, ...] = REQUIRED_ASSETS
     #: ``python -m <this>`` — the worker entry point inside the engine venv.
     _WORKER_MODULE: str = "engine.worker"
-    #: Worker stderr log filename under ``config.log_dir``. Distinct per family
-    #: on purpose: after a 2.3<->2.5 swap BOTH logs survive, so each engine's
-    #: record stays checkable (the 2.3<->2.5 round-trip check is recorded in
-    #: Docs/VERIFICATION_LOG.md §69.15).
-    _LOG_NAME: str = "ltx_worker.log"
+    #: Name of this family's worker stderr log (see :func:`config.log_file`).
+    #: Distinct per family on purpose: after a 2.3<->2.5 swap BOTH logs
+    #: survive, so each engine's record stays checkable (the 2.3<->2.5
+    #: round-trip check is recorded in Docs/VERIFICATION_LOG.md §69.15).
+    _LOG_NAME: str = "ltx_worker"
     #: Fixed engine package directory for this family, or None to take
     #: ``config.model.engine_dir`` (2.3 keeps its configurable one).
     _ENGINE_DIR_VALUE: str | None = None
@@ -2318,7 +2318,7 @@ class _RealBackend:
         # the worker emits lots of tqdm/log output while we block on stdout).
         log_dir = self.config.log_dir
         log_dir.mkdir(parents=True, exist_ok=True)
-        self._log_path = log_dir / self._LOG_NAME
+        self._log_path = log_file(log_dir, self._LOG_NAME)
 
         self._log_load_start(engine_python, engine_dir, payload)
         if selection:

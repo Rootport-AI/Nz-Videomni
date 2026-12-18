@@ -309,6 +309,14 @@ def test_duration_panel_css_unifies_background_with_blocks():
     assert "--text-sm" in CUSTOM_CSS
 
 
+def test_markdown_colour_rules_use_important():
+    # Gradio's `.prose *` colours every descendant, so these colours need !important.
+    for colour in ("#5b5fc7", "#8b95f6", "#9a6700", "#d29922", "#cf222e", "#ff7b72"):
+        assert f"color: {colour} !important;" in CUSTOM_CSS
+    # The heading's text is a <strong>, which has to be selected directly.
+    assert ".duration-heading strong" in CUSTOM_CSS
+
+
 def test_custom_css_is_injected_in_tree():
     demo = _demo()
     htmls = [c for c in demo.blocks.values() if isinstance(c, gr.HTML)]
@@ -1587,7 +1595,7 @@ def test_on_qmode_change_warns_in_the_ui_language(monkeypatch):
     assert upd["value"] == "distilled"
 
 
-def test_vram16_checkbox_default_hidden_and_wired_into_generate_only():
+def test_vram16_checkbox_default_hidden_and_wired_into_generate_and_the_h3_flows():
     # MiniMax H3's VRAM 16GB mode: on by default, built INVISIBLE like the
     # other gated control (the /models pull decides), and an input of the
     # single Generate flow (and the H3 screens below), not of LTX's Chain flow

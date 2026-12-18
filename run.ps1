@@ -87,7 +87,7 @@ if ($code -eq 3) {
 } elseif ($code -ne 0) {
     Write-Host "サーバーが異常終了しました。理由は上の英語のメッセージにあります。" -ForegroundColor Red
     Write-Host "git pull の直後なら setup.bat を再実行してください。"
-    Write-Host "ログ: $PSScriptRoot\logs\server.log"
+    Write-Host "ログ: $PSScriptRoot\logs\server_<日時>.log（日時はサーバーを起動した日時）"
     Write-Host ""
 } else {
     Write-Host "サーバーを終了しました。" -ForegroundColor Green

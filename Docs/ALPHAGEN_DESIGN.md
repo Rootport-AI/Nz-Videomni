@@ -193,7 +193,7 @@
 
 | 順 | 条件 | 応答 |
 |---|---|---|
-| a | LTX 2.5 以外（LTX 2.3・MiniMax H3）の判定: 有効なベースモデルの `unsupported_features` に `alpha_gen` がある | 422 `FEATURE_UNSUPPORTED`。文言は「LTX 2.3 は Alpha Gen に対応していません。ベースモデルに「LTX 2.5」を選んでください。」 |
+| a | LTX 2.5 以外（LTX 2.3・MiniMax H3）の判定: 有効なベースモデルの `unsupported_features` に `alpha_gen` がある | 422 `FEATURE_UNSUPPORTED`。文言の正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.8 の `FEATURE_UNSUPPORTED` の行 |
 | b | 本文の形が誤り（8n+1 でない・145 超など） | 422 `VALIDATION_ERROR`（8n+1 の文言は "num_frames must be 8n+1 (9-145)"） |
 | c | 参照と LoRA: 参照動画が無い／`alpha-gen` が未登録・ファイルが無い | 404 `REFERENCE_VIDEO_NOT_FOUND`／`LORA_NOT_FOUND`。`alpha-gen` の登録が control・前処理なしでなければ 422 `ALPHA_GEN_INVALID`（§7） |
 | d | 元寸と fps: 元の動画の寸法が測れない・辺が奇数・辺が 256 画素未満／fps が測れない・丸めた整数が 1〜60 を外れる | 422 `ALPHA_GEN_INVALID` |
@@ -203,8 +203,8 @@
 | h | 409: モデルの読み込み中／別のジョブの実行中 | 既存の 409（`PIPELINE_LOADING`／`JOB_BUSY`） |
 | i | `/generate` 側の拒否: `POST /generate` に `alpha_gen` が付いてきた | 422 `ALPHA_GEN_INVALID`（"alpha_gen is set by POST /generate/alpha only"） |
 
-- **b（本文の形の検査）は pydantic が行い、ハンドラの前に走ります。** そのため LTX 2.3 でも、形が崩れた本文には a より先に `VALIDATION_ERROR` が返ります（`/generate` と同じ）。表の a が「最初」なのは、ハンドラの中の検査の順としてです。
-- i は `POST /generate/alpha` ではなく `POST /generate` の側の検査です（位置は §4.2）。LTX 2.3 では先に `FEATURE_UNSUPPORTED` が返ります。
+- **b（本文の形の検査）は pydantic が行い、ハンドラの前に走ります。** そのため LTX 2.5 以外でも、形が崩れた本文には a より先に `VALIDATION_ERROR` が返ります（`/generate` と同じ）。表の a が「最初」なのは、ハンドラの中の検査の順としてです。
+- i は `POST /generate/alpha` ではなく `POST /generate` の側の検査です（位置は §4.2）。LTX 2.5 以外（LTX 2.3・MiniMax H3）では先に `FEATURE_UNSUPPORTED` が返ります。
 - 辺が偶数であることを求めるのは、出力の yuv420p（色を 2×2 画素ごとに持つ形式）の都合です。256 画素の下限は Inpainting の `INPAINT_MIN_SOURCE_SIDE` を流用しています。
 - f を受付で断るのは、内部の `GenerateRequest` の検証に落ちると 500 になってしまうためです。g はその残りを 422 に包む受け皿です。
 - 新しいエラーコードは `ALPHA_GEN_INVALID` の 1 つだけです。何が悪いかは `detail` が名指しします。

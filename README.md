@@ -260,7 +260,7 @@ git clone https://github.com/Rootport-AI/Nz-Videomni.git
 - **NVIDIA ドライバ**: R580 以上（CUDA 13 系を使うため。これより古いドライバでは動きません）。
 - **GPU**: RTX 20 シリーズ（Turing 世代）以降。GTX 10 シリーズ以前（Pascal 世代以前）は CUDA 13 の対象外のため動きません。
   - 動作を確かめたのは RTX 40 シリーズ（Ada Lovelace 世代。RTX 4070 Ti SUPER）と RTX 30 シリーズ（Ampere 世代。RTX 3080 Laptop 16GB）です。RTX 50 シリーズ（Blackwell 世代）は、まだ確かめていません。
-  - RTX 20 シリーズは、int8（8 ビットの整数）の計算が遅い経路になり、SageAttention も使えません（標準の SDPA で動きます）。動くかどうかも未確認です。w4a8 の重み（下の「MiniMax H3 の重みの形式」）は、RTX 20 シリーズでは読み込みの時点で断ります（Settings には定型文が出ます。理由はアプリのフォルダの `logs\h3_worker.log` に残ります）。
+  - RTX 20 シリーズは、int8（8 ビットの整数）の計算が遅い経路になり、SageAttention も使えません（標準の SDPA で動きます）。動くかどうかも未確認です。w4a8 の重み（下の「MiniMax H3 の重みの形式」）は、RTX 20 シリーズでは読み込みの時点で断ります（Settings には定型文が出ます。理由はアプリのフォルダの `logs\h3_worker_<日時>.log` に残ります）。
   - fp8 の重みは、RTX 40 シリーズ以降では fp8 のまま行列の計算をし、RTX 30 シリーズ以前では毎回 bf16（16 ビットの浮動小数点）に戻して計算します。戻すぶん、RTX 30 シリーズでは RTX 40 シリーズより遅くなります。w4a8 の重みは RTX 30 シリーズ以降で動きます。仕組みは [`Docs/MINIMAX_H3_DESIGN.md`](Docs/MINIMAX_H3_DESIGN.md) §5 です。
   - **高速化の Spark-H3**（§5 の「[Spark-H3](#spark-h3)」）は、作者が GPU の世代ごとに配っている部品を使うので、使える GPU が限られます。
     - RTX 40 シリーズ・RTX 30 シリーズ: 確認済みです。
@@ -644,20 +644,17 @@ $env:UV_PYTHON_INSTALL_DIR = "$PWD\.python"
    │ LTX 2.3 の worker（系統 ltx）│ LTX 2.5 の worker（系統 ltx25）│
    │  ./.venv-engine             │  ./.venv-engine-ltx25        │
    │  python -m engine.worker    │  python -m engine25.worker   │
-   │  ログ: logs/ltx_worker.log   │  ログ: logs/ltx25_worker.log  │
    └─────────────────────────────┴─────────────────────────────┘
    ┌─────────────────────────────┐
    │ MiniMax H3 の worker（系統 h3）│
    │  ./.venv-engine-h3          │
    │  python -m engine_h3.worker │
-   │  ログ: logs/h3_worker.log    │
    └─────────────────────────────┘
 
    ┌──────────────────────────────────────────────────────────┐
    │ ユーティリティワーカー（物体追尾・任意導入）               │
    │  ./.venv-utils ／ python -m tracking.worker               │
    │  CPU のみ・生成とは独立に常駐（GPU も outputs も使わない） │
-   │  ログ: logs/utils_worker.log                              │
    └──────────────────────────────────────────────────────────┘
 ```
 
@@ -1064,7 +1061,7 @@ MiniMax H3 の参照素材（Reference の参照画像・参照動画・参照�
 - **ほかの項目との関係**: 「参照素材の潜在の常駐」（MiniMax H3 専用）とは別の項目で、同時に on にできます。モデルの重みの常駐（`keep_resident`）とも別です。
 - **AviUtl2 の操作パネル**: Settings の「生成の高速化」にある「テキストエンコーダーの条件付けのキャッシュ」の Off / On で選びます。3 つのベースモデルで共通の 1 行で、ベースモデルを切り替えても、行と Off / On の選択はそのまま残ります。On のあいだ、行の下に注意書きが出ます。選んだ内容は保存されます。
 - **Gradio UI**: Settings タブの「生成の高速化」の区画の最後にある「テキストエンコーダーの条件付けのキャッシュ」のチェックボックスで選びます。行の説明は操作パネルの注意書きと同じ文です。3 つのベースモデルで共通の 1 行で、オンにすると、Generate タブの生成（単発・A2V・バッチ A2V）と、LTX の Clip Chain タブと、クリップ連結（MiniMax H3）タブと、Edit（MiniMax H3）タブの全部に効きます。**選択は保存されません**（ページを開き直すとオフに戻ります）。
-- **MCP**: `submit_generate` と `submit_chain` の引数 `keep_text_conditioning`（`True` / `False`〔既定〕）で選びます。
+- **MCP**: `submit_generate`・`submit_chain`・`submit_alpha_gen`（LTX 2.5 の Alpha Gen）の引数 `keep_text_conditioning`（`True` / `False`〔既定〕）で選びます。
 - **API**: `POST /generate` と `POST /generate/chain` の `keep_text_conditioning` です（LTX 2.5 の Alpha Gen の `POST /generate/alpha` でも受けます。正本は [`Videomni_Backend_Specification.md`](Videomni_Backend_Specification.md) §6.2・§6.2b (l)）。使い回したかどうかは、メタデータの次の欄で分かります（`"hit"` が使い回し、`"miss"` がテキストエンコーダーに通して残した。この項目を on にした生成にだけ入ります）。
   - MiniMax H3: `h3.phases.encode.te_cache`（Chained はクリップごとの `h3.phases.clips[i].encode.te_cache`）
   - LTX 2.3: `ltx23.te_cache`（Chained はクリップごとの `ltx23.te_cache.clips`）
@@ -1164,7 +1161,7 @@ pytest は **アプリ venv（`./.venv`, torch 無し）** で動きます。`te
 2. **撮り直しと素材（末尾）には、使い方の推奨があります。** **撮り直しは、窓（作り直す範囲）を 121 フレーム以上にしてください**——73 フレームだと前後ののりしろ（25＋24フレーム）を除いて自由に作り直せるのが 24 フレームしか残らず、出来上がりが元とほとんど変わりません（**LTX 2.3 のときからそうで、LTX 2.5 で悪くなったわけではありません**）。**素材（末尾）だけを使うときは、クリップ1本での使用を推奨します**（§7.5 の[注意書き](#end-source-note)）。
 3. **画面の見え方で戸惑いやすいところが2つあります。** **キャンバス拡張では、生成の進み具合の表示が 50% あたりで15秒ほど止まって見えます**が、不具合ではありません（内部で映像を組み直している区間で、進み具合の計算がこの区間を数えないためです。**LTX 2.3 でも同じです**）。**LoRA は LTX 2.5 でやや弱く効く傾向があります**——既定の強度は LTX 2.3 と同じ 1.0 のままなので、効きが弱いと感じたらプロンプト内の LoRA タグで `1.3` のように指定してください。**スタイル LoRA はトリガー語（学習時に使われた合言葉）をプロンプトに入れないと効きが穏やか**で、**参照動画で輪郭線制御（canny）を使うときは、ぼけていない鮮明な素材を渡してください**（輪郭がほとんど検出されません）。
 
-**指定しても断らず、黙って無視して生成を続ける項目もあります**——`guidance_scale`・`num_inference_steps`・`shift_video`・`shift_audio` です（一覧の正本は [`Videomni_Backend_Specification.md`](Videomni_Backend_Specification.md) §6.10(d)）。蒸留版の LTX 2.5 は工程数が固定で、CFG（プロンプトへの従い具合の制御）も shift（ノイズの減らし方の偏り。MiniMax H3 の項目です）の概念も無いためです。**既定以外の値を指定したときは、無視したことが `logs/server.log` に1行残ります**（`guidance_scale` と `num_inference_steps` は、LTX 2.5 が受け付けるリクエストでは既定値から動かせないので、実際に行が出るのは shift の 2 つを指定したときです）。**LTX 2.3 を選んでいるあいだは、`guidance_scale` と `num_inference_steps` は従来どおり使えます**（shift の 2 つは LTX 2.3 でも無視されます）。 LTX 2.5 の導入手順は §1「LTX 2.5 を追加する（`install-LTX25.bat`）」にあります。
+**指定しても断らず、黙って無視して生成を続ける項目もあります**——`guidance_scale`・`num_inference_steps`・`shift_video`・`shift_audio` です（一覧の正本は [`Videomni_Backend_Specification.md`](Videomni_Backend_Specification.md) §6.10(d)）。蒸留版の LTX 2.5 は工程数が固定で、CFG（プロンプトへの従い具合の制御）も shift（ノイズの減らし方の偏り。MiniMax H3 の項目です）の概念も無いためです。**既定以外の値を指定したときは、無視したことが `logs/server_<日時>.log` に1行残ります**（`guidance_scale` と `num_inference_steps` は、LTX 2.5 が受け付けるリクエストでは既定値から動かせないので、実際に行が出るのは shift の 2 つを指定したときです）。**LTX 2.3 を選んでいるあいだは、`guidance_scale` と `num_inference_steps` は従来どおり使えます**（shift の 2 つは LTX 2.3 でも無視されます）。 LTX 2.5 の導入手順は §1「LTX 2.5 を追加する（`install-LTX25.bat`）」にあります。
 
 <a id="limit-onejob"></a>
 ### 7.2 同時に走る生成は1本だけ
@@ -1193,7 +1190,8 @@ pytest は **アプリ venv（`./.venv`, torch 無し）** で動きます。`te
 - **`low_vram_mode=true` がデフォルト**。16GB 環境前提。`low_vram_mode=false` は高VRAM/クラウド用の任意検証で、16GB成功は保証しません。
 - ジョブ履歴は in-memory（再起動で消える）。`outputs/{job_id}/metadata.json` はディスクに残ります。
 - **`uploads/`（アップロードした画像・動画・音声）に自動削除はありません**。ディスクに残るファイルの区別と整理のしかたは [`Docs/STORAGE_POLICY.md`](Docs/STORAGE_POLICY.md) にまとめてあります（`outputs/` は成果物、`uploads/` は入力素材のキャッシュ）。
-- **ワーカーのログはエンジン系統ごとに別ファイル**です——LTX 2.3 は `logs/ltx_worker.log`、LTX 2.5 は `logs/ltx25_worker.log`、MiniMax H3 は `logs/h3_worker.log`。アプリ側のログは `logs/server.log` で、LTX 2.5 が「この設定は無視した」と書くのもこちらです。切り替えても両方の記録が残るように分けてあります。
+- **ログは `logs\` に、サーバーを起動するたびに新しく作られます。** 名前は `server_<日時>.log`（サーバー）や `h3_worker_<日時>.log`（MiniMax H3 のワーカー）のような形で、日時はサーバーを起動した日時です。ワーカーごとの名前の一覧は仕様書 §15.1 にあります。
+- **古いログは自動では消えません。** 要らなくなったら、エクスプローラーで消してください。
 
 <a id="limit-generation"></a>
 ### 7.5 生成そのものの限界
@@ -1255,7 +1253,7 @@ pytest は **アプリ venv（`./.venv`, torch 無し）** で動きます。`te
 | PrunaVAED・埋め込み処理器の常駐 | `vae_mode`・`keep_resident_embeddings` |
 | 高品質パイプライン（`two_stage_hq`）・CFG の強さ | `pipeline`・`guidance_scale` |
 
-断られる機能の名前の一覧は、`GET /models`（MCP なら `list_models`）の `base_models[].unsupported_features` でも確かめられます。**`fused_gguf_dequant_kernel` は MiniMax H3 の一覧に載りますが、指定しても断らず、無視して生成を続けます**（MiniMax H3 は GGUF の重みを持たないため。既定以外の値を指定したときは `logs/server.log` に 1 行残ります）。操作パネルと Gradio では、この行を表示しません。
+断られる機能の名前の一覧は、`GET /models`（MCP なら `list_models`）の `base_models[].unsupported_features` でも確かめられます。**`fused_gguf_dequant_kernel` は MiniMax H3 の一覧に載りますが、指定しても断らず、無視して生成を続けます**（MiniMax H3 は GGUF の重みを持たないため。既定以外の値を指定したときは `logs/server_<日時>.log` に 1 行残ります）。操作パネルと Gradio では、この行を表示しません。
 
 **プロンプトの書き方（先頭と末尾を指定するとき）**
 
@@ -1447,7 +1445,7 @@ Claude Code 以外の MCP クライアントでは、`.mcp.json` と同じ内容
 - **`wait_for_job` は最大45秒でタイムアウト**します。エラーにはならず `timed_out: true` とその時点の進捗を返すので、終端状態になるまで繰り返し呼んでください。
 - **`config.yaml` を変更した場合は MCPサーバーの再起動が必要**です（設定は起動時に1回だけ読み込みます）。MCPサーバーは Claude Code のプロセス内で管理されるサブプロセスなので、**Claude Code 自体を再起動**すれば再読み込みされます。
 - 生成された動画は base64 等で埋め込まれず、**常にローカルの絶対パス**で返されます（`save_job_video` で任意のフォルダへコピーも可能）。パスは MCP サーバーを動かしているマシン上のものです。
-- **「生成の高速化（Acceleration）」の7項目は、すべて MCP のツールに公開しています**（`attention_backend` / `block_swap_prefetch` / `keep_resident` / `fused_gguf_dequant_kernel` / `vae_mode` / `keep_resident_embeddings` / `vram16_mode`。`vram16_mode` は `submit_generate` と `submit_chain` の両方で、省略すると送らずベースモデルの既定）。**`vram16_mode=True` は MiniMax H3 専用で、LTX 2.3・LTX 2.5 では 422 になります。** それを除くと、**LTX 2.5 で 422 になるのは `vae_mode`（PrunaVAED）の1つだけ**、**LTX 2.3 で 422 になるのは `keep_resident_embeddings`（LTX 2.5 専用）の1つだけ**、**MiniMax H3 ではこの 2 つがどちらも 422 になり、`fused_gguf_dequant_kernel` は一覧に載りますが 422 にはならず、無視されます**（§7.1・§7.6。ツール側からは `list_models` の `base_models[].unsupported_features` でも確認できます）。`attention_backend="sage"` は選ぶと絵の細部が変わり（[注意書き](#sage-seed-note)）、`vae_mode="prune_vaed"` も同様です（[注意書き](#prunavaed-quality-note)）。実際に使われた方式はメタデータの `attention_used` / `vae_mode_used` に記録されます。**MiniMax H3 専用の `pi_h3`（`submit_generate` と `submit_chain` の両方）は、`"off"` 以外を指定すると LTX 2.3・LTX 2.5 では 422 になります。** 使われたかはメタデータの `pi_h3_used` に記録されます。**MiniMax H3 専用の `sol_vae`（`submit_generate` と `submit_chain` の両方）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります。** 実際に使われたか、通常の VAE に切り替わったかは、メタデータの `sol_vae_used`（`"on"` / `"on->off"`）に記録されます。**MiniMax H3 専用の `spark_h3`（`submit_generate` と `submit_chain` の両方）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります。** 間引いて計算したか、一度も間引かなかったかは、メタデータの `spark_h3_used`（`"on"` / `"on->off"`）に記録されます（§5「[Spark-H3](#spark-h3)」）。**MiniMax H3 専用の `keep_reference_latents`（`submit_generate` と `submit_chain` の両方）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります。** 使い回したかは、メタデータの参照ごとの `latent_cache` に記録されます（§5「[参照素材の潜在の常駐](#keep-reference-latents)」）。**MiniMax H3 専用の `te_combined_read`（`submit_generate` と `submit_chain` の両方）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります。** まとめて処理したかは、メタデータの `h3.phases.encode.te_combined`（Chained は 1 本目のクリップの分）に記録されます（§5「[テキストエンコーダーのまとめ読み](#te-combined-read)」）。**MiniMax H3 専用の `latent_anchor`（`submit_chain` だけ）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります**（MiniMax H3 でも、pi-H3・撮り直し〔Retake〕と一緒に指定したときと、クリップが 1 つのときは 422 です）。**省略すると、操作パネルの既定（オン）と同じく、使えるときだけ送ります**（このため MiniMax H3 の 2 クリップ以上の連結の出力が変わります。§5「[Latent anchor](#latent-anchor)」の ⚠）。 補正の記録は、メタデータの `h3.latent_anchor` と `h3.clips[i].latent_anchor` に残ります（§5「[Latent anchor](#latent-anchor)」）。**`keep_text_conditioning`（`submit_generate` と `submit_chain` の両方）は、MiniMax H3・LTX 2.3・LTX 2.5 のどれでも使えます。** 使い回したかは、メタデータの `h3.phases.encode.te_cache`（MiniMax H3。Chained はクリップごと）、`ltx23.te_cache`（LTX 2.3）、`ltx25.te_cache`（LTX 2.5）に記録されます（§5「[テキストエンコーダーの条件付けのキャッシュ](#keep-text-conditioning)」）。
+- **「生成の高速化（Acceleration）」の7項目は、すべて MCP のツールに公開しています**（`attention_backend` / `block_swap_prefetch` / `keep_resident` / `fused_gguf_dequant_kernel` / `vae_mode` / `keep_resident_embeddings` / `vram16_mode`。`vram16_mode` は `submit_generate` と `submit_chain` の両方で、省略すると送らずベースモデルの既定）。**`vram16_mode=True` は MiniMax H3 専用で、LTX 2.3・LTX 2.5 では 422 になります。** それを除くと、**LTX 2.5 で 422 になるのは `vae_mode`（PrunaVAED）の1つだけ**、**LTX 2.3 で 422 になるのは `keep_resident_embeddings`（LTX 2.5 専用）の1つだけ**、**MiniMax H3 ではこの 2 つがどちらも 422 になり、`fused_gguf_dequant_kernel` は一覧に載りますが 422 にはならず、無視されます**（§7.1・§7.6。ツール側からは `list_models` の `base_models[].unsupported_features` でも確認できます）。`attention_backend="sage"` は選ぶと絵の細部が変わり（[注意書き](#sage-seed-note)）、`vae_mode="prune_vaed"` も同様です（[注意書き](#prunavaed-quality-note)）。実際に使われた方式はメタデータの `attention_used` / `vae_mode_used` に記録されます。**MiniMax H3 専用の `pi_h3`（`submit_generate` と `submit_chain` の両方）は、`"off"` 以外を指定すると LTX 2.3・LTX 2.5 では 422 になります。** 使われたかはメタデータの `pi_h3_used` に記録されます。**MiniMax H3 専用の `sol_vae`（`submit_generate` と `submit_chain` の両方）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります。** 実際に使われたか、通常の VAE に切り替わったかは、メタデータの `sol_vae_used`（`"on"` / `"on->off"`）に記録されます。**MiniMax H3 専用の `spark_h3`（`submit_generate` と `submit_chain` の両方）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります。** 間引いて計算したか、一度も間引かなかったかは、メタデータの `spark_h3_used`（`"on"` / `"on->off"`）に記録されます（§5「[Spark-H3](#spark-h3)」）。**MiniMax H3 専用の `keep_reference_latents`（`submit_generate` と `submit_chain` の両方）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります。** 使い回したかは、メタデータの参照ごとの `latent_cache` に記録されます（§5「[参照素材の潜在の常駐](#keep-reference-latents)」）。**MiniMax H3 専用の `te_combined_read`（`submit_generate` と `submit_chain` の両方）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります。** まとめて処理したかは、メタデータの `h3.phases.encode.te_combined`（Chained は 1 本目のクリップの分）に記録されます（§5「[テキストエンコーダーのまとめ読み](#te-combined-read)」）。**MiniMax H3 専用の `latent_anchor`（`submit_chain` だけ）も、`True` を指定すると LTX 2.3・LTX 2.5 では 422 になります**（MiniMax H3 でも、pi-H3・撮り直し〔Retake〕と一緒に指定したときと、クリップが 1 つのときは 422 です）。**省略すると、操作パネルの既定（オン）と同じく、使えるときだけ送ります**（このため MiniMax H3 の 2 クリップ以上の連結の出力が変わります。§5「[Latent anchor](#latent-anchor)」の ⚠）。 補正の記録は、メタデータの `h3.latent_anchor` と `h3.clips[i].latent_anchor` に残ります（§5「[Latent anchor](#latent-anchor)」）。**`keep_text_conditioning`（`submit_generate`・`submit_chain`・`submit_alpha_gen`）は、MiniMax H3・LTX 2.3・LTX 2.5 のどれでも使えます（`submit_alpha_gen` そのものは LTX 2.5 だけ）。** 使い回したかは、メタデータの `h3.phases.encode.te_cache`（MiniMax H3。Chained はクリップごと）、`ltx23.te_cache`（LTX 2.3）、`ltx25.te_cache`（LTX 2.5）に記録されます（§5「[テキストエンコーダーの条件付けのキャッシュ](#keep-text-conditioning)」）。
 - **`submit_generate` / `submit_chain` には引数 `embed_mp4_metadata`（既定 `True`）があります。** `False` にすると、完成した mp4 に生成条件を書き込みません（§5「[生成条件を mp4 に記録する](#mp4-recipe)」）。
 
 ---

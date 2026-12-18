@@ -34,7 +34,7 @@ _NEXT_STEPS = (
     "各行を1件ずつ直列で処理してください（同時に実行できるジョブは1本だけです）: "
     "(1) skip_reason が付いている行はスキップする。 "
     "(2) upload_audio(wav_path) で audio_id を得る。 "
-    "(3) submit_chain(prompt=..., clips=[{\"num_frames\": suggested_num_frames}], "
+    "(3) submit_chain(prompt=..., clips=[{\"num_frames\": suggested_num_frames}], frame_rate=fps, "
     "source_audio_id=audio_id, chunked_upsample=True, "
     "stage2_window=\"full_length\")（image_path がある行は "
     "先に upload_image して clips[0].conditioning_images に渡す）でジョブを投げる。 "

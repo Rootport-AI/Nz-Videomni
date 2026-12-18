@@ -68,7 +68,7 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   ときだけ。違えば符号化し直します。生成結果は変わりません。
   メインメモリ 64GB 以上を推奨。参照の無いジョブや false のジョブが来ると、
   保持した分は消えます）。
-  テキストエンコーダーの条件付けの保持（submit_generate と submit_chain の
+  テキストエンコーダーの条件付けの保持（submit_generate / submit_chain / submit_alpha_gen の
   keep_text_conditioning。既定 false。MiniMax H3・LTX 2.3・LTX 2.5 で使えます）を選ぶと、テキストエンコーダーの出力を
   ワーカーのメインメモリに保持して、入力が同じ次の生成と、連結のクリップで
   テキストエンコーダーの段を省きます（入力は、プロンプトの文字列と、テキスト
@@ -135,15 +135,17 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   neg_method / vsf_scale も効きます）。
   ただし nag_alpha=0 にしても「NAG なし」とビット単位で同じ絵にはならないので、
   無効化したいときは nag_enabled を false にしてください。
+  vae_mode の "prune_vaed"（PrunaVAED）が使えるのは LTX 2.3 だけで、LTX 2.5 と
+  MiniMax H3 では 422 FEATURE_UNSUPPORTED です。
   keep_resident（モデル骨格の常駐）が使えるのは LTX 2.3・LTX 2.5・MiniMax H3
   です（既定 off。ただし、それぞれ常駐する中身が違い、2.3 が抱えるのは全部品の
   骨格、2.5 が抱えるのはテキストエンコーダの重みだけ、H3 が抱えるのは DiT・
   映像の復号器・音声 VAE です〔すべて CPU 上〕。常駐ぶんのメモリを多く使います）。
   keep_resident_embeddings（埋め込み処理器の常駐）は LTX 2.5 専用です
   （既定 off。常駐ぶんのメインメモリを多く使います。keep_resident とは別の
-  スイッチで、両方 on にするとメモリ増分は加算されます）。LTX 2.3 を選んで
-  いるときに true を送ると 422 FEATURE_UNSUPPORTED になります（LTX 2.3 の
-  側で使えない機能です）。
+  スイッチで、両方 on にするとメモリ増分は加算されます）。LTX 2.5 以外
+  （LTX 2.3・MiniMax H3）を選んでいるときに true を送ると 422
+  FEATURE_UNSUPPORTED になります。
   attention_backend（SageAttention）も LTX 2.5 で使えます
   （既定 "sdpa"）。ただしこれは他の高速化と違い、"sage" にすると
   同じシードでも生成結果の細部が変わります。速さは動画の大きさに強く依存し、
@@ -161,7 +163,8 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   含めて LTX 2.5 でもすべて使えます。submit_chain で LTX 2.5 では使えないのは
   vae_mode（既定値以外）と、MiniMax H3 専用の pi_h3（"off" 以外）・sol_vae=true・spark_h3=true・keep_reference_latents=true・te_combined_read=true・latent_anchor=true・vram16_mode=true・clips[i].source_audio・clips[i].references（1 件以上）です（source_audio_strength は送る前にエラー。keep_resident・attention_backend・
   nag_enabled は submit_chain でも使えます）。keep_resident_embeddings は
-  submit_chain でも LTX 2.5 専用で、LTX 2.3 では 422 になります。
+  submit_chain でも LTX 2.5 専用で、LTX 2.5 以外（LTX 2.3・MiniMax H3）では
+  422 になります。
   撮り直し（Retake）は submit_chain の引数（retake_* の 6 引数）、画角拡張
   （Outpainting）は submit_generate の引数（outpaint_* の 7 引数）で、
   どちらも LTX 2.3 / LTX 2.5 / MiniMax H3 で使えます。
@@ -191,8 +194,8 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   ジョブが進行中に新しい submit_generate / submit_chain / submit_alpha_gen を
   呼ぶと 409 JOB_BUSY
   エラーになります。先に job_status か wait_for_job で完了を確認してから次を
-  投げてください。pipeline の読み込み（load_pipeline）も、models か base_model
-  を渡すとき（ベースモデルや部品の入れ替え）は同様にジョブ実行中はできません。
+  投げてください。pipeline の読み込み（load_pipeline）も同様に、ジョブ実行中は
+  できません。
 
 ■ 基本の流れは「投げて→待つ」（submit + poll）
   生成は時間がかかるため、submit_generate / submit_chain / submit_alpha_gen は
@@ -305,8 +308,8 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
 
 ■ Alpha Gen（アルファマット生成）— submit_alpha_gen
   手元の動画から、同じ寸法・同じフレーム数の白黒のマット動画（白＝不透明・
-  黒＝透明・灰＝半透明）を作る機能です。**LTX 2.5 専用**で、LTX 2.3 を
-  選んでいるときは 422 FEATURE_UNSUPPORTED になります。
+  黒＝透明・灰＝半透明）を作る機能です。**LTX 2.5 専用**で、LTX 2.5 以外
+  （LTX 2.3・MiniMax H3）を選んでいるときは 422 FEATURE_UNSUPPORTED になります。
   upload_video で元動画を上げ、その video_id と num_frames（8n+1・9〜145）を
   渡します。fps は渡しません（元動画の fps のまま・変換なしで、マットも同じ
   fps で書き出します。固定フレームレートの素材に限ります）。プロンプトと

@@ -123,6 +123,24 @@ def test_h3_outpaint_family_422s(three_family_client, extra, message):
     assert _job_count(three_family_client) == before
 
 
+@pytest.mark.parametrize("block", ["outpaint", "inpaint"])
+def test_an_empty_source_video_id_is_422_at_its_field(three_family_client, block):
+    """台帳 §3-280 (c): an empty ``source_video_id`` is refused by the schema
+    at the field itself, in both blocks (the same rule), before any job."""
+    _activate(three_family_client, "MiniMaxH3")
+    before = _job_count(three_family_client)
+    body = _body("")
+    if block == "inpaint":
+        del body["outpaint"]
+        body["inpaint"] = {"source_video_id": "", "mask_video_id": "mask"}
+    r = three_family_client.post("/api/v1/generate", json=body)
+    assert r.status_code == 422, r.text
+    error = r.json()["error"]
+    assert error["code"] == "VALIDATION_ERROR"
+    assert ["body", block, "source_video_id"] in [d["loc"] for d in error["detail"]], r.text
+    assert _job_count(three_family_client) == before
+
+
 def test_the_ltx_shape_on_h3_is_refused_as_reference_video(three_family_client):
     _activate(three_family_client, "MiniMaxH3")
     body = _body()

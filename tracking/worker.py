@@ -25,8 +25,7 @@ WHAT IS DIFFERENT, AND WHY
 * **Binary pipes.** Frames are raw RGBA, so stdin/stdout are used through
   ``.buffer`` and never through ``print``. Anything written to ``sys.stdout``
   by accident would corrupt a frame boundary; that is why every diagnostic in
-  this file goes to stderr (which the parent redirects to
-  ``logs/utils_worker.log``).
+  this file goes to stderr (which the parent redirects to the worker log).
 * **No ``reset`` op.** Re-seeding is what ``init`` already does, and a second
   way to do it would be a second thing to keep correct.
 * **torch is imported lazily**, inside the ``load`` handler. An import error
@@ -70,8 +69,8 @@ _HEIGHT = 0
 def _log(msg: str) -> None:
     """Diagnostics -> STDERR only (stdout is the binary protocol channel).
 
-    Same timestamp format as ``engine/worker.py``'s ``_log`` so ``server.log``,
-    ``ltx_worker.log`` and ``utils_worker.log`` line up by wall clock.
+    Same timestamp format as ``engine/worker.py``'s ``_log`` so the server log
+    and the worker logs line up by wall clock.
     """
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S,%f")[:-3]
     print(f"[trk_worker] {ts} {msg}", file=sys.stderr, flush=True)
@@ -124,7 +123,7 @@ def _do_load(msg: dict) -> None:
     tracker = load_tracker(checkpoint_path, device=device)
     _TRACKER = tracker
     # Logged, not emitted: the parent has no use for the key lists, but whoever
-    # is reading utils_worker.log after a checkpoint swap very much does. A
+    # is reading the worker log after a checkpoint swap very much does. A
     # non-empty MISSING list means the vendored geometry drifted from the
     # weights (see load_tracker's docstring); the unexpected list is expected to
     # be non-empty only when the OFFICIAL .tar is read directly.

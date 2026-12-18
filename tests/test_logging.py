@@ -32,6 +32,59 @@ def test_configure_logging_mutes_httpx(tmp_path):
     assert logging.getLogger("httpcore").level == logging.WARNING
 
 
+# ------------------------------------ log file names: one set per server launch
+
+
+def test_log_stamp_is_in_the_installers_format():
+    import config
+
+    assert re.fullmatch(r"\d{8}_\d{6}", config.LOG_STAMP), config.LOG_STAMP
+
+
+def test_log_file_names_share_the_launch_stamp(tmp_path):
+    from config import LOG_STAMP, log_file
+
+    assert log_file(tmp_path, "server") == tmp_path / f"server_{LOG_STAMP}.log"
+    assert log_file(tmp_path, "h3_worker") == tmp_path / f"h3_worker_{LOG_STAMP}.log"
+
+
+def test_configure_logging_opens_this_launchs_server_log(tmp_path, monkeypatch):
+    import main
+    from config import log_file
+
+    log_dir = tmp_path / "logs"
+    root = logging.getLogger()
+    handlers_before = list(root.handlers)
+    level_before = root.level
+    # Under pytest the root logger already has handlers, so basicConfig attaches
+    # nothing; record the FileHandler to close it either way.
+    opened: list[logging.Handler] = []
+    real_file_handler = logging.FileHandler
+
+    def _recording_file_handler(*args, **kwargs):
+        handler = real_file_handler(*args, **kwargs)
+        opened.append(handler)
+        return handler
+
+    log_dir.mkdir(parents=True)
+    log_file(log_dir, "server").write_text("earlier line\n", encoding="utf-8")
+    monkeypatch.setattr(logging, "FileHandler", _recording_file_handler)
+    try:
+        main.configure_logging(log_dir)
+
+        # Appended to, not truncated.
+        assert "earlier line" in log_file(log_dir, "server").read_text(encoding="utf-8")
+        assert not (log_dir / "server.log").exists()
+    finally:
+        for handler in list(root.handlers):
+            if handler not in handlers_before:
+                root.removeHandler(handler)
+                handler.close()
+        for handler in opened:
+            handler.close()
+        root.setLevel(level_before)
+
+
 # ------------------------------------------ S2: job lifecycle (mock end-to-end)
 
 

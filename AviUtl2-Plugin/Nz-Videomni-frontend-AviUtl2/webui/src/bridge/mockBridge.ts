@@ -186,14 +186,15 @@ export const MOCK_CONFIG_BODY = {
         ],
         outpaint_budget: 46080,
       },
-      // §1-286: the w4a8 weights take a lower rows line; int8/fp8 fall back
-      // to `single_rows_budget` (`Docs/COMFORT_LIMIT_TABLE.md` §21).
+      // §1-286 / §1-291: the w4a8 and bf16_blocks weights take lower rows
+      // lines; int8/fp8 fall back to `single_rows_budget`
+      // (`Docs/COMFORT_LIMIT_TABLE.md` §21・§22).
       h3: {
         spatial_factor: 32,
         temporal_factor: 8,
         rows: [],
         single_rows_budget: 219516,
-        single_rows_budget_by_quant_class: { w4a8: 203092 },
+        single_rows_budget_by_quant_class: { w4a8: 203092, bf16_blocks: 168234 },
       },
     },
   },
@@ -1742,20 +1743,28 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   }
 
   /** `POST /pipeline/load` fixture (Docs/API_REFERENCE.md §3.3,
-   * `api/pipeline.py:35-93`). No/empty `models` block is the legacy bodyless
-   * path (response omits `models`); a non-empty block validates each
-   * category/name against the `GET /models` fixture (`MODEL_NOT_FOUND` for
-   * an unknown category/name, `MODEL_FILE_MISSING` for a registered name
-   * whose fixture entry has `exists: false`) before committing it to
-   * `activeModels`, mirroring the server's fail-loud resolve. Swapping while
-   * a job is active mirrors `handleGenerate`'s `JOB_BUSY` check
-   * (`context.job_store.has_active()` server-side). A change of base model
-   * checks the target's default files in category order (the first missing
-   * one is a 422 `MODEL_FILE_MISSING`) and resets the selection to defaults. */
+   * `api/pipeline.py`'s `load_pipeline`). No/empty `models` block is the
+   * legacy bodyless path (response omits `models`); a non-empty block
+   * validates each category/name against the `GET /models` fixture
+   * (`MODEL_NOT_FOUND` for an unknown category/name, `MODEL_FILE_MISSING` for
+   * a registered name whose fixture entry has `exists: false`) before
+   * committing it to `activeModels`, mirroring the server's fail-loud resolve.
+   * Loading on either path while a job is active is a 409 `JOB_BUSY`, like
+   * `handleGenerate`'s check (`context.job_store.has_active()` server-side;
+   * the bodyless path too since 台帳 §3-280). A change of base model checks
+   * the target's default files in category order (the first missing one is a
+   * 422 `MODEL_FILE_MISSING`) and resets the selection to defaults. */
   function handlePipelineLoad(body: object | undefined): ResultOf<"backend.request"> {
     const req = (body ?? {}) as Record<string, unknown>;
     const requested = (req.models ?? {}) as Record<string, string>;
     const requestedBase = typeof req.base_model === "string" ? req.base_model : undefined;
+    const hasActiveJob = (): boolean => {
+      const active = activeJobId ? jobs.get(activeJobId) : undefined;
+      return (
+        active !== undefined &&
+        isNonTerminal(deriveJobFields(active.pollCount, runningPolls, active.forcedTerminal).status)
+      );
+    };
 
     if (Object.keys(requested).length === 0 && requestedBase === undefined) {
       // Legacy bodyless load: response shape unchanged, no `models` key, no
@@ -1763,7 +1772,14 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       // condition — without it a `{base_model}`-only call (which is exactly
       // what the header dropdown sends) would be swallowed by this early
       // return and silently do nothing, the trap called out in
-      // `Docs/MULTI_ENGINE_DESIGN.md` §5.5(a).
+      // `Docs/MULTI_ENGINE_DESIGN.md` §5.5(a). The job guard comes first, as
+      // on the server.
+      if (hasActiveJob()) {
+        return {
+          status: 409,
+          body: { error: { code: "JOB_BUSY", message: "cannot load while a job is running" } },
+        };
+      }
       return { status: 200, body: { pipeline_loaded: true, pipeline_type: "distilled", state: "ready" } };
     }
 
@@ -1782,14 +1798,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       };
     }
 
-    if (activeJobId) {
-      const active = jobs.get(activeJobId);
-      if (active && isNonTerminal(deriveJobFields(active.pollCount, runningPolls, active.forcedTerminal).status)) {
-        return {
-          status: 409,
-          body: { error: { code: "JOB_BUSY", message: "cannot swap models while a job is running" } },
-        };
-      }
+    if (hasActiveJob()) {
+      return {
+        status: 409,
+        body: { error: { code: "JOB_BUSY", message: "cannot swap models while a job is running" } },
+      };
     }
 
     for (const [category, name] of Object.entries(requested)) {
@@ -1915,19 +1928,21 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     return true;
   }
 
-  /** §3-102: `api/errors.py`'s `feature_unsupported` envelope, reproduced
-   * verbatim (bilingual message included): the WebUI shows the server's own
-   * wording, so a fixture that paraphrased it would prove nothing. */
+  /** §3-102: `api/errors.py`'s `feature_unsupported` envelope. The `message`
+   * is reproduced verbatim (bilingual included): the WebUI shows the server's
+   * own wording, so a fixture that paraphrased it would prove nothing. The
+   * real `detail` differs per engine adapter (and between single and Chained),
+   * so only the shape of its first sentence is copied here, with the active
+   * base model's display name as the subject. */
   function featureUnsupported(feature: string, field: string): ResultOf<"backend.request"> {
+    const displayName = MOCK_BASE_MODELS.find((b) => b.id === activeBaseModel)?.display_name ?? activeBaseModel;
     return {
       status: 422,
       body: {
         error: {
           code: "FEATURE_UNSUPPORTED",
           message: `'${feature}' is not supported by the selected base model (選択中のベースモデルでは使えない機能です)`,
-          detail:
-            `LTX 2.5は${feature}に対応していません(リクエストの${field}が既定値ではありません)。` +
-            "この機能を使うにはベースモデルに「LTX 2.3」を選んでください。",
+          detail: `${displayName}は${feature}に対応していません(リクエストの${field}が既定値ではありません)。`,
         },
       },
     };
@@ -2218,8 +2233,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
 
   /** Alpha Gen 第 2 弾: `POST /generate/alpha` fixture (Docs/API_REFERENCE.md
    * §5.5). The checks run in the server's order, as far as a fixture without a
-   * real file can follow it: engine scope first (LTX 2.3 → 422
-   * `FEATURE_UNSUPPORTED`, the server's `alpha_gen_unsupported` envelope), then
+   * real file can follow it: engine scope first (a base model other than
+   * LTX 2.5 → 422 `FEATURE_UNSUPPORTED`, the server's `alpha_gen_unsupported`
+   * envelope with `api/errors.py`'s `ALPHA_GEN_UNSUPPORTED_DETAIL`), then
    * the body (`reference_video_id` present, `num_frames` 8n+1 in [9, 145] →
    * 422 `VALIDATION_ERROR`). It then builds the SAME internal request the
    * server builds — the one-space prompt, the pinned `alpha-gen` LoRA at 1.0,
@@ -2235,7 +2251,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           error: {
             code: "FEATURE_UNSUPPORTED",
             message: "'alpha_gen' is not supported by the selected base model (選択中のベースモデルでは使えない機能です)",
-            detail: "LTX 2.3 は Alpha Gen に対応していません。ベースモデルに「LTX 2.5」を選んでください。",
+            detail: "選択中のベースモデルは Alpha Gen に対応していません。ベースモデルに「LTX 2.5」を選んでください。",
           },
         },
       };

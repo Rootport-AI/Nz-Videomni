@@ -2062,6 +2062,7 @@ async def submit_alpha_gen(
     fused_gguf_dequant_kernel: bool = FUSED_GGUF_DEQUANT_KERNEL_DEFAULT,
     keep_resident: bool = KEEP_RESIDENT_DEFAULT,
     keep_resident_embeddings: bool = KEEP_RESIDENT_EMBEDDINGS_DEFAULT,
+    keep_text_conditioning: bool = False,
 ) -> dict[str, Any]:
     """動画から白黒のアルファマット動画を作るジョブを登録します（POST /generate/alpha）。
 
@@ -2104,9 +2105,9 @@ async def submit_alpha_gen(
         seed: 乱数シード（-1 でランダム）。
         light_mode: True で軽量モード（2 段の経路）。既定 False（1 段原寸）。
         attention_backend / block_swap_prefetch / fused_gguf_dequant_kernel /
-        keep_resident / keep_resident_embeddings: ``submit_generate`` の同名の
-            引数と同じ意味・同じ既定です（他のジョブと同じ設定を同じ意味で
-            受けるだけ。既定のままなら送信しません）。
+        keep_resident / keep_resident_embeddings / keep_text_conditioning:
+            ``submit_generate`` の同名の引数と同じ意味・同じ既定です（他のジョブと
+            同じ設定を同じ意味で受けるだけ。既定のままなら送信しません）。
 
     Returns:
         job_id, status, created_at, next（次に呼ぶべきツールの案内文）。
@@ -2130,6 +2131,9 @@ async def submit_alpha_gen(
         payload["keep_resident"] = keep_resident
     if keep_resident_embeddings != KEEP_RESIDENT_EMBEDDINGS_DEFAULT:
         payload["keep_resident_embeddings"] = keep_resident_embeddings
+    # keep_text_conditioning: same rule as submit_generate (sent only when True).
+    if keep_text_conditioning:
+        payload["keep_text_conditioning"] = True
 
     client = get_client()
     result = await client.post_json(

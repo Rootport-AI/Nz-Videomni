@@ -2241,7 +2241,7 @@ export const en = {
       /** `/status.tracking.reason === "not installed"`. */
       unavailableNotInstalled: "Run install-UETrack.bat in the backend folder, then restart the server.",
       /** `/status.tracking.reason === "worker failed"`. */
-      unavailableWorkerFailed: "The tracking worker could not start. Check logs/utils_worker.log.",
+      unavailableWorkerFailed: "The tracking worker could not start. Check logs/utils_worker_<date-time>.log, named for when the server was started.",
     },
     /** §3-164 (2026-09-24): the Toolbox tab's sub-tabs. */
     subTabs: {
@@ -4163,7 +4163,7 @@ export const ja: Strings = {
       },
       unavailableHeading: "物体追尾を使えません",
       unavailableNotInstalled: "バックエンドのフォルダで install-UETrack.bat を実行し、サーバーを再起動してください。",
-      unavailableWorkerFailed: "追尾のワーカーが起動できませんでした。logs/utils_worker.log を確認してください。",
+      unavailableWorkerFailed: "追尾のワーカーが起動できませんでした。logs/utils_worker_<日時>.log（日時はサーバーを起動した日時）を確認してください。",
     },
     subTabs: {
       ariaLabel: "Toolboxの道具",

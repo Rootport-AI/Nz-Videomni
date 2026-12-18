@@ -157,7 +157,7 @@ def probe_sage() -> bool:
     The failure reason goes to STDERR directly rather than through ``logging``
     so it is captured even if this is called before the worker's logging
     handler is installed (the parent redirects the worker's STDERR to
-    logs/ltx_worker.log on 2.3, logs/ltx25_worker.log on 2.5).
+    the worker log).
     """
     global _PROBE_RESULT
     if _PROBE_RESULT is not None:
@@ -287,8 +287,7 @@ class SageState:
         behaviour, not a malfunction, and routinely emitting warnings for normal
         operation is how people learn to ignore warnings. The worker sets the
         root logger to INFO and pipes it to STDERR, so this still lands in the
-        worker log (logs/ltx_worker.log on 2.3, logs/ltx25_worker.log on 2.5),
-        where the IC-LoRA check G5 (VERIFICATION_LOG §43.5) looks for it.
+        worker log, where the IC-LoRA check G5 (VERIFICATION_LOG §43.5) looks for it.
 
         Logged once per job rather than per call, for the same reason
         ``latch_fallback`` is: a masked job would otherwise emit one line per

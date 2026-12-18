@@ -516,7 +516,7 @@ def test_a_failed_launch_is_reported_as_worker_failed(tmp_path):
     test that sets it only checks that ``/status`` can read it back.
     """
     from api.errors import APIError
-    from config import AppConfig
+    from config import AppConfig, log_file
     from services.tracking_manager import TrackingManager
 
     fake_python = tmp_path / "venv" / "python.exe"
@@ -543,3 +543,7 @@ def test_a_failed_launch_is_reported_as_worker_failed(tmp_path):
 
     # ...and the launch failure is remembered, with the other reason.
     assert manager.status_block() == {"available": False, "reason": "worker failed"}
+
+    # The worker log was opened before the launch, under this launch's name.
+    assert log_file(tmp_path / "logs", "utils_worker").is_file()
+    assert not (tmp_path / "logs" / "utils_worker.log").exists()

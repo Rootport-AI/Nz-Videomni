@@ -818,7 +818,7 @@ export function SettingsPanel({
             (reassurance: precision does not change). HIDDEN OUTRIGHT on an
             engine whose `unsupported_features` name `vram16_mode` (LTX 2.3 /
             2.5), with row and note under the ONE condition, exactly like the
-            embeddings-resident row above. */}
+            "Keep the embeddings processor resident" row. */}
         {!vram16Unsupported && (
           <>
             <div className="field">

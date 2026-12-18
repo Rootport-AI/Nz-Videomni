@@ -30,14 +30,6 @@
 - **留意**: 利用者は README の手順で `git clone` して取得するので、過去の履歴もまるごとダウンロードされる。いまの版から外すだけでは、履歴の分のダウンロード量は減らない。履歴をどう扱うかも、棚卸しの後に決める。
 - **出典**: オーナーの指示（2026-12-18）。
 
-### 1-320. サーバーログの仕様変更（起票：2026-12-18）
-
-- **概要**: 対象は、サーバーのログ（`logs/server.log`）とワーカーのログ 4 本（`h3_worker.log`・`ltx_worker.log`・`ltx25_worker.log`・`utils_worker.log`）。いまはどれも切れ目なく 1 つのファイルに積み上がっていく。これを、起動するたびに新しいファイルを作る仕様に変える。
-- **いまの作り**: `server.log` は、サーバーの起動時に `main.py` の `configure_logging` が追記で開く。ワーカーのログは、ワーカーの起動時に各エンジンのアダプター（`services/engines/ltx/adapter.py` が LTX 2.3 と LTX 2.5 の分、`services/engines/h3/adapter.py` が H3 の分の名前を決める）と `services/tracking_manager.py`（`utils_worker.log`）が追記で開く。どちらも、切り替え（ローテーション）や自動の削除は無い。
-- **着手のときに決めること**: 古いファイルをどう扱うか。
-- **変えるときに合わせて直す所**: `services/tracking_manager.py` が `utils_worker.log` の末尾を読んで、エラーの文を拾っている。`services/engines/ltx/adapter.py` の `_stderr_tail` も、自分のワーカーのログの末尾を読んでいる。ログのファイル名を文面に書いている所もある（`run.ps1` の案内、webui の追尾の利用不可の文言の `logs/utils_worker.log`、`engine/worker.py`・`engine25/worker.py`・`tracking/worker.py`・`engine/transformer/sage_attention_service.py` のコメント）。
-- **出典**: オーナーの指示と裁定（2026-12-18）。
-
 ## 3. 将来の研究課題
 
 調査・検討段階の大きめのテーマ。着手時期は未定。欠番の対応は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)冒頭を参照。
@@ -87,6 +79,7 @@
 - **既知の不安定なテスト（追記）**: `webui/src/modes/chained/ChainEndSourcePanel.test.tsx` の「📁 attaches whatever the native dialog returned」が全件実行で 1 回落ち（`getByAltText(t.videoPlaceholderAlt)` が要素を見つけられない）、単独（32 件）と最後の全件実行では合格（2026-11-22。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §218.6）。同じ日のもう 1 回の全件実行でも 1 件落ちたが、落ちたテストの名前は控えていない。
 - **既知の不安定なテスト（追記）**: `webui/src/modes/single/SingleScreen.reference.test.tsx` の「a video truncated to the 15 s total carries max_sec; the shorter one before it does not」（上の「✒ … right-clicked video opens the accordion」とは別のテスト）と、`webui/src/modes/single/SingleScreen.prefill.test.tsx` の「R1: passes both trim parameters…」（2026-11-02 の追記と同じテストの再発）が、同じ全件実行で 1 回ずつ約 5 秒の時限切れで落ちた（負荷による）。単独（2 ファイル・21 件）と 2 回目の全件実行では合格（2026-11-22。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §220.5）。
 - **既知の不安定なテスト（追記）**: `webui/src/shell/AppShell.minimaxH3.test.tsx` の、Chained の右クリックに関する 1 件が、全件実行でまれに落ちる。単独では毎回合格（2026-11-23。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §226.3）。
+- **既知の不安定なテスト（追記）**: `webui/src/modes/single/SingleScreen.reference.test.tsx` の補助の関数 `waitForReady`（`.keyframe-spinner` が消えるのを待つ所）が、全件実行で 1 回、待ちの時限切れで落ちた。どの試験から呼ばれたときかは控えていない。単独と 2 回目の全件実行では合格（2026-12-18。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §264）。
 - **状態**: 未着手（最初の一手は棚卸し）。
 - **範囲**: テストとモックのみ（製品コードは不変）。
 - **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §163（実測と裁定）・§160.5・§162.4（不安定の記録）、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-234・3-236（直した前例）。
@@ -145,25 +138,11 @@
 #### 3-280. 軽微なデバッグ（受け皿）（起票：2026-11-11）
 
 - **概要**: 実害が小さい、または窓が狭いと分かっている既知の不整合を溜め、ある程度の数が溜まったところでまとめて直す受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
-  - (a) 本文を付けない `POST /pipeline/load` に、同時 1 ジョブの守り（`has_active`）が無い。ワーカーの降ろしの最中に読み込みが割り込むと、後片付けが state を UNLOADED で上書きする経路が残っています。
-  - (b) キャンセル前の早期終了（`services/pipeline_manager.py` の `run_job`・`run_chain_job` の冒頭）が、読み込み済みかを見ずに state を READY に書く。
-  - (c) `OutpaintSpec.source_video_id` が空文字を通す（`api/models.py`）。空文字はスキーマでは LTX の形に見え、受付では H3 の枝に入ります。`InpaintSpec.source_video_id` は `min_length=1` で拒むようにしたので、Outpainting 側も揃える（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.7 の「API とフィーチャースコープ」）。
-  - (d) 操作パネルの型の定義（`webui/src/api/types.ts` の重みの種類の列挙 `TransformerQuantClass`）と説明のコメントに、バックエンドが返すようになった `"bf16_blocks"` が無い。値は辞書の鍵として引くだけなので動作には影響しません。次に操作パネルを直す機会に足す（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §222.3）。
-  - (e) 操作パネルの開発用の模擬（`webui/src/bridge/mockBridge.ts` の `featureUnsupported`）の拒否の文が、LTX 2.3 のときも「LTX 2.5は…」で始まる（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §226.4）。
-  - (f) `webui/src/shell/SettingsPanel.tsx` の VRAM 16GB mode の行の注釈が、すぐ上の行として Embeddings processor の常駐の行を挙げているが、いまは間に pi-H3 の行がある（同 §226.4）。
-  - (g) `webui/src/modes/batch/buildA2vChainPayload.ts` の `A2vChainPayload` の注釈が、生成の高速化の欄を「6 つ」とし「`accelerationRequestFields` が出す欄は全部ここに要る（無いと型検査で落ちる）」と書くが、その関数は `vram16_mode`・`embed_mp4_metadata`・`pi_h3` も出し、ここに無くても型検査は通る。
-  - (h) Gradio の Settings の pi-H3 の注意書きが、赤い太字で表示されない（文言は正しい。オーナーの実機での確認 2026-11-23 で、オーナーは合格扱いとした。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §227.11）。部品（`gradio_ui/ui.py` の `gr.Markdown`）にはクラス `pi-h3-warning` を付けてあり、`gradio_ui/styles.py` に同じ名前の定義（赤の文字色と太字）がある。
-  - (i) MCP の `plan_a2v_batch` が LTX の形で返す手順（`mcp_server/tools/batch.py` の `_NEXT_STEPS`）の `submit_chain` に `frame_rate=fps` が無い。24 より大きい fps で計画して手順どおりに送ると既定の 24fps で送られ、音声の長さの検査で 422（`SOURCE_AUDIO_TOO_SHORT`）になりうる。MiniMax H3 の手順（`_NEXT_STEPS_H3`）は渡している。
-  - (j) Gradio の A2V の注意書き（`gradio_ui/i18n.py` の `gen_a2v_note`。日英）が、MiniMax H3 のときも「上のドロップダウンの IC-LoRA と併用できる」と案内する（H3 ではそのドロップダウンは隠れる）。
-  - (k) MiniMax H3 で Alpha Gen を頼むと、422 の文が「LTX 2.3 は Alpha Gen に対応していません。」で始まる（`api/errors.py` の `ALPHA_GEN_LTX23_DETAIL` が固定）。
-  - (l) MCP の `submit_alpha_gen` は `keep_text_conditioning` を受けず送らないので、MCP から Alpha Gen を挟むと、LTX 2.5 のワーカーが保持していたテキストの条件付けを手放す（`AlphaGenRequest` の既定は `False`）。操作パネルはオンのとき送っている。
-  - (m) `tests/test_mcp_tools_generate.py` の Latent anchor の 2 本（`test_latent_anchor_false_sends_none_of_its_keys`・`test_latent_anchor_true_sends_the_nested_object_frames_only_when_given`）は、試験の handler が `GET /models` に一覧を返さず、省略の Latent anchor が送られないことに頼っていて、壊れやすい。
-  - (n) 試験の名前が中身と食い違う: `tests/test_gradio_ui.py` の `test_vram16_checkbox_default_hidden_and_wired_into_generate_only`（H3 の画面にも載る）、`tests/test_gradio_h3_scope.py` の `test_the_rows_ride_the_generate_flows_and_not_the_comfort_or_relabel_wirings`（目安の配線を含む）。
-  - (o) MCP の案内文（`mcp_server/server.py` の `INSTRUCTIONS`）に、2 系統だった頃の書き方が残っている。`keep_resident_embeddings` と Alpha Gen は「LTX 2.3 を選んでいるときに 422」とだけ書き、MiniMax H3 も断ることが無い。`vae_mode`（PrunaVAED）を断るのが LTX 2.5 と MiniMax H3 であることも書いていない。道具の説明文（`mcp_server/tools/generate.py`）は 2026-12-18 に直したが、この定数は直していない。
-  - (a)・(b) の事実と場所は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11（1 と 2）。
-- **前提**: (a)・(b) は 1-279 の敵対的レビューで見つかり（記録簿 §206.6 の提-3）、コードの読解で確かめました。(c) は 1-124 の実装で見つかりました。(d) は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-292 の、(e)〜(g) は同 1-293 の実装で、(h) は同 1-294 のオーナーの実機での確認で見つけたものです。(i)〜(o) は 2026-12-18 の文書と注釈の敵対的レビューで見つけ、オーナーの裁定（2026-12-18）で今回は直さずに積みました。どれも実害の観測はありません。
+  - (p) 読み込み（`services/pipeline_manager.py` の `load`・`reload`）に失敗したとき、`state = ERROR` を書いてから後片付け（`_cleanup_after_error`）をするので、そのあいだは読み込み中の守り（`_reject_while_loading`）が効かず、動いているジョブも無いので `has_active` の守りも効かない。別々の客（操作パネルと MCP など）が、失敗した読み込みの後片付けの数秒に重ねて読み込みを頼むと、2 つ目の読み込みが後片付けの書く UNLOADED で上書きされうる。直すと state の値 `error` の扱い（仕様書と操作パネルの型にもある）に及ぶ。
+  - (q) `tests/test_mcp_tools_generate.py` の payload_contract の 3 本（本文の鍵の集合を固定するもの）は、試験の handler が `GET /models` に一覧を返さず、省略の Latent anchor が送られないことに頼っていて、壊れやすい。同じ形の handler は同じファイルの 26 本が使っているが、ほかの 23 本は基準の本文と比べるか特定の鍵だけを見るので、偶然には頼っていない見込み。
+- **前提**: (p) は本文なしの読み込みの守りを設計したとき、(q) は同じ形の Latent anchor の 2 本の試験を直したときに見つけました（2026-12-18。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §264）。どちらも実害の観測はありません。
 - **留意**: 直すときは 1-279 の原則「終端の状態は後片付けの後に最後に書く」（記録簿 §206.4・§206.5）に揃える。新しい件が見つかったら本項に足し、別番号を立てません。
-- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11。
+- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§264。
 
 #### 3-281. 軽い症状の原因究明（受け皿）（起票：2026-11-11）
 

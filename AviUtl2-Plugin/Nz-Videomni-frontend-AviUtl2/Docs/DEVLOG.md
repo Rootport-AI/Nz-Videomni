@@ -8078,3 +8078,29 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - 配布用の aux2 は、操作パネルのまとまりのコミットに含めます。この開発機では `scripts\deploy.ps1` を流しません（前の開発機向け）。オーナーが手で AviUtl2 に写します。
 - GPU の確認・オーナーの視聴・実機の画面の確認は未了です。確認の項目の正本はバックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 の 1-314 で、結果は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §252 に書きます。
 - （その後、2026-12-14 に、GPU の確認・オーナーの視聴・実機の画面の確認に合格した。台帳 1-314 は閉じた。記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §252）
+
+## 199. 軽微なデバッグの操作パネルの分 — 重みの種類の型に `bf16_blocks`・開発用の模擬の拒否の文と本文なしの読み込みの守り・注釈 2 か所（バックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) 3-280。2026-12-18）
+
+### 199.1 結論
+
+- **AviUtl2 の中での動きは変わりません。** 変えたのは、型・注釈・オフラインのときの既定値・開発用の模擬だけです。
+- 件ごとの事実とバックエンドの側の直しは、バックエンド記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §264 にあります。本節には、操作パネルのどこを変えたかだけを書きます。
+
+### 199.2 変えたこと
+
+置き場所は `webui/src/`。
+
+| 件 | 変えた所 | コミット |
+|---|---|---|
+| (d) | `api/types.ts` の `TransformerQuantClass` とその説明・`shell/useBaseModels.ts` の説明・配信の表の写し（`modes/single/defaultConfig.ts` の `FALLBACK_APP_CONFIG`・`bridge/mockBridge.ts` の `MOCK_CONFIG_BODY`） | `ce7dbb1a` |
+| (e) | `bridge/mockBridge.ts` の `featureUnsupported` | `d98d1e91` |
+| (f) | `shell/SettingsPanel.tsx` の VRAM 16GB mode の行の注釈（コメントだけ） | `0bf516f0` |
+| (g) | `modes/batch/buildA2vChainPayload.ts` の `A2vChainPayload` の注釈（コメントだけ） | `e7eb16d7`・`5047216c` |
+| (k) の模擬 | `bridge/mockBridge.ts` の `handleGenerateAlpha` | `3d1a1a53` |
+| (a) の模擬 | `bridge/mockBridge.ts` の `handlePipelineLoad` | `c691fbd3` |
+
+### 199.3 テストと配置
+
+- `bridge/mockBridge.test.ts`: ジョブの実行中の本文なしの読み込みが 409 `JOB_BUSY` になる試験を 1 件足した。(d) で、配信の表の写しの期待値に `bf16_blocks` を足した。
+- `npm run typecheck` 合格、`npx vitest run --exclude "**/backend.integration.test.ts"` 4,403 件合格（2026-12-18）。
+- 開発用の模擬も製品の束に入っているので、プラグインを作り直し、実機の配置先と配布用の写し（`AviUtl2-Plugin/NzVideomni.aux2`）に置きました（`0db0a898`）。

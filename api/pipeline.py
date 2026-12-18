@@ -79,6 +79,8 @@ def load_pipeline(
         # no ``base_model`` key, so a client that sends neither field sees only
         # the keys below (test_a_bodyless_load_is_unaffected_by_the_new_axis
         # fixes the key set).
+        if context.job_store.has_active():
+            raise job_busy(detail="cannot load while a job is running")
         pm.load()  # raises PIPELINE_LOAD_FAILED (503) / PIPELINE_LOADING (409)
         return {"pipeline_loaded": pm.loaded, "pipeline_type": pm.pipeline_type, "state": pm.state}
 

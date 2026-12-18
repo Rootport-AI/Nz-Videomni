@@ -16,6 +16,7 @@ import threading
 import pytest
 
 from api.errors import APIError
+from api.models import GenerateRequest
 
 
 class _Interrupted(KeyboardInterrupt):
@@ -239,3 +240,31 @@ def test_reload_failure_still_ends_unloaded_via_cleanup(client, monkeypatch):
     assert exc.value.code == "PIPELINE_LOAD_FAILED"
     assert pm.state == pm.STATE_UNLOADED
     assert cleanups == [1]
+
+
+def test_bodyless_load_is_409_job_busy_while_a_job_is_active(client, monkeypatch):
+    """台帳 §3-280 (a): with a job queued, a load with no body or an empty
+    body is 409 JOB_BUSY, like a load with a body and unload. The runner is
+    not called and the state does not move; once the job is terminal the
+    same requests load again."""
+    ctx = client.app_context
+    pm = ctx.pipeline_manager
+    pm.unload()
+    assert pm.state == pm.STATE_UNLOADED
+    calls = _count_runner_loads(monkeypatch, pm.runner)
+    job = ctx.job_store.create_if_idle(GenerateRequest(prompt="busy"))
+    assert job is not None
+
+    for kwargs in ({}, {"json": {}}):
+        r = client.post("/api/v1/pipeline/load", **kwargs)
+        assert r.status_code == 409, r.text
+        assert r.json()["error"]["code"] == "JOB_BUSY"
+    assert calls == []
+    assert pm.state == pm.STATE_UNLOADED
+
+    assert ctx.job_store.cancel_if_queued(job)
+    for kwargs in ({}, {"json": {}}):
+        r = client.post("/api/v1/pipeline/load", **kwargs)
+        assert r.status_code == 200, r.text
+    assert calls == [1]
+    assert pm.state == pm.STATE_READY

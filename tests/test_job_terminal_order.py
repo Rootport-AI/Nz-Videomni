@@ -158,6 +158,10 @@ def _run_oom_case(client, endpoint: str, payload: dict, runner_attr: str) -> Non
     if r2.status_code == 202:  # pre-fix: wait for it too before tearing down
         st2 = _wait_terminal(client, r2.json()["job_id"])
         job2 = {"status": st2.get("status"), "error": st2.get("error")}
+    # A body-less load during the unload is refused too (台帳 §3-280 (a)).
+    # Checked below with the others, after the unload has finished.
+    r_load = client.post("/api/v1/pipeline/load")
+    unload_done_at_load = finished.is_set()
 
     assert finished.wait(TIMEOUT_S), "the clean-up unload never finished"
     poller.join(TIMEOUT_S)
@@ -168,7 +172,9 @@ def _run_oom_case(client, endpoint: str, payload: dict, runner_attr: str) -> Non
     diag = (
         f"samples={poller.samples}; failed+error-null seen {len(poller.bad)}x "
         f"at t={poller.bad[:10]}...; POST#2 during unload -> {r2.status_code} "
-        f"{r2.text[:160]}; job2={job2}; job1={st1.get('status')} "
+        f"{r2.text[:160]}; job2={job2}; body-less load during unload -> "
+        f"{r_load.status_code} {r_load.text[:160]} (unload done: {unload_done_at_load}); "
+        f"job1={st1.get('status')} "
         f"error={str(st1.get('error'))[:60]!r}; pm.state={final_state}"
     )
     print(diag)
@@ -176,6 +182,8 @@ def _run_oom_case(client, endpoint: str, payload: dict, runner_attr: str) -> Non
     assert poller.bad == [], diag
     assert r2.status_code == 409, diag
     assert "JOB_BUSY" in r2.text, diag
+    assert r_load.status_code == 409, diag
+    assert r_load.json()["error"]["code"] == "JOB_BUSY", diag
     assert st1["status"] == "failed", diag
     assert st1["error"] is not None and st1["error"].startswith("GPU_OOM:"), diag
     assert st1.get("completed_at"), diag

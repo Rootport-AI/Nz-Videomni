@@ -633,9 +633,9 @@ LABELS: dict[str, dict[str, str]] = {
         "a2v_msg_frames_adjusted": "Frames adjusted to {frames} to fit the {dur:.2f}s audio.",
         # --- generate: audio-to-video accordion (single generation) ---
         "gen_a2v_accordion": "Audio-to-Video (e.g. lip-sync)",
-        "gen_a2v_note": ("When audio is attached, style LoRAs (<lora:...> tags), keyframe images, "
-                         "and the reference-video control adapter (IC-LoRA, the dropdown above) "
-                         "can all still be combined with it."),
+        "gen_a2v_note": ("When audio is attached, style LoRAs (<lora:...> tags) and keyframe images "
+                         "can still be combined with it. On LTX 2.3 / LTX 2.5, the reference-video "
+                         "control adapter (IC-LoRA, the dropdown above) can be combined as well."),
         # --- V2V/A2V + join API error-envelope hints ---
         "apierr_SOURCE_VIDEO_NOT_FOUND": ("The source video was not found on the server. "
                                           "Re-upload the source video."),
@@ -1341,9 +1341,9 @@ LABELS: dict[str, dict[str, str]] = {
         "a2v_msg_frames_adjusted": "音声{dur:.2f}秒に合わせてFramesを{frames}に調整しました",
         # --- generate: audio-to-video accordion (single generation) ---
         "gen_a2v_accordion": "音声から動画生成（リップシンクなど）",
-        "gen_a2v_note": ("音声を添付した場合でも、スタイルLoRA (<lora:...> 記法)・キーフレーム画像・"
-                         "参照動画による制御アダプタ (IC-LoRA・上のドロップダウン) は "
-                         "すべて併用できます。"),
+        "gen_a2v_note": ("音声を添付した場合でも、スタイルLoRA (<lora:...> 記法)・キーフレーム画像は"
+                         "併用できます。LTX 2.3／LTX 2.5 では、参照動画による制御アダプタ "
+                         "(IC-LoRA・上のドロップダウン) も併用できます。"),
         # --- V2V/A2V + join API error-envelope hints ---
         "apierr_SOURCE_VIDEO_NOT_FOUND": "元動画がサーバー上に見つかりません。元動画を再アップロードしてください。",
         "apierr_SOURCE_VIDEO_TOO_SHORT": "元動画のフレーム数が参照フレーム数に足りません。参照フレーム数を減らすか、長い動画を使ってください。",

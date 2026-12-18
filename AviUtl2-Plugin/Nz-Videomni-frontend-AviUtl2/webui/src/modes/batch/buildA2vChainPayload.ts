@@ -208,7 +208,7 @@ export interface A2vChainPayload {
   neg_method?: "nag" | "vsf";
   vsf_scale?: number;
   // Acceleration (2026-07-31 / 2026-08-01 / 2026-08-02 / 2026-08-04 /
-  // 2026-08-05 / 2026-09-03): this list is descriptive only — the fields
+  // 2026-08-05 / 2026-09-03): fields missing here still type-check; the fields
   // actually sent are whatever `accelerationRequestFields` returns (see
   // `BuildA2vChainPayloadParams.acceleration`).
   attention_backend?: "sdpa" | "sage";

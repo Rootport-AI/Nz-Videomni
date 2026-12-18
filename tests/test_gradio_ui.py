@@ -311,9 +311,10 @@ def test_duration_panel_css_unifies_background_with_blocks():
 
 def test_markdown_colour_rules_use_important():
     # Gradio's `.prose *` colours every descendant, so these colours need !important.
-    for colour in ("var(--body-text-color-subdued)", "#5b5fc7", "#8b95f6",
-                   "#9a6700", "#d29922", "#cf222e", "#ff7b72"):
+    for colour in ("#5b5fc7", "#8b95f6", "#9a6700", "#d29922", "#cf222e", "#ff7b72"):
         assert f"color: {colour} !important;" in CUSTOM_CSS
+    # The heading's text is a <strong>, which has to be selected directly.
+    assert ".duration-heading strong" in CUSTOM_CSS
 
 
 def test_custom_css_is_injected_in_tree():

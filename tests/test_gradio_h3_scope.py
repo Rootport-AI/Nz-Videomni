@@ -397,7 +397,7 @@ def test_the_three_settings_rows_in_the_panels_words():
         assert updates[idx]["label"] == ja[key]
 
 
-def test_the_rows_ride_the_generate_flows_and_not_the_comfort_or_relabel_wirings():
+def test_the_rows_ride_the_generate_flows_and_the_h3_summary_and_guide_wirings():
     demo = build_ui(_BASE, api_key=None)
     en = LABELS["en"]
     # The H3-only rows: the Generate flow (single, A2V, the A2V batch).

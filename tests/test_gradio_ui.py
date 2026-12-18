@@ -1594,7 +1594,7 @@ def test_on_qmode_change_warns_in_the_ui_language(monkeypatch):
     assert upd["value"] == "distilled"
 
 
-def test_vram16_checkbox_default_hidden_and_wired_into_generate_only():
+def test_vram16_checkbox_default_hidden_and_wired_into_generate_and_the_h3_flows():
     # MiniMax H3's VRAM 16GB mode: on by default, built INVISIBLE like the
     # other gated control (the /models pull decides), and an input of the
     # single Generate flow (and the H3 screens below), not of LTX's Chain flow

@@ -2841,6 +2841,7 @@ def test_submit_alpha_gen_pass_through_sent_only_when_not_default():
         fused_gguf_dequant_kernel=not FUSED_GGUF_DEQUANT_KERNEL_DEFAULT,
         keep_resident=not KEEP_RESIDENT_DEFAULT,
         keep_resident_embeddings=not KEEP_RESIDENT_EMBEDDINGS_DEFAULT,
+        keep_text_conditioning=True,
         light_mode=True,
         window_start_sec=1.5,
         seed=42,
@@ -2850,6 +2851,7 @@ def test_submit_alpha_gen_pass_through_sent_only_when_not_default():
     assert body["fused_gguf_dequant_kernel"] is (not FUSED_GGUF_DEQUANT_KERNEL_DEFAULT)
     assert body["keep_resident"] is (not KEEP_RESIDENT_DEFAULT)
     assert body["keep_resident_embeddings"] is (not KEEP_RESIDENT_EMBEDDINGS_DEFAULT)
+    assert body["keep_text_conditioning"] is True
     assert body["light_mode"] is True
     assert body["window_start_sec"] == 1.5
     assert body["seed"] == 42
@@ -2866,7 +2868,7 @@ def test_submit_alpha_gen_argument_defaults_match_the_server():
     for name in (
         "window_start_sec", "seed", "light_mode", "attention_backend",
         "block_swap_prefetch", "fused_gguf_dequant_kernel", "keep_resident",
-        "keep_resident_embeddings",
+        "keep_resident_embeddings", "keep_text_conditioning",
     ):
         assert props[name]["default"] == AlphaGenRequest.model_fields[name].default, name
     assert set(tool.inputSchema.get("required", [])) == {

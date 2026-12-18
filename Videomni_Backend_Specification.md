@@ -36,7 +36,7 @@ LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16
 
 | 項目 | 値 |
 |------|----|
-| 版 | **v0.5.150**（**正本は下の「改訂履歴」の最終行である。本欄はその写しなので、履歴へ1行足したら必ずここも合わせること**——過去に2度、履歴だけ進んで本欄が取り残された） |
+| 版 | **v0.5.151**（**正本は下の「改訂履歴」の最終行である。本欄はその写しなので、履歴へ1行足したら必ずここも合わせること**——過去に2度、履歴だけ進んで本欄が取り残された） |
 | 日付 | **2026-12-18**（v0.5 本体は 2026-07-02。以後の更新は下の改訂履歴を参照） |
 | 対象 | LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16GB VRAM 向け・アプリ1プロセス＋エンジン系統ごとのワーカー・FastAPI + Gradio） |
 | 前版 | `LTX23_Backend_Specification_v04_Phase1_T2V_I2V.md`（v04・全面改訂の元。本書で置換） |
@@ -204,6 +204,7 @@ LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16
 | v0.5.148 | 2026-12-18 | **Gradio UI のクリップ連結（MiniMax H3）タブで、Latent anchor の 3 つの数値の欄が 0 のときも、空欄のときと同じく既定を計算して送るように直したのに合わせ、§6.2b (o) の「入口」と §12.2 の「Latent anchor」の「空欄の値」を「0（または空欄）の値」に、§12.2 の Edit（MiniMax H3）タブの「快適上限の目安」の元動画の幅と高さの「空欄」を「0（または空欄）」に改めた（文書のみ。API の契約・サーバーの動き・エラーコードは変わらない）**。Gradio の数値の欄は、画面に描かれた時点で空の値を 0 に書き換える。3 つの欄（`ramp_end_frame`・`anchor_start_frame`・`anchor_end_frame`）を 0 のまま送ると、サーバーはどれも 1 以上を求めるので 422 で断っていた。Gradio は 3 つの欄を最初から 0 にし、0 なら既定を計算して送る。Edit の元動画の幅と高さは、前から 0 を未入力として扱っており、動きは変わらない。設計は `Docs/MINIMAX_H3_DESIGN.md` 裁定 121・§6.14、記録は `Docs/VERIFICATION_LOG.md` §262 |
 | v0.5.149 | 2026-12-18 | **§12.2 の Settings タブの Models セクションのベースモデルのドロップダウンと、§12b.2 のベースモデル軸の説明に、MiniMax H3 を足した（文書のみ。API の契約・サーバーの動き・エラーコードは変わらない）**。どちらも前から `GET /models` の `base_models[]` に従っており、MiniMax H3 も含む。あわせて、§0.3 の `Docs/INPAINTING_DESIGN.md` の行、§6.7 の `single_rows_budget` の Outpainting と Inpainting の記述、§12.2 の Gradio の記述（共有 Negative Prompt の方式のラジオ・Generate タブの部品・Settings の VRAM 16GB mode・「Fast VAE」・Spark-H3 の送り口・「共通」）、付録 B.1 のベースモデルの例を、今の姿に直した |
 | v0.5.150 | 2026-12-18 | **サーバーとワーカーのログを、サーバーを起動するたびに新しい 1 組のファイルにした（サーバーの動きの変更。ログのファイルの名前が変わる。API の契約・エラーコードは変わらない。台帳 `Docs/PENDING_TASKS_CLOSED.md` 1-320）**。名前は `<名前>_<日時>.log`。**§15.1** をログのファイルの名前と作り方の正本に書き直し、表を 5 本（`server`・`ltx_worker`・`ltx25_worker`・`h3_worker`・`utils_worker`）にそろえた（前は `h3_worker` と `utils_worker` が抜けていた）。§4.2・§4.7・§6.1・§6.10 (a)・(d)・(f)・§8.1 のログの名前と §16.1 の手動の例を、§15.1 への参照か新しい名前に直した |
+| v0.5.151 | 2026-12-18 | **台帳 `Docs/PENDING_TASKS.md` 3-280「軽微なデバッグ」の直しのうち、API の振る舞いが変わる 3 件を反映した（どれも断る場面が正しくなる向きの変更。欄・型・既定・応答形は変わらず、エラーコードも増えない）**。① **本文なしの `POST /pipeline/load` も、動いているジョブがあれば 409 `JOB_BUSY`**（これまで本文なし・空の本文の読み込みはジョブを見ていなかった）。§6.1 の補足・§6.8 の `JOB_BUSY` の行と表の後の注記・§6.9(b)・§7.1 を直した。② **`OutpaintSpec.source_video_id` に `min_length=1`**（空文字は 422 `VALIDATION_ERROR`。`InpaintSpec` と同じ）。§6.3。③ **`POST /generate/alpha` を断るときの `detail` を、選択中のベースモデルについての文にした**（MiniMax H3 でも「LTX 2.3 は…」で始まっていた）。文の正本を §6.8 の `FEATURE_UNSUPPORTED` の行にし、§6.10(c) を参照に付け替え、2 系統だった頃の書き方（§6.2 の `alpha_gen` の行・§6.3b・§6.8・§6.10(c)）を直した。記録は `Docs/VERIFICATION_LOG.md` §264 |
 
 ### 0.2 スコープ
 
@@ -758,6 +759,7 @@ Phase 1 で**実在する**全エンドポイント。認証は `server.api_key`
 - 認証が必要なのは `require_auth` 依存を持つ経路: `pipeline/load`, `pipeline/unload`, `upload/image`, **`upload/video`**, **`upload/audio`**, `generate`, **`generate/chain`**, **`generate/alpha`**, `jobs/{job_id}/join`, **`jobs/{job_id}/alpha/rgba`・`jobs/{job_id}/alpha/chroma`（POST）**, `DELETE /jobs/{job_id}`, 物体追尾の `/utils/track/*`（§4.7）, `utils/mp4-info`, `utils/prompt-tokens`。このうち `upload/video` / `upload/audio` / `generate/chain` / `/utils/track/*` は本表に未掲載の ADDITIVE エンドポイントで、掲載済みの経路と同じ `require_auth` を持つ。`status` / `config` / `jobs` 系 GET（`jobs/{job_id}/joined`・`jobs/{job_id}/matte`・`jobs/{job_id}/alpha/*` の GET を含む）と `GET /models` / `GET /loras`、さらに `POST /loras/reload` と `GET /loras/{name}/thumbnail`（`api/loras.py` のどちらにも `require_auth` が無い）は認証不要。
 - api_key 設定時に Bearer 不一致/欠落 → `401 UNAUTHORIZED`。
 - `POST /generate` は投入時にまず `conditioning_images` の各 `image_id` の実在を検証（`upload_store.path_for` が `IMAGE_NOT_FOUND`=404 を送出）、次に単一ジョブガードで 409。
+- `POST /pipeline/load` は、本文の有無によらず、動いているジョブ（`queued` か `running`）があると `409 JOB_BUSY`（detail は、本文なし・空の本文が "cannot load while a job is running"〔2026-12-18 から〕、本文つきが "cannot swap models while a job is running"）。
 - `POST /pipeline/unload` は実行中ジョブがあると `409 JOB_BUSY`（detail="cannot unload while a job is running"）。**ロード中は `409 PIPELINE_LOADING`**——load・内部の reload と同じ見張りを unload も通る（2026-10-03〜。`load`／`reload` は `finally` で状態を `loading` に残さないので、ロード中に張り付く経路は無い。§6.9(f)）。
 - `GET /models`（`api/models_registry.py::list_models`）も本表に未掲載の ADDITIVE エンドポイントで、認証不要。カテゴリ別（transformer / text_encoder / video_vae / audio）に選択可能なモデル名を返す。**2026-08-20 に `active_base_model` と `base_models[]` を加算して 3 層構造になった**（従来の `categories` ブロックはキー・順序・値とも温存）。詳細は §6.9(c)。
 - `POST /upload/video`（`api/uploads.py::upload_video`）も本表に未掲載の ADDITIVE エンドポイント（Phase B の IC-LoRA 参照動画／V2V 継続元アップロード）で、**2026-07-30 に任意のクエリ引数 `trim_start_sec` / `trim_duration_sec`（いずれも `float | None`、既定 `None`）を加算した**——アップロードした動画のうち `[trim_start_sec, trim_start_sec + trim_duration_sec)` の区間だけを残してサーバー側で切り出す（フロントエンドのタイムライン上でリボンが元動画の一部しか占めていないときに、その範囲だけを冒頭クリップにするための機能）。作法は `source_tail_seconds` と同じ「凍結表外エンドポイントへの追加専用拡張」で、**2引数とも未指定なら旧リクエストとバイト単位で同一**（`services/video_upload_store.py` の切り出し経路そのものが走らず、受信バイト列がそのまま保存される）。`Query()` に `ge=`／`le=` を意図的に付けておらず、**片方だけ指定・NaN／inf・負の開始・0以下の尺・ffmpeg 失敗はすべて 422 や 500 にせず「トリムせずそのまま保存」へ穏当に劣化する**（本引数の加算で新しいエラー応答が生まれないことを保証する設計）。レスポンス `UploadVideoResponse` には `trimmed`（bool, 既定 `False`, `2026-07-30追加`——2引数が指定され、かつ切り出しが実際に成功したときだけ `True`）を加算した。**この2引数は V2V 継続元だけでなく IC-LoRA 参照動画（`reference_video_id`）のアップロードにも同じクエリのまま使われる**（`2026-08-01`——フロントエンドが同じ判定関数で両方の経路にトリムを適用するようになったため。バックエンドは両者を区別せず、`POST /upload/video` は1本のままである）。実装・機械検証・実機ゲートの記録は `Docs/VERIFICATION_LOG.md` §42。**2026-08-11 に任意のクエリ引数 `max_frames`（int \| None、既定 `None`）を追加**——`MAX_CHAIN_TOTAL_PIXEL_FRAMES` を超える参照動画の先頭を切り詰める引数（長尺IC-LoRA用）。**2026-08-16 にレスポンス `UploadVideoResponse` へ `frame_count`／`fps`（いずれも int/float \| None）を追加**——素材（末尾）の帯長をクライアント側で自動決定するための実測値。
@@ -817,7 +819,7 @@ Phase 1 で**実在する**全エンドポイント。認証は `server.api_key`
 | `dynamic_prompts_enabled` | bool | `false` | — | **2026-12-07追加**。Dynamic Prompts（`{a\|b}` 選択・重み・複数選択・`__wildcard__` 参照）のサーバー側展開を有効にする（全ベースモデル共通・外部依存ゼロのアプリ層前処理で、**ワーカーには届かない**）。有効時は共通 `prompt` 展開後に `<lora:...>` を抽出して `loras` へ重複統合し、本文から局所最小除去（方針 β：`services/lora_tags.py`）する。ネガティブプロンプト内の `<lora:...>` は適用せず除去する。循環参照時は 422 `DYNAMIC_PROMPT_CYCLE`、必須欄の空展開時は 422 `DYNAMIC_PROMPT_EMPTY`（§6.8）。**`GenerateChainRequest` にも同じ名前・型・既定で存在し、`to_clip_request` で転記される**（§6.10 (d)(f)） |
 | `dynamic_prompts_link_seed` | bool | `false` | — | **2026-12-07追加**。`dynamic_prompts_enabled=true` のとき、展開用 PRNG シードをジョブの解決済み生成シードに連動させるか（`false` のときは毎回 `secrets.randbelow(2**31)` で独立シードを採番）。**`GenerateChainRequest` にも同じ名前・型・既定で存在し、`to_clip_request` で転記される** |
 | `dynamic_prompts_write_template` | bool | `true` | — | **2026-12-07追加**。`dynamic_prompts_enabled=true` のとき、展開前の元テンプレート・`prompt_seed` 等を `metadata.json`（および mp4 埋め込み時）のトップレベル `dynamic_prompts` キーへ記録するか（§6.6）。**`GenerateChainRequest` にも同じ名前・型・既定で存在し、`to_clip_request` で転記される** |
-| `alpha_gen` | AlphaGenSpec \| null | `null` | — | **2026-10-07追加（Alpha Gen）。内部ブロック**——**`POST /generate/alpha`（§6.3b）だけが、自分で組み立てる要求に埋める**。`POST /generate` に付いてきたら 422 `ALPHA_GEN_INVALID`（判定はエンジンの対応範囲の判定〔`reject_unsupported`〕の直後。LTX 2.3 では先に `FEATURE_UNSUPPORTED` が返る）。`null` なら従来リクエストとバイト単位で同一。`width`/`height` は「キャンバス」＝作業寸法を 64 の倍数へ切り上げた値。**LTX 2.5 専用**（LTX 2.3 では 422 `FEATURE_UNSUPPORTED`。§6.10(b)(c)）。詳細は §6.3b の AlphaGenSpec |
+| `alpha_gen` | AlphaGenSpec \| null | `null` | — | **2026-10-07追加（Alpha Gen）。内部ブロック**——**`POST /generate/alpha`（§6.3b）だけが、自分で組み立てる要求に埋める**。`POST /generate` に付いてきたら 422 `ALPHA_GEN_INVALID`（判定はエンジンの対応範囲の判定〔`reject_unsupported`〕の直後。LTX 2.5 以外では先に `FEATURE_UNSUPPORTED` が返る）。`null` なら従来リクエストとバイト単位で同一。`width`/`height` は「キャンバス」＝作業寸法を 64 の倍数へ切り上げた値。**LTX 2.5 専用**（LTX 2.3・MiniMax H3 では 422 `FEATURE_UNSUPPORTED`。§6.10(b)(c)・§6.2b (f)）。詳細は §6.3b の AlphaGenSpec |
 | `source_audio` | SingleSourceAudioSpec \| null | `null` | `audio_id`: `min_length=1`／`strength`: `ge=0.0, le=1.0`・既定 `0.5` | **2026-10-25追加（台帳 §1-103）。MiniMax H3 専用の単発の A2V（音声から映像）**。`audio_id` は `POST /upload/audio` の ID。`strength` は元の音声へ寄せる強さで、エンジンの音声のマスクの値は `1 − strength`（1.0 は音声を固定して元の波形を出力に入れる。1.0 未満はモデルが解釈し直した音声を出力に入れる。0.0 は音声を使わないのと同じ）。`null` ならワーカーへのペイロードは従来と同じ。LTX 2.3／2.5 は 422 `FEATURE_UNSUPPORTED`。連結の `GenerateChainRequest.source_audio`（`SourceAudioSpec`。強度なし）とは別の型である。下の「単発の A2V の補足」 |
 | `references` | list[ReferenceInput] | `[]` | 各要素 `kind`: `"picture"`／`"video"`／`"audio"`・`id`: `min_length=1`・`slot`: `ge=1`・`max_sec`: `gt=0`・有限（inf／NaN は不可）・`null` 可。`kind` と `slot` の組は重複不可。`picture` に `max_sec` は不可 | **2026-10-28追加（台帳 §1-107）。MiniMax H3 専用の Ref2VA（参照素材からの生成）**。`id` は種類ごとのアップロードの ID（`picture`＝`POST /upload/image`、`video`＝`POST /upload/video`、`audio`＝`POST /upload/audio`）。**パスは受け付けない**。`slot` はプロンプトの札 `<Picture n>`・`<Video n>`・`<Audio n>` の n（操作パネルのカードの番号）。`max_sec` は動画と音声の先頭から使う秒数（省略なら 1 本 15 秒まで）。空配列ならワーカーへのペイロードは従来と同じ。LTX 2.3／2.5 は 422 `FEATURE_UNSUPPORTED`。**連結（`POST /generate/chain`）では各クリップの `clips[i].references` が同じ形で受ける**（2026-10-31。§6.2b (h)）。下の「参照素材（`references`）の補足」 |
 
@@ -1236,7 +1238,7 @@ Phase 1 で**実在する**全エンドポイント。認証は `server.api_key`
 | `blend_dilation_stage1` | int | `5` | `ge=0, le=15`。ラプラシアンピラミッドのブレンド膨張（stage-1・半解像度後） |
 | `blend_dilation_stage2` | int | `2` | `ge=0, le=15`。同（stage-2・フル解像度後）。UI は stage-1 の1本のスライダーだけを見せ、stage-2 は公式ワークフローと同じ 5:2 の比率で追従させる |
 | `freeze_source_audio` | bool | `true` | 元動画の音声潜在を両ステージで凍結する。`false` にすると広げた画に合わせてモデルが音声を作り直す |
-| `source_video_id` | str \| null | `null` | **2026-11-10追加（MiniMax H3 専用）**。元動画の `POST /upload/video` の ID。`GenerateRequest.reference_video_id` とちょうど一方を送る（§6.2 の凍結制約 12）。LTX 2.3／2.5 は 422 `VALIDATION_ERROR` |
+| `source_video_id` | str \| null | `null` | `min_length=1`（2026-12-18 から。`InpaintSpec` と同じ）。**2026-11-10追加（MiniMax H3 専用）**。元動画の `POST /upload/video` の ID。`GenerateRequest.reference_video_id` とちょうど一方を送る（§6.2 の凍結制約 12）。LTX 2.3／2.5 は 422 `VALIDATION_ERROR` |
 | `audio_strength` | float \| null | `null` | `ge=0, le=1`。**2026-11-10追加（MiniMax H3 専用）**。元動画の音声の Strength（撮り直しの `retake.audio_strength` と同じ意味。0 は音声を自由に生成し、1.0 は元の波形をそのまま入れる）。`null` は系統の既定（`constraints.outpaint.audio_strength.default`）で、H3 の規則が書き戻す。LTX 2.3／2.5 は 422 `VALIDATION_ERROR`（LTX の音声は `freeze_source_audio` で決める） |
 
 > 注: `align_h` / `align_v`（寄せ方）は**意図的に契約に入れていない**。寄せ方は pad を配分するための UI の都合であり、pad の4数値のほうが正確かつ十分だからである。
@@ -1380,7 +1382,7 @@ Alpha Gen は、普通の RGB 動画から、同じ大きさ・同じフレー�
 
 | 順 | 条件 | 応答 |
 |---|---|---|
-| a | LTX 2.3 の判定: 有効なベースモデルが Alpha Gen を持たない | 422 `FEATURE_UNSUPPORTED`（**本文の形の検査を除き最初**。文言は §6.8） |
+| a | LTX 2.5 以外の判定: 有効なベースモデルが Alpha Gen を持たない | 422 `FEATURE_UNSUPPORTED`（**本文の形の検査を除き最初**。文言は §6.8） |
 | b | 本文の形の誤り（8n+1 でない・145 超など） | 422 `VALIDATION_ERROR` |
 | c | 参照と LoRA: 参照動画が無い／`alpha-gen` が未登録・ファイルが無い | 404 `REFERENCE_VIDEO_NOT_FOUND`／`LORA_NOT_FOUND`。`alpha-gen` の登録が control・前処理なしでなければ 422 `ALPHA_GEN_INVALID` |
 | d | 元寸と fps: 素材の寸法が測れない・辺が奇数・辺が 256 画素未満／fps が測れない・丸めた整数が 1〜60 を外れる | 422 `ALPHA_GEN_INVALID` |
@@ -1390,7 +1392,7 @@ Alpha Gen は、普通の RGB 動画から、同じ大きさ・同じフレー�
 | h | 409: 読み込み中／実行中 | 409 `PIPELINE_LOADING`／`JOB_BUSY` |
 | i | `/generate` 側の拒否: `POST /generate` に `alpha_gen` が付いてきた | 422 `ALPHA_GEN_INVALID`（§6.2） |
 
-> b（本文の形の検査）は pydantic が行い、ハンドラの前に走る。そのため LTX 2.3 でも、形が崩れた本文には a より先に `VALIDATION_ERROR` が返る（`/generate` と同じ）。`ALPHA_GEN_INVALID` では何が悪いかを `detail` が名指しする。
+> b（本文の形の検査）は pydantic が行い、ハンドラの前に走る。そのため LTX 2.5 以外でも、形が崩れた本文には a より先に `VALIDATION_ERROR` が返る（`/generate` と同じ）。`ALPHA_GEN_INVALID` では何が悪いかを `detail` が名指しする。
 
 **AlphaGenSpec**（`GenerateRequest.alpha_gen`。**サーバーだけが埋める内部の値**）
 | フィールド | 型 | デフォルト | 制約 |
@@ -1790,7 +1792,7 @@ MiniMax H3 の高速化 pi-H3（§6.2 の `pi_h3`）の選択ごとに、重み�
 
 | code | HTTP | 送出条件 |
 |------|:---:|---------|
-| `JOB_BUSY` | 409 | 実行中ジョブがある（generate）/ 実行中の unload |
+| `JOB_BUSY` | 409 | 実行中ジョブがある（generate）/ 実行中の load（本文の有無によらない。§6.1 の補足）・unload |
 | `UPLOAD_INVALID_TYPE` | 400 | 未対応画像形式・デコード不能・filename 欠落 |
 | `UPLOAD_TOO_LARGE` | 400 | `upload.max_image_size_mb` 超過 |
 | `IMAGE_NOT_FOUND` | 404 | `image_id` が存在しない |
@@ -1836,7 +1838,7 @@ MiniMax H3 の高速化 pi-H3（§6.2 の `pi_h3`）の選択ごとに、重み�
 | `VIDEO_NOT_READY` | 409 | ジョブが completed 前に video 要求 |
 | `PIPELINE_LOAD_FAILED` | 503 | パイプラインロード失敗 |
 | `PIPELINE_LOADING` | 409 | すでにロード中のパイプラインに対して重ねてロードを要求した（**2026-08-20 新設**。`POST /pipeline/load` と内部の reload のほか、**2026-08-31 から `POST /generate` と `POST /generate/chain` もジョブを作る前に同じコードで断る**〔`PipelineManager.reject_if_loading()`〕。**2026-10-03 から `POST /pipeline/unload` も同じコードで断る**〔`load`／`reload` は `finally` で状態を `loading` に残さないので、張り付きから抜ける出口を残しておく必要が無くなった〕。§6.9(f)） |
-| `FEATURE_UNSUPPORTED` | 422 | 選択中のベースモデルのエンジンが持っていない機能を要求した（**2026-08-22 新設**。**2026-09-03 から、これを出すのは両方の系統である**——長らく LTX 2.5＝エンジン系統 `ltx25` だけが出していたが、`keep_resident_embeddings` は LTX 2.5 にしか無い部品を名指しするため、**LTX 2.3＝エンジン系統 `ltx` も 1 件だけ宣言を持つようになった**〔§6.10(b)・(c)〕。ジョブを作る前に、他のどの検証よりも先に判定する。`detail` に該当フィールド名または機能名が入る。**2026-10-07 から、LTX 2.3 で `POST /generate/alpha` を断るときもこのコードを使う**——`detail` は「LTX 2.3 は Alpha Gen に対応していません。ベースモデルに「LTX 2.5」を選んでください。」（このエンドポイント向けの文言。新しいコードは作っていない）。§6.10） |
+| `FEATURE_UNSUPPORTED` | 422 | 選択中のベースモデルのエンジンが持っていない機能を要求した（**2026-08-22 新設**。いまは LTX 2.3・LTX 2.5・MiniMax H3 のどの系統も出す〔系統ごとに断る機能は、LTX が §6.10(b)・(c)、MiniMax H3 が §6.2b (f)・(h)〕。ジョブを作る前に、他のどの検証よりも先に判定する。`detail` に該当フィールド名または機能名が入る。**`POST /generate/alpha` を LTX 2.5 以外（LTX 2.3・MiniMax H3）で断るときもこのコードを使い、`detail` はこのエンドポイント向けの「選択中のベースモデルは Alpha Gen に対応していません。ベースモデルに「LTX 2.5」を選んでください。」である**（このコードで断るのは 2026-10-07 から、文は 2026-12-18 から。この文の正本は本行。新しいコードは作っていない）。§6.10） |
 | `GPU_OOM` | 503 | 生成中の CUDA OOM |
 | `GENERATION_FAILED` | 503 | 生成中の非 OOM 例外。**Alpha Gen（2026-10-07 追記）では、切り出した窓の縦横が受付時に測った元の寸法と入れ替わっている（回転の情報を持つ素材。スマートフォンの縦動画など）ときも、このコードでジョブが失敗する**（窓と元の寸法の食い違いを `detail` が名指しする。回転を考えた寸法の測り方は台帳 `Docs/PENDING_TASKS.md` §3-228。`Docs/ALPHAGEN_DESIGN.md` §11） |
 | `LOCAL_ONLY` | 403 | `POST /utils/mp4-info` への要求がループバック以外から来た（**2026-09-24 新設**。`--listen` 時も断る） |
@@ -1847,7 +1849,7 @@ MiniMax H3 の高速化 pi-H3（§6.2 の `pi_h3`）の選択ごとに、重み�
 | `UNAUTHORIZED` | 401 | api_key 設定時の Bearer 不一致/欠落（`deps.require_auth`） |
 | `VALIDATION_ERROR` | 422 | Pydantic バリデーション失敗（`main.py` の RequestValidationError ハンドラ。`detail` は `loc/msg/type` の配列）。系統の規則（§6.2b）の違反も同じ形で返る（MiniMax H3 の連結で `source_video.context_frames` が 22 以外のときの `msg` は §6.2 の「連結の `source_video`（V2V）の `context_frames` の補足」。2026-11-02。撮り直しのときの系統ごとの `msg` は §6.2 の「チェーンの `retake`（撮り直し）の系統ごとの規則の補足」と §6.2b (h) の「Retake」。2026-11-08） |
 
-> `GPU_OOM` / `GENERATION_FAILED` はジョブ実行スレッド（`run_job`）内で `job.error` 文字列（`"{code}: {message} ({detail})"`）として記録される。ジョブは `failed` で終了し、HTTP としては後続の `GET /jobs/{job_id}` の `error` フィールドで観測される。**`failed` は後片付け（OOM のあとのワーカーの降ろし）の後に、`error`・`completed_at` に続けて最後に書くので、`failed` を読めた時点で `error` も読める**（連結の `run_chain_job` も同じ）。降ろしの間（約 2 秒、上限約 35 秒）はジョブが `running` のままで、その間の生成・切替（`/pipeline/load`）・`/pipeline/unload` は 409、削除は `cancel_requested` を立てるだけになる（2026-11-10。台帳 `Docs/PENDING_TASKS_CLOSED.md` 1-279、記録は `Docs/VERIFICATION_LOG.md` §206）。
+> `GPU_OOM` / `GENERATION_FAILED` はジョブ実行スレッド（`run_job`）内で `job.error` 文字列（`"{code}: {message} ({detail})"`）として記録される。ジョブは `failed` で終了し、HTTP としては後続の `GET /jobs/{job_id}` の `error` フィールドで観測される。**`failed` は後片付け（OOM のあとのワーカーの降ろし）の後に、`error`・`completed_at` に続けて最後に書くので、`failed` を読めた時点で `error` も読める**（連結の `run_chain_job` も同じ）。降ろしの間（約 2 秒、上限約 35 秒）はジョブが `running` のままで、その間の生成・`/pipeline/load`（本文なしも。2026-12-18 から）・`/pipeline/unload` は 409、削除は `cancel_requested` を立てるだけになる（2026-11-10。台帳 `Docs/PENDING_TASKS_CLOSED.md` 1-279、記録は `Docs/VERIFICATION_LOG.md` §206）。
 
 関連: §7（ジョブ管理）, §11（config.yaml）, §4（backend 選択）, §10（解像度・尺の能力 = Docs/RESOLUTION_DURATION_CAPABILITY.md）。
 
@@ -1884,7 +1886,7 @@ MiniMax H3 の高速化 pi-H3（§6.2 の `pi_h3`）の選択ごとに、重み�
 
 | 呼び方 | 挙動と応答 |
 |--------|-----------|
-| ボディ無し／空ボディ | **従来と完全に同一**。現在のアクティブ選択のままロードし、応答は `{"pipeline_loaded", "pipeline_type", "state"}`（`base_model` キーも `models` キーも含まない） |
+| ボディ無し／空ボディ | **従来と同一**（違うのは、2026-12-18 から、動いているジョブがあると 409 `JOB_BUSY` になる点だけ。§6.1 の補足）。現在のアクティブ選択のままロードし、応答は `{"pipeline_loaded", "pipeline_type", "state"}`（`base_model` キーも `models` キーも含まない） |
 | `models` のみ | 従来の選択適用。応答に `base_model` が加算された（キーの追加のみ） |
 | `base_model` のみ | ベースモデルだけを切り替える。カテゴリ選択は切替先ベースモデルの既定（全カテゴリ `"default"`）から始まる——別のベースモデルには別の登録名の集合があるため、切替前の名前を持ち越すと利用者が選んでいない選択で 404 になるからである |
 | 両方 | 切替先ベースモデルの中で、名指ししたカテゴリだけを上書きする |
@@ -1905,7 +1907,7 @@ MiniMax H3 の高速化 pi-H3（§6.2 の `pi_h3`）の選択ごとに、重み�
 
   合格したファイルは、②の `check_kv` へ GGUF の KV と同じ 2 キーを渡す——`general.architecture` は検査に合格したこと自体を根拠に `ltxv`、`model_version` はヘッダの `__metadata__.model_version` をそのまま（無ければキーを入れず、②が WARNING で通す）。したがって LTX 2.5 の safetensors を LTX 2.3 で選ぶと、GGUF と同じ文面の 422 になる。
 - **MiniMax H3（系統 `h3`）は別の経路である。** ①は記述子の系統を見て、DiT を `h3_format.inspect_h3_dit`、テキストエンコーダを `h3_format.inspect_h3_te`（テンソル名の指紋と量子化の記述）にかけ、映像・音声の VAE は汎用の safetensors 検査にかける（`services/model_registry.py` の `_precheck_h3`）。不合格は 422 `MODEL_INCOMPATIBLE` で、`detail` に `H3FormatError` の日本語の理由の文が入る（例は §6.8）。②（KV）は H3 では行わない（KV が無い）。**量子化の形式（2026-11-12〜。台帳 `Docs/PENDING_TASKS.md` 1-283）**: DiT は `int8_tensorwise`（int8 ConvRot）・`float8_e4m3fn`（fp8）・`asym_w4a8_int8`（w4a8）の 3 つを受け、1 ファイルに混在してよい。テキストエンコーダは `int8_tensorwise` だけを受ける。層の形式は重みの dtype ではなく量子化の印で決め、印はファイル先頭のメタデータ式（`__metadata__._quantization_metadata`）を優先し、そこに無い層だけ層ごとの `comfy_quant` を読む。H3 の検出は `sft_quant_format` の判定の規則を通らない（共用するのはメタデータの読み出しの関数 `metadata_layers` とヘッダの読み出し `read_header`）。事前検査はヘッダだけを読むので、GPU の世代による拒否（w4a8 を RTX 20 系で読み込む）は事前検査ではなく読み込みのときに 503 `PIPELINE_LOAD_FAILED` で返る。判定の規則の正本は `Docs/MINIMAX_H3_DESIGN.md` §7、実行の方式は同 §5。
-- **ロード中の二重ロードは 409 `PIPELINE_LOADING`**（新設・下記 (f)）。実行中ジョブがあるときの 409 `JOB_BUSY` は従来どおり。
+- **ロード中の二重ロードは 409 `PIPELINE_LOADING`**（新設・下記 (f)）。実行中ジョブがあるときは、本文の有無によらず 409 `JOB_BUSY`（§6.1 の補足）。
 - **切り替えに失敗したときはフォールバックしない。** 記述子ごと元のベースモデルへ戻し、エラーを返す（黙って別のモデルで動かさない、という既存のモデル選択と同じ規律）。
 
 #### (c) `GET /models` — 3 層構造へ（`categories` は温存）
@@ -2053,7 +2055,7 @@ LTX 2.5 が持っているのは **基本生成（T2V／I2V）＋クリップ連
 |------|:---:|---------|
 | `FEATURE_UNSUPPORTED` | 422 | 選択中のベースモデルのエンジンが持っていない機能を要求した |
 | 同上（**2026-09-03 追記・LTX 2.3 の側**） | 422 | **エンジン系統 `ltx`（LTX 2.3）でも、`keep_resident_embeddings` を既定（`false`）以外にすると同じコードで断る**——LTX 2.5 にしか無い部品を名指しするフィールドだからである（§6.2）。**新しいコードは作っていない**（同じ 422 を逆向きに使うだけである）。判定の規律も 2.5 側と逐語で同じ——「フィールドが有るか」ではなく**「既定値と違うか」**で判定し、**最初に見つかった 1 件だけ**を名指しし、**ジョブを作る前**に断る。文面だけが逆を向く（切り替え先として **LTX 2.5** を名指しする） |
-| 同上（**2026-10-07 追記・LTX 2.3 の側**） | 422 | **LTX 2.3（`ltx`）で、`GenerateRequest.alpha_gen` が付いた要求、または `POST /generate/alpha` を断る。** `POST /generate/alpha` では本文の形の検査を除き最初に判定し、文言はこのエンドポイント向けの「LTX 2.3 は Alpha Gen に対応していません。ベースモデルに「LTX 2.5」を選んでください。」である（§6.8）。`POST /generate` に `alpha_gen` を付けた要求は、LTX 2.3 ではこの 422 が、LTX 2.5 では `ALPHA_GEN_INVALID` が返る |
+| 同上（**2026-10-07 追記・LTX 2.5 以外の側**） | 422 | **LTX 2.5 以外（LTX 2.3 の `ltx`・MiniMax H3 の `h3`）で、`GenerateRequest.alpha_gen` が付いた要求、または `POST /generate/alpha` を断る。** `POST /generate/alpha` では本文の形の検査を除き最初に判定し、文言はこのエンドポイント向けのもの（正本は §6.8 の `FEATURE_UNSUPPORTED` の行）。`POST /generate` に `alpha_gen` を付けた要求は、LTX 2.5 以外ではこの 422 が、LTX 2.5 では `ALPHA_GEN_INVALID` が返る |
 
 メッセージは `"'{feature}' is not supported by the selected base model (選択中のベースモデルでは使えない機能です)"`。**判定はジョブを作る前・他のどの検証よりも先**に行う（素材の有無より先に答えないと、利用者は直しようのないものを直しに行くことになるため）。**拒否されたリクエストではジョブが 1 件も作られない。**
 
@@ -2128,7 +2130,7 @@ LTX 2.5 が持っているのは **基本生成（T2V／I2V）＋クリップ連
 - ジョブ履歴は `JobStore._jobs: dict[str, JobRecord]`（メモリのみ、DB もキューも無い）。**サーバー再起動でジョブ履歴は消える**が、`outputs/{job_id}/metadata.json`（と output.mp4）はディスクに残る。
 - `job_id` は UUID4（`uuid.uuid4()`）。
 - 単一ジョブ制約: `POST /generate` は `JobStore.create_if_idle()` で**アトミックに**予約する。既に active（`queued` または `running`）なジョブがあれば `None` を返し、ハンドラは `409 JOB_BUSY` を送出。
-- `POST /pipeline/unload` も active ジョブがあれば `409 JOB_BUSY`。
+- `POST /pipeline/load`（本文の有無によらない）と `POST /pipeline/unload` も、active ジョブがあれば `409 JOB_BUSY`。
 - `GET /jobs` はメモリ上に残るジョブのみを返す。
 
 ### 7.2 状態遷移

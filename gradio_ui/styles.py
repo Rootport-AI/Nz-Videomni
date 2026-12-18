@@ -176,8 +176,13 @@ body.dark .base-url-box input {
     font-weight: 700;
     font-size: var(--text-sm);
     letter-spacing: 0.02em;
-    color: var(--body-text-color-subdued);
     margin: var(--size-2) 0 var(--size-1) 0;
+}
+/* Colours below carry !important because Gradio's `.prose *` sets a colour on every descendant directly. */
+.duration-heading,
+.duration-heading p,
+.duration-heading strong {
+    color: var(--body-text-color-subdued) !important;
 }
 /* Duration readout: the Nz-Videomni accent (blue-violet), sized close to the
    input text so it reads as a value rather than an oversized banner. */
@@ -185,13 +190,16 @@ body.dark .base-url-box input {
 .duration-line p {
     font-size: 1.1em;
     font-weight: 700;
-    color: #5b5fc7;
     margin: 0;
     line-height: 1.3;
 }
+.duration-line,
+.duration-line p {
+    color: #5b5fc7 !important;
+}
 body.dark .duration-line,
 body.dark .duration-line p {
-    color: #8b95f6;
+    color: #8b95f6 !important;
 }
 
 /* ---- .spill-warning -------------------------------------------------------
@@ -199,11 +207,15 @@ body.dark .duration-line p {
    Gradio's own warning/alert accents, without a heavy box so it doesn't
    fight the surrounding form layout. */
 .spill-warning {
-    color: #9a6700;
     font-weight: 500;
 }
-body.dark .spill-warning {
-    color: #d29922;
+.spill-warning,
+.spill-warning * {
+    color: #9a6700 !important;
+}
+body.dark .spill-warning,
+body.dark .spill-warning * {
+    color: #d29922 !important;
 }
 
 /* ---- .pi-h3-warning -------------------------------------------------------
@@ -212,10 +224,10 @@ body.dark .spill-warning {
    same no-box style as .spill-warning above; the sentence after it in the
    plain text. */
 .pi-h3-warning strong {
-    color: #cf222e;
+    color: #cf222e !important;
     font-weight: 700;
 }
 body.dark .pi-h3-warning strong {
-    color: #ff7b72;
+    color: #ff7b72 !important;
 }
 """

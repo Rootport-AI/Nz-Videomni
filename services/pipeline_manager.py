@@ -203,8 +203,8 @@ class PipelineManager:
         # Server runtime state: the file that remembers the last active base
         # model + selection across restarts. Defaulted so constructions that
         # omit it (tests, tools) work; the app always injects the one it read
-        # at startup. Written on a successful load/reload ONLY — see
-        # :meth:`_remember`.
+        # at startup. This manager writes it on a successful load/reload ONLY
+        # — see :meth:`_remember`.
         self.runtime_state = runtime_state or RuntimeState(config.state_path)
         # The model registry, needed for exactly two things: looking up the
         # descriptor of a base model a load asks to switch TO, and publishing

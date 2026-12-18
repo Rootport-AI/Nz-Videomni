@@ -11,7 +11,10 @@ restart.
 ("default" until an explicit selection succeeds). It is retained while the
 worker is unloaded — whether anything is loaded right now is GET /status's
 ``pipeline_loaded``, not this endpoint's business (design ruling:
-Docs/MODEL_MANAGEMENT_DESIGN.md §9, item 6).
+Docs/MODEL_MANAGEMENT_DESIGN.md §9, item 6). For a base model that is not
+the active one, ``active`` is its remembered selection (the runtime state),
+kept only where the name is in that base model's own listing and "default"
+elsewhere: the names a ``base_model``-only switch tries first.
 
 MULTI-ENGINE (Docs/MULTI_ENGINE_DESIGN.md §5.1): the response carries a
 base-model layer next to the top-level ``categories`` block, which keeps its
@@ -141,9 +144,16 @@ def list_models(context: AppContext = Depends(get_context)) -> dict:
         is_active = base_id == active_base
         descriptor = registry.descriptor(base_id)
         presence = registry.default_file_presence(base_model=base_id)
-        # Only the active base model has a live selection; every other one is
-        # listed at its defaults until it is actually loaded.
-        base_active = active if is_active else {}
+        # A name not in this base model's listing shows "default" (a switch
+        # falls back to it too).
+        if is_active:
+            base_active = active
+        else:
+            base_active = {
+                category: name
+                for category, name in context.runtime_state.selection_for(base_id).items()
+                if name in registry.names(category, base_model=base_id)
+            }
         base_models.append(
             {
                 "id": base_id,
@@ -182,7 +192,7 @@ def list_models(context: AppContext = Depends(get_context)) -> dict:
                 # Weight class of the selected transformer (see the module
                 # docstring). Only the active base model has a selection the
                 # server actually holds; the others stay null rather than
-                # guessing from their default file.
+                # guessing from their default file or remembered selection.
                 "transformer_weight_class": (
                     transformer_weight_class(registry, base_id, base_active)
                     if is_active

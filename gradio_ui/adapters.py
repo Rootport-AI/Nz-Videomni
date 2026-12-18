@@ -191,9 +191,10 @@ def model_active_value(models_json: dict | None, category: str,
     """The currently active NAME for a category (``"default"`` fallback).
 
     With ``base_model`` set to a base model that is NOT the active one the
-    server lists that base model's ``active`` as ``"default"`` (no live
-    selection exists for it), so this returns ``"default"`` — the right
-    pre-selection for a base model the user is only browsing."""
+    server lists that base model's remembered selection as its ``active``
+    (``"default"`` where nothing usable is remembered), so this pre-selects
+    the weights that base model last loaded — the ones a switch back to it
+    tries first."""
     block = _category_block(models_json, category, base_model)
     return block.get("active") or MODEL_DEFAULT
 

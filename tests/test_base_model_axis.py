@@ -7,6 +7,10 @@ itself. What is pinned here:
   resolve -> precheck -> KV ruling over EVERY category, which is what makes a
   base model whose weights belong to ANOTHER engine fail loud instead of
   reaching a worker that would mis-run them;
+* a switch loads the target's REMEMBERED selection (Docs/MULTI_ENGINE_DESIGN.md
+  §6.3): a remembered name that fails those checks falls back to "default",
+  a name the caller sent does not, and a remembered combination whose load
+  fails (503) is forgotten;
 * an unchanged base model with an all-default selection still produces NO
   payload override, so the golden byte-identical load is untouched;
 * a second load arriving while one is in flight is a 409, and an auto-load from
@@ -22,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import struct
 
 import pytest
@@ -214,6 +219,208 @@ def test_a_bodyless_load_is_unaffected_by_the_new_axis(client23):
     # Legacy response key set exactly: neither "models" nor "base_model".
     assert set(r.json()) == {"pipeline_loaded", "pipeline_type", "state"}
     assert _backend(client23).last_selection is None
+
+
+# --------------------------------------------------------------------------- #
+# switching back loads the weights last used there (§6.3)
+# --------------------------------------------------------------------------- #
+
+#: Non-default LTX 2.3 weights, by category: (name, path under models/LTX23).
+_ALTERNATES = {
+    "transformer": ("alt", "Weights/alt.gguf"),
+    "text_encoder": ("te-alt", "TextEncoder/te-alt.gguf"),
+    "video_vae": ("LTX23_video_vae_alt", "VAE/LTX23_video_vae_alt.safetensors"),
+}
+
+
+def _ltx23_file(client, category):
+    return client.tmp_path / "models" / "LTX23" / _ALTERNATES[category][1]
+
+
+def _leave_ltx23_on(client, *categories):
+    """Load LTX 2.3 with the alternates of ``categories``, then switch to the
+    other base model, so LTX 2.3's remembered selection is those names."""
+    for category in categories:
+        write_model_file(_ltx23_file(client, category))
+    models = {c: _ALTERNATES[c][0] for c in categories}
+    r = client.post("/api/v1/pipeline/load", json={"models": models})
+    assert r.status_code == 200, r.text
+    r = client.post("/api/v1/pipeline/load", json={"base_model": LTX25_ID})
+    assert r.status_code == 200, r.text
+    assert set(r.json()["models"].values()) == {"default"}
+
+
+def _state(client) -> dict:
+    return json.loads((client.tmp_path / "state.json").read_text(encoding="utf-8"))
+
+
+def test_switching_back_loads_the_weights_last_used_there(client23):
+    _leave_ltx23_on(client23, "transformer")
+    r = client23.post("/api/v1/pipeline/load", json={"base_model": "LTX23"})
+    assert r.status_code == 200, r.text
+    assert r.json()["models"]["transformer"] == "alt"
+    assert _backend(client23).last_selection["transformer"].endswith("alt.gguf")
+    assert _state(client23)["selections"]["LTX23"]["transformer"] == "alt"
+
+
+def test_a_remembered_file_that_is_gone_falls_back_to_default(client23, caplog):
+    """Only the category whose file is gone goes back to default; the other
+    remembered name is still loaded, and the WARNING names the lost one."""
+    _leave_ltx23_on(client23, "transformer", "text_encoder")
+    _ltx23_file(client23, "transformer").unlink()
+    with caplog.at_level(logging.WARNING, logger="ltx.state"):
+        r = client23.post("/api/v1/pipeline/load", json={"base_model": "LTX23"})
+    assert r.status_code == 200, r.text
+    models = r.json()["models"]
+    assert models["transformer"] == "default"
+    assert models["text_encoder"] == "te-alt"
+    selection = _backend(client23).last_selection
+    assert selection["transformer"].endswith("LTX-2.3-22B-distilled-1.1-Q4_K_M.gguf")
+    assert selection["text_encoder"].endswith("te-alt.gguf")
+    assert any(
+        r.levelno == logging.WARNING and "'alt'" in r.getMessage()
+        for r in caplog.records
+    )
+    # The successful load rewrites the memory with what was really loaded.
+    assert _state(client23)["selections"]["LTX23"]["transformer"] == "default"
+
+
+def test_a_remembered_file_that_fails_the_kv_ruling_falls_back_too(client23, caplog):
+    _leave_ltx23_on(client23, "transformer")
+    _write_gguf(
+        _ltx23_file(client23, "transformer"),
+        **{"general.architecture": "ltxv", "model_version": "2.5.0"},
+    )
+    with caplog.at_level(logging.WARNING, logger="ltx.state"):
+        r = client23.post("/api/v1/pipeline/load", json={"base_model": "LTX23"})
+    assert r.status_code == 200, r.text
+    assert r.json()["models"]["transformer"] == "default"
+    assert any(
+        "'alt'" in r.getMessage() and "MODEL_INCOMPATIBLE" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+def test_named_categories_win_and_omitted_ones_are_remembered(client23):
+    """``base_model`` plus a partial ``models``: a named category is the name
+    sent, ``"default"`` sent explicitly is the default, and an omitted one is
+    the remembered name."""
+    _leave_ltx23_on(client23, "transformer", "text_encoder", "video_vae")
+    write_model_file(client23.tmp_path / "models" / "LTX23" / "Weights" / "alt2.gguf")
+    r = client23.post(
+        "/api/v1/pipeline/load",
+        json={
+            "base_model": "LTX23",
+            "models": {"transformer": "alt2", "text_encoder": "default"},
+        },
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["models"] == {
+        "transformer": "alt2",
+        "text_encoder": "default",
+        "video_vae": "LTX23_video_vae_alt",
+        "audio": "default",
+    }
+
+
+@pytest.mark.parametrize(
+    ("name", "status", "code"),
+    [("nope", 404, "MODEL_NOT_FOUND"), ("smuggled", 422, "MODEL_INCOMPATIBLE")],
+)
+def test_a_named_weight_that_fails_is_refused_not_replaced(client23, name, status, code):
+    """A name the CALLER sent is never swapped for the remembered or the
+    default one: the switch is refused, as on an unchanged base model."""
+    _leave_ltx23_on(client23, "transformer")
+    _write_gguf(
+        client23.tmp_path / "models" / "LTX23" / "Weights" / "smuggled.gguf",
+        **{"general.architecture": "ltxv", "model_version": "2.5.0"},
+    )
+    r = client23.post(
+        "/api/v1/pipeline/load",
+        json={"base_model": "LTX23", "models": {"transformer": name}},
+    )
+    assert r.status_code == status, r.text
+    assert r.json()["error"]["code"] == code
+    assert client23.get("/api/v1/status").json()["base_model"] == LTX25_ID
+
+
+def test_models_lists_the_remembered_selection_of_a_base_model_not_loaded(client23):
+    _leave_ltx23_on(client23, "transformer", "text_encoder")
+    ltx23 = _base_block(client23, "LTX23")
+    assert ltx23["active"] is False
+    assert ltx23["categories"]["transformer"]["active"] == "alt"
+    assert ltx23["categories"]["text_encoder"]["active"] == "te-alt"
+    assert ltx23["categories"]["audio"]["active"] == "default"
+    # Only the active base model gets these; a remembered selection is not
+    # used to guess them.
+    assert ltx23["transformer_weight_class"] is None
+    assert ltx23["transformer_role"] is None
+    assert ltx23["transformer_quant_class"] is None
+    # A remembered name its listing no longer has shows "default" (what the
+    # switch would fall back to), so ``active`` is always one of ``entries``.
+    _ltx23_file(client23, "text_encoder").unlink()
+    ltx23 = _base_block(client23, "LTX23")
+    assert ltx23["categories"]["text_encoder"]["active"] == "default"
+    assert ltx23["categories"]["transformer"]["active"] == "alt"
+
+
+def _base_block(client, base_id) -> dict:
+    models = client.get("/api/v1/models").json()
+    return next(b for b in models["base_models"] if b["id"] == base_id)
+
+
+def _fail(*_args, **_kwargs):
+    raise RuntimeError("the worker refused to start")
+
+
+def test_a_remembered_combination_that_fails_to_load_is_forgotten(client23, monkeypatch):
+    """503: nothing is retried, the remembered selection is dropped (the
+    operating panel's switch names no weights, so it would otherwise retry the
+    same combination forever), and the next switch loads the defaults."""
+    _leave_ltx23_on(client23, "transformer")
+    pm = client23.app_context.pipeline_manager
+    # Same engine family on both sides, so the switch keeps the runner OBJECT
+    # and the patch is what the switch calls.
+    monkeypatch.setattr(pm.runner, "load", _fail)
+    r = client23.post("/api/v1/pipeline/load", json={"base_model": "LTX23"})
+    assert r.status_code == 503, r.text
+    error = r.json()["error"]
+    assert error["code"] == "PIPELINE_LOAD_FAILED"
+    assert "覚えていた LTX 2.3 の重みの選択を消しました" in error["detail"]
+    state = _state(client23)
+    assert "LTX23" not in state["selections"]
+    assert LTX25_ID in state["selections"]
+    assert state["active_base_model"] == LTX25_ID
+
+    monkeypatch.undo()
+    r = client23.post("/api/v1/pipeline/load", json={"base_model": "LTX23"})
+    assert r.status_code == 200, r.text
+    assert set(r.json()["models"].values()) == {"default"}
+
+
+def test_a_failed_load_forgets_nothing_once_every_remembered_name_fell_back(
+    client23, monkeypatch
+):
+    """Only a combination that still carries a remembered non-default name is
+    forgotten. Here the one remembered name fell back to "default" before the
+    load, so what failed is the all-default load, and the memory stays."""
+    _leave_ltx23_on(client23, "transformer")
+    _ltx23_file(client23, "transformer").unlink()
+    pm = client23.app_context.pipeline_manager
+    monkeypatch.setattr(pm.runner, "load", _fail)
+    r = client23.post("/api/v1/pipeline/load", json={"base_model": "LTX23"})
+    assert r.status_code == 503, r.text
+    assert "覚えていた" not in r.json()["error"]["detail"]
+    assert _state(client23)["selections"]["LTX23"]["transformer"] == "alt"
+
+
+def test_a_switch_refused_as_already_loading_forgets_nothing(client23):
+    _leave_ltx23_on(client23, "transformer")
+    _pin_loading(client23)
+    r = client23.post("/api/v1/pipeline/load", json={"base_model": "LTX23"})
+    assert r.status_code == 409
+    assert r.json()["error"]["code"] == "PIPELINE_LOADING"
+    assert _state(client23)["selections"]["LTX23"]["transformer"] == "alt"
 
 
 # --------------------------------------------------------------------------- #

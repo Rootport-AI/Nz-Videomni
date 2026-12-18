@@ -3249,8 +3249,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             """Re-fill the four category dropdowns from the SELECTED base
             model's own listing (``base_models[].categories``), so the user
             picks parts of the base model they are about to load rather than
-            of the one still loaded. Nothing is loaded here — the Load button
-            sends the selection.
+            of the one still loaded. Each dropdown starts on that listing's
+            ``active``: for a base model that is not loaded, the weights it
+            last loaded. Nothing is loaded here — the Load button sends the
+            selection.
 
             Wired to ``.input`` (user edits only), never ``.change``: a
             programmatic ``gr.update(value=...)`` from refresh / page load /

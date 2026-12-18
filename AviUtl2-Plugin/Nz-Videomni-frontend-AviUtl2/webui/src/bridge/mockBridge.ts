@@ -1498,6 +1498,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
    * what lets a test assert the WebUI's selection reverted to the base model
    * still loaded rather than to a coincidence. */
   let activeBaseModel: string = MOCK_DEFAULT_BASE_MODEL;
+  /** The selection each base model last loaded, mirroring the server's
+   * `state.json` (`services/runtime_state.py`). A base-model switch loads the
+   * target's entry (all `"default"` when it has none), and `GET /models`
+   * reports it as a non-active base model's `active`. */
+  const rememberedModels: Record<string, Record<MockModelCategory, string>> = {};
   // Per base model, not per "everything that is not LTX 2.3": each base model
   // follows its own install knob.
   const presentByBase: Record<string, ReadonlySet<string>> = {
@@ -1716,8 +1721,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
             {
               default: "default",
               // Only the active base model has a live selection; every other
-              // one is listed at its defaults until it is actually loaded.
-              active: isActive ? activeModels[category] : "default",
+              // one is listed at the selection it last loaded.
+              active: isActive ? activeModels[category] : (rememberedModels[base.id]?.[category] ?? "default"),
               entries: isLtx23
                 ? MOCK_MODEL_ENTRIES[category]
                 : [
@@ -1753,7 +1758,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
    * `handleGenerate`'s check (`context.job_store.has_active()` server-side;
    * the bodyless path too since 台帳 §3-280). A change of base model checks
    * the target's default files in category order (the first missing one is a
-   * 422 `MODEL_FILE_MISSING`) and resets the selection to defaults. */
+   * 422 `MODEL_FILE_MISSING`) and loads the target's last selection
+   * (`rememberedModels`); categories the body names override it. */
   function handlePipelineLoad(body: object | undefined): ResultOf<"backend.request"> {
     const req = (body ?? {}) as Record<string, unknown>;
     const requested = (req.models ?? {}) as Record<string, string>;
@@ -1857,8 +1863,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         };
       }
       // The selection does not carry over: another base model has its own
-      // set of registered names, so every category starts from "default".
-      for (const category of MOCK_MODEL_CATEGORIES) activeModels[category] = "default";
+      // set of registered names. Remember where this one was left, and load
+      // the target's last selection ("default" where it has none).
+      rememberedModels[activeBaseModel] = { ...activeModels };
+      const remembered = rememberedModels[effectiveBase];
+      for (const category of MOCK_MODEL_CATEGORIES) activeModels[category] = remembered?.[category] ?? "default";
     }
 
     for (const [category, name] of Object.entries(requested)) {

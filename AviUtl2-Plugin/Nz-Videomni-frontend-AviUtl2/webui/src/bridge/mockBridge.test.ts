@@ -1133,6 +1133,30 @@ describe("POST /pipeline/load — base model switch", () => {
     expect(error.code).toBe("MODEL_FILE_MISSING");
     expect(error.message).toContain("'text_encoder/default'");
   });
+
+  it("switching back loads the weights last used there, as the server does", async () => {
+    // Docs/MULTI_ENGINE_DESIGN.md §6.3: a base-model switch loads the
+    // target's remembered selection, and `GET /models` lists it as a
+    // non-active base model's `active`.
+    const bridge = createMockBridge({ delayMs: 0 });
+    const load = (body: object) =>
+      bridge.request("backend.request", { method: "POST", path: "/api/v1/pipeline/load", body });
+    const alternate = "Sulphur-2-base-distil-Q4_K_M";
+    expect((await load({ models: { transformer: alternate } })).status).toBe(200);
+
+    const away = await load({ base_model: "LTX25" });
+    expect((away.body as { models: Record<string, string> }).models.transformer).toBe("default");
+    const listed = (await bridge.request("backend.request", { method: "GET", path: "/api/v1/models" })).body as {
+      base_models: { id: string; categories: Record<string, { active: string }> }[];
+    };
+    const ltx23 = listed.base_models.find((b) => b.id === "LTX23");
+    expect(ltx23?.categories.transformer?.active).toBe(alternate);
+    expect(ltx23?.categories.audio?.active).toBe("default");
+
+    const back = await load({ base_model: "LTX23" });
+    expect(back.status).toBe(200);
+    expect((back.body as { models: Record<string, string> }).models.transformer).toBe(alternate);
+  });
 });
 
 // 台帳 §3-280: the bodyless load takes the same job guard as the load with a

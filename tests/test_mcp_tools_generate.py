@@ -3297,7 +3297,10 @@ def test_instructions_mention_te_combined_read():
 # after te_combined_read. True always sends the nested object, False never,
 # None follows the panel's rule (the catch-up section below); the three frames
 # ride only when given.
-# The stub handlers here cannot answer GET /models, so None sends nothing in them.
+# The two body tests here answer GET /models with the LTX listing
+# (_chain_models_handler and _ltx_listing, defined in the catch-up section): the
+# active base model serves no constraints.chain.latent_anchor, so None sends
+# nothing in them.
 # --------------------------------------------------------------------------- #
 
 #: The nested object for latent_anchor=True with every other argument left alone.
@@ -3347,15 +3350,11 @@ def test_submit_chain_exposes_the_latent_anchor_arguments_last_with_their_defaul
 
 def test_latent_anchor_false_sends_none_of_its_keys():
     captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(202, json={"job_id": "j1", "status": "queued",
-                                         "created_at": "t", "num_clips": 2})
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
     clips = [ChainClipArg(num_frames=124), ChainClipArg(num_frames=124)]
     anyio.run(generate.submit_chain, "p", clips)
+    # None read the listing, which serves no constraints.chain.latent_anchor.
+    assert captured["calls"] == [("GET", "/models"), ("POST", "/generate/chain")]
     baseline = captured["body"]
     assert "latent_anchor" not in baseline
     for extra in (
@@ -3373,15 +3372,11 @@ def test_latent_anchor_false_sends_none_of_its_keys():
 
 def test_latent_anchor_true_sends_the_nested_object_frames_only_when_given():
     captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(202, json={"job_id": "j1", "status": "queued",
-                                         "created_at": "t", "num_clips": 2})
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
     clips = [ChainClipArg(num_frames=124), ChainClipArg(num_frames=124)]
     anyio.run(generate.submit_chain, "p", clips)
+    # The off body: None read the listing, which serves no constraints.chain.latent_anchor.
+    assert captured["calls"] == [("GET", "/models"), ("POST", "/generate/chain")]
     baseline = captured["body"]
     cases = [
         ({}, _LATENT_ANCHOR_DEFAULT_BODY),

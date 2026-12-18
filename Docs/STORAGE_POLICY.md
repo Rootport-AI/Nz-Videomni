@@ -34,7 +34,7 @@
 - **撮り直し・画角拡張・Inpainting・Alpha Genは、途中で作った窓とキャンバスをそのジョブのディレクトリに残す**（`_retake_window.mp4`／`outpaint_canvas.mp4`／`_outpaint_source.mp4`／`_inpaint_window.mp4`／`_inpaint_mask.mp4`／`inpaint_canvas.mp4`／`_alpha_window.mp4`／`alpha_reference.mp4`）。「何を入れたらこれが出たか」を後から確かめるための証拠であり、**uploads/へは書かない**——あちらは利用者がいつ消してもよい領域だからである（§0）。ジョブを消せば一緒に消える。**例外としてAlpha Genのエンジンが書く中間の`_alpha_engine.mp4`は、`matte.mkv`と`output.mp4`を書き終えたら削除する**（無劣化で大きく、窓と参照があれば「何を入れたらこれが出たか」は確かめられるため）。
 - `DELETE /jobs/{job_id}`（終了済みジョブのみ）が`outputs/{job_id}`を削除する。これが唯一のディスク削除API。
 - 実測（2026-08-01）: 433件・約1.5GB。
-- `outputs/`内の一次記録のうち、生きている文書が正本として参照するものは`Docs/Outputs-archive/`へスナップショット複写する。何を写すかと運用規則は同フォルダの[`README.md`](Outputs-archive/README.md)。
+- `outputs/`内の一次記録のうち、追跡している文書が根拠として参照するものは`Docs/Outputs-archive/`へスナップショット複写する。何を写すかと運用規則は同フォルダの[`README.md`](Outputs-archive/README.md)。
 
 ## 2. UploadsとOutputsの紐づけ
 

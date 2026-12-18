@@ -1743,20 +1743,28 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   }
 
   /** `POST /pipeline/load` fixture (Docs/API_REFERENCE.md §3.3,
-   * `api/pipeline.py:35-93`). No/empty `models` block is the legacy bodyless
-   * path (response omits `models`); a non-empty block validates each
-   * category/name against the `GET /models` fixture (`MODEL_NOT_FOUND` for
-   * an unknown category/name, `MODEL_FILE_MISSING` for a registered name
-   * whose fixture entry has `exists: false`) before committing it to
-   * `activeModels`, mirroring the server's fail-loud resolve. Swapping while
-   * a job is active mirrors `handleGenerate`'s `JOB_BUSY` check
-   * (`context.job_store.has_active()` server-side). A change of base model
-   * checks the target's default files in category order (the first missing
-   * one is a 422 `MODEL_FILE_MISSING`) and resets the selection to defaults. */
+   * `api/pipeline.py`'s `load_pipeline`). No/empty `models` block is the
+   * legacy bodyless path (response omits `models`); a non-empty block
+   * validates each category/name against the `GET /models` fixture
+   * (`MODEL_NOT_FOUND` for an unknown category/name, `MODEL_FILE_MISSING` for
+   * a registered name whose fixture entry has `exists: false`) before
+   * committing it to `activeModels`, mirroring the server's fail-loud resolve.
+   * Loading on either path while a job is active is a 409 `JOB_BUSY`, like
+   * `handleGenerate`'s check (`context.job_store.has_active()` server-side;
+   * the bodyless path too since 台帳 §3-280). A change of base model checks
+   * the target's default files in category order (the first missing one is a
+   * 422 `MODEL_FILE_MISSING`) and resets the selection to defaults. */
   function handlePipelineLoad(body: object | undefined): ResultOf<"backend.request"> {
     const req = (body ?? {}) as Record<string, unknown>;
     const requested = (req.models ?? {}) as Record<string, string>;
     const requestedBase = typeof req.base_model === "string" ? req.base_model : undefined;
+    const hasActiveJob = (): boolean => {
+      const active = activeJobId ? jobs.get(activeJobId) : undefined;
+      return (
+        active !== undefined &&
+        isNonTerminal(deriveJobFields(active.pollCount, runningPolls, active.forcedTerminal).status)
+      );
+    };
 
     if (Object.keys(requested).length === 0 && requestedBase === undefined) {
       // Legacy bodyless load: response shape unchanged, no `models` key, no
@@ -1764,7 +1772,14 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       // condition — without it a `{base_model}`-only call (which is exactly
       // what the header dropdown sends) would be swallowed by this early
       // return and silently do nothing, the trap called out in
-      // `Docs/MULTI_ENGINE_DESIGN.md` §5.5(a).
+      // `Docs/MULTI_ENGINE_DESIGN.md` §5.5(a). The job guard comes first, as
+      // on the server.
+      if (hasActiveJob()) {
+        return {
+          status: 409,
+          body: { error: { code: "JOB_BUSY", message: "cannot load while a job is running" } },
+        };
+      }
       return { status: 200, body: { pipeline_loaded: true, pipeline_type: "distilled", state: "ready" } };
     }
 
@@ -1783,14 +1798,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       };
     }
 
-    if (activeJobId) {
-      const active = jobs.get(activeJobId);
-      if (active && isNonTerminal(deriveJobFields(active.pollCount, runningPolls, active.forcedTerminal).status)) {
-        return {
-          status: 409,
-          body: { error: { code: "JOB_BUSY", message: "cannot swap models while a job is running" } },
-        };
-      }
+    if (hasActiveJob()) {
+      return {
+        status: 409,
+        body: { error: { code: "JOB_BUSY", message: "cannot swap models while a job is running" } },
+      };
     }
 
     for (const [category, name] of Object.entries(requested)) {

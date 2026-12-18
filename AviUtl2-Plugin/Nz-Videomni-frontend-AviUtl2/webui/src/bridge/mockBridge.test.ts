@@ -1135,6 +1135,25 @@ describe("POST /pipeline/load — base model switch", () => {
   });
 });
 
+// 台帳 §3-280: the bodyless load takes the same job guard as the load with a
+// body, as on the server.
+describe("POST /pipeline/load — bodyless load while a job is running", () => {
+  it("answers 409 JOB_BUSY", async () => {
+    const bridge = createMockBridge({ delayMs: 0 });
+    await createApiClient(bridge).generate({
+      prompt: "busy check",
+      width: 512,
+      height: 320,
+      num_frames: 49,
+      frame_rate: 24,
+      seed: 1,
+    });
+    const result = await bridge.request("backend.request", { method: "POST", path: "/api/v1/pipeline/load" });
+    expect(result.status).toBe(409);
+    expect((result.body as { error: { code: string } }).error.code).toBe("JOB_BUSY");
+  });
+});
+
 // 台帳 §1-77 B: the `pipelineLoading` option models a server that is still
 // loading a model — `POST /pipeline/unload` then answers 409 PIPELINE_LOADING,
 // but a running job's JOB_BUSY still wins (it is checked first).

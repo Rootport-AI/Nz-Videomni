@@ -368,12 +368,6 @@
 - **出典**: [`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §6・§16。
 - **状態**: 将来の研究課題（着手時期未定）。
 
-#### 3-229. MCP に Alpha Gen の出口（透過つき動画・塗りつぶし動画の作成と取得）を足す（起票：2026-10-15）
-
-- **概要**: Alpha Gen の出口（透過つき動画・塗りつぶし動画の作成と取得）は操作パネルにだけあり、MCP には無い。AI エージェントからも透過つき動画（ProRes 4444 の MOV）と塗りつぶし動画を作って取り出せるように、`save_job_video` の `which` に `rgba`／`chroma`（＋色）を足し、作成を頼むツール（`export_alpha_rgba`・`export_alpha_chroma`）を足す。ツールを足すときは `tests/test_mcp_registration.py` の `EXPECTED_TOOLS`・README の表・[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) §8 をそろえる。
-- **出典**: [`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §10、第 3 弾の計画の敵対的レビュー（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §157）。
-- **状態**: 将来の改修項目（着手はオーナー判断）。
-
 #### 3-230. 操作パネルの WebView2 で、初回より後のトップレベル遷移の防御と失敗時の再読み込み（起票：2026-10-15）
 
 - **概要**: ホスト（`webview_host.cpp`）には `NavigationStarting` が無く、初回の読み込みより後にトップレベルの遷移が起きると、成功すればページ自体が置き換わり（操作パネルが消える）、ダウンロード以外の理由で失敗すれば Chromium のエラーページで止まる（どちらも再読み込みの経路が無い）。いまこの遷移を起こすのは `💾`（透過つき動画のダウンロード。遷移がダウンロードに化けるのでページは残る）だけで、実害は無い。直すなら「初回以外の遷移は取り消す、ただしバックエンドの origin へのダウンロードは通す」と「失敗したら `index.html` へ戻す」の 2 点。

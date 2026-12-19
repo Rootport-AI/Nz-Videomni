@@ -4020,3 +4020,12 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **合格の根拠**（合格 2026-12-18）: アプリの試験の全件（合格 5,230・失敗 0・飛ばし 92）と操作パネルの試験（4,402 件 合格）。オーナーの実機の確認（サーバーを起動し直して MiniMax H3 で 1 本生成し、同じ日時の `server_<日時>.log` と `h3_worker_<日時>.log` ができたことを、監督がファイル名の一覧だけで確かめた）。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §263。実機の確認が済んだので、同書 §2 を経ずに閉じました。
 - **状態**: 完結（2026-12-18）。コミットのハッシュは git の履歴を正とします。
 - **正本・出典**: 名前と作り方の正本は仕様書 [`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §15.1。記録と申し送り（開き方を追記のままにする理由など）は記録簿 §263。
+
+### 3-229. MCP に Alpha Gen の出口（透過つき動画・塗りつぶし動画の作成と取得）を足す（起票：2026-10-15、クローズ：2026-12-19）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-229 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-229（2026-10-15 起票。同書「3. 将来の研究課題」の改修項目。出典は [`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §10 と、第 3 弾の計画の敵対的レビュー〔記録簿 §157〕）。**同書側は欠番**。
+- **到達条件**: AI エージェントからも、Alpha Gen の透過つき動画（ProRes 4444 の MOV）と塗りつぶし動画を作って取り出せるようにする。**達成しました。**
+- **何をしたか**（2026-12-19。台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 1-316 のテーマの段 7）: ツールを 2 本足し、`save_job_video` の `which` を広げました（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D53）。
+- **合格の根拠**: MCP の試験 338 件 合格と、差分の点検（不具合なし）。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §268。GPU も AviUtl2 も関わらない MCP に閉じた改修なので、同書の運用規則の例外（オーナー裁定）により、§2 を経ずに閉じました。
+- **状態**: 完結（2026-12-19）。dev に入れました。main への取り込みは、同じテーマの最後の実機の確認の後です（オーナーの裁定 2026-12-19）。コミットのハッシュは git の履歴を正とします。
+- **正本・出典**: 引数・送り方とその理由は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D53、出口の仕組みは [`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §4.6・§8・§10、記録は記録簿 §268。

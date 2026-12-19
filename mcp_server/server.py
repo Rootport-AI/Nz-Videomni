@@ -192,8 +192,9 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   128 の倍数、H3 は 32 の倍数に切り上げた値です。LTX のマスクはちょうど
   num_frames 枚が要ります（upload_video の max_frames で先頭を切り詰められます）。
   詳細は submit_generate の説明の「部分の描き直し」の節を読んでください。
-  Alpha Gen（動画から白黒のマット動画を作る）は submit_alpha_gen です
-  （LTX 2.5 専用。下の専用の節を読んでください）。
+  Alpha Gen（動画から白黒のマット動画を作る。LTX 2.5 専用）は submit_alpha_gen、
+  その出口（透過つき動画・塗りつぶし動画）は export_alpha_rgba /
+  export_alpha_chroma です（下の専用の節を読んでください）。
 
 ■ 同時実行は1ジョブまで
   バックエンドは生成ジョブを同時に1本しか実行しません。
@@ -327,6 +328,13 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   出力は同じジョブフォルダの 2 本です: output.mp4（確認用の H.264。
   get_job_video_path）と matte.mkv（合成用の劣化しない灰色マット。
   get_job_matte_path・save_job_video(which="matte")）。
+  出口: 完了したジョブに export_alpha_rgba を呼ぶと、透過つき動画 rgba.mov
+  （ProRes 4444）と確認用の alpha_preview.mp4（市松模様の背景）を、
+  export_alpha_chroma(color=...) を呼ぶと背景をその色で塗った
+  chroma_<色>.mp4 を、同じジョブフォルダに作ります（GPU を使わない同期の
+  処理。マットのしきい値と使い回しの規則は各ツールの説明）。コピーは
+  save_job_video(which="rgba" / "alpha_preview"、または which="chroma" と
+  color) です。
 
 ■ AviUtl2 のタイムライン連携は対象外
   このツール群はバックエンドの生成・ジョブ管理・バッチ計画のみを扱います。

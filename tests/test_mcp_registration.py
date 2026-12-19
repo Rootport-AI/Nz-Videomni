@@ -19,10 +19,11 @@ import mcp.shared.memory as mcp_memory
 from mcp_server.client import set_client
 from mcp_server.server import build_server
 
-# Final total (system 6 + uploads 3 + generate 3 + jobs 7 + outputs 5 +
-# batch 1 = 25; outputs gained get_mp4_info with 台帳 §3-164, and Alpha Gen
-# (台帳 §1-83) added submit_alpha_gen and get_job_matte_path). This is the one
-# place the running total lives.
+# Final total (system 6 + uploads 3 + generate 3 + jobs 7 + outputs 7 +
+# batch 1 = 27; outputs gained get_mp4_info with 台帳 §3-164, Alpha Gen
+# (台帳 §1-83) added submit_alpha_gen and get_job_matte_path, and its exit
+# (台帳 §3-229) added export_alpha_rgba and export_alpha_chroma). This is the
+# one place the running total lives.
 EXPECTED_TOOLS = {
     "backend_status",
     "get_config",
@@ -46,6 +47,8 @@ EXPECTED_TOOLS = {
     "get_job_video_path",
     "get_joined_video_path",
     "get_job_matte_path",
+    "export_alpha_rgba",
+    "export_alpha_chroma",
     "save_job_video",
     "get_mp4_info",
     "plan_a2v_batch",

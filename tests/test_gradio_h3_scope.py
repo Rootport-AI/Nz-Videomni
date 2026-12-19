@@ -273,15 +273,15 @@ def test_every_refresh_wiring_writes_the_weights_state_and_nothing_else_does():
     # The H3 handlers read it (dispatch, the notices, the comfort guide; the
     # H3 chain tab's generate and summary wirings and its Batch Chained Start;
     # the H3 Edit tab's three generate wirings and the Inpainting and
-    # Outpainting guides; the LTX Edit tab's same five, through the same
-    # H3Shared tail).
+    # Outpainting guides; the LTX Edit tab's same five and its Alpha Gen
+    # generate wiring, through the same H3Shared tail).
     readers = sorted(getattr(d.fn, "__name__", "") for d in demo.fns.values()
                      if weights_state in getattr(d, "inputs", []))
     assert readers == ["dispatch", "h3_batch_chain_start", "h3_chain_generate",
                        "h3_chain_on_summary",
                        "h3_edit_inpaint_generate", "h3_edit_on_inpaint_guide",
                        "h3_edit_on_outpaint_guide", "h3_edit_outpaint_generate",
-                       "h3_edit_retake_generate",
+                       "h3_edit_retake_generate", "ltx_alpha_generate",
                        "ltx_edit_inpaint_generate", "ltx_edit_on_inpaint_guide",
                        "ltx_edit_on_outpaint_guide", "ltx_edit_outpaint_generate",
                        "ltx_edit_retake_generate", "on_gen_comfort", "on_gen_ref_notices"]
@@ -410,13 +410,14 @@ def test_the_rows_ride_the_generate_flows_and_the_h3_summary_and_guide_wirings()
     # which takes the same values as the generate wiring (its comfort guide
     # does not read the rows); likewise the H3 Edit tab's three generate
     # wirings and the Inpainting and Outpainting guides, and the chain tab's
-    # Batch Chained Start; and the LTX Edit tab's same five, through the same
-    # H3Shared tail. None of the summaries is triggered by the rows
-    # (test_gradio_h3_chain.py / test_gradio_h3_edit.py / test_gradio_ltx_edit.py).
+    # Batch Chained Start; and the LTX Edit tab's same five and its Alpha Gen
+    # generate wiring, through the same H3Shared tail. None of the summaries
+    # is triggered by the rows (test_gradio_h3_chain.py /
+    # test_gradio_h3_edit.py / test_gradio_ltx_edit.py).
     h3_chain = ["h3_batch_chain_start", "h3_chain_generate", "h3_chain_on_summary",
                 "h3_edit_inpaint_generate", "h3_edit_on_inpaint_guide",
                 "h3_edit_on_outpaint_guide", "h3_edit_outpaint_generate",
-                "h3_edit_retake_generate",
+                "h3_edit_retake_generate", "ltx_alpha_generate",
                 "ltx_edit_inpaint_generate", "ltx_edit_on_inpaint_guide",
                 "ltx_edit_on_outpaint_guide", "ltx_edit_outpaint_generate",
                 "ltx_edit_retake_generate"]

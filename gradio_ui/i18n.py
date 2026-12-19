@@ -325,10 +325,11 @@ LABELS: dict[str, dict[str, str]] = {
         "h3e_msg_video_required": "Please select the source video.",
         "h3e_msg_mask_required": "Please select the mask video.",
         "h3e_msg_uploading_mask": "Sending the mask…",
-        # --- LTX's Edit tab (gradio_ui/ltx_edit_ui.py; shown while the loaded
-        # base model publishes none of constraints.retake / outpaint /
-        # inpaint). The words the two Edit tabs share are the h3e_* ones above;
-        # these are LTX's own (the WebUI's edit.retake, edit.inpainting).
+        # --- LTX's Edit tab (gradio_ui/ltx_edit_ui.py; each of Retake /
+        # Outpainting / Inpainting shown while the loaded base model does NOT
+        # publish its constraints key). The words the two Edit tabs share are
+        # the h3e_* ones above; these are LTX's own (the WebUI's edit.retake,
+        # edit.inpainting).
         "tab_ltx_edit": "Edit (LTX)",
         "lte_lbl_fps": "Frame rate (fps)",
         "lte_note_retake_size": ("Keep the source video's aspect ratio: the source is scaled to "
@@ -346,6 +347,37 @@ LABELS: dict[str, dict[str, str]] = {
                                   "section; its first Frames frames are used."),
         "lte_lbl_blend_stage1": "Blend margin around the mask: Stage-1",
         "lte_lbl_blend_stage2": "Blend margin around the mask: Stage-2",
+        # Its Alpha Gen area (gradio_ui/ltx_alpha.py; closed where the loaded
+        # base model names alpha_gen). The WebUI's words (edit.alphaGen,
+        # jobs.alpha) where it has them.
+        "lta_accordion": "Alpha Gen (matte)",
+        "lta_note_summary": ("Makes a black-and-white matte video from a video. White = keep, "
+                             "black = transparent. The matte keeps the source video's frame "
+                             "rate (the fps above is not used)."),
+        "lta_lbl_video": "Source video",
+        "lta_info_frames": "Recommended: 121 frames or fewer",
+        "lta_chk_light_mode": "Light mode (faster, but the edges are less accurate)",
+        "lta_btn_generate": "Make matte",
+        "lta_h_exit": "From the finished Alpha Gen job in \"Job ID\":",
+        "lta_lbl_transparent": "Transparent threshold",
+        "lta_info_transparent": "At or below this value is fully transparent",
+        "lta_lbl_opaque": "Opaque threshold",
+        "lta_info_opaque": "At or above this value is fully opaque",
+        "lta_btn_rgba": "Make the transparent video (ProRes 4444)",
+        "lta_lbl_color": "Color",
+        "lta_btn_chroma": "Make a chroma-key video filled with the chosen color",
+        "lta_btn_matte": "Get the matte (matte.mkv)",
+        "lta_lbl_preview": "Preview",
+        "lta_lbl_file": "File to save",
+        "lta_msg_no_job": "\"Job ID\" is empty. Make a matte first.",
+        "lta_msg_making": "Making…",
+        "lta_msg_rgba_done": ("Made the transparent video (thresholds {transparent} / {opaque}). "
+                              "The preview shows it over a checkerboard; the MOV is in "
+                              "\"File to save\"."),
+        "lta_msg_chroma_done": ("Made the video filled with {color} "
+                                "(thresholds {transparent} / {opaque})."),
+        "lta_msg_matte_done": "The matte (matte.mkv) is in \"File to save\".",
+        "lta_msg_failed": "Failed: {err}",
         # Batch Chained (MiniMax H3), inside the H3 chain tab
         # (gradio_ui/h3_batch_chain_ui.py). The words are the operation
         # panel's (strings.ts batchV2vRefLong) where it has them.
@@ -1113,6 +1145,31 @@ LABELS: dict[str, dict[str, str]] = {
                                   "描いてください。先頭からフレーム数の分だけを使います。"),
         "lte_lbl_blend_stage1": "マスク周囲の「のりしろ」: Stage-1",
         "lte_lbl_blend_stage2": "マスク周囲の「のりしろ」: Stage-2",
+        "lta_accordion": "Alpha Gen（透過用マットの作成）",
+        "lta_note_summary": ("動画から、背景を抜くための白黒のマット動画を作ります。白＝残す・黒＝透明。"
+                             "マットのフレームレートは元動画のままです（上の fps は使いません）。"),
+        "lta_lbl_video": "入力動画",
+        "lta_info_frames": "推奨：121フレーム以下",
+        "lta_chk_light_mode": "軽量モード（速いが、輪郭の精度は落ちる）",
+        "lta_btn_generate": "マットを作成",
+        "lta_h_exit": "「ジョブID」の欄の、完了した Alpha Gen のジョブから作ります:",
+        "lta_lbl_transparent": "透過の閾値",
+        "lta_info_transparent": "この値以下は完全に透明",
+        "lta_lbl_opaque": "不透過の閾値",
+        "lta_info_opaque": "この値以上は完全に不透明",
+        "lta_btn_rgba": "背景透過動画（ProRes 4444）を作る",
+        "lta_lbl_color": "色",
+        "lta_btn_chroma": "選んだ色で背景を塗りつぶした動画を作る（クロマキー用）",
+        "lta_btn_matte": "マット（matte.mkv）を取り出す",
+        "lta_lbl_preview": "確認用の動画",
+        "lta_lbl_file": "保存するファイル",
+        "lta_msg_no_job": "「ジョブID」の欄が空です。先にマットを作成してください。",
+        "lta_msg_making": "作成中…",
+        "lta_msg_rgba_done": ("背景透過動画を作りました（閾値 {transparent} / {opaque}）。確認用の動画は"
+                              "市松模様の上に重ねたもので、MOV は「保存するファイル」の欄にあります。"),
+        "lta_msg_chroma_done": "{color} で背景を塗りつぶした動画を作りました（閾値 {transparent} / {opaque}）。",
+        "lta_msg_matte_done": "マット（matte.mkv）は「保存するファイル」の欄にあります。",
+        "lta_msg_failed": "失敗しました: {err}",
         "h3b_accordion": "バッチChained: MiniMax H3",
         "h3b_note_material": ("このバッチは、上のクリップ連結（MiniMax H3）の設定だけを使います。"
                               "そこに付けた素材（冒頭素材・参照・音声）は使わず、各行は下のフォルダの"

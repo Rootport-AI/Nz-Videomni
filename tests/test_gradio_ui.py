@@ -825,7 +825,12 @@ _H3_BATCH_CHAIN_FLOWS = ("h3_batch_chain_start",)
 _LTX_EDIT_FLOWS = ("ltx_edit_inpaint_generate", "ltx_edit_on_inpaint_guide",
                    "ltx_edit_on_outpaint_guide", "ltx_edit_outpaint_generate",
                    "ltx_edit_retake_generate")
-_H3_FLOWS = _H3_BATCH_CHAIN_FLOWS + _H3_CHAIN_FLOWS + _H3_EDIT_FLOWS + _LTX_EDIT_FLOWS
+#: The same tab's Alpha Gen generate wiring (gradio_ui/ltx_alpha.py), the same
+#: way; its order is pinned by tests/test_gradio_ltx_alpha.py. Before
+#: _LTX_EDIT_FLOWS, to keep _H3_FLOWS in sorted order.
+_LTX_ALPHA_FLOWS = ("ltx_alpha_generate",)
+_H3_FLOWS = (_H3_BATCH_CHAIN_FLOWS + _H3_CHAIN_FLOWS + _H3_EDIT_FLOWS + _LTX_ALPHA_FLOWS
+             + _LTX_EDIT_FLOWS)
 
 
 def _wiring_inputs(dep):

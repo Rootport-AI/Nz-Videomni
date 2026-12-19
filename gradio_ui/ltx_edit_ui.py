@@ -11,6 +11,12 @@ outputs (progress, job id, video); each area has its own generate button. No
 ``demo.load`` of its own: everything follows the States the model refresh
 fills.
 
+The fourth area, Alpha Gen (``gradio_ui/ltx_alpha.py``), is closed instead by
+the ``alpha_gen`` row of ``feature_scope.py`` (the server names the feature on
+the base models that cannot run it), through ``ui.py``'s model refresh. It
+takes the tab's seed and writes the tab's outputs; its three exits act on the
+job in the tab's Job ID.
+
 Static labels go through ``reg`` (the language switch re-stamps them). The
 dynamic texts (Retake's Stage-2 choices, Outpainting's and Inpainting's comfort
 guides) are rebuilt by one ``gr.on`` each that also listens to the language
@@ -32,6 +38,20 @@ from .h3_edit import EDIT_KINDS, PAD_FIELDS
 from .h3_requests import takes
 from .h3_shared import H3_SETTINGS_FIELDS, H3Shared
 from .i18n import L, _DEFAULT_LANG
+from .ltx_alpha import (
+    ALPHA_CHROMA_COLOR_DEFAULT,
+    ALPHA_CHROMA_COLORS,
+    ALPHA_FRAMES_DEFAULT,
+    ALPHA_FRAMES_MAX,
+    ALPHA_FRAMES_MIN,
+    LTX_ALPHA_FIELDS,
+    OPAQUE_THRESHOLD_DEFAULT,
+    TRANSPARENT_THRESHOLD_DEFAULT,
+    make_ltx_alpha_chroma_handler,
+    make_ltx_alpha_handler,
+    make_ltx_alpha_matte_handler,
+    make_ltx_alpha_rgba_handler,
+)
 from .ltx_edit import (
     LTX_EDIT_FIELDS,
     ltx_inpaint_guide,
@@ -50,6 +70,8 @@ _ACCORDION_KEYS = {"retake": "h3e_retake_accordion", "outpaint": "h3e_outpaint_a
                    "inpaint": "h3e_inpaint_accordion"}
 BUTTON_KEYS = {"retake": "h3e_btn_retake", "outpaint": "h3e_btn_outpaint",
                "inpaint": "h3e_btn_inpaint"}
+#: Alpha Gen's generate button key.
+ALPHA_BUTTON_KEY = "lta_btn_generate"
 
 #: The Settings controls the Stage-2 choices' labels depend on, in
 #: ``comfort.stage2_window_choices_for``'s order.
@@ -59,10 +81,33 @@ _ACCEL_FIELDS: tuple[str, ...] = ("attention_backend", "block_swap_prefetch", "k
 
 
 @dataclass
+class LtxAlphaControls:
+    """The Alpha Gen area :func:`build_ltx_edit_tab` placed. ``fields`` maps
+    every :data:`ltx_alpha.LTX_ALPHA_FIELDS` name to its control; the rest are
+    the exits' controls and outputs."""
+
+    accordion: gr.Accordion
+    fields: dict
+    button: gr.Button
+    transparent: gr.Slider
+    opaque: gr.Slider
+    color: gr.Dropdown
+    rgba_button: gr.Button
+    chroma_button: gr.Button
+    matte_button: gr.Button
+    #: The exits' result line, the preview (the checkerboard or the fill) and
+    #: the file to save (``rgba.mov``, the fill's mp4 or ``matte.mkv``).
+    message: gr.Textbox
+    preview: gr.Video
+    file: gr.File
+
+
+@dataclass
 class LtxEditControls:
     """What :func:`build_ltx_edit_tab` placed. ``common`` maps the tab's
     ``seed`` / ``fps`` to their controls; ``fields[kind]`` maps every
-    :data:`LTX_EDIT_FIELDS` name of that area to its control."""
+    :data:`LTX_EDIT_FIELDS` name of that area to its control; ``alpha`` is the
+    Alpha Gen area."""
 
     tab: gr.Tab
     common: dict
@@ -72,6 +117,7 @@ class LtxEditControls:
     #: Outpainting's and Inpainting's comfort-limit lines.
     outpaint_guide_md: gr.Markdown
     inpaint_guide_md: gr.Markdown
+    alpha: LtxAlphaControls
     progress: gr.Textbox
     job: gr.Textbox
     video: gr.Video
@@ -84,6 +130,11 @@ class LtxEditControls:
         fps, then the area's fields."""
         return ([self.common["seed"], self.common["fps"]]
                 + [self.fields[kind][name] for name in LTX_EDIT_FIELDS[kind]])
+
+    def alpha_inputs(self) -> list:
+        """The Alpha Gen area's controls in wiring order: the tab's seed, then
+        the area's fields."""
+        return [self.common["seed"]] + [self.alpha.fields[name] for name in LTX_ALPHA_FIELDS]
 
 
 def _video(reg, key: str):
@@ -106,6 +157,56 @@ def _dilation(reg, key: str, value):
     return reg(gr.Slider(0, 15, value=value, step=1, label=L(key)), key)
 
 
+def _build_alpha_area(reg) -> LtxAlphaControls:
+    """The Alpha Gen accordion (inside the tab's left column): the source, the
+    window and light mode with the generate button, then the exits."""
+    f: dict = {}
+    with gr.Accordion(L("lta_accordion"), open=True) as accordion:
+        reg(accordion, "lta_accordion", "label")
+        _note(reg, "lta_note_summary")
+        f["video"] = _video(reg, "lta_lbl_video")
+        with gr.Row():
+            f["start_sec"] = _number(reg, "h3e_lbl_inpaint_start", 0, precision=None)
+            # The panel's slider: 8n+1 values from 9 to 145.
+            f["frames"] = reg(gr.Slider(ALPHA_FRAMES_MIN, ALPHA_FRAMES_MAX,
+                                        value=ALPHA_FRAMES_DEFAULT, step=8,
+                                        label=L("h3c_lbl_frames"),
+                                        info=L("lta_info_frames")), "h3c_lbl_frames")
+            reg(f["frames"], "lta_info_frames", "info")
+        f["light_mode"] = reg(gr.Checkbox(value=False, label=L("lta_chk_light_mode")),
+                              "lta_chk_light_mode")
+        button = reg(gr.Button(L(ALPHA_BUTTON_KEY), variant="primary"),
+                     ALPHA_BUTTON_KEY, "value")
+
+        # The exits (the panel's job-card controls), on the tab's Job ID.
+        reg(gr.Markdown(L("lta_h_exit")), "lta_h_exit", "value")
+        with gr.Row():
+            transparent = reg(gr.Slider(0, 255, value=TRANSPARENT_THRESHOLD_DEFAULT, step=1,
+                                        label=L("lta_lbl_transparent"),
+                                        info=L("lta_info_transparent")), "lta_lbl_transparent")
+            reg(transparent, "lta_info_transparent", "info")
+            opaque = reg(gr.Slider(0, 255, value=OPAQUE_THRESHOLD_DEFAULT, step=1,
+                                   label=L("lta_lbl_opaque"), info=L("lta_info_opaque")),
+                         "lta_lbl_opaque")
+            reg(opaque, "lta_info_opaque", "info")
+        rgba_button = reg(gr.Button(L("lta_btn_rgba")), "lta_btn_rgba", "value")
+        with gr.Row():
+            # The color names are shown as they are (the panel's dropdown).
+            color = reg(gr.Dropdown(choices=list(ALPHA_CHROMA_COLORS),
+                                    value=ALPHA_CHROMA_COLOR_DEFAULT,
+                                    label=L("lta_lbl_color")), "lta_lbl_color")
+            chroma_button = reg(gr.Button(L("lta_btn_chroma")), "lta_btn_chroma", "value")
+        matte_button = reg(gr.Button(L("lta_btn_matte")), "lta_btn_matte", "value")
+        message = gr.Textbox(label="", show_label=False, interactive=False, container=False)
+        with gr.Row():
+            preview = reg(gr.Video(label=L("lta_lbl_preview")), "lta_lbl_preview")
+            file = reg(gr.File(label=L("lta_lbl_file"), interactive=False), "lta_lbl_file")
+    return LtxAlphaControls(
+        accordion=accordion, fields=f, button=button, transparent=transparent, opaque=opaque,
+        color=color, rgba_button=rgba_button, chroma_button=chroma_button,
+        matte_button=matte_button, message=message, preview=preview, file=file)
+
+
 def build_ltx_edit_tab(reg) -> LtxEditControls:
     """Place the tab and its controls (inside ``gr.Tabs()``)."""
     common: dict = {}
@@ -115,7 +216,7 @@ def build_ltx_edit_tab(reg) -> LtxEditControls:
     with gr.Tab(L("tab_ltx_edit")) as tab:
         reg(tab, "tab_ltx_edit", "label")
         with gr.Row():
-            # LEFT: the shared seed and fps, then the three areas.
+            # LEFT: the shared seed and fps, then the four areas.
             with gr.Column(scale=3):
                 with gr.Row():
                     common["seed"] = _number(reg, "lbl_seed", -1)
@@ -196,7 +297,10 @@ def build_ltx_edit_tab(reg) -> LtxEditControls:
                                              BUTTON_KEYS["inpaint"], "value")
                     inpaint_guide_md = gr.Markdown("", elem_classes=["note"])
 
-            # RIGHT: the outputs the three areas share.
+                # Alpha Gen (POST /generate/alpha and the exits).
+                alpha = _build_alpha_area(reg)
+
+            # RIGHT: the outputs the four areas share.
             with gr.Column(scale=2):
                 progress = reg(gr.Textbox(label=L("lbl_progress"), interactive=False),
                                "lbl_progress")
@@ -205,7 +309,7 @@ def build_ltx_edit_tab(reg) -> LtxEditControls:
 
     return LtxEditControls(
         tab=tab, common=common, accordions=accordions, fields=fields, buttons=buttons,
-        outpaint_guide_md=outpaint_guide_md, inpaint_guide_md=inpaint_guide_md,
+        outpaint_guide_md=outpaint_guide_md, inpaint_guide_md=inpaint_guide_md, alpha=alpha,
         progress=progress, job=job, video=video)
 
 
@@ -292,6 +396,36 @@ def wire_ltx_edit(controls: LtxEditControls, shared: H3Shared,
         )
         c.fns[f"generate_{kind}"] = generate
 
+    # 8) Alpha Gen's generate: the tab's seed and outputs, the same three
+    #    steps (the area's visibility is feature_scope's alpha_gen row).
+    a = c.alpha
+    alpha_generate = make_ltx_alpha_handler(shared.api)
+    a.button.click(
+        shared.on_generate_btn_start, inputs=shared.lang_state, outputs=a.button,
+    ).then(
+        alpha_generate, inputs=[*c.alpha_inputs(), *shared.tail_inputs()],
+        outputs=[c.progress, c.job, c.video],
+    ).then(
+        shared.make_generate_btn_restore(ALPHA_BUTTON_KEY),
+        inputs=shared.lang_state, outputs=a.button,
+    )
+
+    # 9-11) Alpha Gen's exits, on the job in the tab's Job ID (as the Clip
+    #       Chain tab's V2V join reads its own).
+    make_rgba = make_ltx_alpha_rgba_handler(shared.api)
+    a.rgba_button.click(make_rgba,
+                        inputs=[c.job, a.transparent, a.opaque, shared.lang_state],
+                        outputs=[a.message, a.preview, a.file])
+    make_chroma = make_ltx_alpha_chroma_handler(shared.api)
+    a.chroma_button.click(make_chroma,
+                          inputs=[c.job, a.color, a.transparent, a.opaque, shared.lang_state],
+                          outputs=[a.message, a.preview, a.file])
+    get_matte = make_ltx_alpha_matte_handler(shared.api)
+    a.matte_button.click(get_matte, inputs=[c.job, shared.lang_state],
+                         outputs=[a.message, a.preview, a.file])
+
+    c.fns.update({"generate_alpha": alpha_generate, "alpha_rgba": make_rgba,
+                  "alpha_chroma": make_chroma, "alpha_matte": get_matte})
     c.fns.update({"on_scope": ltx_edit_on_scope,
                   "relabel_stage2_window": ltx_edit_relabel_stage2_window,
                   "on_outpaint_guide": ltx_edit_on_outpaint_guide,

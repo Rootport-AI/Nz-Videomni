@@ -1233,6 +1233,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             # Retake / Outpainting / Inpainting, each shown while the loaded
             # base model does NOT publish its constraints key: the reverse of
             # the H3 Edit tab next to it (gradio_ui/ltx_edit_ui.py; wired below).
+            # Alpha Gen, the fourth area, is gated by feature_scope.py's
+            # alpha_gen row (_gated_components below).
             ltx_edit_controls = build_ltx_edit_tab(reg)
 
             # ======================== Edit (MiniMax H3) =======================
@@ -3092,6 +3094,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             "nag_method": nag_method,
             "accel_keep_reference_latents": accel_keep_reference_latents,
             "accel_te_combined_read": accel_te_combined_read,
+            # The LTX Edit tab's Alpha Gen area (gradio_ui/ltx_edit_ui.py).
+            "ltx_alpha_accordion": ltx_edit_controls.alpha.accordion,
         }
         # chain_engine_state sits between the category dropdowns and
         # the gated controls, so the gated updates stay the TAIL.

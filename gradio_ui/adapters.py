@@ -30,8 +30,9 @@ _FALLBACK_MAX_VIDEO_MB = 200
 
 #: Registered IC-LoRA names that are never offered as an adapter choice.
 #: ``alpha-gen`` is used internally by ``POST /generate/alpha`` only (the
-#: Gradio UI has no AlphaGen screen). Gradio runs in its own process and does
-#: not import the service layer, so the name is written here. The operation
+#: server pins it; the Gradio UI sends that endpoint from the LTX Edit tab's
+#: Alpha Gen area, gradio_ui/ltx_alpha.py). Gradio runs in its own process and
+#: does not import the service layer, so the name is written here. The operation
 #: panel hides it with ``UI_HIDDEN_CONTROL_LORA_NAMES``
 #: (webui/src/lora/controlLoras.ts); the server has no reserved-name mechanism
 #: (AlphaGen phase-1 plan, section 11, review finding 5).

@@ -515,11 +515,11 @@ def _dp_boxes(demo) -> list:
 
 
 #: The screens that read H3Shared's tail by name: the H3 ones, then LTX's Edit
-#: tab (gradio_ui/ltx_edit_ui.py), in sorted order.
+#: tab (gradio_ui/ltx_edit_ui.py, with its Alpha Gen area), in sorted order.
 _H3_FLOWS = ["h3_batch_chain_start", "h3_chain_generate", "h3_chain_on_summary",
              "h3_edit_inpaint_generate", "h3_edit_on_inpaint_guide",
              "h3_edit_on_outpaint_guide", "h3_edit_outpaint_generate",
-             "h3_edit_retake_generate",
+             "h3_edit_retake_generate", "ltx_alpha_generate",
              "ltx_edit_inpaint_generate", "ltx_edit_on_inpaint_guide",
              "ltx_edit_on_outpaint_guide", "ltx_edit_outpaint_generate",
              "ltx_edit_retake_generate"]

@@ -601,6 +601,7 @@ LoRA は**モデルの読み込み時ではなくジョブごとに適用され�
 - **送り物**: 真のときだけ、ワーカーの `generate`・`generate_chain` に `keep_text_conditioning: true` を足す（偽のときの送り物はこの機能が入る前と同じ。鍵が無いことが「持たない」で、持っている分を捨てる合図でもある）。LTX 2.3 の記録 `ltx23` は、アダプターと `services/pipeline_manager.py` を通って `metadata.json` へ届く。
 - **Alpha Gen（裁定 112 ⑥）**: `AlphaGenRequest`（`api/models.py`）の受け渡しの欄に、6 つ目として `keep_text_conditioning` を足し、`api/generate_alpha.py` が内部の `GenerateRequest` へ写す。鍵が無いと LTX 2.5 のワーカーは OFF のジョブとして扱い、持っている分を全部捨てるためである。Alpha Gen のプロンプトはサーバーが決めた固定の文なので、2 回目からは当たる。
 - **入口**: 操作パネルの Settings の 1 行（フロントエンド `Docs/DEVLOG.md` §185）と MCP の `submit_generate`・`submit_chain` の引数（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D42・D43）と、Gradio の Settings タブの 1 行（2026-12-17 から。[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14 の「Settings の 3 行」）。MCP の `submit_generate` と Gradio は LTX の Inpainting を送れないので、LTX 2.3 の Inpainting でこの欄を使えるのは API と操作パネルである。
+  > **更新（2026-12-19）**: 台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 1-316 で、MCP の `submit_generate`（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D52）と Gradio のタブ「Edit（LTX）」（仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2）も LTX の Inpainting を送れるようになり、どちらもこの欄を載せられる。
 
 #### (7) 既知の弱点
 

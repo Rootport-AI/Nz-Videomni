@@ -652,7 +652,7 @@ def test_the_guide_follows_size_keyframes_and_the_cards_that_are_sent():
     assert guide(1920, 1088, 22, weights=w4a8)["value"] == "Comfort-limit guide: {} frames" \
         .format(h3_client_math.h3_comfort_frames(1920, 1088, budget=203092, min_frames=22,
                                                  max_frames=481))
-    # LTX: hidden (its guide is the spill warning).
+    # LTX: hidden (LTX's guide is its own comfort-limit line, on_gen_ltx_comfort).
     assert guide(1280, 768, 49, scope=LTX_SCOPE) == {"__type__": "update", "value": "",
                                                      "visible": False}
     # The wiring: shown near the Generate button, recomputed on size / frames.

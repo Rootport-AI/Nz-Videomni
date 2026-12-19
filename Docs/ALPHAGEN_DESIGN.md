@@ -291,7 +291,7 @@ Alpha Gen のジョブにだけ現れます。
 ## 7. `alpha-gen` の扱い
 
 - **登録の場所**: `config.yaml` の `model.ic_loras` に文字列形式で 1 行（`models/LTX25/IC-LoRA/alpha-gen/` の LoRA ファイル）。参照を前処理しないので文字列形式です。配布用のひな型 `config.yaml.example` にも同じ行と「操作パネルと Gradio の一覧には出ない」注記を置きます。ファイル本体は `install-LTX25.bat` が `Rootport/Nz-LTX25-weights` から置きます（記述子 `scripts/manifests/20-ltx25.json`）。
-- **操作パネルと Gradio の LoRA の一覧には出しません。** 操作パネルは画面側の隠し名簿 `UI_HIDDEN_CONTROL_LORA_NAMES`（`webui/src/lora/controlLoras.ts`。第 2 弾で 1 語足す）、Gradio は `gradio_ui/adapters.py` の `HIDDEN_ADAPTER_NAMES` で除きます。
+- **操作パネルと Gradio の LoRA の一覧には出しません。** 操作パネルは画面側の隠し名簿 `UI_HIDDEN_CONTROL_LORA_NAMES`（`webui/src/lora/controlLoras.ts`。第 2 弾で 1 語足す）、Gradio は `gradio_ui/adapters.py` の `HIDDEN_ADAPTER_NAMES` で除きます。どちらの画面も、Alpha Gen は専用の区画から `POST /generate/alpha` で頼み、`alpha-gen` はサーバーが付けるので、一覧から選ぶ場面はありません（Gradio の区画は §10.5）。
 - **`alpha-gen` は control・前処理なし（`preprocess` が `none`）で登録されている必要があります。** 違えば `POST /generate/alpha` は 422 で断ります（§4.3 の c）。
 - **サーバー側に予約名の仕組みはありません。** `GET /loras` と `GET /config` の `ic_loras` には `alpha-gen` が出ます（第 2 部 §20）。
 - **MCP には出ます**（`list_loras`）。名前が見えるだけで害はありません。
@@ -414,11 +414,15 @@ Alpha Gen のジョブにだけ現れます。
 - 元動画とマットを組で渡す出口（マットは 🎞 と `<video>` のダウンロードで足りる）。
 - 透過の付いた最終書き出し（AviUtl2 側の「連番ファイル出力」の役目）。
 
+### 10.5 Gradio の区画（2026-12-19）
+
+Gradio のタブ「Edit（LTX）」の Alpha Gen の区画（LTX 2.5 のときだけ出る）から、マットの生成と、同じ出口（透過つき動画・塗りつぶし動画・マットの取り出し）を使えます。正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2 です（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 1-316）。
+
 ## 11. 第 1 弾に入れないもの
 
 - 操作パネルの画面（第 2 弾。§9）。模擬サーバーの写しの更新・画面側の隠し名簿・進捗バーの対応表も第 2 弾です。
 - 透過つきの動画・クロマキーの動画の作成とタイムラインへの挿入（第 3 弾。§10）。
-- Gradio 画面（対象外。一覧から `alpha-gen` を除くだけ）。
+- Gradio 画面（第 1 弾では対象外にし、一覧から `alpha-gen` を除くだけにしました。2026-12-19 に、生成と出口を Gradio のタブ「Edit（LTX）」の区画として足しました。§10.5）。
 - LoRA ウェイトの配布（完了。`install-LTX25.bat` が置く。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-235）。
 - 快適上限の較正（台帳 §3-223。第 1 弾は暫定値）。
 - LTX 2.3 への対応（LoRA が LTX 2.5 用のため）。
@@ -515,7 +519,7 @@ AviUtl2 に透過つきの動画をエンコードせずに直接渡すには、
 - 第 1 弾の実装と検証: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §152（オーナーの目視は §152.7）
 - 第 2 弾・第 3 弾の実装と検証: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §153・§154（第 2 弾）、§156・§157（第 3 弾）
 - LoRA の配布: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §161
-- MCP の出口の実装と検証: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §268
+- MCP の出口と Gradio の区画の実装と検証: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §268
 - API 契約: [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6（Alpha Gen は §6.3b・出口は §6.3c）
 - 快適上限: [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §9.5
 - 台帳: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-222・§3-223・§3-225・§3-228・§3-230、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-224（第 1 弾）・3-226（追補）・3-227（第 2 弾）・3-231（第 3 弾）・3-235（LoRA の配布）・3-229（MCP の出口）

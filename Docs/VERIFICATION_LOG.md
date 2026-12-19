@@ -30573,9 +30573,12 @@ LTX 2.3 の記録には段の秒数が無いので、ワーカーのログの、
 ### 268.1 結論と、この節の位置づけ
 
 - **結論を先に（段 0・1・7 の分）**: MCP の LTX の欠けを操作パネルに揃えました。LTX の Inpainting を MCP から作れるようにし、素材（末尾）の錨の長さ `end_source_context_frames` の既定を 72 から 8 にし、`upload_video` にトリムの 2 引数を足しました（段 0・1。dev の `3e57375e`）。Alpha Gen の出口（透過つき動画・塗りつぶし動画）を作って取り出す道具を 2 本足しました（段 7。dev の `9377ee57`。ツールは 25 本 → 27 本）。試験と点検は 268.3・268.4。API・エンジン・操作パネル・Gradio は変えていません。
+- **結論を先に（段 2〜6 の Gradio の分）**: Gradio UI に、タブ「Edit（LTX）」（Retake・Outpainting・Inpainting と、LTX 2.5 の Alpha Gen とその出口）、Clip Chain タブの長尺 A2V・素材（末尾）・参照動画（IC-LoRA）、バッチ i2v（Generate タブ。LTX と MiniMax H3）・バッチ i2v-long（Clip Chain タブ）、LTX の快適上限の目安（Generate タブの 1 行・Settings の 6 行 × 7 列の表）を足しました（268.6）。Gradio の段では、API・エンジン・操作パネル・MCP は変えていません。Gradio の LTX の区画の説明の正本は、仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2 です。Gradio に入れない LTX の機能（物体追尾・繰り返し生成・トークン数のカウンター・推定所要時間）は、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-50 に記録しました（オーナーの裁定 2026-12-19）。
 - **出力が変わる点**: `submit_chain` で素材（末尾）を使い、`end_source_context_frames` を省略していた呼び出しは、同じ設定・同じ seed でも以前と同じ動画になりません（README の MCP の節の ⚠）。最後の報告でオーナーに明示します（計画の判断 3）。
+- **見え方が変わる点（Gradio）**: Generate タブの参照動画の制御アダプタの一覧から `in-outpainting` が消えます（計画の判断 11。台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-6 にあった「WebUI 側のみで対応する」方針を覆す）。LTX の旧い溢れの警告は、快適上限の目安の 1 行に替わります（判断 9）。MiniMax H3 にもバッチ i2v が出ます（判断 15。「LTX の側」の範囲を一歩出る）。この 3 点も最後の報告でオーナーに明示します。
 - 本節を、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 1-316 のテーマ（Gradio と MCP の LTX のキャッチアップ）全体の記録の一次正本とします。段ごとの記録は、それぞれの段の担当がこの節に足します。MCP の作りの正本は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D52（段 0・1）・D53（段 7）です。
 - **MCP の分は GPU での確認を足しません**（計画 §6）。要求の形は機械の試験で固め、受理はモックのバックエンドで確かめました。段 7 の台帳 3-229 は、MCP に閉じた改修なので、台帳の運用規則の例外（自動の試験が全部緑の記録を根拠に §2 を経ずに閉じる）で [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-229 へ移しました。
+- **Gradio の分は、最後の実機の確認で確かめます**（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 1-316。手順の組み方と見積もりは 268.9）。同書 1-316 は、実装が済んだので §1 から §2 へ移しました。
 
 ### 268.2 計画と点検
 
@@ -30594,6 +30597,23 @@ LTX 2.3 の記録には段の秒数が無いので、ワーカーのログの、
   1. 段 0: MCP は `outpaint_stage2_from_stage1` を、前と同じ名前 `_outpaint_stage2_from_stage1` で import する（既存の試験が名前で呼ぶため）。共有のファイルの説明は「クライアント側の LTX の計算」とする（`round_up_128` は Gradio だけが使うので、「Gradio と MCP が共有する」とは書かない）。
   2. モックの受理の試験: 共有の `tests/conftest.py` の `three_family_client` には `in-outpainting` が登録されていないので、`conftest.py` は変えず、試験のファイルの中に前例（`tests/test_inpaint_api.py`）にならった局所の fixture を置く。
   3. 段 1 の漏れ: `inpaint_blend_dilation_stage2` を、マスクなしで補助の値だけを指定したときに断る検査（`INPAINT_MASK_REQUIRED`）の対象に足す。その検査と `INPAINT_UNSUPPORTED` を固定していた既存の試験を書き直す。説明文と `INSTRUCTIONS` の Inpainting の段と「既定の 72」の段を直す。LTX の Inpainting では `in-outpainting` を一覧の**先頭**に置く（操作パネルの `useInpaintForm.ts` と同じ並び。Outpainting の既存の並びは変えない）。
+- **Gradio の判断**（計画の判断 5〜15。すべておすすめどおり採用）:
+
+| 判断 | 採ったもの | 理由 |
+|---|---|---|
+| 5. Gradio の LTX の説明の正本 | 仕様書 §12.2 | Gradio の画面の説明が既にそこにあり、新しい文書を増やさない |
+| 6. 素材（末尾）の錨の長さ | 8 で固定し、欄は作らない | 操作パネルに欄が無い |
+| 7. 元動画の寸法とマスク | 寸法は手入力。マスクはアップロードのときに先頭 `num_frames` 枚に切り詰める | 幅と高さはどの応答にも無い。LTX のマスクの「ちょうど N 枚」は手作りでは厳しく、1 引数で「N 枚以上」に緩む |
+| 8. LTX の Outpainting のプロンプトの LoRA のタグ | 取り出して、固定の LoRA の後ろに足す | Gradio のほかの送り口・Inpainting と同じ規則になる。操作パネルの側の件は台帳 3-280 の (t) |
+| 9. Generate タブの旧い溢れの警告 | 置き換える | 残すと、基準の違う 2 つが同時に出る |
+| 10. Gradio の Alpha Gen の出口 | 入れる | 出口が無いと、灰色のマットしか手に入らない。同期の呼び出しで小さい |
+| 11. Generate タブの一覧から `in-outpainting` を隠す | 隠す | Outpainting の画面ができ、一覧から選ぶ理由が無くなる（選ぶと拡張なしの生成になる）。操作パネルも隠している |
+| 12. 深度系の制御アダプタを連結で 1 クリップでも止める | サーバー任せ | 操作パネルの規則は「実際には届かない状態なので例外を作らない」という理由で、Gradio に検査を足す理由にならない |
+| 13. `generate_chain` の切り出し | 切り出す（段 5a） | 段 6b が同じ本文を要る。既存の試験が無修正で通ることを証拠にする |
+| 14. 長尺 A2V のクリップ割り | 利用者が決める | H3 の連結のタブの前例。写すと、結果の種類の多い自動の書き換えが要る |
+| 15. バッチ i2v を MiniMax H3 でも出す | 出す | 操作パネルのバッチ i2v は H3 でも動く。同じ純関数なので、隠すほうが例外になる |
+
+- **点検の指摘のうち Gradio の分**（どれも採用。不採用は無し）: 設計の変更は 1 点で、Edit（LTX）の快適上限の目安を、単発の行ではなく `limits.comfort_budgets[系統].outpaint_budget` で出すことにしました（操作パネルと同じ予算。これで段 3 は段 2 に依存しない）。残りは計画の文の直しで、主なものは次のとおりです。段 5a は `check_chain_total` の呼び出しを `gradio_ui/handlers.py` に残す（試験が名前で差し替えるため）。段 5b で末尾の位置を固定する既存の試験は、補助関数に新しいかたまりの既定の値を足す直しに限る。段 5b の組み合わせ（素材〔末尾〕と音声ほか）の事前検査は入れない（サーバーが 422 で断る）。Alpha Gen の区画は `_gated_components` にも登録する。Retake の欄の説明に「元動画と同じ縦横比」を、Outpainting の注記にトリムを写さない理由を書く。最後の実機の確認の項目の書き方（268.9）。
 
 ### 268.3 段 0・1: MCP の LTX の欠け（dev `3e57375e`）
 
@@ -30610,4 +30630,56 @@ LTX 2.3 の記録には段の秒数が無いので、ワーカーのログの、
 
 ### 268.5 申し送り
 
-- **文書の古い記述（段 0・1・7 の文書の担当の範囲の外。段 8 で直す）**: 仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.3c の「MCP のツールは今回は無い（台帳 3-229）」、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.7 の「LTX の Inpainting は MCP では未対応のまま」、[`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §5.9 の「MCP の `submit_generate` と Gradio は LTX の Inpainting を送れない」。
+- **文書の古い記述（段 0・1・7 の文書の担当の範囲の外。段 8 で直す）**: 仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.3c の「MCP のツールは今回は無い（台帳 3-229）」、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.7 の「LTX の Inpainting は MCP では未対応のまま」、[`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §5.9 の「MCP の `submit_generate` と Gradio は LTX の Inpainting を送れない」。→ 段 8 で直しました（268.7）。
+
+### 268.6 段 2〜6: Gradio の LTX の区画
+
+各段の作りの正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2 です。ここには段ごとの要点・試験・点検だけを書きます。
+
+| 段 | コミット | 要点 | Gradio の試験の全件 | 差分の点検（別の担当） |
+|---|---|---|---|---|
+| 2 快適上限の目安（LTX） | `b5932609` | 操作パネルの計算（行の選び方・予算からのフレーム数・旧い表の最近傍・表の 1 マス）を `gradio_ui/comfort.py` に写し、Generate タブの 1 行と Settings の 6 行 × 7 列の表にした。旧い完全一致の警告は消した | 1,280 件 合格（操作パネルの試験の期待値を写した表と、表の全マス） | 不具合なし。古いコメント 3 か所と試験の補強 2 点を直した |
+| 3 Edit（LTX）の Retake・Outpainting・Inpainting | `ff52dec1` | `gradio_ui/ltx_edit.py`・`ltx_edit_ui.py`。ネガティブプロンプトは最初から送る。`ApiClient.upload_video` に省略できる `max_frames` を足した | 1,334 件 合格（3 つの本文が操作パネルの期待値と鍵の並びまで一致・送る前の検査で通信もアップロードも 0・モックの LTX 2.3 と 2.5 が受理・H3 の Edit と LTX の Clip Chain の部品と入力の数が前と同じ） | 不具合なし |
+| 5a Clip Chain の本文の切り出し（動きは変えない） | `76eac1cf` | 送る前の検査と本文を `gradio_ui/ltx_chain.py` の純関数に移した | 1,355 件 合格（段 4 を含まない写しで流した。既存の試験は 1 行も変えずに通過。切り出す前の送り口と 2 万通りの入力で比べ、yield・通信の本文のバイト列・toast・例外が一致） | 不具合なし |
+| 4 Alpha Gen（LTX 2.5）と出口 | `6c7b9f71` | `gradio_ui/ltx_alpha.py`。機能名 `alpha_gen` で区画を隠す | 1,380 件 合格（本文と出口の呼び出しが操作パネルの期待値と一致・モックの LTX 2.5 で受理と出口 3 つの端から端まで・LTX 2.3 と H3 で区画が隠れる） | 不具合なし。マットを取り出したときに前の確認用の動画が残る点を直した |
+| 5b Clip Chain の素材（末尾）・参照動画・長尺 A2V | `86737413` | 新しい部品の値は配線の入力の最後のかたまりとして足し、`chain_dispatch` が名前で読む。参照動画の一覧から `in-outpainting` を隠した | 1,416 件 合格（足した部分が操作パネルの期待値と同じで、残りは今の本文と同じ・何も足さないときの本文が前とバイト一致・モックの LTX 2.3 と 2.5 が受理）。部品の数 190→208・入力の数 114→122 は意図して書き直した | 不具合なし。古いコメント・注記の文・試験の締めを直した |
+| 6a バッチ i2v | `7107bb87` | `gradio_ui/ltx_batch_i2v.py`・`ltx_batch_i2v_ui.py`。`BatchRunner` を継いだ別のクラス | 1,459 件 合格（行の本文・止める条件で通信 0・409 の送り直しと停止・モックの LTX 2.3・2.5・H3 で 2 行を流して 2 本・既存のバッチ A2V と `dispatch` が元のまま） | 不具合なし |
+| 6b バッチ i2v-long | `3d24a889` | 6a の走査・行・表を使い回し、本文は段 5a・5b の純関数で作る（流し手は 6a と別） | 1,501 件 合格（差し替えた部分が操作パネルの期待値と同じで、残りは Clip Chain の本文とバイト一致〔9 通り〕・止める条件で通信 0・モックの LTX 2.3 と 2.5 で 2 本）。部品の数 208→223 は意図して書き直した | 不具合なし |
+
+- コミットの順は 3 → 5a → 4 → 5b → 6a → 6b です（5a は切り出しだけなので、段 4 の前に入れた）。
+- 配線の一覧や数を固定している既存の試験は、新しい配線・タブの名前を一覧に足す直しと、上の数の書き直しだけで、検査はゆるめていません。H3 の部品が混ざらない検査は残しました。
+- 件数は、試験を回した担当の報告によります。
+
+### 268.7 段 8: 文書と台帳
+
+- **文書**: 仕様書 §12.2 を Gradio の LTX の区画の説明の正本にし、操作パネルとの既知の差を書きました（v0.5.153。§6.2b (h)・§6.3c の古い記述も直した）。ほかの文書は、事実の変わった所に仕様書 §12.2 への参照を足しただけです（[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) の Retake・Outpainting・Inpainting の裁定と裁定 121 ③・§3.7・§6.14 の注記、[`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §5.9、[`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §8・§10、[`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §7・§10.5・§11、[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) 第 1.1 節、フロントエンドの `Docs/WEBVIEW2_PARITY_BACKLOG.md`、README の Gradio UI の節）。試験のファイルは、`tests/test_gradio_h3_single.py` の古いコメント 1 か所だけを直しました（コードと検査は変えていない）。
+- **台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md)**: 同書 1-316 を §2 へ移し、§2 の確認の手順を 4 件まとめて 1 回に組み直しました（268.9）。同書 §4-50「Gradio に入れない LTX の機能」を起票し、同書 §4-6 の「既知の差分」（`in-outpainting` を除くのは操作パネルだけ）を消しました。同書 3-280 に (t)〜(v) を足しました（268.10）。
+
+### 268.8 全件の試験
+
+A のすべての段（`3d24a889` まで）を入れた dev で 1 回流しました。
+
+| 物差し | 結果 |
+|---|---|
+| アプリの試験の全件（`tests`。PATH の先頭に `tools\ffmpeg\bin`。約 12 分） | 合格 5,577・失敗 0・飛ばし 92 |
+| 操作パネルの vitest | 件 B（`7c7e2cd7`）の後から操作パネル（`webui`）を変えていない（`git diff 7c7e2cd7..HEAD -- AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui` が空）ので、§267.2 の 4,425 件のまま |
+
+- **基準との比較**: 前回（§267.2）の合格 5,261 から、A で足した試験の分だけ増えました。飛ばしの数は変わっていません。
+- **安全の守り**: 流した後に、孤児のワーカーはありませんでした。
+- 件数は、試験を回した担当の報告によります。
+
+### 268.9 最後の実機の確認の組み方と、本数と時間の見積もり（台帳 §2 の 4 件の分）
+
+- **素材**: 監督が `outputs/four-items-check-2026-12-19/` に用意しました（`outputs/` は git の外）。`source.mp4`（1280×768・24fps・144 フレーム・6.0 秒・H.264＋AAC。過去の生成結果の先頭 6 秒を再エンコードしたもの）・`mask.mp4`（同じ大きさと長さ・音声なし。黒の中央に白い四角 426×256 が全フレームにある）・`image_a.png`・`image_b.png`（1280×768。`source.mp4` の 1.0 秒と 4.5 秒付近の 1 フレーム）・`batch_images/`（その 2 枚の写し）・`audio.wav`（`source.mp4` の音声。約 6.0 秒）・`README.txt`（これらの値）。
+- **組み方**: D・C・B の分（§267.5）と A の分を、読み込みが少なくなる順にまとめました（MiniMax H3 で D・B → LTX 2.3 で B → LTX 2.5 で A の Gradio → MiniMax H3 に戻して C）。D・C・B の計画の点検で直した点（重みの選び替えを LTX 2.3 への切り替えの直前に置く・LTX 2.3 の Inpainting は NAG で流す・Settings を開き直して見る・合格の条件は「番号が総数を超えない」を主にする）は保ちました。A の分は、監督の計画ファイル `four-items-2026-12-19-A` の §6 を点検の指摘（素材〔末尾〕は 1 クリップ・バッチ i2v-long の時間は連結 2 本分・出力は「`{画像名}.mp4` が 2 つ」と書く・Settings の表とタブと区画の有無は機械の試験で確かめたので入れない）で直したものです。D の LTX 2.5 の確認（前は任意）は、A の Gradio の Inpainting に相乗りさせて必須にしました（LTX 2.5 の Inpainting は、単発と同じ部品 `Ltx25PromptEncoder` でプロンプトを符号化し、同じ `(encode, 0, 1)`・`(encode, 1, 1)` の進捗を送る。`engine25/inpaint25.py`・`engine25/pipeline25.py`）。B の LTX 2.5 の組（Retake・Inpainting とネガティブプロンプト）は、A の Inpainting（必須）と Retake（任意）が Gradio から覆います。
+- **見積もり**: 必須は生成 10 本（バッチ i2v-long の 2 行を 2 本と数える。Alpha Gen の出口は GPU を使わない）・モデルの読み込み 4〜5 回（サーバーを立ち上げ直した後の MiniMax H3・手順 4〔選んでいる重みが default のときだけ〕・LTX 2.3 への切り替え・LTX 2.5 への切り替え・MiniMax H3 への戻し）で、合計 1 時間前後です。D・C・B の分が 30 分前後（§267.5）、A の分が生成の待ち 10〜13 分と、Gradio の欄の入力・読み込みで 20〜25 分です。任意の 4 手順（生成 5 本）で 15 分ほど延びます。実測ではなく、次の実績からの見積もりです。
+- **A の生成の実績**: LTX 2.5 の Inpainting は 1280×768・121 フレームで 146〜158 秒（§107.5）。Alpha Gen の 1 段原寸は、49 フレームの窓で 95 秒・1280×768×121 フレームで 292 秒（§152）なので、1280×768 の既定 81 フレームは 3 分前後と見込みます。LTX 2.5 の連結は 1280×768・121 フレーム × 2 クリップで 108〜120 秒（§77）なので、バッチ i2v-long の 2 行で 4 分前後、素材（末尾）の 1 クリップで 1〜1.5 分。LTX 2.5 の 1280×768 の単発の所要は、記録簿に実測が見当たりません（§74.7 の 75〜90 秒は 512×320／512×384・121 フレーム）。任意のバッチ i2v（121 フレーム）は、上の連結の実績から 1 本 1 分前後と見込みます。どの生成もフレーム数を手順で明示しています（Gradio はページを開くとプリセットで、Clip Chain の各クリップを `spill_free_frames` の 1280×768 の値〔配布の設定で 273〕、Generate タブを 345 にするため）。LTX 2.3 と LTX 2.5 の間の切り替えは 5.6〜15.1 秒（§70.3・§70.4）。MiniMax H3 と LTX の間の切り替えは測っていません。
+
+### 268.10 台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 3-280 に足した件
+
+計画の段階で見つけ、今回は直さなかった件です（どれもコードの読み取りで、実機では確かめていない）。
+
+- **(t)** 操作パネルの LTX の Outpainting は、プロンプトの `<lora:…>` タグを取り出さずに送る（`webui/src/modes/edit/useOutpaintForm.ts`）。Dynamic Prompts がオンならサーバーが展開後のプロンプトからタグを抜き出すので、タグが文字のまま届きうるのはオフのときだけ。
+- **(u)** Gradio のバッチ A2V の行の警告は、旧い表 `spill_free_frames` の解像度の完全一致のまま（`gradio_ui/manifest.py` の `compute_spill_warnings`）。段 2 の後は、Generate タブの 1 行と基準が違う。
+- **(v)** `H3Shared`・`h3_settings_fields`・`h3_nag_fields` と `gradio_ui/h3_shared.py` の説明文は、LTX の区画からも使われるようになり、名前と実態が合わない。改名は H3 の区画の全部に及ぶので、今回はしなかった。
+- 計画で挙げた残りの別件のうち、操作パネルの Retake と Inpainting が空のプロンプトを送る件は前からある 3-280 の (r)、H3 の Gradio にバッチ i2v が無かった件は段 6a で埋まりました。

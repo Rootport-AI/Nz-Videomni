@@ -87,7 +87,12 @@ from .h3_batch_chain_ui import wire_h3_batch_chain
 from .h3_chain_ui import build_h3_chain_tab, wire_h3_chain
 from .h3_edit_ui import build_h3_edit_tab, wire_h3_edit
 from .h3_shared import H3Shared
-from .ltx_batch_i2v_ui import build_ltx_batch_i2v, wire_ltx_batch_i2v
+from .ltx_batch_i2v_ui import (
+    build_ltx_batch_i2v,
+    build_ltx_batch_i2v_long,
+    wire_ltx_batch_i2v,
+    wire_ltx_batch_i2v_long,
+)
 from .ltx_edit_ui import build_ltx_edit_tab, wire_ltx_edit
 from .manifest import (
     IMAGE_SHARED,
@@ -1312,6 +1317,11 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                                       interactive=False, container=False)
                             chain_joined_video = reg(gr.Video(label=L("v2v_lbl_joined")),
                                                      "v2v_lbl_joined")
+
+                # accordion: Batch i2v-long (one chain per image), full width
+                # under the tab's two columns, wired with the shared controls
+                # further down (gradio_ui/ltx_batch_i2v_ui.py).
+                batch_i2v_long_controls = build_ltx_batch_i2v_long(reg)
 
             # ===================== Clip Chain (MiniMax H3) ====================
             # Shown only while the loaded base model publishes
@@ -3004,6 +3014,20 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                       "reference_strength": reference_strength_slider,
                       "ref_video": ref_video},
             keyframes=kf_inputs)
+        # ---- Batch i2v-long (Clip Chain tab): the same shared controls, the
+        # tab's values by name, its clip slots and its end source / reference
+        # video / long-A2V controls ----
+        wire_ltx_batch_i2v_long(
+            batch_i2v_long_controls, h3_shared,
+            chain={"width": chain_width, "height": chain_height,
+                   "crop_enabled": chain_crop_enabled, "crop_w": chain_crop_w,
+                   "crop_h": chain_crop_h, "frame_rate": chain_fps, "seed": chain_seed,
+                   "overlap_frames": chain_overlap,
+                   "overlap_strength": chain_overlap_strength, "mode": chain_mode,
+                   "src_video": v2v_video, "context_frames": v2v_context,
+                   "chunked_upsample": chain_chunked_upsample,
+                   "stage2_window": chain_stage2_window},
+            slots=chain_clip_inputs, extras=chain_extra_controls)
 
         # ---- Jobs tab events ----
         def on_jobs_refresh(lang):
@@ -3605,4 +3629,6 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
     demo.ltx_edit = ltx_edit_controls  # type: ignore[attr-defined]
     # The Generate tab's Batch i2v accordion: its controls and wired functions.
     demo.ltx_batch_i2v = batch_i2v_controls  # type: ignore[attr-defined]
+    # The LTX Clip Chain tab's Batch i2v-long accordion, the same way.
+    demo.ltx_batch_i2v_long = batch_i2v_long_controls  # type: ignore[attr-defined]
     return demo

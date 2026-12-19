@@ -831,11 +831,12 @@ _LTX_EDIT_FLOWS = ("ltx_edit_inpaint_generate", "ltx_edit_on_inpaint_guide",
 #: way; its order is pinned by tests/test_gradio_ltx_alpha.py. Before
 #: _LTX_EDIT_FLOWS, to keep _H3_FLOWS in sorted order.
 _LTX_ALPHA_FLOWS = ("ltx_alpha_generate",)
-#: The Generate tab's Batch i2v Start wiring (gradio_ui/ltx_batch_i2v_ui.py),
-#: the same way; its order is pinned by tests/test_gradio_ltx_batch_i2v.py.
-#: Between _LTX_ALPHA_FLOWS and _LTX_EDIT_FLOWS, to keep _H3_FLOWS in sorted
-#: order.
-_LTX_BATCH_I2V_FLOWS = ("ltx_batch_i2v_start",)
+#: The Clip Chain tab's Batch i2v-long Start and the Generate tab's Batch i2v
+#: Start wirings (gradio_ui/ltx_batch_i2v_ui.py), the same way; their order is
+#: pinned by tests/test_gradio_ltx_batch_i2v_long.py and
+#: tests/test_gradio_ltx_batch_i2v.py. Between _LTX_ALPHA_FLOWS and
+#: _LTX_EDIT_FLOWS, to keep _H3_FLOWS in sorted order.
+_LTX_BATCH_I2V_FLOWS = ("ltx_batch_i2v_long_start", "ltx_batch_i2v_start")
 _H3_FLOWS = (_H3_BATCH_CHAIN_FLOWS + _H3_CHAIN_FLOWS + _H3_EDIT_FLOWS + _LTX_ALPHA_FLOWS
              + _LTX_BATCH_I2V_FLOWS + _LTX_EDIT_FLOWS)
 

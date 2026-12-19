@@ -128,7 +128,8 @@ def _dir(path: Path, *names: str) -> Path:
 
 class _Server:
     """Uploads answer ids numbered per store (``img-1``, ``vid-1``...); a
-    generate send is recorded and answered 202 (``busy`` 409s first, or
+    generate send (``/generate`` or ``/generate/chain``, its path in
+    ``paths``) is recorded and answered 202 (``busy`` 409s first, or
     ``generate_status`` every time); a job polls as ``status``; the video is
     bytes naming the job."""
 
@@ -144,6 +145,7 @@ class _Server:
         self.on_poll = on_poll
         self.uploads: list[tuple[str, str]] = []
         self.sends: list[dict] = []
+        self.paths: list[str] = []
         self.deletes: list[str] = []
         self.lora_reads = 0
 
@@ -161,7 +163,8 @@ class _Server:
         if path.endswith("/loras"):
             self.lora_reads += 1
             return httpx.Response(200, json={"loras": [{"name": n} for n in self.loras]})
-        if path.endswith("/generate"):
+        if path.endswith("/generate") or path.endswith("/generate/chain"):
+            self.paths.append(path)
             self.sends.append(json.loads(request.read()))
             if self.busy > 0:
                 self.busy -= 1
@@ -400,6 +403,7 @@ def test_4_each_image_is_saved_under_its_name_and_a_taken_name_gets_2(tmp_path):
     server = _Server()
     lines, rows = _start(server, img_dir=imgs)
     assert [r.stat for r in rows] == [STAT_DONE, STAT_DONE]
+    assert server.paths == ["/api/v1/generate"] * 2
     assert [r.output for r in rows] == ["a_2.mp4", "b.mp4"]
     out = tmp_path / "imgs_i2v_out"
     assert (out / "a_2.mp4").read_bytes() == b"video job-1"

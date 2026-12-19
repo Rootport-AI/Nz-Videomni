@@ -910,6 +910,14 @@ _LTX_TAIL = [
     ("Textbox", "Job ID"), ("Video", "Result"), ("Group", None), ("Button", None),
     ("Textbox", ""), ("Video", "Joined result (source + continuation)"),
 ]
+#: Batch i2v-long's accordion (台帳 1-316 の A の段 6b), full width under the
+#: tab's two columns.
+_LTX_BATCH_I2V_LONG = [
+    ("Accordion", "Batch i2v-long (one chain per image)"), ("Markdown", None), ("Row", None),
+    ("Form", None), ("Textbox", "Image folder"), ("Textbox", "Output folder"), ("Row", None),
+    ("Button", None), ("Button", None), ("Button", None), ("Markdown", None), ("Markdown", None),
+    ("Dataframe", None), ("State", None), ("Timer", None),
+]
 
 
 def _ltx_slot(n: int) -> list:
@@ -924,8 +932,9 @@ def test_15_the_ltx_clip_chain_tab_and_its_wiring_are_unchanged():
                   if isinstance(b, gr.Tab) and b.label == en["tab_concat"]]
     tree = [(type(b).__name__, getattr(b, "label", None)) for b in _components_under(ltx_tab)]
     expected = (_LTX_HEAD + _LTX_5B + _LTX_SHARED + _LTX_SLOT_1
-                + [x for n in range(2, CHAIN_MAX_CLIPS + 1) for x in _ltx_slot(n)] + _LTX_TAIL)
-    assert len(expected) == 208
+                + [x for n in range(2, CHAIN_MAX_CLIPS + 1) for x in _ltx_slot(n)] + _LTX_TAIL
+                + _LTX_BATCH_I2V_LONG)
+    assert len(expected) == 223
     assert tree == expected
     # chain_dispatch: the same 111 inputs as before plus the three Dynamic
     # Prompts checkboxes of stage 6 and the eight controls of 台帳 1-316 の A

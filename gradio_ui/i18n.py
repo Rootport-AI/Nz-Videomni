@@ -438,6 +438,27 @@ LABELS: dict[str, dict[str, str]] = {
         "bi2v_msg_scanned": "Images: {n}",
         "bi2v_msg_no_images": ("The image folder has no image of a supported format ({exts}) "
                                "directly in it."),
+        # Batch i2v-long, inside the Clip Chain tab (the same file). The four
+        # refusals are the operation panel's (strings.ts batchI2vLong.blockReasons)
+        # in this tab's words.
+        "bi2vl_accordion": "Batch i2v-long (one chain per image)",
+        "bi2vl_note": ("One chain per image: each image directly in the image folder, in "
+                       "file-name order, is sent to POST /generate/chain with this tab's values "
+                       "at the time \"Start batch\" is pressed, as Clip 1's start image at "
+                       "strength 1.0. The start image on Clip 1 is not used. Start is refused "
+                       "while the generation mode is V2V or A2V, a control adapter is chosen, "
+                       "or an end source is attached."),
+        "bi2vl_info_out_dir": ("Blank: an \"{image folder name}_i2vlong_out\" folder next to the "
+                               "image folder."),
+        "bi2vl_msg_v2v": ("The generation mode is V2V. This batch starts every chain from its "
+                          "image and does not send the source video — set the mode to None."),
+        "bi2vl_msg_a2v": ("The generation mode is A2V. This batch generates from images only and "
+                          "does not send the audio — set the mode to None."),
+        "bi2vl_msg_reference": ("A control adapter (IC-LoRA) is chosen. This batch generates from "
+                                "images only and does not send the reference video — set the "
+                                "adapter to None."),
+        "bi2vl_msg_end_source": ("An end source is attached. This batch generates from images "
+                                 "only and does not send the end material — remove it."),
         "lbl_qmode": "Quality mode",
         "qmode_fast": "Fast (distilled) — 8 steps / CFG 1.0",
         "qmode_hq": "High quality (two_stage_hq) — backend support pending",
@@ -1261,6 +1282,21 @@ LABELS: dict[str, dict[str, str]] = {
         "bi2v_btn_scan": "フォルダをスキャン",
         "bi2v_msg_scanned": "画像：{n}枚",
         "bi2v_msg_no_images": "画像フォルダの直下に、対応する形式（{exts}）の画像がありません。",
+        "bi2vl_accordion": "バッチi2v-long（画像1枚につき連結1本）",
+        "bi2vl_note": ("画像1枚につき連結1本：画像フォルダの直下の画像を、ファイル名の順に、「バッチを開始」を"
+                       "押した時点のこのタブの値で POST /generate/chain に送ります。画像はクリップ1の"
+                       "開始画像（強さ 1.0）になり、クリップ1に付けた開始画像は使いません。生成モードが"
+                       " V2V か A2V のとき・制御アダプタを選んでいるとき・素材（末尾）が付いているときは"
+                       "開始しません。"),
+        "bi2vl_info_out_dir": "空欄なら、画像フォルダの隣の「フォルダ名_i2vlong_out」。",
+        "bi2vl_msg_v2v": ("生成モードが V2V になっています。このバッチは各連結を画像から始め、元動画は"
+                          "送りません。生成モードを「なし」にしてください。"),
+        "bi2vl_msg_a2v": ("生成モードが A2V になっています。このバッチは画像だけから生成し、音声は"
+                          "送りません。生成モードを「なし」にしてください。"),
+        "bi2vl_msg_reference": ("制御アダプタ（IC-LoRA）が選ばれています。このバッチは画像だけから"
+                                "生成し、参照動画は送りません。アダプタを「なし」にしてください。"),
+        "bi2vl_msg_end_source": ("素材（末尾）が付いています。このバッチは画像だけから生成し、末尾の"
+                                 "素材は送りません。外してください。"),
         "lbl_qmode": "品質モード",
         "qmode_fast": "高速 (distilled) — 8ステップ / CFG 1.0",
         "qmode_hq": "高品質 (two_stage_hq) — バックエンド未対応",

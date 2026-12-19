@@ -1,9 +1,10 @@
 """The image-folder batches of the Gradio UI: the folder scan, the rows, the
-thread that runs them and, for the Generate tab's "Batch i2v" (one video per
-image), each row's ``POST /generate`` body. No ``gradio`` call here
-(``ltx_batch_i2v_ui.py`` places and wires the controls).
+thread that runs them and each row's body -- ``POST /generate`` for the
+Generate tab's "Batch i2v" (one video per image), ``POST /generate/chain``
+for the LTX Clip Chain tab's "Batch i2v-long" (one chain per image). No
+``gradio`` call here (``ltx_batch_i2v_ui.py`` places and wires the controls).
 
-The rules are the operation panel's batch i2v mode
+Batch i2v follows the operation panel's batch i2v mode
 (``webui/src/modes/batch/``: ``manifestMerge.ts``' ``scanImagesToBatchRows``,
 ``buildI2vGeneratePayload.ts``, ``batchRunner.ts``, ``useBatchForm.ts``):
 
@@ -23,6 +24,16 @@ The rules are the operation panel's batch i2v mode
   folder, else in ``{image folder}_i2v_out`` next to the image folder;
 * one row at a time on a daemon thread (``batch.BatchRunner``'s loop, stop,
   409 retry and polling), each upload once per run per (kind, path).
+
+Batch i2v-long follows the operation panel's ``webui/src/modes/batch-i2v-long/``
+(``buildI2vLongPayload.ts``, ``batchI2vLongRunner.ts``,
+``useBatchI2vLongForm.ts``): the same scan, rows and thread; a row's body is
+the Clip Chain tab's body (``ltx_chain.build_ltx_chain_payload`` from the
+tab's values at Start) with the row's image as clip 0's only keyframe, at
+frame 0 and strength 1.0; the output folder's default is the image folder's
+``_i2vlong_out`` sibling. Start refuses while the tab would send material of
+its own (V2V, A2V, a control adapter's reference video, an end source) and
+whatever the tab's own checks before sending refuse.
 
 Left out (the plan): the CSV and the resume, per-row prompt edits (every row
 takes the shared prompt).
@@ -45,11 +56,23 @@ from .h3_batch_chain import list_folder
 from .h3_edit import _float_or, _int_or
 from .h3_requests import takes
 from .h3_shared import TAIL_LENGTH, read_tail, strip_prompt_loras
-from .handlers import _combine_generate_loras, _resolve_poll, build_generate_payload
+from .handlers import (
+    MODE_A2V,
+    MODE_V2V,
+    _combine_generate_loras,
+    _resolve_poll,
+    build_generate_payload,
+)
 from .i18n import L, _DEFAULT_LANG
-from .ltx_chain import _FALLBACK_IMAGE_EXTS
+from .ltx_chain import (
+    _FALLBACK_IMAGE_EXTS,
+    CHAIN_EXTRA_DEFAULTS,
+    build_ltx_chain_payload,
+    plan_ltx_chain,
+)
 from .manifest import STAT_DONE, STAT_FAILED, STAT_GENERATING, STAT_WAITING, unique_output_name
-from .presets import KF_MAX_SLOTS
+from .presets import CHAIN_MAX_CLIPS, KF_MAX_SLOTS
+from .validation import check_chain_total
 
 logger = logging.getLogger(__name__)
 
@@ -372,17 +395,27 @@ class ImageBatchRunner(BatchRunner):
         """No resume file for this batch."""
 
 
-_I2V_RUNNER: ImageBatchRunner | None = None
+#: The process-wide runners by batch (each accordion has its own table and
+#: timer, so its own runner).
+_RUNNERS: dict[str, ImageBatchRunner] = {}
 _RUNNER_LOCK = threading.Lock()
+
+
+def _runner(name: str) -> ImageBatchRunner:
+    with _RUNNER_LOCK:
+        if name not in _RUNNERS:
+            _RUNNERS[name] = ImageBatchRunner()
+        return _RUNNERS[name]
 
 
 def get_i2v_runner() -> ImageBatchRunner:
     """The process-wide runner of Batch i2v (the UI and its timer share it)."""
-    global _I2V_RUNNER
-    with _RUNNER_LOCK:
-        if _I2V_RUNNER is None:
-            _I2V_RUNNER = ImageBatchRunner()
-        return _I2V_RUNNER
+    return _runner("i2v")
+
+
+def get_i2v_long_runner() -> ImageBatchRunner:
+    """The process-wide runner of Batch i2v-long (the UI and its timer share it)."""
+    return _runner("i2v_long")
 
 
 # --------------------------------------------------------------------------- #
@@ -390,14 +423,15 @@ def get_i2v_runner() -> ImageBatchRunner:
 # --------------------------------------------------------------------------- #
 
 
-def make_batch_i2v_scan():
+def make_batch_i2v_scan(suffix: str = I2V_OUT_SUFFIX):
     """Scan (a preview: Start scans again). Takes ``[img_dir, out_dir,
-    config, lang]`` and returns ``(lines, rows, lang)``."""
+    config, lang]`` and returns ``(lines, rows, lang)``; ``suffix`` names the
+    automatic output folder."""
 
     def batch_i2v_scan_values(img_dir, out_dir, config, lang):
         lang = lang or _DEFAULT_LANG
         rows = scan_images(img_dir, config)
-        return scan_lines(rows, img_dir, out_dir, config, lang), rows, lang
+        return scan_lines(rows, img_dir, out_dir, config, lang, suffix), rows, lang
 
     return batch_i2v_scan_values
 
@@ -454,3 +488,195 @@ def make_batch_i2v_start(api, *, runner: ImageBatchRunner | None = None, sync: b
         return lines + [L("batch_msg_started", lang).format(n=len(rows))], rows, lang
 
     return batch_i2v_start_values
+
+
+# --------------------------------------------------------------------------- #
+# Batch i2v-long: one chain per image, in the LTX Clip Chain tab
+# --------------------------------------------------------------------------- #
+
+#: Batch i2v-long's automatic output folder suffix (``imageRows.ts``).
+I2V_LONG_OUT_SUFFIX = "_i2vlong_out"
+
+#: The row image's strength on clip 0 (``buildI2vLongPayload.ts``' ``buildRowPayload``).
+I2V_LONG_IMAGE_STRENGTH = 1.0
+
+#: The Clip Chain tab's own controls the Start wiring reads, after the shared
+#: prompt and before the clip slots, by the names of ``ltx_chain``'s form.
+CHAIN_TAB_FIELDS: tuple[str, ...] = (
+    "width", "height", "crop_enabled", "crop_w", "crop_h", "frame_rate", "seed",
+    "overlap_frames", "overlap_strength", "mode", "src_video", "context_frames",
+    "chunked_upsample", "stage2_window")
+
+#: The values of the tab's clip slots: slot 1's ``(enabled, prompt, frames,
+#: image, strength)``, then ``(enabled, prompt, frames)`` per other slot.
+CHAIN_SLOT_VALUES = 5 + 3 * (CHAIN_MAX_CLIPS - 1)
+
+
+def read_batch_i2v_long_form(values: Sequence) -> dict:
+    """The Start wiring's values by name. ``"chain"`` is ``ltx_chain``'s form,
+    made as ``handlers.make_chain_handler`` makes it from the values ``ui.py``'s
+    ``chain_dispatch`` hands over (the same Settings values, coerced the same
+    way); beside it ``"settings"`` / ``"lang"`` / ``"poll_interval"`` /
+    ``"poll_timeout"`` (the tail), :data:`BATCH_I2V_FIELDS` and ``"config"``.
+    Takes ``[prompt, *CHAIN_TAB_FIELDS, *the clip slots, *the tab's
+    CHAIN_EXTRA_DEFAULTS controls, *H3Shared.tail_inputs(), *BATCH_I2V_FIELDS,
+    config]``."""
+    values = list(values)
+    n_head = 1 + len(CHAIN_TAB_FIELDS)
+    n_extra = len(CHAIN_EXTRA_DEFAULTS)
+    expected = (n_head + CHAIN_SLOT_VALUES + n_extra + TAIL_LENGTH
+                + len(BATCH_I2V_FIELDS) + 1)
+    if len(values) != expected:
+        raise ValueError(f"expected {expected} values, got {len(values)}")
+    head = dict(zip(("prompt", *CHAIN_TAB_FIELDS), values[:n_head]))
+    flat = values[n_head:n_head + CHAIN_SLOT_VALUES]
+    slots = [tuple(flat[:5])] + [(*flat[i:i + 3], None, None)
+                                 for i in range(5, CHAIN_SLOT_VALUES, 3)]
+    rest = values[n_head + CHAIN_SLOT_VALUES:]
+    extras = dict(zip(CHAIN_EXTRA_DEFAULTS, rest[:n_extra]))
+    tail = read_tail(rest[n_extra:n_extra + TAIL_LENGTH])
+    own = dict(zip(BATCH_I2V_FIELDS, rest[n_extra + TAIL_LENGTH:-1]))
+    nag, s = tail["nag"], tail["settings"]
+    chain = {
+        **head,
+        "negative_prompt": nag["negative_prompt"],
+        "slots": slots,
+        "config": rest[-1],
+        "nag_enabled": nag["nag_enabled"], "nag_scale": nag["nag_scale"],
+        "nag_tau": nag["nag_tau"], "nag_alpha": nag["nag_alpha"],
+        "neg_method": nag["neg_method"], "vsf_scale": nag["vsf_scale"],
+        "attention_backend": s["attention_backend"],
+        "block_swap_prefetch": s["block_swap_prefetch"],
+        "keep_resident": s["keep_resident"],
+        "fused_gguf_dequant_kernel": s["fused_gguf_dequant_kernel"],
+        "vae_mode": s["vae_mode"],
+        "keep_resident_embeddings": s["keep_resident_embeddings"],
+        "embed_mp4_metadata": s["embed_mp4_metadata"],
+        "spark_h3": bool(s["spark_h3"]),
+        "spark_h3_ratio_percent": s["spark_h3_ratio_percent"],
+        "spark_h3_full_steps": s["spark_h3_full_steps"],
+        "keep_text_conditioning": bool(s["keep_text_conditioning"]),
+        "dynamic_prompts_enabled": bool(s["dynamic_prompts_enabled"]),
+        "dynamic_prompts_link_seed": bool(s["dynamic_prompts_link_seed"]),
+        "dynamic_prompts_write_template": bool(s["dynamic_prompts_write_template"]),
+        **CHAIN_EXTRA_DEFAULTS, **extras,
+    }
+    return {"chain": chain, "settings": s, "lang": tail["lang"],
+            "poll_interval": tail["poll_interval"], "poll_timeout": tail["poll_timeout"],
+            **own, "config": rest[-1]}
+
+
+def i2v_long_material_error(chain: Mapping, lang: str = _DEFAULT_LANG) -> str | None:
+    """The tab's own material, which every row's chain would carry instead of
+    or beside its image: V2V (the source video), A2V (the audio), a chosen
+    control adapter (its reference video), an end source -- the panel's
+    ``sourceVideoAttached`` / ``sourceAudioAttached`` /
+    ``referenceVideoAttached`` / ``endSourceAttached``, in that order."""
+    if chain["mode"] == MODE_V2V:
+        return L("bi2vl_msg_v2v", lang)
+    if chain["mode"] == MODE_A2V:
+        return L("bi2vl_msg_a2v", lang)
+    adapter = chain["ref_adapter"]
+    if adapter and adapter != ADAPTER_NONE:
+        return L("bi2vl_msg_reference", lang)
+    if chain["end_source"]:
+        return L("bi2vl_msg_end_source", lang)
+    return None
+
+
+def plan_i2v_long(chain: Mapping, lang: str = _DEFAULT_LANG) -> tuple[dict | None, str | None]:
+    """The Clip Chain tab's checks before sending (``ltx_chain.plan_ltx_chain``
+    and the chain-total check on its geometry, as ``handlers.make_chain_handler``
+    runs them): ``(plan, None)`` or ``(None, message)``."""
+    plan, err = plan_ltx_chain(chain, lang)
+    if err is None:
+        geometry = plan["geometry"]
+        err = check_chain_total(
+            geometry["clip_frames"], geometry["fps"], geometry["overlap_frames"], lang,
+            source_context_px=geometry["source_context_px"],
+            stage2_window=geometry["stage2_window"],
+            end_context_px=geometry["end_context_px"])
+    return (None, err) if err is not None else (plan, None)
+
+
+def build_i2v_long_template(chain: Mapping, plan: Mapping, *, prompt, loras) -> dict:
+    """The Clip Chain tab's body without its clip 0 start image
+    (``buildI2vLongTemplate``). With :func:`i2v_long_material_error` passed,
+    the plan carries no source, end source or reference video."""
+    return build_ltx_chain_payload(chain, plan, prompt=prompt, loras=loras, conditioning=[])
+
+
+def build_i2v_long_row_payload(template: Mapping, image_id: str) -> dict:
+    """A row's ``POST /generate/chain`` body: the template with the row's
+    image as clip 0's only keyframe (``buildRowPayload``). The template is
+    not changed."""
+    clips = list(template["clips"])
+    clips[0] = {**clips[0], "conditioning_images": [
+        {"image_id": image_id, "frame_idx": 0, "strength": I2V_LONG_IMAGE_STRENGTH}]}
+    return {**template, "clips": clips}
+
+
+@dataclass(frozen=True)
+class I2vLongBatchJob:
+    """What Start freezes: the template body, the output folder and the
+    polling."""
+
+    template: dict
+    out_dir: str
+    poll_interval: float
+    poll_timeout_s: float
+
+    def request(self, row: ImageRow, upload: Callable[[str, str], str]) -> tuple[dict, bool]:
+        """A row's ``(body, on POST /generate)``: the chain route."""
+        return build_i2v_long_row_payload(self.template, upload("image", row.path)), False
+
+
+def make_batch_i2v_long_start(api, *, runner: ImageBatchRunner | None = None,
+                              sync: bool = False):
+    """Start of Batch i2v-long. Takes :func:`read_batch_i2v_long_form`'s values
+    and returns ``(lines, rows | None, lang)`` (``None``: refused before the
+    scan). Refuses, with no upload and no send: a run already going, the tab's
+    own material (:func:`i2v_long_material_error`), what the tab's checks
+    before sending refuse (:func:`plan_i2v_long`: an empty prompt, Negative on
+    with no text, the size, fps, clip count -- 2 to 24 --, frames and overlap),
+    a ``<lora:...>`` tag naming no LoRA (or a LoRA list that cannot be read), a
+    prompt of nothing but tags; then a folder with no image. ``runner`` /
+    ``sync`` are for the tests."""
+
+    def batch_i2v_long_start_values(*values):
+        run = runner if runner is not None else get_i2v_long_runner()
+        form = read_batch_i2v_long_form(values)
+        chain = form["chain"]
+        lang = form.get("lang") or _DEFAULT_LANG
+        if run.state != STATE_IDLE:
+            return [L("batch_msg_already_running", lang)], None, lang
+        err = i2v_long_material_error(chain, lang)
+        if err is not None:
+            return [err], None, lang
+        plan, err = plan_i2v_long(chain, lang)
+        if err is not None:
+            return [err], None, lang
+        send_prompt, loras, lora_err = strip_prompt_loras(api, chain["prompt"], lang,
+                                                          form["settings"])
+        if lora_err is not None:
+            return [lora_err], None, lang
+        if not str(send_prompt).strip():
+            return [L("msg_prompt_required", lang)], None, lang
+
+        rows = scan_images(form["img_dir"], form["config"])
+        lines = scan_lines(rows, form["img_dir"], form["out_dir"], form["config"], lang,
+                           I2V_LONG_OUT_SUFFIX)
+        if not rows:
+            return lines, rows, lang
+        out_dir, _automatic = resolve_out_dir(form["out_dir"], form["img_dir"],
+                                              I2V_LONG_OUT_SUFFIX)
+        interval, timeout_s = _resolve_poll(form.get("poll_interval"), form.get("poll_timeout"))
+        job = I2vLongBatchJob(
+            template=build_i2v_long_template(chain, plan, prompt=send_prompt, loras=loras),
+            out_dir=out_dir, poll_interval=interval, poll_timeout_s=timeout_s)
+        started, _reason = run.start(job, rows, api, sync=sync)
+        if not started:
+            return lines + [L("batch_msg_already_running", lang)], rows, lang
+        return lines + [L("batch_msg_started", lang).format(n=len(rows))], rows, lang
+
+    return batch_i2v_long_start_values

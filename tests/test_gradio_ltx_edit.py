@@ -750,10 +750,11 @@ def test_8_the_other_tabs_are_as_they_were():
     edit_ids = {demo.ltx_edit.tab._id} | {b._id for b in _components_under(demo.ltx_edit.tab)}
     en = LABELS["en"]
     # The LTX Clip Chain tab: its component tree and its dispatch's 122 inputs
-    # (with the eighteen components and eight inputs of 台帳 1-316 の A の段 5b).
+    # (with the eighteen components and eight inputs of 台帳 1-316 の A の段 5b
+    # and the fifteen components of the 段 6b's Batch i2v-long accordion).
     (ltx_chain_tab,) = [b for b in demo.blocks.values()
                         if isinstance(b, gr.Tab) and b.label == en["tab_concat"]]
-    assert len(_components_under(ltx_chain_tab)) == 208
+    assert len(_components_under(ltx_chain_tab)) == 223
     chain = _dep(demo, "chain_dispatch")
     assert len(chain.inputs) == 122
     # MiniMax H3's Edit tab: its component tree and its three generate wirings.

@@ -715,10 +715,11 @@ def test_9_the_other_tabs_are_as_they_were():
     demo = build_ui(_BASE, api_key=None)
     edit_ids = {demo.h3_edit.tab._id} | {b._id for b in _components_under(demo.h3_edit.tab)}
     # The LTX Clip Chain's dispatch and the H3 chain's generate: the same
-    # inputs as before (plus the three Dynamic Prompts checkboxes of stage 6),
-    # none of them on the Edit tab.
+    # inputs as before (plus the three Dynamic Prompts checkboxes of stage 6
+    # and the eight controls of 台帳 1-316 の A の段 5b), none of them on the
+    # Edit tab.
     chain = _dep(demo, "chain_dispatch")
-    assert len(chain.inputs) == 114
+    assert len(chain.inputs) == 122
     h3_chain = _dep(demo, "h3_chain_generate")
     assert len(h3_chain.inputs) == 242
     dispatch = next(d for d in demo.fns.values() if getattr(d.fn, "__name__", "") == "dispatch")

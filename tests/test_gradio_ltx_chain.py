@@ -33,7 +33,7 @@ from gradio_ui.handlers import (
     make_chain_handler,
     parse_prompt_loras,
 )
-from gradio_ui.ltx_chain import build_ltx_chain_payload, plan_ltx_chain
+from gradio_ui.ltx_chain import CHAIN_EXTRA_DEFAULTS, build_ltx_chain_payload, plan_ltx_chain
 
 #: The handler's parameters before the 24 slots, in order.
 _HEAD = ("prompt", "negative_prompt", "width", "height", "crop_enabled", "crop_w",
@@ -91,8 +91,10 @@ def _values(clips=None, **overrides) -> dict:
 
 
 def _form(values: dict) -> dict:
-    """``ltx_chain``'s ``form`` for these values."""
-    return {name: values[name] for name in (*_HEAD, "slots", *_TAIL_DEFAULTS)}
+    """``ltx_chain``'s ``form`` for these values (the tab's end source,
+    reference video and A2V controls at their defaults)."""
+    return {**CHAIN_EXTRA_DEFAULTS,
+            **{name: values[name] for name in (*_HEAD, "slots", *_TAIL_DEFAULTS)}}
 
 
 def _handler_call(values: dict):
@@ -228,7 +230,7 @@ def test_the_body_is_the_handlers_for_each_kind_of_chain(tmp_path, case):
     {"mode": MODE_V2V, "clips": [{}], "src_video": None},
     {"mode": MODE_V2V, "clips": [{}], "context_frames": 72},
     {"mode": MODE_A2V, "clips": [{}], "src_audio": None},
-    {"mode": MODE_A2V, "clips": [{}, {}]},
+    {"mode": MODE_A2V, "clips": []},
 ])
 def test_a_refusal_is_the_handlers_message_and_nothing_is_called(overrides):
     values = _values(**overrides)
@@ -251,7 +253,8 @@ def test_the_plan_reads_the_values_the_body_and_the_geometry_check_use(tmp_path)
                              {"prompt": "", "num_frames": 97}]
     assert (plan["start_image"], plan["start_image_strength"]) == (None, 0.8)
     assert plan["geometry"] == {"clip_frames": [121, 121, 97], "fps": 30.0, "overlap_frames": 2,
-                                "source_context_px": None, "stage2_window": None}
+                                "source_context_px": None, "stage2_window": None,
+                                "end_context_px": None}
 
     v2v = _values(clips=[{}], mode=MODE_V2V, src_video=_file(tmp_path, "src.mp4"),
                   context_frames="73", stage2_window="w46")
@@ -280,6 +283,7 @@ def test_the_handler_runs_check_chain_total_with_the_plans_geometry(tmp_path, mo
     g = plan["geometry"]
     assert seen == [((g["clip_frames"], g["fps"], g["overlap_frames"]),
                      {"source_context_px": g["source_context_px"],
-                      "stage2_window": g["stage2_window"]})]
+                      "stage2_window": g["stage2_window"],
+                      "end_context_px": g["end_context_px"]})]
     assert yields == [("stop here", "", None)]
     assert requests == []

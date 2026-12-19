@@ -102,6 +102,7 @@ import gradio as gr  # noqa: E402
 
 from gradio_ui import build_ui  # noqa: E402
 from gradio_ui.i18n import LABELS  # noqa: E402
+from gradio_ui.ltx_chain import CHAIN_EXTRA_DEFAULTS  # noqa: E402
 from gradio_ui.presets import KF_MAX_SLOTS, format_duration_label  # noqa: E402
 from gradio_ui.styles import CUSTOM_CSS  # noqa: E402
 
@@ -135,13 +136,14 @@ def test_top_bar_load_unload_buttons_removed():
     assert "Unload model" not in button_values
 
 
-def test_chain_mode_radio_is_none_v2v_only():
+def test_chain_mode_radio_is_none_v2v_a2v():
+    # Long A2V is back on the Clip Chain tab (台帳 1-316 の A の段 5b): its
+    # radio is the one that offers a2v.
     demo = _demo()
     radios = [c for c in demo.blocks.values() if isinstance(c, gr.Radio)]
-    chain_modes = [r for r in radios if [v for _l, v in r.choices] == ["none", "v2v"]]
-    assert chain_modes, "chain-mode none/v2v radio not found"
-    # And no radio anywhere still offers the removed a2v choice.
-    assert not any("a2v" in [v for _l, v in r.choices] for r in radios)
+    chain_modes = [r for r in radios if [v for _l, v in r.choices] == ["none", "v2v", "a2v"]]
+    assert len(chain_modes) == 1, "chain-mode none/v2v/a2v radio not found"
+    assert [r for r in radios if "a2v" in [v for _l, v in r.choices]] == chain_modes
 
 
 def test_chain_preset_dropdown_present_with_valid_default():
@@ -848,17 +850,19 @@ def _wiring_inputs(dep):
     stage-2 window dropdown (§3-165), which the Generate flow does not have,
     after it the three Spark-H3 controls, the "Text encoder conditioning
     cache" checkbox and the three Dynamic Prompts checkboxes (which the
-    Generate flow takes ahead of the NAG block instead) -- so those eight are
-    stripped too (their positions are pinned by
+    Generate flow takes ahead of the NAG block instead), and last the tab's
+    end source / reference video / A2V block (CHAIN_EXTRA_DEFAULTS) -- so
+    those are stripped too (their positions are pinned by
     ``tests/test_gradio_stage2_window.py::test_chain_stage2_window_is_the_last_chain_input``,
-    the Spark-H3 tests below and ``tests/test_gradio_dynamic_prompts.py``).
+    the Spark-H3 tests below, ``tests/test_gradio_dynamic_prompts.py`` and
+    ``tests/test_gradio_ltx_chain_extras.py``).
     """
     ins = list(dep.inputs)
     name = getattr(dep.fn, "__name__", "")
     if name == "dispatch":
         ins = ins[:-4 * KF_MAX_SLOTS]
     elif name == "chain_dispatch":
-        ins = ins[:-8]
+        ins = ins[:-8 - len(CHAIN_EXTRA_DEFAULTS)]
     return ins
 
 
@@ -1895,8 +1899,8 @@ def test_spark_h3_controls_are_wired_into_generate_and_chain():
                      if getattr(d.fn, "__name__", "") == "chain_dispatch")
     # Right before the "Text encoder conditioning cache" checkbox, which only
     # the three Dynamic Prompts checkboxes follow (the Chain flow's last
-    # inputs).
-    assert list(chain_dep.inputs)[-7:-4] == parts
+    # inputs before the tab's extras block).
+    assert list(chain_dep.inputs)[:-len(CHAIN_EXTRA_DEFAULTS)][-7:-4] == parts
 
 
 def _dispatch_args(*, spark, batch_rows=None, wav_dir=""):

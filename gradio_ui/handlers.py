@@ -47,8 +47,8 @@ from .presets import KF_STRENGTH_DEFAULT
 from .validation import check_chain_total
 
 # Clip-chain generation modes (stable values of the chain handler's ``mode``;
-# the mode Radio offers only MODE_NONE / MODE_V2V, since A2V lives on the
-# Generate tab, which builds its own payload). V2V and A2V are mutually
+# the mode Radio offers MODE_NONE / MODE_V2V / MODE_A2V, A2V laying one audio
+# file under the whole chain). V2V and A2V are mutually
 # exclusive by construction — ONE mode value (mirrors the API's
 # source_video x source_audio 422 without ever being able to trigger it).
 MODE_NONE = "none"
@@ -1550,16 +1550,23 @@ def _precheck_reject(message: str) -> str:
 # --------------------------------------------------------------------------- #
 # Clip-chain flow, factored out for unit testing (mock transport). Mirrors
 # make_generate_handler: prechecks (ltx_chain.plan_ltx_chain, then
-# check_chain_total; zero API calls on violation) -> optional clip-0
-# start-image upload -> body (ltx_chain.build_ltx_chain_payload) -> POST
-# /generate/chain -> shared poll loop. The 24 FIXED clip slots are flattened
-# into positional args; only slot 1 carries a start image + strength
-# (structural guarantee that conditioning lives on clip 0 only). ``clips`` are
-# emitted in slot order, enabled slots only.
+# check_chain_total; zero API calls on violation) -> uploads (clip-0 start
+# image, V2V/A2V source, end source, reference video) -> body
+# (ltx_chain.build_ltx_chain_payload) -> POST /generate/chain -> shared poll
+# loop. The 24 FIXED clip slots are flattened into positional args; only
+# slot 1 carries a start image + strength (structural guarantee that
+# conditioning lives on clip 0 only). ``clips`` are emitted in slot order,
+# enabled slots only.
 # --------------------------------------------------------------------------- #
 def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
     # ltx_chain imports this module, so it is imported here, not at the top.
-    from .ltx_chain import build_ltx_chain_payload, plan_ltx_chain
+    from .ltx_chain import (
+        CHAIN_EXTRA_DEFAULTS,
+        END_SOURCE_MAX_UPLOAD_FRAMES,
+        REFERENCE_MAX_UPLOAD_FRAMES,
+        build_ltx_chain_payload,
+        plan_ltx_chain,
+    )
 
     default_lang = lang
 
@@ -1664,7 +1671,16 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                        # <lora:...> tags are left for the server.
                        dynamic_prompts_enabled=DYNAMIC_PROMPTS_ENABLED_DEFAULT,
                        dynamic_prompts_link_seed=DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
-                       dynamic_prompts_write_template=DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT):
+                       dynamic_prompts_write_template=DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT,
+                       # The tab's end source, reference video and long-A2V
+                       # audio (keyword, last): one dict by the names of
+                       # ltx_chain.CHAIN_EXTRA_DEFAULTS, from ui.py's
+                       # chain_dispatch. A name left out takes its default
+                       # there, so a call without it sends the body it
+                       # always has. The tab's audio arrives as
+                       # ``"src_audio"``, in place of the positional
+                       # parameter of that name.
+                       extras=None):
         # Runtime language + poll cadence from Settings; optional so callers
         # that stop at ``config`` keep working (None -> the factory's language
         # and _resolve_poll's fallbacks).
@@ -1713,7 +1729,6 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
             "chunked_upsample": chunked_upsample,
             "nag_enabled": nag_enabled, "nag_scale": nag_scale, "nag_tau": nag_tau,
             "nag_alpha": nag_alpha, "neg_method": neg_method, "vsf_scale": vsf_scale,
-            "src_audio": src_audio,
             "attention_backend": attention_backend,
             "block_swap_prefetch": block_swap_prefetch,
             "keep_resident": keep_resident,
@@ -1728,6 +1743,7 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
             "dynamic_prompts_enabled": dynamic_prompts_enabled,
             "dynamic_prompts_link_seed": dynamic_prompts_link_seed,
             "dynamic_prompts_write_template": dynamic_prompts_write_template,
+            **CHAIN_EXTRA_DEFAULTS, "src_audio": src_audio, **(extras or {}),
         }
         # --- prechecks (localized; NO API call on any violation). Every
         # rejection ALSO fires a gr.Warning toast (_precheck_reject) so the
@@ -1741,6 +1757,7 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                 geometry["clip_frames"], geometry["fps"], geometry["overlap_frames"], lang,
                 source_context_px=geometry["source_context_px"],
                 stage2_window=geometry["stage2_window"],
+                end_context_px=geometry["end_context_px"],
             )
         if err is not None:
             yield _precheck_reject(err), "", None
@@ -1755,13 +1772,12 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
         # (mirrors the Generate tab's 1c block). Only the SHARED prompt is
         # scanned — per-clip prompts are left as authored (out of scope).
         # GET /loras runs ONLY when a token is present, so a token-free prompt
-        # makes no extra call and its payload carries no ``loras`` key. This
-        # Chained-tab handler has no reference-video field of its own (the API
-        # accepts GenerateChainRequest.reference_video_id on chains, but this
-        # tab offers no upload for it), so a reference-video CONTROL token
-        # (canny/pose/upscaler/depth) is left to the server's 422 (rendered via
-        # format_api_error): LORA_REQUIRES_REFERENCE, or LORA_DEPTH_CHAIN_UNSUPPORTED
-        # for a depth token on a >1-clip chain. ---
+        # makes no extra call and its payload carries no ``loras`` key. The
+        # control adapter of the tab's reference video joins these in the body
+        # (build_ltx_chain_payload); a CONTROL token (canny/pose/upscaler/depth)
+        # without a reference video, or a depth adapter on a >1-clip chain, is
+        # left to the server's 422 (rendered via format_api_error):
+        # LORA_REQUIRES_REFERENCE / LORA_DEPTH_CHAIN_UNSUPPORTED. ---
         send_prompt = prompt
         chain_loras: list[dict] = []
         if _LORA_TOKEN_RE.search(prompt or ""):
@@ -1809,7 +1825,32 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
         elif mode == MODE_A2V:
             yield L("a2v_msg_uploading", lang), "", None
             try:
-                source_audio_id = api.upload_audio(str(src_audio))
+                source_audio_id = api.upload_audio(str(form["src_audio"]))
+            except Exception as exc:
+                yield L("msg_upload_failed", lang).format(err=exc), "", None
+                return
+
+        # --- end source, then reference video (after the sources). Each video
+        # upload carries the operation panel's max_frames. ---
+        end_source_id: str | None = None
+        end = plan["end_source"]
+        if end:
+            yield L("chain_end_msg_uploading", lang), "", None
+            try:
+                if end["kind"] == "video":
+                    end_source_id = api.upload_video(
+                        end["path"], max_frames=END_SOURCE_MAX_UPLOAD_FRAMES)
+                else:
+                    end_source_id = api.upload_image(end["path"])
+            except Exception as exc:
+                yield L("msg_upload_failed", lang).format(err=exc), "", None
+                return
+        reference_video_id: str | None = None
+        if plan["reference_video"]:
+            yield L("msg_uploading_ref", lang), "", None
+            try:
+                reference_video_id = api.upload_video(
+                    plan["reference_video"], max_frames=REFERENCE_MAX_UPLOAD_FRAMES)
             except Exception as exc:
                 yield L("msg_upload_failed", lang).format(err=exc), "", None
                 return
@@ -1818,7 +1859,8 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
         payload = build_ltx_chain_payload(
             form, plan, prompt=send_prompt, loras=chain_loras,
             conditioning=conditioning, source_video_id=source_video_id,
-            source_audio_id=source_audio_id)
+            source_audio_id=source_audio_id, end_source_id=end_source_id,
+            reference_video_id=reference_video_id)
 
         try:
             resp = api.generate_chain(payload)

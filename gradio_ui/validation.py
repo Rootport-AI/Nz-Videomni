@@ -19,12 +19,16 @@ MAX_CHAIN_TOTAL_PIXEL_FRAMES = 24 * 481  # 11544; mirrors api/models.py
 
 
 def check_chain_total(clip_frames, fps, overlap_frames, lang: str = _DEFAULT_LANG,
-                      source_context_px=None, stage2_window=None):
+                      source_context_px=None, stage2_window=None, end_context_px=None):
     """``source_context_px`` (V2V): forwarded to
     ``compute_chain_layout`` so a V2V chain's precheck runs the same frozen-head
     geometry the server does (incl. the stage-2 tile-fit invariant raise, which
     surfaces here as the localized geometry message). ``None`` runs the
     geometry with no frozen source-video head.
+
+    ``end_context_px`` (end source): the frozen tail's length, forwarded the
+    same way (the server's raises for it: a single clip's overlap, the audio
+    budget, a last clip with no free latents). ``None``: no end source.
 
     ``stage2_window``: the stage-2 window preset NAME the request will
     carry. ``None`` -> the default preset (``chain_math.resolve_stage2_window``
@@ -41,6 +45,8 @@ def check_chain_total(clip_frames, fps, overlap_frames, lang: str = _DEFAULT_LAN
         kwargs = {}
         if source_context_px is not None:
             kwargs["source_context_px"] = int(source_context_px)
+        if end_context_px is not None:
+            kwargs["end_context_px"] = int(end_context_px)
         v_tile, v_adv = chain_math.resolve_stage2_window(stage2_window)
         layout = chain_math.compute_chain_layout(
             [int(f) for f in clip_frames], float(fps), kv=int(overlap_frames),

@@ -38,6 +38,7 @@ from gradio_ui.h3_requests import (
     weights_from_models,
 )
 from gradio_ui.i18n import LABELS
+from gradio_ui.ltx_chain import CHAIN_EXTRA_DEFAULTS
 
 _BASE = "http://testserver"
 
@@ -433,8 +434,10 @@ def test_the_rows_ride_the_generate_flows_and_the_h3_summary_and_guide_wirings()
     chain = next(d for d in demo.fns.values()
                  if getattr(d.fn, "__name__", "") == "chain_dispatch")
     # The Clip Chain flow's last Settings row; only the three Dynamic Prompts
-    # checkboxes (stage 6) follow it.
-    assert list(chain.inputs)[-4].label == en["accel_lbl_keep_text_conditioning"]
+    # checkboxes (stage 6) follow it, then the tab's extras block (台帳 1-316
+    # の A の段 5b).
+    ins = list(chain.inputs)[:-len(CHAIN_EXTRA_DEFAULTS)]
+    assert ins[-4].label == en["accel_lbl_keep_text_conditioning"]
 
 
 def test_new_i18n_keys_exist_in_both_languages():

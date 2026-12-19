@@ -861,7 +861,9 @@ def test_14_the_language_switch_keeps_its_arity_and_the_new_keys_exist():
 
 
 #: The LTX Clip Chain tab's components, (type, English label) in tree order,
-#: taken from the build before the H3 chain tab existed (dev d0c8c8b2).
+#: taken from the build before the H3 chain tab existed (dev d0c8c8b2), with
+#: the A2V panel, the end source and the reference video of 台帳 1-316 の A
+#: の段 5b (:data:`_LTX_5B`) after the V2V panel.
 _LTX_HEAD = [
     ("Row", None), ("Column", None), ("Form", None), ("Radio", "Generation mode"),
     ("Markdown", None), ("Group", None),
@@ -869,7 +871,21 @@ _LTX_HEAD = [
     ("Slider", "Context frames (source tail to continue from, 8n+1)"), ("Markdown", None),
     ("Markdown", None), ("Form", None),
     ("Checkbox", "Also create a version joined to the source video (crossfade the audio seam)"),
-    ("Dropdown", "Audio crossfade length at the join (ms)"), ("Markdown", None), ("Form", None),
+    ("Dropdown", "Audio crossfade length at the join (ms)"), ("Markdown", None),
+]
+_LTX_5B = [
+    ("Group", None), ("File", "Source audio (wav/mp3/m4a/aac/flac/ogg, max 200 MB)"),
+    ("Markdown", None),
+    ("Accordion", "End source"), ("File", "End source (video or image)"), ("Form", None),
+    ("Slider", "Material hold strength"), ("Markdown", None), ("Markdown", None),
+    ("Accordion", "Reference-video control (IC-LoRA)"), ("Form", None),
+    ("Dropdown", "Control adapter"), ("Slider", "Adapter strength"),
+    ("Slider", "Control adherence"), ("Slider", "Reference strength"),
+    ("File", "Reference video (mp4/mov/webm/mkv, max 200 MB)"), ("Markdown", None),
+    ("Markdown", None),
+]
+_LTX_SHARED = [
+    ("Form", None),
     ("Radio", "Quality mode"), ("Dropdown", "Preset"), ("Markdown", None), ("Row", None),
     ("Form", None), ("Number", "Width (multiple of 64)"), ("Number", "Height (multiple of 64)"),
     ("Form", None), ("Checkbox", "Crop output"), ("Row", None), ("Form", None),
@@ -907,14 +923,15 @@ def test_15_the_ltx_clip_chain_tab_and_its_wiring_are_unchanged():
     (ltx_tab,) = [b for b in demo.blocks.values()
                   if isinstance(b, gr.Tab) and b.label == en["tab_concat"]]
     tree = [(type(b).__name__, getattr(b, "label", None)) for b in _components_under(ltx_tab)]
-    expected = (_LTX_HEAD + _LTX_SLOT_1
+    expected = (_LTX_HEAD + _LTX_5B + _LTX_SHARED + _LTX_SLOT_1
                 + [x for n in range(2, CHAIN_MAX_CLIPS + 1) for x in _ltx_slot(n)] + _LTX_TAIL)
-    assert len(expected) == 190
+    assert len(expected) == 208
     assert tree == expected
     # chain_dispatch: the same 111 inputs as before plus the three Dynamic
-    # Prompts checkboxes of stage 6, none of them on the H3 tab.
+    # Prompts checkboxes of stage 6 and the eight controls of 台帳 1-316 の A
+    # の段 5b, none of them on the H3 tab.
     chain = _dep(demo, "chain_dispatch")
-    assert len(chain.inputs) == 114
+    assert len(chain.inputs) == 122
     h3_ids = {b._id for b in _components_under(demo.h3_chain.tab)}
     assert not h3_ids & {x._id for x in chain.inputs}
     # The H3 tab's wirings never write an LTX tab control.

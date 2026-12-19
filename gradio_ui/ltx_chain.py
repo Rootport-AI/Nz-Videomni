@@ -10,8 +10,9 @@ chain-total check (``check_chain_total`` with the plan's ``"geometry"``; it
 stays in ``handlers``, where the tests replace it), the ``<lora:...>`` tags
 (``GET /loras``), the uploads, the body, the send and the wait.
 
-``form`` holds the handler's parameters by their names (all but ``ui_lang``
-and the two poll values); ``"slots"`` is the 24 clip slots as
+``form`` holds the handler's parameters by their names (all but ``ui_lang``,
+the two poll values and ``extras``) and the names of
+:data:`CHAIN_EXTRA_DEFAULTS`; ``"slots"`` is the 24 clip slots as
 ``(enabled, prompt, frames, image, strength)``, ``image`` / ``strength`` being
 slot 1's only (``None`` on the others).
 """
@@ -23,8 +24,9 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import chain_math
+from ltx_client_math import END_SOURCE_CONTEXT_FRAMES
 
-from .adapters import _FALLBACK_MAX_VIDEO_MB, _FALLBACK_VIDEO_EXTS
+from .adapters import ADAPTER_NONE, _FALLBACK_MAX_VIDEO_MB, _FALLBACK_VIDEO_EXTS
 from .dynamic_prompts import dynamic_prompts_fields
 from .h3_requests import settings_rows_body
 from .handlers import (
@@ -36,11 +38,12 @@ from .handlers import (
     MODE_A2V,
     MODE_NONE,
     MODE_V2V,
+    _combine_generate_loras,
     _snap_frame_rate,
     spark_h3_payload,
 )
 from .i18n import L, _DEFAULT_LANG
-from .validation import check_v2v_context
+from .validation import MAX_CHAIN_TOTAL_PIXEL_FRAMES, check_v2v_context
 
 # A2V source-audio precheck fallbacks used when /config is unavailable (only
 # this flow's checks use them). The size mirrors the server default
@@ -49,6 +52,32 @@ from .validation import check_v2v_context
 # takes video containers).
 _FALLBACK_AUDIO_EXTS = [".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg"]
 _FALLBACK_MAX_AUDIO_MB = 200
+# The image types an end source is told apart by when /config is unavailable
+# (config.py UploadConfig.allowed_image_extensions).
+_FALLBACK_IMAGE_EXTS = [".png", ".jpg", ".jpeg", ".webp"]
+
+#: The ``max_frames`` the operation panel puts on the end source's video upload
+#: (``modes/chained/useChainForm.ts``'s ``END_SOURCE_MAX_UPLOAD_FRAMES``).
+END_SOURCE_MAX_UPLOAD_FRAMES = 685
+#: The ``max_frames`` it puts on the reference video's upload: the longest chain,
+#: 24 x 481 (``REFERENCE_MAX_FRAMES_QUERY``, the same file).
+REFERENCE_MAX_UPLOAD_FRAMES = MAX_CHAIN_TOTAL_PIXEL_FRAMES
+
+#: The tab's controls for the end source, the reference video (IC-LoRA) and
+#: long A2V's audio, by name, with the values the tab opens with (at these the
+#: body carries none of their keys). ui.py's ``chain_dispatch`` reads them, in
+#: this order, off the end of its inputs and hands them to the handler as one
+#: dict (``extras``); a name the dict leaves out takes its value here.
+CHAIN_EXTRA_DEFAULTS: dict = {
+    "src_audio": None,
+    "end_source": None,
+    "end_source_strength": 1.0,
+    "ref_adapter": ADAPTER_NONE,
+    "ref_adapter_strength": 1.0,
+    "ref_control_adherence": 1.0,
+    "ref_reference_strength": 1.0,
+    "ref_video": None,
+}
 
 
 # --------------------------------------------------------------------------- #
@@ -66,16 +95,20 @@ def plan_ltx_chain(form: Mapping, lang: str = _DEFAULT_LANG
          "width", "height", "fps", "overlap_frames",
          "clips": [{"prompt", "num_frames"}],   # the slots whose Use is on
          "start_image", "start_image_strength", # the first of those slots'
+         "end_source": {"kind": "video" | "image", "path"} | None,
+         "reference_video": path | None,        # while a control adapter is chosen
          "geometry": {"clip_frames", "fps", "overlap_frames",
-                      "source_context_px", "stage2_window"}}
+                      "source_context_px", "stage2_window", "end_context_px"}}
 
     ``"geometry"`` is ``check_chain_total``'s arguments, for the check the
     handler runs next. ``mode`` other than V2V / A2V is read as
-    :data:`MODE_NONE`."""
+    :data:`MODE_NONE`. Which of the end source, the reference video and the
+    sources go together is the server's to refuse (422)."""
     prompt = form["prompt"]
     negative_prompt = form["negative_prompt"]
     config = form["config"]
     mode = form["mode"] if form["mode"] in (MODE_V2V, MODE_A2V) else MODE_NONE
+    end_source = form["end_source"] or None
     if not prompt or not prompt.strip():
         return None, L("msg_prompt_required", lang)
 
@@ -123,18 +156,20 @@ def plan_ltx_chain(form: Mapping, lang: str = _DEFAULT_LANG
 
     enabled = [(p, nf, img, strg) for en, p, nf, img, strg in form["slots"] if en]
 
-    # Clip-count floor: plain chain needs 2-24, V2V allows 1-24 (the frozen
-    # source tail IS the prior segment). A2V is capped at 1 HERE ONLY — the
-    # API accepts multi-clip A2V (long A2V, VERIFICATION_LOG §56),
-    # but this LTX tab has no per-clip audio timeline to show, so long A2V stays
-    # with the AviUtl2 front end and Gradio keeps offering the single-clip
-    # form.
+    # Clip-count floor: a plain chain needs 2-24. One clip is enough with a
+    # source video (V2V: its frozen tail IS the prior segment), one audio
+    # file under the whole chain (long A2V; the server gives each clip its
+    # stretch) or an end source (on one clip the material is the clip's own
+    # tail), so those take 1-24.
     if mode == MODE_V2V:
         if not (1 <= len(enabled) <= 24):
             return None, L("v2v_msg_clip_count", lang)
     elif mode == MODE_A2V:
-        if len(enabled) != 1:
+        if not (1 <= len(enabled) <= 24):
             return None, L("a2v_msg_clip_count", lang)
+    elif end_source:
+        if not (1 <= len(enabled) <= 24):
+            return None, L("chain_end_msg_clip_count", lang)
     elif not (2 <= len(enabled) <= 24):
         return None, L("msg_chain_clip_count", lang)
 
@@ -206,6 +241,46 @@ def plan_ltx_chain(form: Mapping, lang: str = _DEFAULT_LANG
         if size_mb > max_audio_mb:
             return None, L("a2v_msg_too_large", lang).format(limit=max_audio_mb)
 
+    # --- End source: a video or an image, told apart by its extension (the
+    # two go to different upload stores and body keys) ---
+    end = None
+    if end_source:
+        video_exts = upload_cfg.get("allowed_video_extensions") or _FALLBACK_VIDEO_EXTS
+        image_exts = upload_cfg.get("allowed_image_extensions") or _FALLBACK_IMAGE_EXTS
+        ext = Path(str(end_source)).suffix.lower()
+        if ext in [e.lower() for e in video_exts]:
+            end = {"kind": "video", "path": str(end_source)}
+        elif ext in [e.lower() for e in image_exts]:
+            end = {"kind": "image", "path": str(end_source)}
+        else:
+            return None, L("chain_end_msg_bad_extension", lang).format(
+                exts=", ".join([*video_exts, *image_exts]))
+
+    # --- Reference video (IC-LoRA) for the whole chain: the Generate tab's
+    # checks, in its order (handlers.make_generate_handler 1b) ---
+    reference_video = None
+    adapter = form["ref_adapter"]
+    if adapter and adapter != ADAPTER_NONE:
+        ref_video = form["ref_video"]
+        allowed_exts = upload_cfg.get("allowed_video_extensions") or _FALLBACK_VIDEO_EXTS
+        max_mb = upload_cfg.get("max_video_size_mb")
+        if max_mb is None:
+            max_mb = _FALLBACK_MAX_VIDEO_MB
+        if not ref_video:
+            return None, L("msg_ref_video_required", lang)
+        ext = Path(str(ref_video)).suffix.lower()
+        if ext not in [e.lower() for e in allowed_exts]:
+            return None, L("msg_ref_bad_extension", lang).format(exts=", ".join(allowed_exts))
+        try:
+            size_mb = os.path.getsize(str(ref_video)) / (1024 * 1024)
+        except OSError:
+            size_mb = 0.0
+        if size_mb > max_mb:
+            return None, L("msg_ref_too_large", lang).format(limit=max_mb)
+        if w % 128 != 0 or h % 128 != 0:
+            return None, L("msg_ref_resolution", lang)
+        reference_video = str(ref_video)
+
     return {
         "mode": mode,
         "width": w,
@@ -216,16 +291,19 @@ def plan_ltx_chain(form: Mapping, lang: str = _DEFAULT_LANG
                   for (p, _nf, _img, _strg), nf in zip(enabled, clip_frames)],
         "start_image": enabled[0][2],
         "start_image_strength": enabled[0][3],
+        "end_source": end,
+        "reference_video": reference_video,
         # Total-timeline geometry: same arithmetic as the API validator. For
         # V2V the frozen-head geometry (incl. the stage-2 tile-fit invariant)
-        # is forwarded so the precheck matches the server's
-        # compute_chain_layout.
+        # and for an end source its frozen tail are forwarded so the precheck
+        # matches the server's compute_chain_layout.
         "geometry": {
             "clip_frames": clip_frames,
             "fps": fps,
             "overlap_frames": kv,
             "source_context_px": int(form["context_frames"]) if mode == MODE_V2V else None,
             "stage2_window": form["stage2_window"] or None,
+            "end_context_px": END_SOURCE_CONTEXT_FRAMES if end else None,
         },
     }, None
 
@@ -237,13 +315,20 @@ def plan_ltx_chain(form: Mapping, lang: str = _DEFAULT_LANG
 
 def build_ltx_chain_payload(form: Mapping, plan: Mapping, *, prompt, loras,
                             conditioning, source_video_id=None,
-                            source_audio_id=None) -> dict:
+                            source_audio_id=None, end_source_id=None,
+                            reference_video_id=None) -> dict:
     """``POST /generate/chain``'s body. ``prompt`` / ``loras`` are the shared
     prompt with its ``<lora:...>`` tags taken out and those tags;
     ``conditioning`` is clip 0's ``conditioning_images`` (``[]`` for none);
     ``source_video_id`` / ``source_audio_id`` are the uploaded opening video
-    (V2V) and audio (A2V). Clips in slot order; a clip's prompt is left out
-    when blank."""
+    (V2V) and audio (A2V); ``end_source_id`` / ``reference_video_id`` the
+    uploaded end source (its ``video_id`` or ``image_id``) and reference
+    video. Clips in slot order; a clip's prompt is left out when blank."""
+    # The reference video's control adapter goes first in ``loras``, the tags
+    # after it (the Generate tab's merge).
+    if plan["reference_video"]:
+        loras = _combine_generate_loras(True, form["ref_adapter"],
+                                        form["ref_adapter_strength"], loras)
     crop_output = None
     if form["crop_enabled"] and int(form["crop_w"]) > 0 and int(form["crop_h"]) > 0:
         crop_output = {"width": int(form["crop_w"]), "height": int(form["crop_h"])}
@@ -289,6 +374,23 @@ def build_ltx_chain_payload(form: Mapping, plan: Mapping, *, prompt, loras,
         }
     elif plan["mode"] == MODE_A2V:
         payload["source_audio"] = {"audio_id": source_audio_id}
+    # End source and reference video: each only while attached, after the
+    # source keys (the operation panel's order, chainUtils.ts
+    # buildChainRequest). The end source names its upload by kind and always
+    # carries the panel's anchor (8) and its strength; the reference video's
+    # two strengths ride only below 1.0, as on the Generate tab.
+    end = plan["end_source"]
+    if end:
+        id_key = "video_id" if end["kind"] == "video" else "image_id"
+        payload["end_source"] = {id_key: end_source_id,
+                                 "context_frames": END_SOURCE_CONTEXT_FRAMES,
+                                 "strength": float(form["end_source_strength"])}
+    if plan["reference_video"]:
+        payload["reference_video_id"] = reference_video_id
+        if float(form["ref_control_adherence"]) < 1.0:
+            payload["conditioning_attention_strength"] = float(form["ref_control_adherence"])
+        if float(form["ref_reference_strength"]) < 1.0:
+            payload["reference_video_strength"] = float(form["ref_reference_strength"])
 
     # NAG (additive): keys appended only when enabled, mirroring
     # build_a2v_chain_payload's discipline, so the NAG-off chain payload

@@ -33,6 +33,7 @@ from gradio_ui.comfort import (
 )
 from gradio_ui.handlers import make_chain_handler
 from gradio_ui.i18n import LABELS
+from gradio_ui.ltx_chain import CHAIN_EXTRA_DEFAULTS
 from gradio_ui.presets import CHAIN_MAX_CLIPS, apply_chain_preset, chain_preset_warning
 
 _BASE = "http://127.0.0.1:8000"
@@ -449,7 +450,9 @@ def test_chain_stage2_window_is_the_last_chain_input():
     deps = [d for d in demo.fns.values()
             if getattr(d.fn, "__name__", "") == "chain_dispatch"]
     assert len(deps) == 1
-    ins = list(deps[0].inputs)
+    # Without the tab's extras block (the end source, reference video and
+    # A2V controls, taken off the end first by name).
+    ins = list(deps[0].inputs)[:-len(CHAIN_EXTRA_DEFAULTS)]
     # The last chain-only input; only the three Spark-H3 controls, the
     # "Text encoder conditioning cache" checkbox and the three Dynamic
     # Prompts checkboxes (appended after it) follow.
@@ -472,12 +475,15 @@ def test_chain_dispatch_forwards_the_trailing_values_as_keywords():
         return httpx.Response(409, json={"error": "busy"})
 
     demo.api._client = httpx.Client(transport=httpx.MockTransport(handler))
-    # _chain_args minus the positional src_audio (ui.py never wires it), then
+    # _chain_args minus the positional src_audio (ui.py does not wire it
+    # positionally), then
     # the 15 keyword-forwarded trailing values in wiring order (the
     # "Text encoder conditioning cache" checkbox, off here, then the three
-    # Dynamic Prompts checkboxes at the server's defaults).
+    # Dynamic Prompts checkboxes at the server's defaults), then the tab's
+    # extras block at its defaults.
     args = _chain_args()[:-1] + ["sage", False, True, False, "prune_vaed", True,
-                                 False, "w61", True, 13, 1, False, False, False, True]
+                                 False, "w61", True, 13, 1, False, False, False, True,
+                                 *CHAIN_EXTRA_DEFAULTS.values()]
     list(demo.chain_dispatch(*args))
     assert captured["spark_h3"] is True
     assert captured["spark_h3_topk_ratio"] == 0.13

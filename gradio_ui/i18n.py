@@ -578,7 +578,7 @@ LABELS: dict[str, dict[str, str]] = {
         "ph_clip_prompt": "Appended to the shared prompt (blank = shared prompt only)",
         "lbl_clip_start_image": "Start image (first clip only)",
         "cap_first_clip": "A start image can be set only on the first clip.",
-        "cap_clip_count": "Enable 2 to 24 clips.",
+        "cap_clip_count": "Enable 2 to 24 clips (1 to 24 with V2V, A2V or an end source).",
         "clip1": "Clip 1", "clip2": "Clip 2", "clip3": "Clip 3", "clip4": "Clip 4",
         "clip5": "Clip 5", "clip6": "Clip 6", "clip7": "Clip 7", "clip8": "Clip 8",
         "clip9": "Clip 9", "clip10": "Clip 10", "clip11": "Clip 11", "clip12": "Clip 12",
@@ -607,13 +607,37 @@ LABELS: dict[str, dict[str, str]] = {
                                     "length ({max} frames)."),
         "msg_chain_geometry": "The chain geometry is invalid: {err}",
         "msg_chain_started": "Chain job started ({n} clips): {job_id}",
-        # --- clip chain: generation mode (the radio offers none / V2V) ---
+        # --- clip chain: generation mode (the radio offers none / V2V / A2V) ---
         "v2v_mode_label": "Generation mode",
         "v2v_mode_none": "None (normal clip chain)",
         "v2v_mode_v2v": "V2V continuation — generate a continuation of an uploaded video",
-        "v2v_cap_mode": ("A2V (audio-to-video) for Clip Chain is available in the AviUtl2 control "
-                         "panel; this screen offers V2V only. "
-                         "\"None\" is the ordinary 2-24 clip chain."),
+        "v2v_mode_a2v": "A2V — generate the chain from an uploaded audio file",
+        "v2v_cap_mode": ("\"None\" is the ordinary clip chain. V2V continues an uploaded video; "
+                         "A2V generates the whole chain from one audio file."),
+        # --- clip chain: A2V panel (long A2V: one audio under the whole chain) ---
+        "chain_a2v_note": ("Each clip is assigned its own stretch of the audio automatically. "
+                           "Set the clip lengths yourself: audio shorter than the chain is "
+                           "refused by the server, and audio past the chain's end is not used."),
+        # --- clip chain: end source accordion (GenerateChainRequest.end_source) ---
+        "chain_end_accordion": "End source",
+        "chain_end_lbl_file": "End source (video or image)",
+        "chain_end_lbl_strength": "Material hold strength",
+        "chain_end_info_strength": ("At 1.00 the video ends exactly on the material. Lower values "
+                                    "loosen how it blends into the material (the last frame stays "
+                                    "the material's, and so does the audio, at any strength)."),
+        "chain_end_note": ("Generates a video that ends with the attached material (video or "
+                           "image). The last 8 frames of the generated video are frozen onto the "
+                           "start of the material (the video does not get longer)."),
+        "chain_end_note_overlap": ("With 2 or more clips and no V2V source video, the AviUtl2 "
+                                   "plug-in window sets the transition frames to 1 (2 when the "
+                                   "audio overlap falls short at 1). Here the slider stays as "
+                                   "you set it."),
+        # --- clip chain: reference video (IC-LoRA) accordion; the controls
+        # reuse the Generate tab's labels ---
+        "chain_ref_note": ("The reference video runs under the whole chain. Use the same frame "
+                           "rate for the reference and the generated video: the reference is "
+                           "read frame by frame, not by seconds. Where the reference is shorter "
+                           "than the chain, the rest is generated without it."),
         # --- clip chain: V2V panel ---
         "v2v_lbl_video": "Source video (mp4/mov/webm/mkv, max 200 MB)",
         "v2v_lbl_context": "Context frames (source tail to continue from, 8n+1)",
@@ -657,6 +681,10 @@ LABELS: dict[str, dict[str, str]] = {
                                    "occupies the head). Remove the image and retry."),
         "v2v_msg_clip_count": "With V2V enable 1 to 24 clips.",
         "v2v_msg_uploading": "Uploading source video…",
+        # --- clip chain: end source flow messages ---
+        "chain_end_msg_clip_count": "With an end source enable 1 to 24 clips.",
+        "chain_end_msg_bad_extension": "End source type not allowed. Allowed: {exts}",
+        "chain_end_msg_uploading": "Uploading end source…",
         "v2v_msg_join_disabled": ("Joined-version creation is turned off. Enable the checkbox "
                                   "to create one."),
         "v2v_msg_no_job": "No completed chain job yet. Generate a V2V chain first.",
@@ -664,16 +692,14 @@ LABELS: dict[str, dict[str, str]] = {
         "v2v_msg_join_done": "Joined version created ({mode}): {job_id}",
         "v2v_msg_join_failed": "Failed to create the joined version: {err}",
         # --- A2V audio: a2v_lbl_audio labels the audio field of the Generate
-        # tab's Audio-to-Video accordion ---
+        # tab's Audio-to-Video accordion and of the Clip Chain tab's A2V panel ---
         "a2v_lbl_audio": "Source audio (wav/mp3/m4a/aac/flac/ogg, max 200 MB)",
         # --- A2V flow messages (the Generate-tab A2V flow and the chain
         # handler's A2V branch) ---
         "a2v_msg_audio_required": "Please select a source audio file for A2V.",
         "a2v_msg_bad_extension": "Audio type not allowed. Allowed: {exts}",
         "a2v_msg_too_large": "Audio exceeds the {limit} MB limit.",
-        "a2v_msg_clip_count": ("A2V on this screen uses 1 clip — enable clip 1 only. "
-                               "For one audio across several chained clips, use the AviUtl2 "
-                               "plug-in window."),
+        "a2v_msg_clip_count": "With A2V enable 1 to 24 clips.",
         "a2v_msg_uploading": "Uploading audio…",
         # Client-side length precheck (wav only): the attached audio is shorter
         # than the video timeline this Frames/Frame-rate setting produces, so the
@@ -1349,7 +1375,7 @@ LABELS: dict[str, dict[str, str]] = {
         "ph_clip_prompt": "共通プロンプトの後ろに追記（空欄なら共通のみ）",
         "lbl_clip_start_image": "開始画像 (先頭クリップのみ)",
         "cap_first_clip": "開始画像を指定できるのは先頭クリップのみです。",
-        "cap_clip_count": "有効にするクリップは2〜24個。",
+        "cap_clip_count": "有効にするクリップは2〜24個（V2V・A2V・素材（末尾）があるときは1〜24個）。",
         "clip1": "クリップ1", "clip2": "クリップ2", "clip3": "クリップ3", "clip4": "クリップ4",
         "clip5": "クリップ5", "clip6": "クリップ6", "clip7": "クリップ7", "clip8": "クリップ8",
         "clip9": "クリップ9", "clip10": "クリップ10", "clip11": "クリップ11", "clip12": "クリップ12",
@@ -1374,11 +1400,32 @@ LABELS: dict[str, dict[str, str]] = {
         "warn_chain_preset_total": "クリップ合計 ({total} フレーム) がチェーンの最大長 ({max} フレーム) を超えています。",
         "msg_chain_geometry": "連結ジオメトリが不正です: {err}",
         "msg_chain_started": "連結ジョブ開始 ({n} クリップ): {job_id}",
-        # --- clip chain: generation mode (the radio offers none / V2V) ---
+        # --- clip chain: generation mode (the radio offers none / V2V / A2V) ---
         "v2v_mode_label": "生成モード",
         "v2v_mode_none": "なし（通常のクリップ連結）",
         "v2v_mode_v2v": "V2V継続 — アップロード動画の続きを生成",
-        "v2v_cap_mode": "Clip ChainのA2V（音声から動画）はAviUtl2の操作パネルで使えます。この画面ではV2Vだけです。「なし」は従来どおりの2〜24クリップ連結です。",
+        "v2v_mode_a2v": "A2V — アップロード音声から連結を生成",
+        "v2v_cap_mode": "「なし」は従来どおりのクリップ連結です。V2Vはアップロード動画の続きを、A2Vは1本の音声から連結全体を生成します。",
+        # --- clip chain: A2V panel (long A2V: one audio under the whole chain) ---
+        "chain_a2v_note": ("各クリップには音声の担当区間が自動で割り当てられます。"
+                           "クリップの長さはこの画面で決めてください。連結より短い音声はサーバーが断り、"
+                           "連結の末尾より後ろの音声は使われません。"),
+        # --- clip chain: end source accordion (GenerateChainRequest.end_source) ---
+        "chain_end_accordion": "素材（末尾）",
+        "chain_end_lbl_file": "素材（末尾）（動画または画像）",
+        "chain_end_lbl_strength": "素材の固定強度",
+        "chain_end_info_strength": ("1.00で素材のとおりに終わります。下げると素材へのなじみ方がゆるくなります"
+                                    "（最終フレームは素材のまま・音声は強度によらず常に素材のままです）。"),
+        "chain_end_note": ("入力された素材（動画または画像）で終わる動画を生成します。"
+                           "生成される動画の末尾 8 フレームが、素材の冒頭で固定されます（動画の長さは変わりません）。"),
+        "chain_end_note_overlap": ("V2Vの元動画なしで2クリップ以上を連結するとき、AviUtl2の操作パネルは"
+                                   "つなぎ目のフレーム数を1（1では音声の重なりが足りなければ2）にします。"
+                                   "この画面ではスライダーの値のまま送ります。"),
+        # --- clip chain: reference video (IC-LoRA) accordion; the controls
+        # reuse the Generate tab's labels ---
+        "chain_ref_note": ("参照動画は連結全体に使われます。参照動画と生成動画のfpsは一致させることを推奨します"
+                           "（参照動画は秒数ではなくフレーム単位で参照されるため）。"
+                           "参照動画が連結より短い場合、足りない分は参照なしで生成されます。"),
         # --- clip chain: V2V panel ---
         "v2v_lbl_video": "元動画 (mp4/mov/webm/mkv・最大200MB)",
         "v2v_lbl_context": "参照フレーム数 (元動画の末尾から続きの手がかりにする長さ・8n+1)",
@@ -1416,21 +1463,24 @@ LABELS: dict[str, dict[str, str]] = {
         "v2v_msg_image_conflict": "V2Vではクリップ1の開始画像は使えません（先頭は元動画が占有します）。画像を外して再試行してください。",
         "v2v_msg_clip_count": "V2Vでは有効にするクリップは1〜24個にしてください。",
         "v2v_msg_uploading": "元動画をアップロード中…",
+        # --- clip chain: end source flow messages ---
+        "chain_end_msg_clip_count": "素材（末尾）があるときは、有効にするクリップは1〜24個にしてください。",
+        "chain_end_msg_bad_extension": "素材（末尾）の形式が許可されていません。許可形式: {exts}",
+        "chain_end_msg_uploading": "素材（末尾）をアップロード中…",
         "v2v_msg_join_disabled": "結合版の作成がオフになっています。チェックを入れると作成できます。",
         "v2v_msg_no_job": "完了した連結ジョブがまだありません。先にV2V連結を生成してください。",
         "v2v_msg_joining": "結合版を作成中（サーバー側処理）…",
         "v2v_msg_join_done": "結合版を作成しました ({mode}): {job_id}",
         "v2v_msg_join_failed": "結合版の作成に失敗しました: {err}",
         # --- A2V audio: a2v_lbl_audio labels the audio field of the Generate
-        # tab's Audio-to-Video accordion ---
+        # tab's Audio-to-Video accordion and of the Clip Chain tab's A2V panel ---
         "a2v_lbl_audio": "元音声 (wav/mp3/m4a/aac/flac/ogg・最大200MB)",
         # --- A2V flow messages (the Generate-tab A2V flow and the chain
         # handler's A2V branch) ---
         "a2v_msg_audio_required": "A2Vに使う元音声を選択してください。",
         "a2v_msg_bad_extension": "音声の形式が許可されていません。許可形式: {exts}",
         "a2v_msg_too_large": "音声が上限 {limit} MB を超えています。",
-        "a2v_msg_clip_count": ("この画面のA2Vではクリップ1のみを有効にしてください（1個だけ）。"
-                               "1本の音声で複数クリップを駆動したい場合は、AviUtl2プラグインの画面を使ってください。"),
+        "a2v_msg_clip_count": "A2Vでは有効にするクリップは1〜24個にしてください。",
         "a2v_msg_uploading": "音声をアップロード中…",
         # クライアント側の長さ事前チェック（wavのみ）。この Frames/Frame rate 設定が
         # 生む動画尺に対して添付音声が短く、サーバーが 422 SOURCE_AUDIO_TOO_SHORT で

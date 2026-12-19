@@ -292,7 +292,33 @@ def test_chain_a2v_start_image_allowed_and_conditioning_sent(tmp_path):
     assert captured["source_audio"] == {"audio_id": "aud-1"}
 
 
-def test_chain_a2v_two_clips_errors_zero_calls(tmp_path):
+def test_chain_a2v_takes_several_clips_on_one_audio(tmp_path):
+    """Long A2V (台帳 1-316 の A の段 5b): one audio under 1-24 clips; the
+    body carries the ONE top-level source_audio and every clip (the server
+    assigns each clip its stretch)."""
+    captured = {}
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if request.url.path.endswith("/upload/audio"):
+            return httpx.Response(200, json={"audio_id": "aud-2"})
+        captured.update(json.loads(request.content))
+        return httpx.Response(202, json={"job_id": "chain-a2v-long"})
+
+    api = _make_client(handler)
+    chain = make_chain_handler(api)
+    _run_until_started(chain(*_chain_args(
+        clips=[{"enabled": True, "frames": 121}, {"enabled": True, "frames": 97}],
+        mode=MODE_A2V, src_audio=_wav(tmp_path),
+    )))
+    assert [p.rsplit("/", 1)[-1] for p in calls] == ["audio", "chain"]
+    assert captured["source_audio"] == {"audio_id": "aud-2"}
+    assert [c["num_frames"] for c in captured["clips"]] == [121, 97]
+    assert all("source_audio" not in c for c in captured["clips"])
+
+
+def test_chain_a2v_no_clip_errors_zero_calls(tmp_path):
     calls = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -301,12 +327,9 @@ def test_chain_a2v_two_clips_errors_zero_calls(tmp_path):
 
     api = _make_client(handler)
     chain = make_chain_handler(api)
-    out = list(chain(*_chain_args(
-        clips=[{"enabled": True, "frames": 121}, {"enabled": True, "frames": 121}],
-        mode=MODE_A2V, src_audio=_wav(tmp_path),
-    )))
+    out = list(chain(*_chain_args(clips=[], mode=MODE_A2V, src_audio=_wav(tmp_path))))
     assert calls["n"] == 0
-    assert len(out) == 1
+    assert out == [(LABELS["en"]["a2v_msg_clip_count"], "", None)]
 
 
 def test_chain_a2v_missing_audio_errors_zero_calls():
@@ -585,18 +608,28 @@ def test_join_handler_without_selection_sends_empty_body():
     assert bodies == [{}, {}]
 
 
-def test_chain_mode_radio_dropped_a2v_choice():
-    """WP-UI: A2V moved to the Generate tab, so the Clip Chain mode radio is a
-    none/v2v toggle only (the chain A2V handler/i18n keys are untouched)."""
+def test_chain_mode_radio_offers_none_v2v_a2v():
+    """台帳 1-316 の A の段 5b: long A2V is back on the Clip Chain tab, so its
+    mode radio is a none / V2V / A2V choice, and a language switch keeps all
+    three (the one radio that offers a2v)."""
     import gradio as gr
 
     from gradio_ui import build_ui
 
     demo = build_ui("http://127.0.0.1:8000", api_key=None)
     radios = [c for c in demo.blocks.values() if isinstance(c, gr.Radio)]
-    chain_modes = [r for r in radios if [v for _l, v in r.choices] == ["none", "v2v"]]
-    assert chain_modes, "chain-mode none/v2v radio not found"
-    assert not any("a2v" in [v for _l, v in r.choices] for r in radios)
+    chain_modes = [r for r in radios if "a2v" in [v for _l, v in r.choices]]
+    assert len(chain_modes) == 1
+    (radio,) = chain_modes
+    assert [v for _l, v in radio.choices] == ["none", "v2v", "a2v"]
+    assert radio.value == "none"
+    idx = next(i for i, (c, _k, a) in enumerate(demo.label_registry)
+               if c is radio and a == "label")
+    updates = demo.switch_language("ja", None)
+    ja = LABELS["ja"]
+    assert updates[idx]["choices"] == [(ja["v2v_mode_none"], "none"),
+                                       (ja["v2v_mode_v2v"], "v2v"),
+                                       (ja["v2v_mode_a2v"], "a2v")]
 
 
 def test_v2v_crossfade_dropdown_default_300():

@@ -59,6 +59,7 @@ from .handlers import (
     _resolve_poll,
     suggest_frames_for_audio,
 )
+from .ltx_chain import CHAIN_EXTRA_DEFAULTS
 from . import manifest as batch_manifest
 from .batch import (
     BatchSnapshot,
@@ -978,14 +979,14 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 with gr.Row():
                     # LEFT: shared + join params + clip list
                     with gr.Column(scale=3):
-                        # ---- generation mode (none / V2V) ----
-                        # ONE radio picks the mode; A2V has no entry on this tab (see
-                        # below), so a Clip Chain request never pairs source_video with
-                        # source_audio (the API's 422). Each mode's panel is shown only
-                        # while selected.
+                        # ---- generation mode (none / V2V / A2V) ----
+                        # ONE radio picks the mode, so a Clip Chain request never
+                        # pairs source_video with source_audio (the API's 422).
+                        # Each mode's panel is shown only while selected.
                         chain_mode = reg(gr.Radio(
                             choices=[(L("v2v_mode_none"), "none"),
-                                     (L("v2v_mode_v2v"), "v2v")],
+                                     (L("v2v_mode_v2v"), "v2v"),
+                                     (L("v2v_mode_a2v"), "a2v")],
                             value="none", label=L("v2v_mode_label"),
                         ), "v2v_mode_label")
                         reg(gr.Markdown(L("v2v_cap_mode"), elem_classes=["note"]),
@@ -1027,9 +1028,91 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                             reg(gr.Markdown(L("v2v_cap_join"), elem_classes=["note"]),
                                 "v2v_cap_join", "value")
 
-                        # A2V has no entry point on this tab: it runs from the Generate
-                        # tab's Audio-to-Video accordion. The chain handler's A2V branch
-                        # (MODE_A2V) remains, unreachable from here.
+                        # ---- A2V panel (visible in a2v mode only): long A2V,
+                        # one audio file under the whole chain
+                        # (GenerateChainRequest.source_audio; the server gives
+                        # each clip its stretch). The clip lengths stay the
+                        # user's (no fit to the audio's length). ----
+                        with gr.Group(visible=False) as chain_a2v_group:
+                            chain_audio = reg(gr.File(
+                                label=L("a2v_lbl_audio"), type="filepath",
+                                file_count="single", file_types=["audio"],
+                            ), "a2v_lbl_audio")
+                            reg(gr.Markdown(L("chain_a2v_note"), elem_classes=["note"]),
+                                "chain_a2v_note", "value")
+
+                        # ---- End source (GenerateChainRequest.end_source):
+                        # one video or image the chain ends on; the anchor is
+                        # the operation panel's fixed 8 frames (no control). ----
+                        with gr.Accordion(L("chain_end_accordion"),
+                                          open=False) as chain_end_accordion:
+                            reg(chain_end_accordion, "chain_end_accordion", "label")
+                            chain_end_source = reg(gr.File(
+                                label=L("chain_end_lbl_file"), type="filepath",
+                                file_count="single", file_types=["video", "image"],
+                            ), "chain_end_lbl_file")
+                            chain_end_strength = reg(gr.Slider(
+                                0.0, 1.0, value=1.0, step=0.05,
+                                label=L("chain_end_lbl_strength"),
+                                info=L("chain_end_info_strength"),
+                            ), "chain_end_lbl_strength")
+                            reg(chain_end_strength, "chain_end_info_strength", "info")
+                            reg(gr.Markdown(L("chain_end_note"), elem_classes=["note"]),
+                                "chain_end_note", "value")
+                            reg(gr.Markdown(L("chain_end_note_overlap"),
+                                            elem_classes=["note"]),
+                                "chain_end_note_overlap", "value")
+
+                        # ---- Reference video (IC-LoRA) for the whole chain:
+                        # the Generate tab's controls and rules (the adapter
+                        # choices follow /config and the language like the
+                        # Generate tab's; see the events below). ----
+                        with gr.Accordion(L("lbl_iclora_accordion"),
+                                          open=False) as chain_ref_accordion:
+                            reg(chain_ref_accordion, "lbl_iclora_accordion", "label")
+                            chain_ref_adapter = reg(gr.Dropdown(
+                                choices=build_adapter_choices(None),
+                                value=ADAPTER_NONE, label=L("lbl_adapter"),
+                            ), "lbl_adapter")
+                            chain_ref_adapter_strength = reg(gr.Slider(
+                                0.05, 2.0, value=1.0, step=0.05,
+                                label=L("lbl_adapter_strength"),
+                            ), "lbl_adapter_strength")
+                            chain_ref_control_adherence = reg(gr.Slider(
+                                0.0, 1.0, value=1.0, step=0.05,
+                                label=L("lbl_control_adherence"),
+                                info=L("info_control_adherence"),
+                            ), "lbl_control_adherence")
+                            reg(chain_ref_control_adherence, "info_control_adherence", "info")
+                            chain_ref_reference_strength = reg(gr.Slider(
+                                0.0, 1.0, value=1.0, step=0.05,
+                                label=L("lbl_reference_strength"),
+                                info=L("info_reference_strength"),
+                            ), "lbl_reference_strength")
+                            reg(chain_ref_reference_strength, "info_reference_strength", "info")
+                            chain_ref_video = reg(gr.File(
+                                label=L("lbl_ref_video"), type="filepath",
+                                file_count="single", file_types=["video"],
+                                interactive=False,
+                            ), "lbl_ref_video")
+                            reg(gr.Markdown(L("note_ref128"), elem_classes=["note"]),
+                                "note_ref128", "value")
+                            reg(gr.Markdown(L("chain_ref_note"), elem_classes=["note"]),
+                                "chain_ref_note", "value")
+
+                        # The tab's added controls by ltx_chain.CHAIN_EXTRA_DEFAULTS'
+                        # names: chain_dispatch reads them off the end of its
+                        # inputs in that order.
+                        chain_extra_controls = {
+                            "src_audio": chain_audio,
+                            "end_source": chain_end_source,
+                            "end_source_strength": chain_end_strength,
+                            "ref_adapter": chain_ref_adapter,
+                            "ref_adapter_strength": chain_ref_adapter_strength,
+                            "ref_control_adherence": chain_ref_control_adherence,
+                            "ref_reference_strength": chain_ref_reference_strength,
+                            "ref_video": chain_ref_video,
+                        }
 
                         # Shared prompt lives in the draft box above the tabs
                         # (it is the common base for every clip). Negative
@@ -2735,26 +2818,37 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # checkbox, the keep-resident checkbox, the fused-dequant checkbox, the
         # VAE radio (PrunaVAED, VERIFICATION_LOG §52) AND the
         # keep-resident-embeddings checkbox are
-        # APPENDED at the very end of the chain inputs list below, in that
+        # APPENDED near the end of the chain inputs list below, in that
         # order (attention_backend, accel_prefetch, accel_keep_resident,
         # accel_fused_dequant, accel_vae, accel_keep_resident_embeddings),
         # followed by the Output embed-mp4-metadata checkbox, the
         # chain-only stage-2 window dropdown, the MiniMax H3 Spark-H3 toggle
         # and its two sliders, the Settings row "Text encoder conditioning
         # cache" (every family takes it; the key rides only when it is on)
-        # and, LAST, the three Dynamic Prompts checkboxes (every family; the
+        # and the three Dynamic Prompts checkboxes (every family; the
         # keys ride only while the switch is on).
         # generate_chain keeps
-        # ``src_audio`` as its last POSITIONAL parameter (never wired from this
-        # tab, and relied on positionally by tests/test_gradio_v2v_a2v.py's
-        # _chain_args), so these trailing values cannot be delivered
-        # positionally -- this thin wrapper peels them off and forwards them as
-        # KEYWORDS, the same discipline the Generate tab's dispatch() uses.
+        # ``src_audio`` as its last POSITIONAL parameter (not wired
+        # positionally from this tab, and relied on positionally by
+        # tests/test_gradio_v2v_a2v.py's _chain_args), so these trailing values
+        # cannot be delivered positionally -- this thin wrapper peels them off
+        # and forwards them as KEYWORDS, the same discipline the Generate tab's
+        # dispatch() uses.
         # NOTE: every negative index below is tied to the LENGTH of that
         # trailing block. Appending one more Acceleration input means shifting
         # ALL of them (and the ``args[:-N]`` slice) by one -- a silent
         # mis-wiring otherwise. tests/test_gradio_ui.py locks the order.
+        # AFTER that block come the tab's end source, reference video and
+        # long-A2V audio controls (chain_extra_controls, in
+        # CHAIN_EXTRA_DEFAULTS' order): they are taken off the end first, by
+        # name, and handed over as ONE dict (``extras``), so the indices above
+        # keep their meaning on what remains.
+        chain_extra_inputs = [chain_extra_controls[name] for name in CHAIN_EXTRA_DEFAULTS]
+
         def chain_dispatch(*args):
+            n_extra = len(CHAIN_EXTRA_DEFAULTS)
+            extras = dict(zip(CHAIN_EXTRA_DEFAULTS, args[-n_extra:]))
+            args = args[:-n_extra]
             yield from chain_generate(*args[:-15],
                                       attention_backend=args[-15],
                                       block_swap_prefetch=args[-14],
@@ -2770,7 +2864,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                       keep_text_conditioning=bool(args[-4]),
                                       dynamic_prompts_enabled=bool(args[-3]),
                                       dynamic_prompts_link_seed=bool(args[-2]),
-                                      dynamic_prompts_write_template=bool(args[-1]))
+                                      dynamic_prompts_write_template=bool(args[-1]),
+                                      extras=extras)
 
         chain_generate_btn.click(
             on_generate_btn_start, inputs=lang_state, outputs=chain_generate_btn,
@@ -2783,8 +2878,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             # are appended right after it in inputs=[...] below, matching the
             # signature's declared order exactly (chunked_upsample -> nag x4
             # -> neg_method/vsf_scale -> src_audio). ``src_audio``
-            # itself is never wired from this tab (A2V lives on Generate), so
-            # it is intentionally left off the end and keeps its None default.
+            # itself is left off here and keeps its None default: the tab's
+            # audio field rides in the trailing ``extras`` block instead.
             # The Acceleration attention selector, the block-swap prefetch
             # checkbox, the keep-resident checkbox, the fused-dequant checkbox,
             # the VAE radio (PrunaVAED, VERIFICATION_LOG §52) AND the
@@ -2792,8 +2887,9 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             # embed-mp4-metadata checkbox, then the stage-2 window
             # dropdown, then the Spark-H3 toggle and its two sliders, then the
             # "Text encoder conditioning cache" checkbox, then the three
-            # Dynamic Prompts checkboxes, are APPENDED last (in that order)
-            # and reach the handler as keywords via chain_dispatch above.
+            # Dynamic Prompts checkboxes, are APPENDED (in that order) and
+            # reach the handler as keywords via chain_dispatch above; the
+            # tab's extras block closes the list.
             inputs=[prompt, negative, chain_width, chain_height,
                     chain_crop_enabled, chain_crop_w, chain_crop_h, chain_fps, chain_seed,
                     chain_overlap, chain_overlap_strength,
@@ -2808,7 +2904,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     accel_spark_h3, accel_spark_h3_ratio,
                     accel_spark_h3_full_steps,
                     accel_keep_text_conditioning,
-                    dp_enabled, dp_link_seed, dp_write_template],
+                    dp_enabled, dp_link_seed, dp_write_template,
+                    *chain_extra_inputs],
             outputs=[chain_progress, chain_job, chain_video],
         ).then(
             make_generate_btn_restore("btn_concat"),
@@ -2821,19 +2918,34 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             mp4_info, inputs=[mp4info_file, lang_state], outputs=mp4info_text,
         )
 
-        # ---- V2V mode switching ----
+        # ---- V2V / A2V mode switching ----
         # The V2V panel + join panel are visible in v2v mode only; clip 1's start
         # image is unavailable in V2V (the frozen source tail occupies clip 0's
         # head — the server rejects the combination with 422, and the handler
-        # prechecks it too). A2V lives on the Generate tab, so this radio is
-        # a none/v2v toggle only.
+        # prechecks it too). The A2V panel is visible in a2v mode only.
         def on_chain_mode_change(mode):
             is_v2v = mode == "v2v"
             return (gr.update(visible=is_v2v), gr.update(visible=is_v2v),
-                    gr.update(interactive=not is_v2v))
+                    gr.update(interactive=not is_v2v),
+                    gr.update(visible=mode == "a2v"))
 
         chain_mode.change(on_chain_mode_change, inputs=chain_mode,
-                          outputs=[v2v_group, v2v_join_panel, c1_image])
+                          outputs=[v2v_group, v2v_join_panel, c1_image, chain_a2v_group])
+
+        # ---- Clip Chain reference video (IC-LoRA) ----
+        # The Generate tab's rules: the video input is greyed out and cleared
+        # unless a real adapter is chosen, and the adapter choices are rebuilt
+        # whenever /config is read (page load, refresh, retry all land in
+        # config_state; on_page_load's return arity is pinned, hence this
+        # listener) and on a language switch (switch_language).
+        chain_ref_adapter.change(on_adapter_change, inputs=chain_ref_adapter,
+                                 outputs=chain_ref_video)
+
+        def on_chain_adapter_choices(cfg, lang):
+            return gr.update(choices=build_adapter_choices(cfg, lang))
+
+        config_state.change(on_chain_adapter_choices, inputs=[config_state, lang_state],
+                            outputs=chain_ref_adapter, show_progress="hidden")
 
         # ---- V2V join ("Create joined version") ----
         # Hangs off the finished chain job id shown in chain_job; the checkbox
@@ -2964,7 +3076,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             theme_choices = [(L("opt_dark", lang), "dark"),
                              (L("opt_light", lang), "light")]
             mode_choices = [(L("v2v_mode_none", lang), "none"),
-                            (L("v2v_mode_v2v", lang), "v2v")]
+                            (L("v2v_mode_v2v", lang), "v2v"),
+                            (L("v2v_mode_a2v", lang), "a2v")]
             batch_mode_choices = [(L("batch_mode_add", lang), "add"),
                                   (L("batch_mode_replace", lang), "replace")]
             batch_out_choices = [(L("batch_out_auto", lang), "auto"),
@@ -2981,7 +3094,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     kwargs["choices"] = theme_choices
                 elif component is chain_mode:
                     kwargs["choices"] = mode_choices
-                elif component is adapter:
+                elif component is adapter or component is chain_ref_adapter:
                     kwargs["choices"] = adapter_choices
                 elif component is batch_add_replace:
                     kwargs["choices"] = batch_mode_choices
@@ -3447,6 +3560,11 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
     demo.make_chain_step = _make_chain_step  # type: ignore[attr-defined]
     demo.chain_dispatch = chain_dispatch  # type: ignore[attr-defined]
     demo.on_chain_window_preset_warning = on_chain_window_preset_warning  # type: ignore[attr-defined]
+    # Clip Chain: the end source / reference video / long-A2V controls by
+    # name, the mode switch and the adapter-choice rebuild.
+    demo.ltx_chain_extras = chain_extra_controls  # type: ignore[attr-defined]
+    demo.on_chain_mode_change = on_chain_mode_change  # type: ignore[attr-defined]
+    demo.on_chain_adapter_choices = on_chain_adapter_choices  # type: ignore[attr-defined]
     # "Set audios" closure: lets a test drive the scan/merge/write path with an
     # explicit frame cap without a live event round-trip.
     demo.on_batch_set_audios = on_batch_set_audios  # type: ignore[attr-defined]

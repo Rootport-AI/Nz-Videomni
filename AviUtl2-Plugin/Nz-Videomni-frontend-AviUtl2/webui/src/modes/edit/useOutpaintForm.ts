@@ -24,6 +24,8 @@ import {
 import type { GenerationConstraints } from "../../shell/generationConstraints";
 import { H3_NO_CONDITIONING, h3ComfortFrames, h3SequenceRows } from "../../shell/h3SequenceRows";
 import type { H3SequenceRows } from "../../shell/h3SequenceRows";
+import { isNagNegativeEmpty, NAG_OFF, nagRequestFields } from "../../shell/nagSettings";
+import type { NagSettings } from "../../shell/nagSettings";
 import { resolveOutpaintComfortBudget } from "../../shell/outpaintBudget";
 import { OUTPAINT_LORA_NAME } from "../../lora/controlLoras";
 import type { GenerationPrefill } from "../../timeline/generationPrefill";
@@ -144,6 +146,10 @@ export interface UseOutpaintFormDeps {
   acceleration?: AccelerationSettings | undefined;
   /** Dynamic Prompts settings owned by `AppShell`. */
   dynamicPrompts?: DynamicPromptsSettings | undefined;
+  /** 台帳 §3-317: the shared Negative Prompt accordion's settings, owned by
+   * `AppShell` (the same value Create/Chain take). Omitted ⇒ `NAG_OFF`
+   * (nothing sent). */
+  nag?: NagSettings | undefined;
   /** 台帳 §1-104: the LOADED base model's id, used only as `useLoras`'s
    * `refreshKey` (the server's LoRA list follows the base model). Omitted ⇒
    * fetched once on mount, as before. */
@@ -318,6 +324,7 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
   const minFrames = rules.minNumFrames;
   const fixedFps = fixedFrameRateOf(rules);
   const loraAudioHidden = deps.loraAudioHidden ?? false;
+  const nag = deps.nag ?? NAG_OFF;
   const apiClient = useMemo<ApiClient>(
     () => deps.apiClient ?? (nativeBridge ? createApiClient(nativeBridge) : defaultApiClient),
     [deps.apiClient, nativeBridge],
@@ -592,7 +599,8 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
     lorasState.loras.some((lora) => lora.name === OUTPAINT_LORA_NAME && lora.kind === "control");
 
   // --- gates --------------------------------------------------------------
-  const validityReasons = outpaintReasons({
+  // 台帳 §3-317: ネガの空の検査は幾何の関数の外（ここ）で足す。
+  const geometryReasons = outpaintReasons({
     prompt,
     sourceStatus,
     sourceVideoId: sourceId,
@@ -609,6 +617,7 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
     minNumFrames: minFrames,
     requireLora: !h3,
   });
+  const validityReasons = isNagNegativeEmpty(nag) ? [...geometryReasons, "nagNegativeEmpty"] : geometryReasons;
   const isValid = validityReasons.length === 0;
 
   // 警告の閾値と、警告文が引用する概算トークン数。式は `comfortTokenEstimate`
@@ -663,6 +672,8 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
           audio_strength: audioStrength ?? audioStrengthRange?.default ?? 0,
           blend_dilation_stage1: blendDilation,
         },
+        // 台帳 §3-317: ネガの 7 欄は親の階層。無効なら `{}`。
+        ...nagRequestFields(nag),
         ...accelerationRequestFields(acceleration),
         ...dynamicPromptsRequestFields(dynamicPrompts),
       };
@@ -694,6 +705,7 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
         ...blend,
         freeze_source_audio: true,
       },
+      ...nagRequestFields(nag),
       // §1-27 (2026-09-05): `{}` (no keys) unless the user moved off the
       // server default, keeping this request byte-identical to before.
       ...accelerationRequestFields(acceleration),
@@ -714,6 +726,7 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
     sourceId,
     pads,
     blendDilation,
+    nag,
     acceleration,
     dynamicPrompts,
   ]);

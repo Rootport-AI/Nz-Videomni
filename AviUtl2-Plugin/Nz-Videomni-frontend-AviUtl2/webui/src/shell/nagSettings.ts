@@ -1,7 +1,7 @@
 /**
  * NAG (Normalized Attention Guidance) settings — the CFG-free way to make a
  * negative prompt actually affect generation (2026-07-28, backend commit
- * 2ae497b). Shared by Create/Chain/Batch via a single `NagSettings` object
+ * 2ae497b). Shared by Create/Chain/Batch/Edit via a single `NagSettings` object
  * (D1: `AppShell` useState + props, no Context — mirrors `prompt`/
  * `controlLora`; see `shell/useNagSettings.ts`). This module is the pure,
  * UI-free layer: the type, the constants, the localStorage read/write for the

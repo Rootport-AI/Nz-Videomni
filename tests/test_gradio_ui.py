@@ -102,6 +102,7 @@ import gradio as gr  # noqa: E402
 
 from gradio_ui import build_ui  # noqa: E402
 from gradio_ui.i18n import LABELS  # noqa: E402
+from gradio_ui.ltx_chain import CHAIN_EXTRA_DEFAULTS  # noqa: E402
 from gradio_ui.presets import KF_MAX_SLOTS, format_duration_label  # noqa: E402
 from gradio_ui.styles import CUSTOM_CSS  # noqa: E402
 
@@ -118,10 +119,11 @@ def test_tab_order_is_generate_chain_style_jobs_mp4info_settings():
     en = LABELS["en"]
     # MiniMax H3's chain tab sits right after the LTX Clip Chain tab (built
     # hidden; shown on the loaded base model's constraints.chain), and its Edit
-    # tab right after that (shown on constraints.retake / outpaint / inpaint).
+    # tab right after that (shown on constraints.retake / outpaint / inpaint),
+    # with LTX's Edit tab just before it (shown while those keys are absent).
     assert tabs == [en["tab_gen"], en["tab_concat"], en["tab_h3_chain"],
-                    en["tab_h3_edit"], en["tab_style_lora"], en["tab_jobs"],
-                    en["tab_mp4info"], en["tab_settings"]]
+                    en["tab_ltx_edit"], en["tab_h3_edit"], en["tab_style_lora"],
+                    en["tab_jobs"], en["tab_mp4info"], en["tab_settings"]]
 
 
 def test_top_bar_load_unload_buttons_removed():
@@ -134,13 +136,14 @@ def test_top_bar_load_unload_buttons_removed():
     assert "Unload model" not in button_values
 
 
-def test_chain_mode_radio_is_none_v2v_only():
+def test_chain_mode_radio_is_none_v2v_a2v():
+    # Long A2V is back on the Clip Chain tab (台帳 1-316 の A の段 5b): its
+    # radio is the one that offers a2v.
     demo = _demo()
     radios = [c for c in demo.blocks.values() if isinstance(c, gr.Radio)]
-    chain_modes = [r for r in radios if [v for _l, v in r.choices] == ["none", "v2v"]]
-    assert chain_modes, "chain-mode none/v2v radio not found"
-    # And no radio anywhere still offers the removed a2v choice.
-    assert not any("a2v" in [v for _l, v in r.choices] for r in radios)
+    chain_modes = [r for r in radios if [v for _l, v in r.choices] == ["none", "v2v", "a2v"]]
+    assert len(chain_modes) == 1, "chain-mode none/v2v/a2v radio not found"
+    assert [r for r in radios if "a2v" in [v for _l, v in r.choices]] == chain_modes
 
 
 def test_chain_preset_dropdown_present_with_valid_default():
@@ -818,7 +821,24 @@ _H3_EDIT_FLOWS = ("h3_edit_inpaint_generate", "h3_edit_on_inpaint_guide",
 #: order is pinned by tests/test_gradio_h3_batch_chain.py. First, to keep
 #: _H3_FLOWS in sorted order.
 _H3_BATCH_CHAIN_FLOWS = ("h3_batch_chain_start",)
-_H3_FLOWS = _H3_BATCH_CHAIN_FLOWS + _H3_CHAIN_FLOWS + _H3_EDIT_FLOWS
+#: LTX's Edit tab's five wirings (gradio_ui/ltx_edit_ui.py) read the same
+#: H3Shared tail by name; their order is pinned by
+#: tests/test_gradio_ltx_edit.py. Last, to keep _H3_FLOWS in sorted order.
+_LTX_EDIT_FLOWS = ("ltx_edit_inpaint_generate", "ltx_edit_on_inpaint_guide",
+                   "ltx_edit_on_outpaint_guide", "ltx_edit_outpaint_generate",
+                   "ltx_edit_retake_generate")
+#: The same tab's Alpha Gen generate wiring (gradio_ui/ltx_alpha.py), the same
+#: way; its order is pinned by tests/test_gradio_ltx_alpha.py. Before
+#: _LTX_EDIT_FLOWS, to keep _H3_FLOWS in sorted order.
+_LTX_ALPHA_FLOWS = ("ltx_alpha_generate",)
+#: The Clip Chain tab's Batch i2v-long Start and the Generate tab's Batch i2v
+#: Start wirings (gradio_ui/ltx_batch_i2v_ui.py), the same way; their order is
+#: pinned by tests/test_gradio_ltx_batch_i2v_long.py and
+#: tests/test_gradio_ltx_batch_i2v.py. Between _LTX_ALPHA_FLOWS and
+#: _LTX_EDIT_FLOWS, to keep _H3_FLOWS in sorted order.
+_LTX_BATCH_I2V_FLOWS = ("ltx_batch_i2v_long_start", "ltx_batch_i2v_start")
+_H3_FLOWS = (_H3_BATCH_CHAIN_FLOWS + _H3_CHAIN_FLOWS + _H3_EDIT_FLOWS + _LTX_ALPHA_FLOWS
+             + _LTX_BATCH_I2V_FLOWS + _LTX_EDIT_FLOWS)
 
 
 def _wiring_inputs(dep):
@@ -836,17 +856,19 @@ def _wiring_inputs(dep):
     stage-2 window dropdown (§3-165), which the Generate flow does not have,
     after it the three Spark-H3 controls, the "Text encoder conditioning
     cache" checkbox and the three Dynamic Prompts checkboxes (which the
-    Generate flow takes ahead of the NAG block instead) -- so those eight are
-    stripped too (their positions are pinned by
+    Generate flow takes ahead of the NAG block instead), and last the tab's
+    end source / reference video / A2V block (CHAIN_EXTRA_DEFAULTS) -- so
+    those are stripped too (their positions are pinned by
     ``tests/test_gradio_stage2_window.py::test_chain_stage2_window_is_the_last_chain_input``,
-    the Spark-H3 tests below and ``tests/test_gradio_dynamic_prompts.py``).
+    the Spark-H3 tests below, ``tests/test_gradio_dynamic_prompts.py`` and
+    ``tests/test_gradio_ltx_chain_extras.py``).
     """
     ins = list(dep.inputs)
     name = getattr(dep.fn, "__name__", "")
     if name == "dispatch":
         ins = ins[:-4 * KF_MAX_SLOTS]
     elif name == "chain_dispatch":
-        ins = ins[:-8]
+        ins = ins[:-8 - len(CHAIN_EXTRA_DEFAULTS)]
     return ins
 
 
@@ -1558,28 +1580,38 @@ def test_batch_dispatch_rejects_non_64_width_with_zero_api_calls():
 
 # --------------------------------------------------------------------------- #
 # §1-66: the comfort-limit and high-quality-mode warnings follow the UI
-# language -- the four wirings pass lang_state as their last input.
+# language -- the comfort guide reads the Language dropdown and reruns on its
+# change, the two qmode wirings pass lang_state as their last input.
 # --------------------------------------------------------------------------- #
-def test_preset_spill_and_qmode_wirings_end_with_lang_state():
+def test_comfort_guide_and_qmode_wirings_follow_the_ui_language():
     demo = _demo()
     dispatch_dep = next(d for d in demo.fns.values()
                         if getattr(d.fn, "__name__", "") == "dispatch")
     lang_state = list(dispatch_dep.inputs)[16]   # dispatch()'s lang_v
     assert isinstance(lang_state, gr.State)
 
-    # The preset / spill wirings go through thin wrappers that also hand the
-    # loaded engine family (gen_scope_state) to apply_preset /
-    # compute_spill_warning (the spill table is LTX's).
-    preset_name, spill_name = "_apply_preset_for_scope", "_spill_warning_for_scope"
-    deps = [d for d in demo.fns.values()
-            if getattr(d.fn, "__name__", "") in (preset_name, spill_name,
-                                                  "on_qmode_change")]
-    # preset.change + 3 x (width/height/num_frames).change + qmode + chain_qmode
-    assert len([d for d in deps if d.fn.__name__ == preset_name]) == 1
-    assert len([d for d in deps if d.fn.__name__ == spill_name]) == 3
-    assert len([d for d in deps
-                if getattr(d.fn, "__name__", "") == "on_qmode_change"]) == 2
-    for d in deps:
+    # The preset writes no worded text any more (the comfort guide follows the
+    # new size through its own listeners): only the seven field updates.
+    preset_deps = [d for d in demo.fns.values()
+                   if getattr(d.fn, "__name__", "") == "apply_preset"]
+    assert len(preset_deps) == 1
+    assert len(list(preset_deps[0].outputs)) == 7
+    # The old exact-match warning's wirings are gone.
+    assert not [d for d in demo.fns.values()
+                if getattr(d.fn, "__name__", "") in ("_apply_preset_for_scope",
+                                                      "_spill_warning_for_scope")]
+
+    lang_dd = next(c for c in demo.blocks.values()
+                   if isinstance(c, gr.Dropdown) and c.label == LABELS["en"]["lbl_lang"])
+    (guide,) = [d for d in demo.fns.values()
+                if getattr(d.fn, "__name__", "") == "on_gen_ltx_comfort"]
+    assert list(guide.inputs)[6] is lang_dd
+    assert (lang_dd._id, "change") in [tuple(t) for t in guide.targets]
+
+    qmode_deps = [d for d in demo.fns.values()
+                  if getattr(d.fn, "__name__", "") == "on_qmode_change"]
+    assert len(qmode_deps) == 2      # qmode + chain_qmode
+    for d in qmode_deps:
         assert list(d.inputs)[-1]._id == lang_state._id
 
 
@@ -1873,8 +1905,8 @@ def test_spark_h3_controls_are_wired_into_generate_and_chain():
                      if getattr(d.fn, "__name__", "") == "chain_dispatch")
     # Right before the "Text encoder conditioning cache" checkbox, which only
     # the three Dynamic Prompts checkboxes follow (the Chain flow's last
-    # inputs).
-    assert list(chain_dep.inputs)[-7:-4] == parts
+    # inputs before the tab's extras block).
+    assert list(chain_dep.inputs)[:-len(CHAIN_EXTRA_DEFAULTS)][-7:-4] == parts
 
 
 def _dispatch_args(*, spark, batch_rows=None, wav_dir=""):

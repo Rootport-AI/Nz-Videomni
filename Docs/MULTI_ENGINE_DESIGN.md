@@ -378,7 +378,7 @@ MiniMax H3（`h3`）の依存と版を選んだ理由は [`MINIMAX_H3_DESIGN.md`
 ```
 
 - **読むのは起動時の1回だけ**。実行中に読み直さない（サーバーが唯一の書き手なので、読み直す理由が無い）。
-- **書くのは読み込みが成功したときだけ**（§6.3の「失敗した組み合わせを覚えない」に対応）。一時ファイルへ書いてから差し替える原子的な方式なので、途中で電源が落ちても中途半端なファイルが残らない。
+- **書くのは読み込みが成功したときと、覚えていた組の読み込みが失敗してその組を消すときだけ**（§6.3の「失敗した組み合わせを覚えない」に対応）。一時ファイルへ書いてから差し替える原子的な方式なので、途中で電源が落ちても中途半端なファイルが残らない。
 - **壊れていても止まらない**。JSONとして読めなければ WARNING を出し、`state.json.bad` へ退避して既定の組み合わせで起動する。未知のベースモデルidなら先頭のベースモデルへ落とす。書き込み失敗も WARNING を残して続行する。
 
 **`weight_identity.json`（重みの SHA-256 のキャッシュ）は 3 層のどれでもない。** 重みファイルから計算し直せる派生物のキャッシュで（`services/weight_identity.py`。`state.json` の隣・`.gitignore` 済み・壊れていれば `.bad` へ退避）、消しても次の読込でファイルごとに 1 回計算し直すだけである。
@@ -601,6 +601,7 @@ LoRA は**モデルの読み込み時ではなくジョブごとに適用され�
 - **送り物**: 真のときだけ、ワーカーの `generate`・`generate_chain` に `keep_text_conditioning: true` を足す（偽のときの送り物はこの機能が入る前と同じ。鍵が無いことが「持たない」で、持っている分を捨てる合図でもある）。LTX 2.3 の記録 `ltx23` は、アダプターと `services/pipeline_manager.py` を通って `metadata.json` へ届く。
 - **Alpha Gen（裁定 112 ⑥）**: `AlphaGenRequest`（`api/models.py`）の受け渡しの欄に、6 つ目として `keep_text_conditioning` を足し、`api/generate_alpha.py` が内部の `GenerateRequest` へ写す。鍵が無いと LTX 2.5 のワーカーは OFF のジョブとして扱い、持っている分を全部捨てるためである。Alpha Gen のプロンプトはサーバーが決めた固定の文なので、2 回目からは当たる。
 - **入口**: 操作パネルの Settings の 1 行（フロントエンド `Docs/DEVLOG.md` §185）と MCP の `submit_generate`・`submit_chain` の引数（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D42・D43）と、Gradio の Settings タブの 1 行（2026-12-17 から。[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14 の「Settings の 3 行」）。MCP の `submit_generate` と Gradio は LTX の Inpainting を送れないので、LTX 2.3 の Inpainting でこの欄を使えるのは API と操作パネルである。
+  > **更新（2026-12-19）**: 台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-316 で、MCP の `submit_generate`（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D52）と Gradio のタブ「Edit（LTX）」（仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2）も LTX の Inpainting を送れるようになり、どちらもこの欄を載せられる。
 
 #### (7) 既知の弱点
 
@@ -667,10 +668,10 @@ LoRA は**モデルの読み込み時ではなくジョブごとに適用され�
 
 | 場面 | 初期値 |
 |---|---|
-| そのベースモデルを**初めて**選んだとき | 記述ファイルの `default_selection` |
+| そのベースモデルを**初めて**選んだとき | 全カテゴリ `default`（記述ファイルの `default_selection` は検証するだけで、実行時には読んでいない。3 つのベースモデルの記述ファイルとも全カテゴリ `default`） |
 | **2回目以降** | `state.json` が覚えている「そのベースモデルで最後に使った組み合わせ」 |
 
-「最後に使った組み合わせ」は、**読み込みが成功したときに更新する**（失敗した組み合わせを覚えて次回も同じ失敗を繰り返す事態を避けるため）。
+「最後に使った組み合わせ」は、**読み込みが成功したときに更新する**（失敗した組み合わせを覚えて次回も同じ失敗を繰り返す事態を避けるため）。覚えていた名前が使えないカテゴリを `default` に戻す規則と、覚えていた組の読み込みが失敗したときにその組を消す規則の正本は、仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.9 (b) である（2026-12-19 から。それまでは切り替えのたびに全カテゴリ `default` から始まり、この表の 2 行目は起動時の復元にしか効いていなかった）。
 
 ### 6.4 「デフォルトに戻す」ボタン（未実装）
 

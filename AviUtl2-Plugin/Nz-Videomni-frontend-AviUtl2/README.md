@@ -110,8 +110,9 @@ cannot run is greyed out. One line per screen here — the details are in
   JSON prompts) remain intact.
 - **NAG (Negative Prompt) accordion**: a single collapsible "Negative Prompt"
   section directly under the prompt bar, outside the mode tabs — Single,
-  Chained, and the batch panels all read the same shared state (`AppShell`-owned,
-  no separate copy per screen). NAG (Normalized Attention Guidance) is a
+  Chained, the batch panels, and Edit (Retake, Outpainting, Inpainting; since
+  2026-12-19) all read the same shared state (`AppShell`-owned, no separate
+  copy per screen). NAG (Normalized Attention Guidance) is a
   CFG-free way to make a negative prompt actually affect generation (backend
   commit `2ae497b`, 2026-07-28); the accordion's heading shows nothing while
   disabled and "Negative Prompt 【🔴ON】" once the checkbox is checked. The
@@ -125,7 +126,7 @@ cannot run is greyed out. One line per screen here — the details are in
   text), matching NAG's own recommendation to leave tau/alpha fixed and tune
   scale alone. **The batch panels silently borrow the shared NAG settings** —
   there is no separate batch UI or on-screen note about it. Generation is
-  blocked on Single, Chained and the batch panels (with a reason shown)
+  blocked on Single, Chained, the batch panels and Edit (with a reason shown)
   whenever NAG is enabled
   but the negative-prompt body is empty.
   On MiniMax H3 only the VSF method is available: the NAG radio is greyed

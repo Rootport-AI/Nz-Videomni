@@ -340,6 +340,7 @@ def load_pipeline_models(self, models: dict) -> dict:  # POST /pipeline/load {"m
 ## 9. 判断ポイント（**裁定済み・2026-07-05 親レビュー**）
 
 1. **swap-load 失敗時 = 未ロードのまま error 返却で確定**。`reload_fallback_to_default` トグルは**作らない**。エラーメッセージに「default を選び直してロードしてください」相当の案内を含める。
+   - （2026-12-19 追記）ベースモデルを切り替えるとき、覚えていた名前が読み込みの前の検査で落ちたカテゴリを default に戻すことは、この「読み込みの失敗で戻さない」とは別の話である（覚えていた組の読み込みが失敗したときも自動では読み直さず、その組を消すだけ。正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.9 (b)）。
 2. **video/audio 判別ヒューリスティック = 承認**（判別不能はスキップ＋ログ・config 明示が権威）。
 3. **4カテゴリ限定 = 承認**（text_projection 除外の根拠も妥当）。
 4. **config 値型 = 単純 `dict[str, str]` で確定**（ModelEntry 予約クラスは導入しない。YAGNI。将来は union 化を後方互換の加算で）。

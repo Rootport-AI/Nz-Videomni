@@ -497,9 +497,9 @@ def resolve_seed(requested: int) -> int:
 
 # Friendly labels for the coarse chain-progress stages the engine emits
 # (worker.py _progress -> chain_pipeline progress("stage1"|"tile"|"decode")).
-# ``index`` counts units (segments / tiles; 0-based, so unit index+1 has just
-# completed), not denoise steps, so the reported rate is honestly "units/s"
-# for that stage, not raw it/s.
+# ``index`` counts units (segments / tiles / encode steps; how each stage
+# counts: ``_RealBackend._COMPLETED_COUNT_STAGES``), not denoise steps, so the
+# reported rate is honestly "units/s" for that stage, not raw it/s.
 _CHAIN_STAGE_LABELS: dict[str, tuple[str, str]] = {
     "stage1": ("stage-1 denoise", "segment"),
     "tile": ("stage-2 tiled upsample", "tile"),
@@ -513,9 +513,9 @@ _CHAIN_STAGE_LABELS: dict[str, tuple[str, str]] = {
 }
 
 # Per-step denoise stages: their ``index`` is the 1-based count of
-# COMPLETED steps (the tqdm shim emits AFTER each step), unlike the coarse
-# chain stages whose 0-based ``index`` means "unit index+1 is now complete".
-# Their step/total pass straight through to the ProgressCallback.
+# COMPLETED steps (the tqdm shim emits AFTER each step). Their step/total pass
+# straight through to the ProgressCallback. How the coarse stages count: see
+# ``_RealBackend._COMPLETED_COUNT_STAGES``.
 _STEP_STAGES = frozenset({"stage1_denoise", "stage2_denoise", "denoise"})
 
 # Don't log every event — a denoise runs steps quickly and the stage-2 tile
@@ -536,14 +536,14 @@ def _log_stage_progress(
 ) -> None:
     """Emit a rate-limited INFO line for one progress event.
 
-    ``done`` is the number of COMPLETED units (the caller normalizes coarse
-    0-based indices to ``idx + 1`` and per-step 1-based counts as-is).
-    ``state`` is caller-owned scratch (one dict per event-read loop) holding
-    per-``key`` timing so throughput can be measured across events without a
-    class attribute; per-step stages key per segment/tile so their timing (and
-    the started line) resets each outer unit. ``it_s`` (worker-measured
-    steps/s, when present) wins over the locally computed arrival rate. Pure
-    logging — never touches the numeric/progress path.
+    ``done`` is the number of COMPLETED units (see
+    ``_RealBackend._COMPLETED_COUNT_STAGES``). ``state`` is caller-owned
+    scratch (one dict per event-read loop) holding per-``key`` timing so
+    throughput can be measured across events without a class attribute;
+    events with an outer position key per segment/tile/clip so their timing
+    (and the started line) resets each outer unit. ``it_s``
+    (worker-measured steps/s, when present) wins over the locally computed
+    arrival rate. Pure logging — never touches the numeric/progress path.
     """
     now = time.monotonic()
     st = state.get(key)
@@ -597,8 +597,8 @@ def _progress_frac(
 
     ``one_stage`` on a chain (MiniMax H3's): one band, no Stage 2. Each clip's
     ``encode`` holds the bar at its clip's start (``0.05 + 0.85 *
-    outer_index/outer_total``; the encode steps repeat 0..3 per clip, 0..4 for
-    a clip with references, so they must not move it within the clip), ``stage1_denoise`` fills 0.05..0.90
+    outer_index/outer_total``; H3's encode step count depends on the clip, so
+    this branch does not read the step), ``stage1_denoise`` fills 0.05..0.90
     across all clips, and the one ``decode`` of the whole timeline moves it
     0.90..0.99 so a long decode does not look stalled.
     """
@@ -1976,6 +1976,13 @@ class _RealBackend:
     #: verbatim in the "not configured / not found" messages, so an operator is
     #: told which key to fix.
     _ENGINE_PYTHON_LABEL: str = "engine_python"
+    #: Coarse progress stages whose ``index`` this family's worker sends as the
+    #: count of COMPLETED units (0 = the stage has started), so
+    #: :meth:`_read_worker_events` uses it as ``done`` unchanged, for the log
+    #: line and the progress fraction alike. Every other coarse stage is
+    #: 0-based (unit index+1 has just completed) and becomes ``index + 1``.
+    #: Every engine sends ``encode`` this way.
+    _COMPLETED_COUNT_STAGES: frozenset[str] = frozenset({"encode"})
 
     @classmethod
     def _engine_python_value(cls, config: AppConfig) -> str | None:
@@ -3016,8 +3023,9 @@ class _RealBackend:
           event is called without them;
         * the fraction is monotone non-decreasing across the whole read (clamped
           against the last emitted value), and unknown stages never move it;
-        * a rate-limited INFO line per stage keeps the console readable
-          (worker-measured it/s preferred when present).
+        * a rate-limited INFO line per stage — per segment / tile / clip,
+          labelled ``[k/N]``, when the event carries an outer position — keeps
+          the console readable (worker-measured it/s preferred when present).
 
         ``one_stage`` is passed through to :func:`_progress_frac` (a single
         full-size stage: the LTX 2.5 adapter sets it for Alpha Gen, the MiniMax
@@ -3036,12 +3044,12 @@ class _RealBackend:
             outer_total = event.get("outer_total")
             it_s = event.get("it_s")
             is_step = stage in _STEP_STAGES
-            done = idx if is_step else idx + 1
+            done = idx if is_step or stage in self._COMPLETED_COUNT_STAGES else idx + 1
 
             label, unit = _CHAIN_STAGE_LABELS.get(stage or "", (stage or "?", "unit"))
             key = stage or ""
-            if is_step and outer_index is not None and outer_total:
-                # Per-segment/tile timing + "started" line reset each outer unit.
+            if outer_index is not None and outer_total:
+                # Per-segment/tile/clip timing + "started" line reset each outer unit.
                 key = f"{stage}:{outer_index}"
                 label = f"{label} [{int(outer_index) + 1}/{int(outer_total)}]"
             _log_stage_progress(prefix, label, unit, done, total, stage_state, key, it_s=it_s)

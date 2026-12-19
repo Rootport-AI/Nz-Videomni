@@ -204,8 +204,13 @@ def _outpaint_job(monkeypatch, tmp_path, *, s=0.0, audio=False, feather=0):
 
     def encode(prompt, phases, **kw):
         rec["encode_kw"].append(kw)
-        return (torch.randn(5, TEXT, generator=torch.Generator().manual_seed(3)).to(torch.bfloat16),
-                torch.ones(5, dtype=torch.long))
+        out = (torch.randn(5, TEXT, generator=torch.Generator().manual_seed(3)).to(torch.bfloat16),
+               torch.ones(5, dtype=torch.long))
+        if "negative_prompt" in kw:
+            out += (torch.randn(3, TEXT, generator=torch.Generator().manual_seed(8)).to(torch.bfloat16),)
+        if "others" in kw:
+            out += ([],)                                     # no other clip: no prepared list
+        return out
 
     class FakeVideoEncoder:
         def encode_clips(self, frames, *, device, tiled=True):
@@ -294,6 +299,22 @@ def test_generate_outpaint_strength_one_muxes_the_source_audio(monkeypatch, tmp_
     assert rec_op["source_had_audio"] is True and rec_op["feather_px"] == 8
     assert done["h3"]["phases"]["denoise"]["mask"]["audio"]["max"] == 1.0
     assert done["h3"]["phases"]["decode"]["audio_vae_source"] == "skipped"
+
+
+def test_generate_outpaint_with_a_negative_prompt_and_the_combined_read(monkeypatch, tmp_path):
+    """The source's step, a negative prompt (VSF) and ``te_combined_read`` in one job
+    (台帳 3-317): the encode gets the negative and ``others=()`` with the source counted
+    as the key frames' step, the source's step is the last of five, and the negative's
+    rows reach the denoise."""
+    from dataclasses import replace
+
+    pipe, req, _source_u8, rec, progress, _logs = _outpaint_job(monkeypatch, tmp_path)
+    done = pipe.generate(replace(req, negative_prompt="cars", te_combined_read=True))
+    kw = rec["encode_kw"][0]
+    assert (kw["negative_prompt"], kw["others"], kw["has_cond"]) == ("cars", (), True)
+    assert ("encode", 5, 5) in progress
+    assert done["h3"]["phases"]["encode"]["negative_tokens"] == 3
+    assert done["h3"]["vsf"]["rows"] == [5, 8]
 
 
 def test_generate_outpaint_fixed_cells_that_move_are_refused(monkeypatch, tmp_path):

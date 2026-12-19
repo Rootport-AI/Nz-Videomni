@@ -34,7 +34,7 @@ export interface UseNagSettingsResult {
 
 /**
  * NAG (Normalized Attention Guidance) settings, owned by `AppShell` and called
- * exactly ONCE (D1) so Create/Chain/Batch all read the identical
+ * exactly ONCE (D1) so Create/Chain/Batch/Edit all read the identical
  * `NagSettings` object — mirrors how `prompt`/`controlLora` are themselves a
  * single `AppShell`-level `useState` passed down as props, rather than each
  * mode screen owning its own copy (a per-screen copy would silently reset on

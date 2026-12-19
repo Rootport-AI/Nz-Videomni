@@ -9,7 +9,6 @@ import gradio as gr
 
 from config import MAX_CONDITIONING_IMAGES
 
-from .constraints import comfort_table_missing
 from .i18n import L, _DEFAULT_LANG
 from .validation import MAX_CHAIN_TOTAL_PIXEL_FRAMES
 
@@ -60,44 +59,15 @@ def pick_default_preset(config: dict | None) -> str:
     return "minimal"
 
 
-def compute_spill_warning(width, height, num_frames, config: dict | None,
-                           lang: str = _DEFAULT_LANG,
-                           engine_family: str | None = None):
-    """Look up limits.spill_free_frames[f"{width}x{height}"] from the fetched
-    /config. Returns a gr.update for a Markdown warning: visible+worded when
-    num_frames exceeds the comfortable (spill-free) threshold for that
-    resolution, hidden when the resolution is unknown or within budget.
-
-    ``spill_free_frames`` is LTX's table, so the warning is also hidden when
-    the loaded engine family (``engine_family``, from GET /models) has no
-    ``limits.comfort_budgets`` table at all, or is a rows-line family
-    (``single_rows_budget``) -- see
-    :func:`gradio_ui.constraints.comfort_table_missing`."""
-    if comfort_table_missing(config, engine_family):
-        return gr.update(value="", visible=False)
-    try:
-        w, h, nf = int(width), int(height), int(num_frames)
-    except (TypeError, ValueError):
-        return gr.update(value="", visible=False)
-
-    spill = ((config or {}).get("limits") or {}).get("spill_free_frames") or {}
-    key = f"{w}x{h}"
-    threshold = spill.get(key)
-    if threshold is not None and nf > threshold:
-        text = L("warn_spill_limit", lang).format(res=key, limit=threshold)
-        return gr.update(value=text, visible=True)
-    return gr.update(value="", visible=False)
-
-
-def apply_preset(name: str, config: dict | None, lang: str = _DEFAULT_LANG,
-                 engine_family: str | None = None):
+def apply_preset(name: str, config: dict | None):
     """Resolve a preset name to the Generate-tab field values.
 
     Reads the server preset (config["generation_presets"][name]) when present;
     falls back to the hardcoded PRESETS dict only when the server config is
     unavailable or does not contain ``name``. Returns a tuple matching the
     ``preset.change`` outputs: (width, height, num_frames, crop_enabled,
-    crop_w, crop_h, crop_row_update, spill_warning_update).
+    crop_w, crop_h, crop_row_update). The comfort guide follows the new size
+    on its own (it listens to width / height / frames).
     """
     presets = (config or {}).get("generation_presets") or {}
     if name in presets:
@@ -113,10 +83,8 @@ def apply_preset(name: str, config: dict | None, lang: str = _DEFAULT_LANG,
 
     crop_enabled_v = bool(crop_w_v) and bool(crop_h_v)
     crop_row_update = gr.update(visible=crop_enabled_v)
-    spill_update = compute_spill_warning(width_v, height_v, frames_v, config, lang,
-                                         engine_family)
     return (width_v, height_v, frames_v, crop_enabled_v, crop_w_v, crop_h_v,
-            crop_row_update, spill_update)
+            crop_row_update)
 
 
 def format_duration_label(num_frames, fps) -> str:

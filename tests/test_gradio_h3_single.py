@@ -55,6 +55,7 @@ from gradio_ui.handlers import (
     suggest_frames_for_audio,
 )
 from gradio_ui.i18n import LABELS
+from gradio_ui.ltx_chain import CHAIN_EXTRA_DEFAULTS
 from gradio_ui.presets import KF_MAX_SLOTS
 
 import h3_client_math
@@ -484,7 +485,7 @@ def test_the_conditioning_cache_rides_every_ltx_send_and_changes_nothing_else(tm
 def _chain_args_ui():
     """The Clip Chain tab's wired inputs up to (not including) the trailing
     keyword block, for an ordinary 2-clip LTX chain: the handler's positional
-    parameters minus ``src_audio`` (ui.py never wires it)."""
+    parameters minus ``src_audio`` (ui.py does not wire it positionally)."""
     args = ["Base prompt", "", 1280, 768, False, 0, 0, 24.0, -1, 3, 0.5]
     for i in range(24):
         args.extend([i < 2, "", 121, None, 0.8] if i == 0 else [i < 2, "", 121])
@@ -518,7 +519,8 @@ LTX_CHAIN_BODY = {
 
 def test_the_clip_chain_tab_sends_the_cache_only_when_on_and_is_otherwise_byte_identical():
     """ui.py's chain_dispatch takes 15 trailing values now (the cache, then
-    the three Dynamic Prompts checkboxes of stage 6, here at their defaults).
+    the three Dynamic Prompts checkboxes of stage 6, here at their defaults),
+    then the tab's extras block (台帳 1-316 の A の段 5b, at its defaults).
     Off: the bytes on the wire are those of the handler called without the
     new keyword -- the call the tab made before -- and the body is the pinned
     one. On: the same body plus ``keep_text_conditioning`` last."""
@@ -531,7 +533,7 @@ def test_the_clip_chain_tab_sends_the_cache_only_when_on_and_is_otherwise_byte_i
             demo.api._client = api._client
             return demo.chain_dispatch
         return _raw_chain_body(factory, *_chain_args_ui(), *defaults, cache,
-                               False, False, True)
+                               False, False, True, *CHAIN_EXTRA_DEFAULTS.values())
 
     before = _raw_chain_body(
         make_chain_handler, *_chain_args_ui(),
@@ -650,7 +652,7 @@ def test_the_guide_follows_size_keyframes_and_the_cards_that_are_sent():
     assert guide(1920, 1088, 22, weights=w4a8)["value"] == "Comfort-limit guide: {} frames" \
         .format(h3_client_math.h3_comfort_frames(1920, 1088, budget=203092, min_frames=22,
                                                  max_frames=481))
-    # LTX: hidden (its guide is the spill warning).
+    # LTX: hidden (LTX's guide is its own comfort-limit line, on_gen_ltx_comfort).
     assert guide(1280, 768, 49, scope=LTX_SCOPE) == {"__type__": "update", "value": "",
                                                      "visible": False}
     # The wiring: shown near the Generate button, recomputed on size / frames.

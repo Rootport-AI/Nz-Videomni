@@ -5,7 +5,11 @@ ONE file, ``state.json`` in the project root, holding exactly two things: which
 BASE MODEL was active at the last successful pipeline load, and — per base
 model — which category NAME each selectable category was on. Restart the
 server and the combination the operator had chosen is still there, instead of
-silently reverting to the shipped defaults.
+silently reverting to the shipped defaults; switch to another base model and
+back, and the first one's combination is loaded again (api/pipeline.py).
+
+Written by :meth:`RuntimeState.save` (a successful load) and
+:meth:`RuntimeState.forget` (used by api/pipeline.py).
 
 WHAT THIS IS NOT: it is not configuration (the operator never edits it, and
 ``config.yaml`` has no key for the selection it records), and it is not user
@@ -17,7 +21,8 @@ fall-back-to-defaults, never an error that reaches a request:
   file is renamed to ``state.json.bad`` so the next save starts clean and the
   broken one can still be inspected, and defaults apply;
 * a write that fails (read-only directory, full disk) -> WARNING only. Losing
-  the memory of a selection must never turn a successful load into a 500.
+  the memory of a selection must never turn a load's answer into a 500,
+  whether the load succeeded or failed.
 
 Writes are ATOMIC: a sibling temp file plus :func:`os.replace`, so a crash (or
 two saves racing) can leave the file whole-old or whole-new, never truncated —
@@ -52,7 +57,9 @@ class RuntimeState:
     """The last-known active base model + per-base category selections.
 
     Construct it through :meth:`load` (the only reader) and update it through
-    :meth:`save` (the only writer). Both are total functions: neither raises.
+    :meth:`save` (record a successful load) or :meth:`forget` (drop one base
+    model's selection), which share one write path. All three are total
+    functions: none raises.
     """
 
     def __init__(
@@ -124,6 +131,23 @@ class RuntimeState:
         """
         self.active_base_model = active_base_model
         self.selections[active_base_model] = dict(selection)
+        self._persist()
+
+    def forget(self, base_model: str) -> None:
+        """Drop ``base_model``'s remembered selection and persist.
+
+        ``active_base_model`` and every other base model's entry are left as
+        they are. A base model with no entry writes nothing. Never raises, for
+        the same reason as :meth:`save`.
+        """
+        if base_model not in self.selections:
+            return
+        del self.selections[base_model]
+        self._persist()
+
+    def _persist(self) -> None:
+        """Write the in-memory state to :attr:`path`. A failed write is a
+        WARNING only; the in-memory state stays as it is."""
         payload = {
             "schema": SCHEMA_VERSION,
             "active_base_model": self.active_base_model,
@@ -134,7 +158,7 @@ class RuntimeState:
         except OSError as exc:
             logger.warning(
                 "サーバー実行時状態 %s を保存できませんでした (%s)。"
-                "動作は続きますが、次回起動時は既定の組み合わせに戻ります。",
+                "ファイルは前の内容のままです。",
                 self.path,
                 exc,
             )

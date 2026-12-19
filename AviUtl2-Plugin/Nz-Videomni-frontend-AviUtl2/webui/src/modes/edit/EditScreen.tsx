@@ -14,6 +14,7 @@ import type { NativeBridge } from "../../bridge";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
 import { sparkH3StepsTooFew, sparkH3VideoTooShort } from "../../shell/accelerationSettings";
 import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
+import type { NagSettings } from "../../shell/nagSettings";
 import { SparkH3Notes } from "../../shell/SparkH3Notes";
 import type { GenerationConstraints } from "../../shell/generationConstraints";
 import { useToasts } from "../../shell/ToastContext";
@@ -80,6 +81,11 @@ export interface EditScreenProps {
   acceleration?: AccelerationSettings | undefined;
   /** Dynamic Prompts settings owned by `AppShell`. */
   dynamicPrompts?: DynamicPromptsSettings | undefined;
+  /** 台帳 §3-317: the shared Negative Prompt accordion's settings, owned by
+   * `AppShell` — the same value Create/Chain take. Threaded to the Retake,
+   * Outpainting and Inpainting form hooks (Alpha Gen sends no prompt).
+   * Omitted ⇒ each hook falls back to `NAG_OFF` (nothing sent). */
+  nag?: NagSettings | undefined;
   /** §3-165: whether the server reports SageAttention as installed — with
    * {@link engineFamily} and {@link acceleration} it picks the served comfort
    * row whose CHAIN budget sizes the Retake stage-2 window labels (the same
@@ -200,6 +206,7 @@ export function EditScreen({
   engineFamily,
   acceleration,
   dynamicPrompts,
+  nag,
   sageAvailable,
   weightClass,
   transformerQuantClass,
@@ -271,6 +278,7 @@ export function EditScreen({
     quantClass: transformerQuantClass,
     acceleration,
     dynamicPrompts,
+    nag,
     loraRefreshKey,
     // §1-125: Retake と同じ 2 つ。`constraints.outpaint` の有無で H3 の形に切り替わる。
     constraints,
@@ -304,6 +312,7 @@ export function EditScreen({
     initialIntent,
     acceleration,
     dynamicPrompts,
+    nag,
     engineFamily,
     sageAvailable,
     weightClass,
@@ -445,6 +454,7 @@ export function EditScreen({
     quantClass: transformerQuantClass,
     acceleration,
     dynamicPrompts,
+    nag,
     submitting: inpaintSubmitting,
     onMaskError: onInpaintMaskError,
     // §1-124 弾 2: Outpainting と同じ 2 つ。`constraints.inpaint` の有無で H3 の形に

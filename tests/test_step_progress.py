@@ -14,12 +14,18 @@ Two GPU-free layers:
 
 from __future__ import annotations
 
+import itertools
 import logging
+import re
+import types
 
 import pytest
 
 from engine import progress_shim
+from services.engines.h3.adapter import _RealBackendH3
+from services.engines.ltx import adapter as ltx_adapter
 from services.engines.ltx.adapter import _progress_frac
+from services.engines.ltx25.adapter import _RealBackend25
 from services.ltx_runner import _RealBackend
 
 
@@ -93,11 +99,39 @@ def test_shim_without_emitter_is_a_plain_wrapper():
 # --------------------------------------- runner event-receipt loop (_RealBackend)
 
 
-def _backend_with_events(events: list[dict]) -> _RealBackend:
+def _backend_with_events(
+    events: list[dict], cls: type[_RealBackend] = _RealBackend
+) -> _RealBackend:
     it = iter(events)
-    be = _RealBackend.__new__(_RealBackend)
+    be = cls.__new__(cls)
     be._read_event = lambda timeout=None: next(it)  # type: ignore[attr-defined]
     return be
+
+
+@pytest.fixture
+def stage_lines(monkeypatch, caplog):
+    """Every progress event logs a line (no 2 s thinning) on a clock that
+    advances 1 s per reading, so a rate is never 0/0; returns a function that
+    gives the ``ltx.runner`` INFO lines so far."""
+    ticks = itertools.count()
+    monkeypatch.setattr(ltx_adapter, "_STAGE_LOG_MIN_INTERVAL_S", 0.0)
+    monkeypatch.setattr(
+        ltx_adapter, "time", types.SimpleNamespace(monotonic=lambda: float(next(ticks)))
+    )
+    caplog.set_level(logging.INFO, logger="ltx.runner")
+    return lambda: [r.getMessage() for r in caplog.records if r.name == "ltx.runner"]
+
+
+_COUNT = re.compile(r"(\d+)/(\d+)")
+
+
+def _assert_counts_within_totals(lines: list[str]) -> None:
+    """No ``n/N`` in a stage line has n past N, and no rate is negative."""
+    assert lines
+    for line in lines:
+        for n, total in _COUNT.findall(line):
+            assert int(n) <= int(total), line
+        assert "(-" not in line, line
 
 
 def test_single_generate_loop_accepts_step_progress_and_returns_done():
@@ -168,29 +202,93 @@ def test_two_stage_generate_bands_are_unchanged_by_one_stage_default():
     assert _progress_frac("stage2_denoise", 3, 3, None, None, chain=False) == pytest.approx(0.85)
 
 
-def test_one_stage_chain_is_one_band_clip_by_clip():
+def test_h3_generate_logs_encode_and_decode_counts_up_to_their_totals(stage_lines):
+    """MiniMax H3's worker sends ``encode`` and ``decode`` as completed counts
+    (0 = started; engine_h3/pipeline_h3.py): with a negative prompt and one
+    conditioning item the encode runs 0..5 of 5, the decode 0..3 of 3. The
+    log counts them as sent, so no line reads 6/5 or 4/3."""
+    events = [
+        *[{"event": "progress", "stage": "encode", "index": i, "total": 5} for i in range(6)],
+        *[
+            {"event": "progress", "stage": "stage1_denoise", "index": i, "total": 4}
+            for i in range(5)
+        ],
+        *[{"event": "progress", "stage": "decode", "index": i, "total": 3} for i in range(4)],
+        {"event": "done", "seed_used": 1, "peak_vram_mb": 1000},
+    ]
+    be = _backend_with_events(events, _RealBackendH3)
+
+    result = be._read_worker_events(
+        lambda step, total, frac, stage=None: None,
+        chain=False,
+        prefix="generate",
+        one_stage=True,
+    )
+
+    assert result["event"] == "done"
+    lines = stage_lines()
+    _assert_counts_within_totals(lines)
+    joined = "\n".join(lines)
+    assert "generate text encode started (5 steps)" in joined
+    assert "generate text encode 5/5 steps" in joined
+    assert "generate VAE decode started (3 steps)" in joined
+    assert "generate VAE decode 3/3 steps" in joined
+
+
+def test_ltx25_generate_logs_encode_as_one_of_one(stage_lines):
+    """LTX 2.5 sends ``encode`` as (0, 1) then (1, 1) (engine25/pipeline25.py)
+    and its decode 0-based (``done - 1``): the log reads 1/1, not 2/1, and the
+    decode still counts ``index + 1``."""
+    events = [
+        {"event": "progress", "stage": "encode", "index": 0, "total": 1},
+        {"event": "progress", "stage": "encode", "index": 1, "total": 1},
+        {"event": "progress", "stage": "stage1_denoise", "index": 8, "total": 8},
+        {"event": "progress", "stage": "decode", "index": 0, "total": 2},
+        {"event": "progress", "stage": "decode", "index": 1, "total": 2},
+        {"event": "done", "seed_used": 1, "peak_vram_mb": 1000},
+    ]
+    be = _backend_with_events(events, _RealBackend25)
+
+    result = be._read_worker_events(
+        lambda step, total, frac, stage=None: None, chain=False, prefix="generate"
+    )
+
+    assert result["event"] == "done"
+    lines = stage_lines()
+    _assert_counts_within_totals(lines)
+    joined = "\n".join(lines)
+    assert "generate text encode started" in joined
+    assert "generate text encode 1/1 steps" in joined
+    assert "2/1" not in joined
+    assert "generate VAE decode started (2 steps)" in joined
+    assert "generate VAE decode 2/2 steps" in joined
+
+
+def test_one_stage_chain_is_one_band_clip_by_clip(stage_lines):
     """MiniMax H3's chain (台帳 §1-106, 裁定 85): no Stage-2 band. Each clip's
-    encode (0..3, repeated per clip) holds the bar at its clip's start, the
-    clips' denoise steps fill 0.05 -> 0.90 without going back, the one decode
-    of the timeline moves it 0.90 -> 0.99, and the denoise events carry the
-    clip position."""
+    encode (0..4 of 4 for clip 0 with a negative prompt, 0..3 of 3 for the
+    later clips) holds the bar at its clip's start and logs under its own
+    ``[k/N]`` label, the clips' denoise steps fill 0.05 -> 0.90 without going
+    back, the one decode of the timeline (0..3 of 3) moves it 0.90 -> 0.99,
+    and the denoise events carry the clip position."""
     n, steps = 3, 4
     events = []
     for clip in range(n):
+        enc_total = 4 if clip == 0 else 3
         events += [
-            {"event": "progress", "stage": "encode", "index": i, "total": 4,
+            {"event": "progress", "stage": "encode", "index": i, "total": enc_total,
              "outer_index": clip, "outer_total": n}
-            for i in range(4)
+            for i in range(enc_total + 1)
         ]
         events += [
             {"event": "progress", "stage": "stage1_denoise", "index": i, "total": steps,
              "outer_index": clip, "outer_total": n}
             for i in range(1, steps + 1)
         ]
-    events += [{"event": "progress", "stage": "decode", "index": i, "total": 4} for i in range(4)]
+    events += [{"event": "progress", "stage": "decode", "index": i, "total": 3} for i in range(4)]
     events.append({"event": "done", "seed_used": 1, "peak_vram_mb": 1000})
     calls: list[tuple] = []
-    be = _backend_with_events(events)
+    be = _backend_with_events(events, _RealBackendH3)
 
     result = be._read_chain_events(
         lambda step, total, frac, stage=None, **kw: calls.append((frac, stage, kw)),
@@ -201,15 +299,23 @@ def test_one_stage_chain_is_one_band_clip_by_clip():
     fracs = [c[0] for c in calls]
     assert fracs == sorted(fracs)  # monotone across clips
     encode = [c[0] for c in calls if c[1] == "encode"]
-    assert encode[:4] == [0.05] * 4  # clip 0's encode does not move the bar
-    assert encode[4:8] == [pytest.approx(0.05 + 0.85 / 3, abs=1e-3)] * 4
+    assert encode[:5] == [0.05] * 5  # clip 0's encode does not move the bar
+    assert encode[5:9] == [pytest.approx(0.05 + 0.85 / 3, abs=1e-3)] * 4
     denoise = [c for c in calls if c[1] == "stage1_denoise"]
     assert len({c[0] for c in denoise}) == n * steps  # every step moves the bar
     assert denoise[-1][0] == pytest.approx(0.90)
     assert [c[2] for c in denoise[:steps]] == [{"clip": 1, "clip_count": 3}] * steps
     assert denoise[-1][2] == {"clip": 3, "clip_count": 3}
     decode = [c[0] for c in calls if c[1] == "decode"]
-    assert decode[0] > 0.90 and decode[-1] == pytest.approx(0.99)
+    assert decode == pytest.approx([0.90, 0.93, 0.96, 0.99])
+
+    lines = stage_lines()
+    _assert_counts_within_totals(lines)
+    joined = "\n".join(lines)
+    assert "chain text encode [1/3] started (4 steps)" in joined
+    assert "chain text encode [2/3] started (3 steps)" in joined
+    assert "chain text encode [3/3] 3/3 steps" in joined
+    assert "chain VAE decode 3/3 steps" in joined
 
 
 def test_two_stage_chain_bands_are_unchanged_by_one_stage_default():

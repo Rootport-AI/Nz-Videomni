@@ -241,6 +241,9 @@ LABELS: dict[str, dict[str, str]] = {
         # Frames is past the guide.
         "h3_comfort_line": "Comfort-limit guide: {frames} frames",
         "h3_comfort_over": "Beyond this point generation is expected to fail (out of VRAM).",
+        # The same line on LTX (a token-line family) uses h3_comfort_line;
+        # once Frames is past the guide, this follows it.
+        "ltx_comfort_over": "Beyond this point generation still works but becomes much slower.",
         # --- MiniMax H3's chain tab (gradio_ui/h3_chain_ui.py; shown while the
         # loaded base model publishes constraints.chain). The Latent anchor and
         # start-source wording is the WebUI's (chained.latentAnchor,
@@ -322,6 +325,59 @@ LABELS: dict[str, dict[str, str]] = {
         "h3e_msg_video_required": "Please select the source video.",
         "h3e_msg_mask_required": "Please select the mask video.",
         "h3e_msg_uploading_mask": "Sending the mask…",
+        # --- LTX's Edit tab (gradio_ui/ltx_edit_ui.py; each of Retake /
+        # Outpainting / Inpainting shown while the loaded base model does NOT
+        # publish its constraints key). The words the two Edit tabs share are
+        # the h3e_* ones above; these are LTX's own (the WebUI's edit.retake,
+        # edit.inpainting).
+        "tab_ltx_edit": "Edit (LTX)",
+        "lte_lbl_fps": "Frame rate (fps)",
+        "lte_note_retake_size": ("Keep the source video's aspect ratio: the source is scaled to "
+                                 "this size and cropped at the centre."),
+        "lte_chk_regenerate_audio": "Redo the sound too",
+        "lte_info_regenerate_audio": "Off: picture only (keep the original sound).",
+        "lte_lbl_stage2_window": "Stage-2 (upscale pass) length",
+        "lte_info_stage2_window": ("Sets the longest section that can be retaken "
+                                   "(standard: 169 frames)."),
+        "lte_note_outpaint_source": ("The source video is used from its first frame. This form "
+                                     "cannot cut out a later part: to extend one, cut it out "
+                                     "beforehand."),
+        "lte_note_inpaint_mask": ("The mask video must have the source video's resolution and "
+                                  "be drawn at the frame rate above, from the start of the "
+                                  "section; its first Frames frames are used."),
+        "lte_lbl_blend_stage1": "Blend margin around the mask: Stage-1",
+        "lte_lbl_blend_stage2": "Blend margin around the mask: Stage-2",
+        # Its Alpha Gen area (gradio_ui/ltx_alpha.py; closed where the loaded
+        # base model names alpha_gen). The WebUI's words (edit.alphaGen,
+        # jobs.alpha) where it has them.
+        "lta_accordion": "Alpha Gen (matte)",
+        "lta_note_summary": ("Makes a black-and-white matte video from a video. White = keep, "
+                             "black = transparent. The matte keeps the source video's frame "
+                             "rate (the fps above is not used)."),
+        "lta_lbl_video": "Source video",
+        "lta_info_frames": "Recommended: 121 frames or fewer",
+        "lta_chk_light_mode": "Light mode (faster, but the edges are less accurate)",
+        "lta_btn_generate": "Make matte",
+        "lta_h_exit": "From the finished Alpha Gen job in \"Job ID\":",
+        "lta_lbl_transparent": "Transparent threshold",
+        "lta_info_transparent": "At or below this value is fully transparent",
+        "lta_lbl_opaque": "Opaque threshold",
+        "lta_info_opaque": "At or above this value is fully opaque",
+        "lta_btn_rgba": "Make the transparent video (ProRes 4444)",
+        "lta_lbl_color": "Color",
+        "lta_btn_chroma": "Make a chroma-key video filled with the chosen color",
+        "lta_btn_matte": "Get the matte (matte.mkv)",
+        "lta_lbl_preview": "Preview",
+        "lta_lbl_file": "File to save",
+        "lta_msg_no_job": "\"Job ID\" is empty. Make a matte first.",
+        "lta_msg_making": "Making…",
+        "lta_msg_rgba_done": ("Made the transparent video (thresholds {transparent} / {opaque}). "
+                              "The preview shows it over a checkerboard; the MOV is in "
+                              "\"File to save\"."),
+        "lta_msg_chroma_done": ("Made the video filled with {color} "
+                                "(thresholds {transparent} / {opaque})."),
+        "lta_msg_matte_done": "The matte (matte.mkv) is in \"File to save\".",
+        "lta_msg_failed": "Failed: {err}",
         # Batch Chained (MiniMax H3), inside the H3 chain tab
         # (gradio_ui/h3_batch_chain_ui.py). The words are the operation
         # panel's (strings.ts batchV2vRefLong) where it has them.
@@ -366,6 +422,43 @@ LABELS: dict[str, dict[str, str]] = {
         "h3b_col_source": "Start source",
         "h3b_col_refs": "References",
         "h3b_col_result": "Output / error",
+        # Batch i2v, inside the Generate tab (gradio_ui/ltx_batch_i2v_ui.py).
+        # The folder, output and table words are the Batch Chained ones above.
+        "bi2v_accordion": "Batch i2v (one video per image)",
+        "bi2v_note": ("One video per image: each image directly in the image folder, in "
+                      "file-name order, is sent to POST /generate with the Generate tab's values "
+                      "at the time \"Start batch\" is pressed, as the keyframe at frame 0. Its "
+                      "strength is that of the keyframe image with the smallest frame position "
+                      "(0.8 without one; not sent on MiniMax H3). The keyframe images themselves, "
+                      "the Audio-to-Video audio and the Reference files are not sent."),
+        "bi2v_lbl_img_dir": "Image folder",
+        "bi2v_info_out_dir": ("Blank: an \"{image folder name}_i2v_out\" folder next to the image "
+                              "folder."),
+        "bi2v_btn_scan": "Scan folder",
+        "bi2v_msg_scanned": "Images: {n}",
+        "bi2v_msg_no_images": ("The image folder has no image of a supported format ({exts}) "
+                               "directly in it."),
+        # Batch i2v-long, inside the Clip Chain tab (the same file). The four
+        # refusals are the operation panel's (strings.ts batchI2vLong.blockReasons)
+        # in this tab's words.
+        "bi2vl_accordion": "Batch i2v-long (one chain per image)",
+        "bi2vl_note": ("One chain per image: each image directly in the image folder, in "
+                       "file-name order, is sent to POST /generate/chain with this tab's values "
+                       "at the time \"Start batch\" is pressed, as Clip 1's start image at "
+                       "strength 1.0. The start image on Clip 1 is not used. Start is refused "
+                       "while the generation mode is V2V or A2V, a control adapter is chosen, "
+                       "or an end source is attached."),
+        "bi2vl_info_out_dir": ("Blank: an \"{image folder name}_i2vlong_out\" folder next to the "
+                               "image folder."),
+        "bi2vl_msg_v2v": ("The generation mode is V2V. This batch starts every chain from its "
+                          "image and does not send the source video — set the mode to None."),
+        "bi2vl_msg_a2v": ("The generation mode is A2V. This batch generates from images only and "
+                          "does not send the audio — set the mode to None."),
+        "bi2vl_msg_reference": ("A control adapter (IC-LoRA) is chosen. This batch generates from "
+                                "images only and does not send the reference video — set the "
+                                "adapter to None."),
+        "bi2vl_msg_end_source": ("An end source is attached. This batch generates from images "
+                                 "only and does not send the end material — remove it."),
         "lbl_qmode": "Quality mode",
         "qmode_fast": "Fast (distilled) — 8 steps / CFG 1.0",
         "qmode_hq": "High quality (two_stage_hq) — backend support pending",
@@ -393,8 +486,6 @@ LABELS: dict[str, dict[str, str]] = {
         "msg_bad_dimension_rule": "Width and height must be multiples of {m}.",
         "msg_bad_frames_rule": "Frames must be {rule} and between {min} and {max}.",
         "lbl_seed": "Seed (-1 = random)",
-        "warn_spill_limit": ("Exceeds the comfortable limit for {res} ({limit} frames): "
-                              "generation still works but is much slower."),
         # --- generate: keyframe accordion ---
         "lbl_kf_accordion": "Keyframe images (I2V conditioning, up to 10)",
         "lbl_kf_use": "Use",
@@ -524,7 +615,7 @@ LABELS: dict[str, dict[str, str]] = {
         "ph_clip_prompt": "Appended to the shared prompt (blank = shared prompt only)",
         "lbl_clip_start_image": "Start image (first clip only)",
         "cap_first_clip": "A start image can be set only on the first clip.",
-        "cap_clip_count": "Enable 2 to 24 clips.",
+        "cap_clip_count": "Enable 2 to 24 clips (1 to 24 with V2V, A2V or an end source).",
         "clip1": "Clip 1", "clip2": "Clip 2", "clip3": "Clip 3", "clip4": "Clip 4",
         "clip5": "Clip 5", "clip6": "Clip 6", "clip7": "Clip 7", "clip8": "Clip 8",
         "clip9": "Clip 9", "clip10": "Clip 10", "clip11": "Clip 11", "clip12": "Clip 12",
@@ -553,13 +644,37 @@ LABELS: dict[str, dict[str, str]] = {
                                     "length ({max} frames)."),
         "msg_chain_geometry": "The chain geometry is invalid: {err}",
         "msg_chain_started": "Chain job started ({n} clips): {job_id}",
-        # --- clip chain: generation mode (the radio offers none / V2V) ---
+        # --- clip chain: generation mode (the radio offers none / V2V / A2V) ---
         "v2v_mode_label": "Generation mode",
         "v2v_mode_none": "None (normal clip chain)",
         "v2v_mode_v2v": "V2V continuation — generate a continuation of an uploaded video",
-        "v2v_cap_mode": ("A2V (audio-to-video) for Clip Chain is available in the AviUtl2 control "
-                         "panel; this screen offers V2V only. "
-                         "\"None\" is the ordinary 2-24 clip chain."),
+        "v2v_mode_a2v": "A2V — generate the chain from an uploaded audio file",
+        "v2v_cap_mode": ("\"None\" is the ordinary clip chain. V2V continues an uploaded video; "
+                         "A2V generates the whole chain from one audio file."),
+        # --- clip chain: A2V panel (long A2V: one audio under the whole chain) ---
+        "chain_a2v_note": ("Each clip is assigned its own stretch of the audio automatically. "
+                           "Set the clip lengths yourself: audio shorter than the chain is "
+                           "refused by the server, and audio past the chain's end is not used."),
+        # --- clip chain: end source accordion (GenerateChainRequest.end_source) ---
+        "chain_end_accordion": "End source",
+        "chain_end_lbl_file": "End source (video or image)",
+        "chain_end_lbl_strength": "Material hold strength",
+        "chain_end_info_strength": ("At 1.00 the video ends exactly on the material. Lower values "
+                                    "loosen how it blends into the material (the last frame stays "
+                                    "the material's, and so does the audio, at any strength)."),
+        "chain_end_note": ("Generates a video that ends with the attached material (video or "
+                           "image). The last 8 frames of the generated video are frozen onto the "
+                           "start of the material (the video does not get longer)."),
+        "chain_end_note_overlap": ("With 2 or more clips and no V2V source video, the AviUtl2 "
+                                   "plug-in window sets the transition frames to 1 (2 when the "
+                                   "audio overlap falls short at 1). Here the slider stays as "
+                                   "you set it."),
+        # --- clip chain: reference video (IC-LoRA) accordion; the controls
+        # reuse the Generate tab's labels ---
+        "chain_ref_note": ("The reference video runs under the whole chain. Use the same frame "
+                           "rate for the reference and the generated video: the reference is "
+                           "read frame by frame, not by seconds. Where the reference is shorter "
+                           "than the chain, the rest is generated without it."),
         # --- clip chain: V2V panel ---
         "v2v_lbl_video": "Source video (mp4/mov/webm/mkv, max 200 MB)",
         "v2v_lbl_context": "Context frames (source tail to continue from, 8n+1)",
@@ -603,6 +718,10 @@ LABELS: dict[str, dict[str, str]] = {
                                    "occupies the head). Remove the image and retry."),
         "v2v_msg_clip_count": "With V2V enable 1 to 24 clips.",
         "v2v_msg_uploading": "Uploading source video…",
+        # --- clip chain: end source flow messages ---
+        "chain_end_msg_clip_count": "With an end source enable 1 to 24 clips.",
+        "chain_end_msg_bad_extension": "End source type not allowed. Allowed: {exts}",
+        "chain_end_msg_uploading": "Uploading end source…",
         "v2v_msg_join_disabled": ("Joined-version creation is turned off. Enable the checkbox "
                                   "to create one."),
         "v2v_msg_no_job": "No completed chain job yet. Generate a V2V chain first.",
@@ -610,16 +729,14 @@ LABELS: dict[str, dict[str, str]] = {
         "v2v_msg_join_done": "Joined version created ({mode}): {job_id}",
         "v2v_msg_join_failed": "Failed to create the joined version: {err}",
         # --- A2V audio: a2v_lbl_audio labels the audio field of the Generate
-        # tab's Audio-to-Video accordion ---
+        # tab's Audio-to-Video accordion and of the Clip Chain tab's A2V panel ---
         "a2v_lbl_audio": "Source audio (wav/mp3/m4a/aac/flac/ogg, max 200 MB)",
         # --- A2V flow messages (the Generate-tab A2V flow and the chain
         # handler's A2V branch) ---
         "a2v_msg_audio_required": "Please select a source audio file for A2V.",
         "a2v_msg_bad_extension": "Audio type not allowed. Allowed: {exts}",
         "a2v_msg_too_large": "Audio exceeds the {limit} MB limit.",
-        "a2v_msg_clip_count": ("A2V on this screen uses 1 clip — enable clip 1 only. "
-                               "For one audio across several chained clips, use the AviUtl2 "
-                               "plug-in window."),
+        "a2v_msg_clip_count": "With A2V enable 1 to 24 clips.",
         "a2v_msg_uploading": "Uploading audio…",
         # Client-side length precheck (wav only): the attached audio is shorter
         # than the video timeline this Frames/Frame-rate setting produces, so the
@@ -692,7 +809,15 @@ LABELS: dict[str, dict[str, str]] = {
                                         "{err}. Use Refresh to try again."),
         "lbl_maxframes": "Comfortable frame-count limits by resolution (for VRAM 16GB, RAM 62GB)",
         "col_res": "Resolution",
-        "col_maxframes": "Max frames",
+        # The comfort table's columns (comfort.COMFORT_TABLE_COLUMNS), the
+        # WebUI's settings.comfortColumn* headers.
+        "comfort_col_ltx_default": "2.3 4-bit default",
+        "comfort_col_ltx_4bit": "2.3 4-bit all on",
+        "comfort_col_ltx_8bit": "2.3 8-bit",
+        "comfort_col_ltx_q6k": "2.3 Q6_K all on",
+        "comfort_col_ltx25_4bit": "2.5 4-bit",
+        "comfort_col_ltx25_8bit": "2.5 8-bit",
+        "comfort_col_ltx25_q6k": "2.5 Q6_K",
         "cap_over": "Exceeding these still works, but generation becomes much slower.",
         "h_danger": "Danger zone",
         "chk_danger": "Allow these operations",
@@ -1000,6 +1125,7 @@ LABELS: dict[str, dict[str, str]] = {
         "ref_notice_none": "参照ファイルがありません。",
         "h3_comfort_line": "快適上限の目安: {frames}フレーム",
         "h3_comfort_over": "VRAM不足で生成に失敗する可能性があります。",
+        "ltx_comfort_over": "これを超えても生成は可能ですが、大幅に低速化します。",
         "tab_h3_chain": "クリップ連結（MiniMax H3）",
         "h3c_rule_line": ("幅と高さは {m} の倍数。各クリップは {rule} フレーム（{min}〜{max}）。"
                           "隣のクリップと {overlap} フレーム重なります。"),
@@ -1067,6 +1193,46 @@ LABELS: dict[str, dict[str, str]] = {
         "h3e_msg_video_required": "元動画を選択してください。",
         "h3e_msg_mask_required": "マスク動画を選択してください。",
         "h3e_msg_uploading_mask": "マスクを送信しています…",
+        "tab_ltx_edit": "Edit（LTX）",
+        "lte_lbl_fps": "フレームレート（fps）",
+        "lte_note_retake_size": ("幅と高さは元動画と同じ縦横比にしてください。元動画はこの大きさに"
+                                 "拡大縮小し、中央で切り抜きます。"),
+        "lte_chk_regenerate_audio": "音声も撮り直す",
+        "lte_info_regenerate_audio": "オフ: 映像のみ（音声は元のまま）。",
+        "lte_lbl_stage2_window": "Stage-2（アップスケール工程）の長さ",
+        "lte_info_stage2_window": "撮り直せる区間の長さの上限がこれで決まります（standard: 169フレーム）。",
+        "lte_note_outpaint_source": ("元動画は先頭のフレームから使います。この画面では途中の区間を"
+                                     "切り出せないので、途中の区間を広げたいときは、先に切り出した"
+                                     "動画を使ってください。"),
+        "lte_note_inpaint_mask": ("マスク動画は元動画と同じ解像度で、上のフレームレートで区間の先頭から"
+                                  "描いてください。先頭からフレーム数の分だけを使います。"),
+        "lte_lbl_blend_stage1": "マスク周囲の「のりしろ」: Stage-1",
+        "lte_lbl_blend_stage2": "マスク周囲の「のりしろ」: Stage-2",
+        "lta_accordion": "Alpha Gen（透過用マットの作成）",
+        "lta_note_summary": ("動画から、背景を抜くための白黒のマット動画を作ります。白＝残す・黒＝透明。"
+                             "マットのフレームレートは元動画のままです（上の fps は使いません）。"),
+        "lta_lbl_video": "入力動画",
+        "lta_info_frames": "推奨：121フレーム以下",
+        "lta_chk_light_mode": "軽量モード（速いが、輪郭の精度は落ちる）",
+        "lta_btn_generate": "マットを作成",
+        "lta_h_exit": "「ジョブID」の欄の、完了した Alpha Gen のジョブから作ります:",
+        "lta_lbl_transparent": "透過の閾値",
+        "lta_info_transparent": "この値以下は完全に透明",
+        "lta_lbl_opaque": "不透過の閾値",
+        "lta_info_opaque": "この値以上は完全に不透明",
+        "lta_btn_rgba": "背景透過動画（ProRes 4444）を作る",
+        "lta_lbl_color": "色",
+        "lta_btn_chroma": "選んだ色で背景を塗りつぶした動画を作る（クロマキー用）",
+        "lta_btn_matte": "マット（matte.mkv）を取り出す",
+        "lta_lbl_preview": "確認用の動画",
+        "lta_lbl_file": "保存するファイル",
+        "lta_msg_no_job": "「ジョブID」の欄が空です。先にマットを作成してください。",
+        "lta_msg_making": "作成中…",
+        "lta_msg_rgba_done": ("背景透過動画を作りました（閾値 {transparent} / {opaque}）。確認用の動画は"
+                              "市松模様の上に重ねたもので、MOV は「保存するファイル」の欄にあります。"),
+        "lta_msg_chroma_done": "{color} で背景を塗りつぶした動画を作りました（閾値 {transparent} / {opaque}）。",
+        "lta_msg_matte_done": "マット（matte.mkv）は「保存するファイル」の欄にあります。",
+        "lta_msg_failed": "失敗しました: {err}",
         "h3b_accordion": "バッチChained: MiniMax H3",
         "h3b_note_material": ("このバッチは、上のクリップ連結（MiniMax H3）の設定だけを使います。"
                               "そこに付けた素材（冒頭素材・参照・音声）は使わず、各行は下のフォルダの"
@@ -1105,6 +1271,32 @@ LABELS: dict[str, dict[str, str]] = {
         "h3b_col_source": "冒頭素材",
         "h3b_col_refs": "参照素材",
         "h3b_col_result": "出力／エラー",
+        "bi2v_accordion": "バッチi2v（画像1枚につき1本）",
+        "bi2v_note": ("画像1枚につき1本：画像フォルダの直下の画像を、ファイル名の順に、「バッチを開始」を"
+                      "押した時点の生成タブの値で POST /generate に送ります。画像はフレーム 0 の"
+                      "キーフレームになります。強さは、フレーム位置がいちばん小さいキーフレーム画像の"
+                      "強さです（無ければ 0.8。MiniMax H3 では送りません）。キーフレーム画像そのもの・"
+                      "音声から動画生成の音声・Reference のファイルは送りません。"),
+        "bi2v_lbl_img_dir": "画像フォルダ",
+        "bi2v_info_out_dir": "空欄なら、画像フォルダの隣の「フォルダ名_i2v_out」。",
+        "bi2v_btn_scan": "フォルダをスキャン",
+        "bi2v_msg_scanned": "画像：{n}枚",
+        "bi2v_msg_no_images": "画像フォルダの直下に、対応する形式（{exts}）の画像がありません。",
+        "bi2vl_accordion": "バッチi2v-long（画像1枚につき連結1本）",
+        "bi2vl_note": ("画像1枚につき連結1本：画像フォルダの直下の画像を、ファイル名の順に、「バッチを開始」を"
+                       "押した時点のこのタブの値で POST /generate/chain に送ります。画像はクリップ1の"
+                       "開始画像（強さ 1.0）になり、クリップ1に付けた開始画像は使いません。生成モードが"
+                       " V2V か A2V のとき・制御アダプタを選んでいるとき・素材（末尾）が付いているときは"
+                       "開始しません。"),
+        "bi2vl_info_out_dir": "空欄なら、画像フォルダの隣の「フォルダ名_i2vlong_out」。",
+        "bi2vl_msg_v2v": ("生成モードが V2V になっています。このバッチは各連結を画像から始め、元動画は"
+                          "送りません。生成モードを「なし」にしてください。"),
+        "bi2vl_msg_a2v": ("生成モードが A2V になっています。このバッチは画像だけから生成し、音声は"
+                          "送りません。生成モードを「なし」にしてください。"),
+        "bi2vl_msg_reference": ("制御アダプタ（IC-LoRA）が選ばれています。このバッチは画像だけから"
+                                "生成し、参照動画は送りません。アダプタを「なし」にしてください。"),
+        "bi2vl_msg_end_source": ("素材（末尾）が付いています。このバッチは画像だけから生成し、末尾の"
+                                 "素材は送りません。外してください。"),
         "lbl_qmode": "品質モード",
         "qmode_fast": "高速 (distilled) — 8ステップ / CFG 1.0",
         "qmode_hq": "高品質 (two_stage_hq) — バックエンド未対応",
@@ -1129,7 +1321,6 @@ LABELS: dict[str, dict[str, str]] = {
         "msg_bad_dimension_rule": "幅と高さは{m}の倍数にしてください。",
         "msg_bad_frames_rule": "フレーム数は{rule}かつ{min}〜{max}にしてください。",
         "lbl_seed": "シード (-1 = ランダム)",
-        "warn_spill_limit": "解像度 {res} の快適上限 ({limit} フレーム) を超えています: 生成は可能ですが大幅に低速化します。",
         # --- generate: keyframe accordion ---
         "lbl_kf_accordion": "キーフレーム画像 (I2V条件付け・最大10枚)",
         "lbl_kf_use": "使用",
@@ -1247,7 +1438,7 @@ LABELS: dict[str, dict[str, str]] = {
         "ph_clip_prompt": "共通プロンプトの後ろに追記（空欄なら共通のみ）",
         "lbl_clip_start_image": "開始画像 (先頭クリップのみ)",
         "cap_first_clip": "開始画像を指定できるのは先頭クリップのみです。",
-        "cap_clip_count": "有効にするクリップは2〜24個。",
+        "cap_clip_count": "有効にするクリップは2〜24個（V2V・A2V・素材（末尾）があるときは1〜24個）。",
         "clip1": "クリップ1", "clip2": "クリップ2", "clip3": "クリップ3", "clip4": "クリップ4",
         "clip5": "クリップ5", "clip6": "クリップ6", "clip7": "クリップ7", "clip8": "クリップ8",
         "clip9": "クリップ9", "clip10": "クリップ10", "clip11": "クリップ11", "clip12": "クリップ12",
@@ -1272,11 +1463,32 @@ LABELS: dict[str, dict[str, str]] = {
         "warn_chain_preset_total": "クリップ合計 ({total} フレーム) がチェーンの最大長 ({max} フレーム) を超えています。",
         "msg_chain_geometry": "連結ジオメトリが不正です: {err}",
         "msg_chain_started": "連結ジョブ開始 ({n} クリップ): {job_id}",
-        # --- clip chain: generation mode (the radio offers none / V2V) ---
+        # --- clip chain: generation mode (the radio offers none / V2V / A2V) ---
         "v2v_mode_label": "生成モード",
         "v2v_mode_none": "なし（通常のクリップ連結）",
         "v2v_mode_v2v": "V2V継続 — アップロード動画の続きを生成",
-        "v2v_cap_mode": "Clip ChainのA2V（音声から動画）はAviUtl2の操作パネルで使えます。この画面ではV2Vだけです。「なし」は従来どおりの2〜24クリップ連結です。",
+        "v2v_mode_a2v": "A2V — アップロード音声から連結を生成",
+        "v2v_cap_mode": "「なし」は従来どおりのクリップ連結です。V2Vはアップロード動画の続きを、A2Vは1本の音声から連結全体を生成します。",
+        # --- clip chain: A2V panel (long A2V: one audio under the whole chain) ---
+        "chain_a2v_note": ("各クリップには音声の担当区間が自動で割り当てられます。"
+                           "クリップの長さはこの画面で決めてください。連結より短い音声はサーバーが断り、"
+                           "連結の末尾より後ろの音声は使われません。"),
+        # --- clip chain: end source accordion (GenerateChainRequest.end_source) ---
+        "chain_end_accordion": "素材（末尾）",
+        "chain_end_lbl_file": "素材（末尾）（動画または画像）",
+        "chain_end_lbl_strength": "素材の固定強度",
+        "chain_end_info_strength": ("1.00で素材のとおりに終わります。下げると素材へのなじみ方がゆるくなります"
+                                    "（最終フレームは素材のまま・音声は強度によらず常に素材のままです）。"),
+        "chain_end_note": ("入力された素材（動画または画像）で終わる動画を生成します。"
+                           "生成される動画の末尾 8 フレームが、素材の冒頭で固定されます（動画の長さは変わりません）。"),
+        "chain_end_note_overlap": ("V2Vの元動画なしで2クリップ以上を連結するとき、AviUtl2の操作パネルは"
+                                   "つなぎ目のフレーム数を1（1では音声の重なりが足りなければ2）にします。"
+                                   "この画面ではスライダーの値のまま送ります。"),
+        # --- clip chain: reference video (IC-LoRA) accordion; the controls
+        # reuse the Generate tab's labels ---
+        "chain_ref_note": ("参照動画は連結全体に使われます。参照動画と生成動画のfpsは一致させることを推奨します"
+                           "（参照動画は秒数ではなくフレーム単位で参照されるため）。"
+                           "参照動画が連結より短い場合、足りない分は参照なしで生成されます。"),
         # --- clip chain: V2V panel ---
         "v2v_lbl_video": "元動画 (mp4/mov/webm/mkv・最大200MB)",
         "v2v_lbl_context": "参照フレーム数 (元動画の末尾から続きの手がかりにする長さ・8n+1)",
@@ -1314,21 +1526,24 @@ LABELS: dict[str, dict[str, str]] = {
         "v2v_msg_image_conflict": "V2Vではクリップ1の開始画像は使えません（先頭は元動画が占有します）。画像を外して再試行してください。",
         "v2v_msg_clip_count": "V2Vでは有効にするクリップは1〜24個にしてください。",
         "v2v_msg_uploading": "元動画をアップロード中…",
+        # --- clip chain: end source flow messages ---
+        "chain_end_msg_clip_count": "素材（末尾）があるときは、有効にするクリップは1〜24個にしてください。",
+        "chain_end_msg_bad_extension": "素材（末尾）の形式が許可されていません。許可形式: {exts}",
+        "chain_end_msg_uploading": "素材（末尾）をアップロード中…",
         "v2v_msg_join_disabled": "結合版の作成がオフになっています。チェックを入れると作成できます。",
         "v2v_msg_no_job": "完了した連結ジョブがまだありません。先にV2V連結を生成してください。",
         "v2v_msg_joining": "結合版を作成中（サーバー側処理）…",
         "v2v_msg_join_done": "結合版を作成しました ({mode}): {job_id}",
         "v2v_msg_join_failed": "結合版の作成に失敗しました: {err}",
         # --- A2V audio: a2v_lbl_audio labels the audio field of the Generate
-        # tab's Audio-to-Video accordion ---
+        # tab's Audio-to-Video accordion and of the Clip Chain tab's A2V panel ---
         "a2v_lbl_audio": "元音声 (wav/mp3/m4a/aac/flac/ogg・最大200MB)",
         # --- A2V flow messages (the Generate-tab A2V flow and the chain
         # handler's A2V branch) ---
         "a2v_msg_audio_required": "A2Vに使う元音声を選択してください。",
         "a2v_msg_bad_extension": "音声の形式が許可されていません。許可形式: {exts}",
         "a2v_msg_too_large": "音声が上限 {limit} MB を超えています。",
-        "a2v_msg_clip_count": ("この画面のA2Vではクリップ1のみを有効にしてください（1個だけ）。"
-                               "1本の音声で複数クリップを駆動したい場合は、AviUtl2プラグインの画面を使ってください。"),
+        "a2v_msg_clip_count": "A2Vでは有効にするクリップは1〜24個にしてください。",
         "a2v_msg_uploading": "音声をアップロード中…",
         # クライアント側の長さ事前チェック（wavのみ）。この Frames/Frame rate 設定が
         # 生む動画尺に対して添付音声が短く、サーバーが 422 SOURCE_AUDIO_TOO_SHORT で
@@ -1391,7 +1606,13 @@ LABELS: dict[str, dict[str, str]] = {
         "warn_config_retry_exhausted": "{n}回試行しましたがサーバ設定を取得できませんでした: {err}。更新ボタンで再試行してください。",
         "lbl_maxframes": "解像度別の快適フレーム数上限（VRAM 16GB・RAM 62GB環境での目安）",
         "col_res": "解像度",
-        "col_maxframes": "最大フレーム数",
+        "comfort_col_ltx_default": "2.3 4bit 既定",
+        "comfort_col_ltx_4bit": "2.3 4bit 全on",
+        "comfort_col_ltx_8bit": "2.3 8bit",
+        "comfort_col_ltx_q6k": "2.3 Q6_K 全on",
+        "comfort_col_ltx25_4bit": "2.5 4bit",
+        "comfort_col_ltx25_8bit": "2.5 8bit",
+        "comfort_col_ltx25_q6k": "2.5 Q6_K",
         "cap_over": "これらを超えても生成は可能ですが、大幅に低速化します。",
         "h_danger": "危険な操作",
         "chk_danger": "これらの操作を許可する",

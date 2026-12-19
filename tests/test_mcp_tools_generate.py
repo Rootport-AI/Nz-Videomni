@@ -1142,6 +1142,33 @@ def test_submit_chain_input_schema_exposes_end_source_strength():
     assert prop["default"] == 1.0
 
 
+def test_submit_chain_end_source_context_frames_defaults_to_the_panels_8():
+    # The operation panel always sends 8 (webui/src/timeline/tailAlign.ts); an
+    # omitted value sends the same, not the API's contract default (72).
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(
+            202,
+            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "num_clips": 1},
+        )
+
+    set_client(_client_for_handler(handler))
+
+    clips = [ChainClipArg(num_frames=169)]
+    anyio.run(functools.partial(generate.submit_chain, "a prompt", clips, end_source_video_id="v-1"))
+    assert captured["body"]["end_source"] == {"video_id": "v-1", "context_frames": 8, "strength": 1.0}
+    anyio.run(functools.partial(generate.submit_chain, "a prompt", clips, end_source_image_id="i-1"))
+    assert captured["body"]["end_source"] == {"image_id": "i-1", "context_frames": 8, "strength": 1.0}
+
+    async def _run():
+        return await build_server().list_tools()
+
+    tool = next(t for t in anyio.run(_run) if t.name == "submit_chain")
+    assert tool.inputSchema["properties"]["end_source_context_frames"]["default"] == 8
+
+
 def test_submit_chain_loras_without_audio_strength_omits_key():
     # WP4: same exclude_none=True contract as submit_generate.
     captured: dict = {}
@@ -2309,11 +2336,12 @@ def test_submit_generate_input_schema_exposes_outpaint_arguments():
     assert "outpaint_blend_dilation_stage2" not in props
 
 
-# -------------- inpaint (MiniMax H3 only; Docs/PENDING_TASKS_CLOSED.md §1-124)
+# -------------- inpaint (MiniMax H3: Docs/PENDING_TASKS_CLOSED.md §1-124; LTX: 台帳 1-316)
 #
 # Like outpaint, the shape is picked by whether the ACTIVE base model publishes
-# ``constraints.inpaint`` (H3 does, LTX does not). Without the key the tool
-# refuses before the POST (LTX inpainting is not offered over MCP).
+# ``constraints.inpaint`` (H3 does, LTX does not). Without the key -- LTX, or
+# GET /models unreadable -- the tool sends the LTX shape of the operation panel's
+# useInpaintForm.ts: reference_video_id kept, in-outpainting first in loras.
 
 _H3_INPAINT_MODELS_LISTING = {
     "active_base_model": "MiniMaxH3",
@@ -2411,26 +2439,193 @@ def test_submit_generate_inpaint_h3_sends_given_helper_keys():
         None,  # GET /models answers an error envelope
     ],
 )
-def test_submit_generate_inpaint_without_constraints_inpaint_raises_before_post(models):
+def test_submit_generate_inpaint_without_constraints_inpaint_sends_the_ltx_shape(models):
+    # Helper keys omitted: only window_start_sec (0.0) rides in the nest; the
+    # server writes back its blend defaults 5 / 2 (the panel's own defaults).
     captured: dict = {}
     set_client(_client_for_handler(_outpaint_handler(captured, models)))
 
-    with pytest.raises(ToolError) as exc_info:
-        anyio.run(
-            functools.partial(
-                generate.submit_generate,
-                "a prompt",
-                width=1280,
-                height=768,
-                reference_video_id="v-src",
-                inpaint_mask_video_id="v-mask",
-            )
+    anyio.run(
+        functools.partial(
+            generate.submit_generate,
+            "a prompt",
+            width=1280,
+            height=768,
+            reference_video_id="v-src",
+            inpaint_mask_video_id="v-mask",
+        )
+    )
+
+    assert captured["models_calls"] == 1
+    assert captured["body"] == {
+        "prompt": "a prompt",
+        "width": 1280,
+        "height": 768,
+        "num_frames": 49,
+        "frame_rate": 24.0,
+        "seed": -1,
+        "reference_video_id": "v-src",
+        "inpaint": {"mask_video_id": "v-mask", "window_start_sec": 0.0},
+        "loras": [{"name": "in-outpainting", "strength": 1.0}],
+    }
+
+
+def test_submit_generate_inpaint_ltx_sends_every_given_key_and_puts_the_lora_first():
+    # Stage 2 is its own value (4, not stage 1's 5:2 follower 1); audio_strength
+    # is H3's field and goes out for the LTX server to refuse, never dropped.
+    captured: dict = {}
+    set_client(_client_for_handler(_outpaint_handler(captured)))
+
+    anyio.run(
+        functools.partial(
+            generate.submit_generate,
+            "a prompt",
+            width=1280,
+            height=768,
+            num_frames=97,
+            loras=[LoraArg(name="Pixar_Toon", strength=0.6)],
+            reference_video_id="v-src",
+            inpaint_mask_video_id="v-mask",
+            inpaint_audio_strength=0.5,
+            inpaint_blend_dilation_stage1=3,
+            inpaint_window_start_sec=1.5,
+            inpaint_blend_dilation_stage2=4,
+        )
+    )
+
+    body = captured["body"]
+    assert body["reference_video_id"] == "v-src"
+    # useInpaintForm.ts: [{in-outpainting, 1.0}, ...the tag LoRAs].
+    assert body["loras"] == [
+        {"name": "in-outpainting", "strength": 1.0},
+        {"name": "Pixar_Toon", "strength": 0.6},
+    ]
+    assert body["inpaint"] == {
+        "mask_video_id": "v-mask",
+        "window_start_sec": 1.5,
+        "blend_dilation_stage1": 3,
+        "blend_dilation_stage2": 4,
+        "audio_strength": 0.5,
+    }
+
+
+def test_submit_generate_inpaint_ltx_keeps_an_existing_in_outpainting_lora_where_it_is():
+    # Name match only, as for outpaint: the caller's strength and position stay.
+    captured: dict = {}
+    set_client(_client_for_handler(_outpaint_handler(captured)))
+    loras = [LoraArg(name="Pixar_Toon", strength=0.6), LoraArg(name="in-outpainting", strength=0.7)]
+
+    anyio.run(
+        functools.partial(
+            generate.submit_generate,
+            "a prompt",
+            width=1280,
+            height=768,
+            loras=loras,
+            reference_video_id="v-src",
+            inpaint_mask_video_id="v-mask",
+        )
+    )
+
+    assert captured["body"]["loras"] == [
+        {"name": "Pixar_Toon", "strength": 0.6},
+        {"name": "in-outpainting", "strength": 0.7},
+    ]
+
+
+def test_submit_generate_inpaint_h3_forwards_stage2_for_the_server_to_ignore():
+    captured: dict = {}
+    set_client(_client_for_handler(_outpaint_handler(captured, _H3_INPAINT_MODELS_LISTING)))
+
+    anyio.run(
+        functools.partial(
+            generate.submit_generate,
+            "a prompt",
+            width=1280,
+            height=736,
+            num_frames=73,
+            reference_video_id="v-src",
+            inpaint_mask_video_id="v-mask",
+            inpaint_blend_dilation_stage2=2,
+        )
+    )
+
+    assert captured["body"]["inpaint"] == {
+        "mask_video_id": "v-mask",
+        "source_video_id": "v-src",
+        "window_start_sec": 0.0,
+        "blend_dilation_stage2": 2,
+    }
+
+
+#: submit_generate's bodies, byte for byte as the code before the LTX inpaint
+#: (台帳 1-316) sent them (captured from that code): MiniMax H3's inpaint and
+#: LTX's outpaint must not move.
+_H3_INPAINT_GOLDEN_DEFAULTS = (
+    b'{"prompt":"a prompt","width":1280,"height":736,"num_frames":73,"frame_rate":24.0,"seed":-1,'
+    b'"inpaint":{"mask_video_id":"v-mask","source_video_id":"v-src","window_start_sec":0.0}}'
+)
+_H3_INPAINT_GOLDEN_HELPERS = (
+    b'{"prompt":"a prompt","negative_prompt":"blur","width":1280,"height":736,"num_frames":73,'
+    b'"frame_rate":24.0,"seed":7,"nag_enabled":true,"nag_scale":11.0,"nag_tau":2.5,'
+    b'"nag_alpha":0.25,"neg_method":"vsf","vsf_scale":1.5,'
+    b'"loras":[{"name":"turbo","strength":1.0}],'
+    b'"inpaint":{"mask_video_id":"v-mask","source_video_id":"v-src","window_start_sec":1.5,'
+    b'"audio_strength":0.0,"blend_dilation_stage1":0}}'
+)
+_LTX_OUTPAINT_GOLDEN_DEFAULTS = (
+    b'{"prompt":"a prompt","width":1280,"height":768,"num_frames":49,"frame_rate":24.0,"seed":-1,'
+    b'"reference_video_id":"v-1","outpaint":{"pad_left":128,"pad_right":128,"pad_top":0,'
+    b'"pad_bottom":0},"loras":[{"name":"in-outpainting","strength":1.0}]}'
+)
+_LTX_OUTPAINT_GOLDEN_BLEND_STYLE = (
+    b'{"prompt":"a prompt","width":1280,"height":768,"num_frames":49,"frame_rate":24.0,"seed":7,'
+    b'"loras":[{"name":"Pixar_Toon","strength":0.6},{"name":"in-outpainting","strength":1.0}],'
+    b'"reference_video_id":"v-1","outpaint":{"pad_left":0,"pad_right":0,"pad_top":0,'
+    b'"pad_bottom":128,"blend_dilation_stage1":8,"blend_dilation_stage2":3,'
+    b'"freeze_source_audio":false}}'
+)
+
+
+def _raw_generate_body(models: dict, **kwargs) -> bytes:
+    """The raw bytes submit_generate POSTs, with GET /models answered by ``models``."""
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json=models)
+        captured["raw"] = request.content
+        return httpx.Response(
+            202, json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z"}
         )
 
-    assert "INPAINT_UNSUPPORTED" in str(exc_info.value)
-    assert "LTX の Inpainting は MCP では未対応" in str(exc_info.value)
-    assert captured["models_calls"] == 1
-    assert "body" not in captured
+    set_client(_client_for_handler(handler))
+    anyio.run(functools.partial(generate.submit_generate, "a prompt", **kwargs))
+    return captured["raw"]
+
+
+def test_h3_inpaint_and_ltx_outpaint_bodies_are_byte_identical_to_the_ones_before():
+    assert _raw_generate_body(
+        _H3_INPAINT_MODELS_LISTING, width=1280, height=736, num_frames=73,
+        reference_video_id="v-src", inpaint_mask_video_id="v-mask",
+    ) == _H3_INPAINT_GOLDEN_DEFAULTS
+    assert _raw_generate_body(
+        _H3_INPAINT_MODELS_LISTING, width=1280, height=736, num_frames=73, seed=7,
+        loras=[LoraArg(name="turbo", strength=1.0)], reference_video_id="v-src",
+        inpaint_mask_video_id="v-mask", inpaint_audio_strength=0.0,
+        inpaint_blend_dilation_stage1=0, inpaint_window_start_sec=1.5,
+        negative_prompt="blur", nag_enabled=True, neg_method="vsf",
+    ) == _H3_INPAINT_GOLDEN_HELPERS
+    assert _raw_generate_body(
+        _LTX_MODELS_LISTING, width=1280, height=768, reference_video_id="v-1",
+        outpaint_pad_left=128, outpaint_pad_right=128,
+    ) == _LTX_OUTPAINT_GOLDEN_DEFAULTS
+    assert _raw_generate_body(
+        _LTX_MODELS_LISTING, width=1280, height=768, seed=7,
+        loras=[LoraArg(name="Pixar_Toon", strength=0.6)], reference_video_id="v-1",
+        outpaint_pad_bottom=128, outpaint_blend_dilation_stage1=8,
+        outpaint_freeze_source_audio=False,
+    ) == _LTX_OUTPAINT_GOLDEN_BLEND_STYLE
 
 
 def _no_http_handler(request: httpx.Request) -> httpx.Response:
@@ -2479,6 +2674,7 @@ def test_submit_generate_inpaint_without_source_raises_before_any_http_call():
         {"inpaint_audio_strength": 0.5},
         {"inpaint_blend_dilation_stage1": 2},
         {"inpaint_window_start_sec": 0.0},
+        {"inpaint_blend_dilation_stage2": 2},
     ],
 )
 def test_submit_generate_inpaint_helper_args_without_mask_raise_before_any_http_call(kwargs):
@@ -2507,13 +2703,121 @@ def test_submit_generate_input_schema_exposes_inpaint_arguments():
         "inpaint_audio_strength",
         "inpaint_blend_dilation_stage1",
         "inpaint_window_start_sec",
+        "inpaint_blend_dilation_stage2",
     ):
         assert name in props, f"{name} missing from submit_generate schema"
         assert props[name].get("default") is None, name
         assert name not in tool.inputSchema.get("required", []), name
-    # No stage 2 on H3, and the source video stays on reference_video_id.
-    assert "inpaint_blend_dilation_stage2" not in props
+    # LTX's stage 2 is the newest argument, so it is the last one (D49); the
+    # source video stays on reference_video_id.
+    assert list(props)[-1] == "inpaint_blend_dilation_stage2"
     assert "inpaint_source_video_id" not in props
+
+
+@pytest.fixture()
+def ltx_inpaint_client(tmp_path):
+    """LTX 2.3 and LTX 2.5 on the mock backend with the in-outpainting control
+    adapter registered (the shared fixtures register none; the pattern is
+    tests/test_inpaint_api.py's ``inpaint_client``). Starts on LTX 2.3."""
+    import main
+    import yaml
+    from conftest import (
+        _make_args,
+        base_model_descriptor,
+        build_model_layout,
+        write_gguf_with_kv,
+        write_model_file,
+    )
+    from fastapi.testclient import TestClient
+    from test_inpaint_api import _control_safetensors
+
+    ltx23 = base_model_descriptor()
+    ltx25 = base_model_descriptor("LTX25")
+    ltx25["display_name"] = "LTX 2.5"
+    ltx25["engine_family"] = "ltx25"
+    fragment = build_model_layout(tmp_path, [ltx23, ltx25])
+    models_dir = tmp_path / "models"
+    for category, spec in ltx25["categories"].items():
+        target = models_dir / spec["default_file"]
+        if category == "transformer":
+            write_gguf_with_kv(target, **{"general.architecture": "ltxv", "model_version": "2.5.0"})
+        else:
+            write_model_file(target)
+    write_gguf_with_kv(
+        models_dir / ltx23["categories"]["transformer"]["default_file"],
+        **{"general.architecture": "ltxv", "model_version": "2.3.0"},
+    )
+    lora = tmp_path / "in-outpainting.safetensors"
+    _control_safetensors(lora)
+
+    cfg = {
+        "server": {"log_dir": (tmp_path / "logs").as_posix()},
+        "model": {"backend": "mock", **fragment, "ic_loras": {"in-outpainting": lora.as_posix()}},
+        "output": {"dir": (tmp_path / "outputs").as_posix()},
+        "upload": {"dir": (tmp_path / "uploads").as_posix()},
+        "state_file": (tmp_path / "state.json").as_posix(),
+        "tracking": {"backend": "mock"},
+    }
+    cfg_path = tmp_path / "config.yaml"
+    cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    app = main.build_app(_make_args(cfg_path.as_posix()))
+    with TestClient(app) as client:
+        client.app_context = app.state.context  # type: ignore[attr-defined]
+        yield client
+
+
+@pytest.mark.parametrize("base_model", ["LTX23", "LTX25"])
+def test_ltx_inpaint_through_the_real_app(ltx_inpaint_client, tmp_path, base_model):
+    """Both LTX families take the LTX shape; a longer mask is cut to num_frames
+    by upload_video's max_frames (the server wants exactly num_frames)."""
+    _need_ffprobe()
+    from test_inpaint_api import _write_mask_mp4, _write_source_mp4
+
+    client = ltx_inpaint_client
+    output_dir = client.app_context.config.output_dir
+    loaded = client.post("/api/v1/pipeline/load", json={"base_model": base_model})
+    assert loaded.status_code == 200, loaded.text
+    set_client(_client_for_app(client.app, output_dir))
+    # A 320x256 source: the canvas is 384x256 (each side rounded up to 128).
+    source = tmp_path / "src.mp4"
+    _write_source_mp4(source, 320, 256, 25)
+    mask = tmp_path / "mask.mp4"
+    _write_mask_mp4(mask, 320, 256, 25)
+    source_id = anyio.run(uploads.upload_video, str(source))["video_id"]
+    mask_upload = anyio.run(functools.partial(uploads.upload_video, str(mask), max_frames=9))
+    assert mask_upload["trimmed"] is True and mask_upload["frame_count"] == 9
+
+    submitted = anyio.run(functools.partial(
+        generate.submit_generate, "a clean wall", width=384, height=256, num_frames=9,
+        reference_video_id=source_id, inpaint_mask_video_id=mask_upload["video_id"],
+        inpaint_blend_dilation_stage2=3,
+    ))
+
+    assert client.get(f"/api/v1/jobs/{submitted['job_id']}").json()["status"] == "completed"
+    request = _metadata_of(output_dir, submitted["job_id"])["request"]
+    assert request["reference_video_id"] == source_id
+    assert [lora["name"] for lora in request["loras"]] == ["in-outpainting"]
+    assert request["inpaint"]["mask_video_id"] == mask_upload["video_id"]
+    assert request["inpaint"]["window_start_sec"] == 0.0
+    assert request["inpaint"]["blend_dilation_stage1"] == 5  # the server's default (the panel's)
+    assert request["inpaint"]["blend_dilation_stage2"] == 3
+
+
+def test_descriptions_and_instructions_drop_the_ltx_inpaint_refusal_and_the_72():
+    from mcp_server.server import INSTRUCTIONS
+
+    async def _run():
+        return await build_server().list_tools()
+
+    tools = {t.name: t for t in anyio.run(_run)}
+    instructions = "".join(INSTRUCTIONS.split())
+    generate_description = "".join(tools["submit_generate"].description.split())
+    chain_description = "".join(tools["submit_chain"].description.split())
+    for stale in ("MCPでは未対応", "既定の72"):
+        assert stale not in instructions, stale
+    assert "MCPでは未対応" not in generate_description
+    assert "既定の72" not in chain_description
+    assert "LTX2.3/LTX2.5/MiniMaxH3で使えます（元動画のIDはreference_video_id" in instructions
 
 
 # ---- upload_video max_frames (Docs/PENDING_TASKS_CLOSED.md §3-122 companion)
@@ -2597,6 +2901,70 @@ def test_upload_video_input_schema_exposes_max_frames():
     tools = anyio.run(_run)
     tool = next(t for t in tools if t.name == "upload_video")
     assert "max_frames" in tool.inputSchema["properties"]
+
+
+# ---- upload_video trim (台帳 1-316: the server's trim_start_sec / trim_duration_sec)
+
+
+def test_upload_video_trim_rides_on_the_query_only_when_given(tmp_path):
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["params"] = dict(request.url.params)
+        return httpx.Response(
+            200,
+            json={
+                "video_id": "v-1",
+                "original_filename": "clip.mp4",
+                "stored_path": "videos/v-1/input.mp4",
+                "content_type": "video/mp4",
+                "size_bytes": 5,
+                "trimmed": True,
+                "frame_count": None,
+                "fps": None,
+            },
+        )
+
+    set_client(_client_for_handler(handler))
+    clip = tmp_path / "clip.mp4"
+    clip.write_bytes(b"fake\x00")
+
+    anyio.run(functools.partial(
+        uploads.upload_video, str(clip), trim_start_sec=1.5, trim_duration_sec=2.0))
+    assert captured["params"] == {"trim_start_sec": "1.5", "trim_duration_sec": "2.0"}
+    anyio.run(functools.partial(
+        uploads.upload_video, str(clip), max_frames=49, trim_start_sec=0.0, trim_duration_sec=2.0))
+    assert captured["params"] == {"max_frames": "49", "trim_start_sec": "0.0", "trim_duration_sec": "2.0"}
+    # Omitted: no query at all, as before the two arguments existed.
+    anyio.run(uploads.upload_video, str(clip))
+    assert captured["params"] == {}
+
+
+def test_upload_video_input_schema_exposes_the_trim_window():
+    async def _run():
+        return await build_server().list_tools()
+
+    tool = next(t for t in anyio.run(_run) if t.name == "upload_video")
+    props = tool.inputSchema["properties"]
+    for name in ("trim_start_sec", "trim_duration_sec"):
+        assert props[name].get("default") is None, name
+        assert name not in tool.inputSchema.get("required", []), name
+
+
+def test_upload_video_trim_through_the_real_app(mcp_app, tmp_path):
+    # The names are the server's own query parameters: the upload comes back cut.
+    _need_ffprobe()
+    app, output_dir = mcp_app
+    set_client(_client_for_app(app, output_dir))
+    clip = _make_av_mp4(tmp_path / "clip.mp4", seconds=2.0)
+
+    whole = anyio.run(functools.partial(uploads.upload_video, str(clip), max_frames=100000))
+    cut = anyio.run(functools.partial(
+        uploads.upload_video, str(clip), max_frames=100000, trim_start_sec=0.5, trim_duration_sec=0.5))
+
+    assert whole["trimmed"] is False
+    assert cut["trimmed"] is True
+    assert 0 < cut["frame_count"] < whole["frame_count"]
 
 
 # ---- frame-rate snapping (台帳 §3-71 / §3-72) --------------------------------
@@ -3102,13 +3470,20 @@ _CATCH_UP_TAIL_ARGS = {
     ),
 }
 
+#: The argument the LTX catch-up (台帳 1-316) appended after those, on submit_generate.
+_LTX_CATCH_UP_TAIL_ARG = "inpaint_blend_dilation_stage2"
+
 
 def _before_latent_anchor(name: str, properties) -> list[str]:
-    """The tool's argument names up to ``te_combined_read``: the catch-up's
-    trailing arguments, then ``submit_chain``'s Latent anchor block (D46), are
-    checked to be the end and cut off, so the positions counted from the end
-    below are the ones they were (``submit_generate`` has no such block)."""
+    """The tool's argument names up to ``te_combined_read``: the LTX catch-up's
+    and the catch-up's trailing arguments, then ``submit_chain``'s Latent anchor
+    block (D46), are checked to be the end and cut off, so the positions counted
+    from the end below are the ones they were (``submit_generate`` has no such
+    block)."""
     names = list(properties)
+    if name == "submit_generate":
+        assert names[-1] == _LTX_CATCH_UP_TAIL_ARG, names[-4:]
+        names = names[:-1]
     tail = _CATCH_UP_TAIL_ARGS[name]
     assert tuple(names[-len(tail):]) == tail, names[-12:]
     names = names[: -len(tail)]

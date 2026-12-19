@@ -19,12 +19,10 @@ Each body is the operation panel's for the same choices, its H3 branch
 
 All three carry the prompt with its ``<lora:...>`` tags taken out and those
 tags, the size, the served fps, the seed, the three sampling values (none while
-pi-H3 locks them) and the Settings fields. None carries a Negative field: the
-panel's Edit screens send none (owner ruling 2026-12-17), so the shared
-Negative controls ride in the wiring's inputs but are not used. Gradio cannot
-measure the source video, so its width, height and the frame count are typed
-in; nothing here refuses a size, a frame count or a mismatch -- the server's
-422 does.
+pi-H3 locks them), the seven Negative fields while Negative is on
+(``h3_nag_fields``) and the Settings fields. Gradio cannot measure the source
+video, so its width, height and the frame count are typed in; nothing here
+refuses a size, a frame count or a mismatch -- the server's 422 does.
 
 :func:`read_h3_edit_form`, :func:`edit_uploads` and the ``build_*`` functions
 take values, paths and ids only and call no ``gr.*``.
@@ -40,7 +38,13 @@ from .comfort import single_comfort_frames, single_comfort_text
 from .constraints import scope_constraints
 from .formatting import format_api_error
 from .h3_requests import takes
-from .h3_shared import h3_sampling_fields, h3_settings_fields, read_tail, strip_prompt_loras
+from .h3_shared import (
+    h3_nag_fields,
+    h3_sampling_fields,
+    h3_settings_fields,
+    read_tail,
+    strip_prompt_loras,
+)
 from .handlers import _poll_job_until_done, _precheck_reject, _resolve_poll
 from .i18n import L, _DEFAULT_LANG
 
@@ -215,6 +219,7 @@ def build_h3_retake_payload(form: Mapping, ids: Mapping, *, prompt, loras) -> di
             "window_start_sec": _float_or(form.get("start_sec"), 0.0),
             "audio_strength": _audio_strength(form, "retake"),
         },
+        **h3_nag_fields(form["nag"]),
         **h3_settings_fields(c, form["settings"]),
     }
 
@@ -239,6 +244,7 @@ def build_h3_outpaint_payload(form: Mapping, ids: Mapping, *, prompt, loras) -> 
             "audio_strength": _audio_strength(form, "outpaint"),
             "blend_dilation_stage1": _blend(form, "outpaint"),
         },
+        **h3_nag_fields(form["nag"]),
         **h3_settings_fields(c, form["settings"]),
     }
 
@@ -264,6 +270,7 @@ def build_h3_inpaint_payload(form: Mapping, ids: Mapping, *, prompt, loras) -> d
             "audio_strength": _audio_strength(form, "inpaint"),
             "blend_dilation_stage1": _blend(form, "inpaint"),
         },
+        **h3_nag_fields(form["nag"]),
         **h3_settings_fields(c, form["settings"]),
     }
 
@@ -344,9 +351,9 @@ def make_h3_edit_handler(api: ApiClient, kind: str, lang: str = _DEFAULT_LANG):
     values (``[prompt, *the tab's seed and sampling, *the area's controls,
     *H3Shared.tail_inputs()]``) and yields ``(progress, job_id, video_path)``.
     Refuses before any call only what the Gradio flows refuse there: an empty
-    prompt, a missing source (or mask) video, a ``<lora:...>`` tag that names
-    no LoRA (or a LoRA list that cannot be read). The Negative controls ride
-    in the inputs but are not used: the Edit bodies carry no Negative field."""
+    prompt, Negative on with no negative text, a missing source (or mask)
+    video, a ``<lora:...>`` tag that names no LoRA (or a LoRA list that cannot
+    be read)."""
     default_lang = lang
     send = api.generate_chain if kind == "retake" else api.generate
 
@@ -357,6 +364,10 @@ def make_h3_edit_handler(api: ApiClient, kind: str, lang: str = _DEFAULT_LANG):
         prompt = form.get("prompt")
         if not prompt or not str(prompt).strip():
             yield _precheck_reject(L("msg_prompt_required", lang)), "", None
+            return
+        nag = form["nag"]
+        if nag.get("nag_enabled") and not (nag.get("negative_prompt") or "").strip():
+            yield _precheck_reject(L("nag_msg_negative_required", lang)), "", None
             return
         if not form.get("video"):
             yield _precheck_reject(L("h3e_msg_video_required", lang)), "", None

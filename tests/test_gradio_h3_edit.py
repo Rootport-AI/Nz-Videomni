@@ -5,8 +5,8 @@ Outpainting and Inpainting (``POST /generate``) bodies the way the operation
 panel's Edit screens do on their H3 branch (``useRetakeForm.ts``,
 ``useOutpaintForm.ts``, ``useInpaintForm.ts``); ``gradio_ui/h3_edit_ui.py``
 places and wires the tab. The source video's size and the frame count are typed
-in (owner ruling 2026-12-17: Gradio cannot measure the video), and no Negative
-field rides (the panel's Edit screens send none).
+in (owner ruling 2026-12-17: Gradio cannot measure the video), and the seven
+Negative fields ride while Negative is on.
 
 Each expected body names the TypeScript test it is copied from. MockTransport
 for the bodies; ``three_family_client`` (the mock backend's real routes,
@@ -334,19 +334,24 @@ def test_2_unreadable_values_are_sent_as_the_one_rule_says():
     assert body["inpaint"]["window_start_sec"] == 0.0
 
 
-# ------------------------------------------ 3. no Negative field ever rides ---
+# ------------------------------- 3. the Negative fields ride only with NAG on ---
 
 
 @pytest.mark.parametrize("kind", EDIT_KINDS)
-def test_3_no_negative_field_rides_even_with_nag_on(kind, tmp_path):
-    """The panel's Edit screens send no Negative field (MINIMAX_H3_DESIGN.md §3.5,
-    the operation panel), and the owner ruled Gradio follows it (2026-12-17).
-    NAG on with no negative text is not a precheck here either."""
-    for nag in ({"nag_enabled": True, "negative_prompt": "blurry"},
-                {"nag_enabled": True, "negative_prompt": "  "}):
-        body = _send(kind, tmp_path, nag=nag)["body"]
-        assert not set(NAG_KEYS) & set(body), (kind, nag)
-        assert not {"nag", "negative"} & set(body)
+def test_3_the_negative_fields_ride_only_with_nag_on(kind, tmp_path):
+    """The panel's ``nagRequestFields`` (the chain tab's ``h3_nag_fields``):
+    all seven on the body's top level while on, after the area's block and
+    before the Settings fields; none while off."""
+    assert not set(NAG_KEYS) & set(_send(kind, tmp_path)["body"])
+    body = _send(kind, tmp_path, nag={"nag_enabled": True, "negative_prompt": "blurry",
+                                      "vsf_scale": 2.0},
+                 settings={"attention_backend": "sage"})["body"]
+    assert {k: body[k] for k in NAG_KEYS} == {
+        "negative_prompt": "blurry", "nag_enabled": True, "nag_scale": 11.0, "nag_tau": 2.5,
+        "nag_alpha": 0.25, "neg_method": "vsf", "vsf_scale": 2.0}
+    assert list(body)[-9:] == [kind, *NAG_KEYS, "attention_backend"]
+    assert not set(NAG_KEYS) & set(body[kind])
+    (GenerateChainRequest if kind == "retake" else GenerateRequest).model_validate(body)
 
 
 # --------------------------------------------- 4. pi-H3 and the Settings keys ---
@@ -410,6 +415,7 @@ def test_5_the_uploads_are_the_source_then_the_mask():
 
 @pytest.mark.parametrize("kind,case", [
     *((k, "empty_prompt") for k in EDIT_KINDS),
+    *((k, "nag_without_text") for k in EDIT_KINDS),
     *((k, "no_video") for k in EDIT_KINDS),
     ("inpaint", "no_mask"),
     *((k, "unknown_lora") for k in EDIT_KINDS),
@@ -417,9 +423,13 @@ def test_5_the_uploads_are_the_source_then_the_mask():
 def test_6_the_prechecks_send_and_upload_nothing(tmp_path, kind, case):
     area = _files(kind, tmp_path)
     common = {}
+    nag = None
     if case == "empty_prompt":
         common["prompt"] = "   "
         expected = LABELS["en"]["msg_prompt_required"]
+    elif case == "nag_without_text":
+        nag = {"nag_enabled": True, "negative_prompt": "  "}
+        expected = LABELS["en"]["nag_msg_negative_required"]
     elif case == "no_video":
         area["video"] = None
         expected = LABELS["en"]["h3e_msg_video_required"]
@@ -431,7 +441,8 @@ def test_6_the_prechecks_send_and_upload_nothing(tmp_path, kind, case):
         expected = LABELS["en"]["lora_msg_unknown"].format(names="nope")
     captured: dict = {}
     with pytest.warns(UserWarning):
-        out = _run(_capture_api(captured), kind, _values(kind, common=common, area=area))
+        out = _run(_capture_api(captured), kind,
+                   _values(kind, common=common, area=area, nag=nag))
     assert out == [(expected, "", None)]
     assert "uploads" not in captured and "body" not in captured
 
@@ -704,10 +715,11 @@ def test_9_the_other_tabs_are_as_they_were():
     demo = build_ui(_BASE, api_key=None)
     edit_ids = {demo.h3_edit.tab._id} | {b._id for b in _components_under(demo.h3_edit.tab)}
     # The LTX Clip Chain's dispatch and the H3 chain's generate: the same
-    # inputs as before (plus the three Dynamic Prompts checkboxes of stage 6),
-    # none of them on the Edit tab.
+    # inputs as before (plus the three Dynamic Prompts checkboxes of stage 6
+    # and the eight controls of 台帳 1-316 の A の段 5b), none of them on the
+    # Edit tab.
     chain = _dep(demo, "chain_dispatch")
-    assert len(chain.inputs) == 114
+    assert len(chain.inputs) == 122
     h3_chain = _dep(demo, "h3_chain_generate")
     assert len(h3_chain.inputs) == 242
     dispatch = next(d for d in demo.fns.values() if getattr(d.fn, "__name__", "") == "dispatch")

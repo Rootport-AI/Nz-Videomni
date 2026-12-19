@@ -1417,8 +1417,9 @@ export interface ModelCategoryBlock {
  *  - `installed: true` — every category's default file is there.
  *
  * `categories` mirrors the top-level {@link ModelsResponse.categories} block
- * for THIS base model. Only the active base model carries real `active` names;
- * every other one reports `"default"` throughout. The DISPLAY ORDER is
+ * for THIS base model. For a base model that is not the active one, `active`
+ * is the selection it last loaded (what a `base_model`-only switch tries
+ * first), `"default"` where that name is no longer listed. The DISPLAY ORDER is
  * {@link BaseModelBlock.category_order}, never this object's key order — see
  * that field. */
 export interface BaseModelBlock {

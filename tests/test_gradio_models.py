@@ -165,8 +165,9 @@ def test_model_active_value():
 # listing; the Settings tab's base dropdown reads the latter.
 # --------------------------------------------------------------------------- #
 
-#: SAMPLE_MODELS plus the multi-engine layer: LTX23 active, LTX25 listed at its
-#: own defaults (the server sends an empty ``active`` for a non-loaded base).
+#: SAMPLE_MODELS plus the multi-engine layer: LTX23 active, LTX25 not loaded,
+#: its blocks with an empty ``active`` (the server sends its remembered names,
+#: or "default"; empty is what the fallback of ``model_active_value`` covers).
 SAMPLE_MODELS_MULTI = dict(SAMPLE_MODELS, **{
     "active_base_model": "LTX23",
     "base_models": [
@@ -202,7 +203,7 @@ def test_build_base_model_choices_labels_are_display_names():
 
 def test_build_model_choices_reads_the_requested_base_model():
     """Selecting a base model that is not loaded lists ITS entries, and (since
-    the server sends no live selection for it) pre-selects "default"."""
+    this sample sends an empty ``active`` for it) pre-selects "default"."""
     choices = build_model_choices(SAMPLE_MODELS_MULTI, "transformer",
                                   base_model="LTX25")
     assert [value for _label, value in choices] == ["default", "ltx25-alt"]
@@ -214,6 +215,21 @@ def test_build_model_choices_reads_the_requested_base_model():
     # An unknown base id degrades to the lone "default" choice.
     assert build_model_choices(SAMPLE_MODELS_MULTI, "transformer",
                                base_model="nope") == [(MODEL_DEFAULT, MODEL_DEFAULT)]
+
+
+def test_a_base_model_not_loaded_pre_selects_its_remembered_name():
+    """The server lists a non-loaded base model's remembered selection as its
+    ``active`` (always one of its entries), and that is what is pre-selected."""
+    models_json = json.loads(json.dumps(SAMPLE_MODELS_MULTI))
+    ltx25 = next(b for b in models_json["base_models"] if b["id"] == "LTX25")
+    ltx25["categories"]["transformer"]["active"] = "ltx25-alt"
+    ltx25["categories"]["audio"]["active"] = "default"
+    assert model_active_value(models_json, "transformer",
+                              base_model="LTX25") == "ltx25-alt"
+    assert model_active_value(models_json, "audio",
+                              base_model="LTX25") == MODEL_DEFAULT
+    # The active base model's block is untouched by it.
+    assert model_active_value(models_json, "transformer") == "alt"
 
 
 # --------------------------------------------------------------------------- #

@@ -613,7 +613,7 @@ export const en = {
   },
   /** NAG (Normalized Attention Guidance, 2026-07-28): the shared negative-
    * prompt accordion rendered once below the prompt bar, outside any tab —
-   * Create/Chain/Batch all read the same `NagSettings` (`shell/NagAccordion.tsx`).
+   * Create/Chain/Batch/Edit all read the same `NagSettings` (`shell/NagAccordion.tsx`).
    * `onBadge` is intentionally identical in both languages (owner decision). */
   nag: {
     heading: "Negative Prompt",

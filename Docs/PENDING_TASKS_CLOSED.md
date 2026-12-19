@@ -4020,3 +4020,33 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **合格の根拠**（合格 2026-12-18）: アプリの試験の全件（合格 5,230・失敗 0・飛ばし 92）と操作パネルの試験（4,402 件 合格）。オーナーの実機の確認（サーバーを起動し直して MiniMax H3 で 1 本生成し、同じ日時の `server_<日時>.log` と `h3_worker_<日時>.log` ができたことを、監督がファイル名の一覧だけで確かめた）。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §263。実機の確認が済んだので、同書 §2 を経ずに閉じました。
 - **状態**: 完結（2026-12-18）。コミットのハッシュは git の履歴を正とします。
 - **正本・出典**: 名前と作り方の正本は仕様書 [`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §15.1。記録と申し送り（開き方を追記のままにする理由など）は記録簿 §263。
+
+### 3-229. MCP に Alpha Gen の出口（透過つき動画・塗りつぶし動画の作成と取得）を足す（起票：2026-10-15、クローズ：2026-12-19）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-229 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-229（2026-10-15 起票。同書「3. 将来の研究課題」の改修項目。出典は [`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §10 と、第 3 弾の計画の敵対的レビュー〔記録簿 §157〕）。**同書側は欠番**。
+- **到達条件**: AI エージェントからも、Alpha Gen の透過つき動画（ProRes 4444 の MOV）と塗りつぶし動画を作って取り出せるようにする。**達成しました。**
+- **何をしたか**（2026-12-19。台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 1-316 のテーマの段 7）: ツールを 2 本足し、`save_job_video` の `which` を広げました（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D53）。
+- **合格の根拠**: MCP の試験 338 件 合格と、差分の点検（不具合なし）。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §268。GPU も AviUtl2 も関わらない MCP に閉じた改修なので、同書の運用規則の例外（オーナー裁定）により、§2 を経ずに閉じました。
+- **状態**: 完結（2026-12-19）。dev に入れました。main への取り込みは、同じテーマの最後の実機の確認の後です（オーナーの裁定 2026-12-19）。コミットのハッシュは git の履歴を正とします。
+- **正本・出典**: 引数・送り方とその理由は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D53、出口の仕組みは [`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §4.6・§8・§10、記録は記録簿 §268。
+
+### 3-317. Edit（Retake・Outpainting・Inpainting）でもネガティブプロンプトを使えるようにする（起票：2026-12-17、クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-317 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-317（2026-12-17 起票。同書「3. 将来の研究課題」の改修項目で、2026-12-19 の実装の後に同書「2. 実装済み・ユーザーのテスト待ち」へ移した。本書 1-127 の「留保」にある「要るときに別に起票」にあたる）。**同書側は欠番**。同書 §2 を見出しごと削除したことは本書 1-316 に書きました。
+- **到達条件**: 操作パネルと Gradio UI の Edit（Retake・Outpainting・Inpainting）から、ネガティブプロンプトを送れるようにする。**達成しました。**
+- **何をしたか**（2026-12-19）: 操作パネルの Edit の 3 画面（LTX と H3）と、Gradio UI の Edit（MiniMax H3）タブの 3 区画から、共有のネガティブプロンプトの 7 つの欄を送るようにしました（dev `7c7e2cd7`）。有効で本文が空なら、単発・連結と同じく生成を止めます。サーバーとエンジンは前から受けていたので変えておらず、MCP は説明文だけを直しました（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D51）。Gradio の Edit（LTX）タブ（本書 1-316）も、ネガティブプロンプトを送ります。
+- **合格の根拠**（合格 2026-12-20）: 機械の試験（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §267.2）と、オーナーの検証機での実機の確認（操作パネルの MiniMax H3 の Outpainting〔VSF〕と、Gradio の LTX 2.5 の Inpainting〔NAG〕。同 §269）。
+- **留保**: 確認の一覧を整理したときに落とした組み合わせ（LTX 2.3 の Inpainting とネガティブプロンプトなど）は、実機では確かめていません（記録簿 §268.9 の「落とすと失う確認」）。
+- **裁定**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 122（本書には写しません）。
+- **状態**: 完結（2026-12-20）。コミットのハッシュは git の履歴を正とします。
+- **正本・出典**: 操作パネルの作りは操作パネルの [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §200、Gradio の作りは設計正本 §6.14 の「Edit のタブ」。記録は記録簿 §267（実装・試験・点検）・§269（実機の確認）。
+
+### 1-316. Gradio UI のキャッチアップ（LTX 側）（起票：2026-12-17、クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §1-316 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §1-316（2026-12-17 起票。同書「1. 近日中の改修項目」で、2026-12-19 の実装の後に同書「2. 実装済み・ユーザーのテスト待ち」へ移した。MiniMax H3 のテーマ〔設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121 ③〕の範囲から LTX の分を外して起票したもの）。**同書側は欠番**。同じ日に本書 3-317 も閉じ、同書 §2 にあった 3-281 の 2 件も合格して外したので（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §269）、同書 §2 が空になり、§2 は見出しごと削除しました（§3 以降の番号は変えていません）。
+- **到達条件**: LTX（LTX 2.3・LTX 2.5）について、Gradio UI を操作パネルの機能に追いつかせる。範囲はオーナーの裁定（2026-12-19）で、MCP の LTX の欠けも操作パネルに揃える。物差しは「操作パネルが作れる LTX の要求を、Gradio でも作れること」。**達成しました。**
+- **何をしたか**（2026-12-19）: Gradio に、タブ「Edit（LTX）」（Retake・Outpainting・Inpainting と、LTX 2.5 の Alpha Gen とその出口）、Clip Chain タブの長尺 A2V・素材（末尾）・参照動画（IC-LoRA）、バッチ i2v・バッチ i2v-long、LTX の快適上限の目安を足しました。MCP は、LTX の Inpainting・素材（末尾）の錨の既定・`upload_video` のトリム（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D52）と、Alpha Gen の出口（D53。本書 3-229）を揃えました。API・エンジン・操作パネルは変えていません。Gradio に入れない LTX の機能は [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-50 です。
+- **合格の根拠**（合格 2026-12-20）: アプリの試験の全件（合格 5,577・失敗 0・飛ばし 92。記録簿 §268.8）と、オーナーの検証機での実機の確認（Gradio の快適上限の目安・Edit（LTX）の Inpainting・Alpha Gen とその出口・バッチ i2v-long・素材〔末尾〕に画像。同 §269）。MCP の分は GPU での確認を足していません（同 §268.1）。
+- **留保**: 任意の手順 8（Clip Chain の長尺 A2V＋参照動画）は流していません。Gradio の Retake・Outpainting の区画とバッチ i2v は、確認の一覧を整理したときに外し、機械の試験に任せました（記録簿 §268.9）。
+- **状態**: 完結（2026-12-20）。コミットのハッシュは git の履歴を正とします。
+- **正本・出典**: 起票はオーナー裁定 2026-12-17、範囲はオーナーの裁定 2026-12-19。Gradio の LTX の区画の正本は仕様書 [`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2、MCP は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D52・D53。記録は記録簿 §268（計画・段ごとの実装・試験・点検・確認の組み方）・§269（実機の確認）。

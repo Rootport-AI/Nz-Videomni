@@ -1,6 +1,6 @@
 # 未着手タスク台帳
 
-- 作成: 2026-07-15／最終更新: 2026-12-18
+- 作成: 2026-07-15／最終更新: 2026-12-20
 - 位置づけ: **セッション開始時に「次に何をすべきか」を確認するための台帳であり、セッションの入口は本書ただ 1 つである**（引き継ぎ専用の文書＝`NEXT_SESSION_HANDOFF.md`・`NEXT_SESSION_WORKORDER.md`のような役割の重複する文書は、新設しない）。プロジェクト全体（バックエンド `Nz-Videomni` と、フロントエンド `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2`）の課題をここへ一本化している。優先度の高い順に次の4つへ分ける（**運用規則の正本は末尾「本台帳の位置づけ（運用規則）」節**）。
   1. **近日中の改修項目** — 実装・修正の内容が具体的で、まだ着手していないもの。**全項目が片づいて空になったら、本節は見出しごと削除する**（次に着手すべき項目が出た時点で節ごと立て直す）。
   2. **実装済み・ユーザーのテスト待ち** — 実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。書式は**チェックリスト形式**である——各項目を「何を操作して確認するか → どうなれば合格か」の1〜2行にし、`- [ ]`の箇条書きを画面・機能ごとの小見出しでまとめる。テストではなく仕様の是非をオーナーが判断する項目は「オーナー判断待ち」の小見出しへ分ける。**全項目が合格して空になったら、本節は見出しごと削除する**（次に確認待ちの項目が出た時点で節ごと立て直す）。
@@ -14,14 +14,6 @@
 ## 1. 近日中の改修項目
 
 実装・修正の内容が具体的で、まだ着手していないもの。全項目が片づいて空になったら、本節は見出しごと削除する。
-
-### 1-316. Gradio UI のキャッチアップ（LTX 側）（起票：2026-12-17）
-
-- **概要**: バックエンドに同梱した Gradio UI（ブラウザで開く画面。以下 Gradio）を、LTX（LTX 2.3・LTX 2.5）について操作パネルの機能に追いつかせる。MiniMax H3 の分は、別のテーマ「MiniMax H3 について、Gradio UI と MCP〔AI エージェント向けの道具の口〕を操作パネルに追いつかせる」で済んでいる（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-318・3-243・3-259）。本項は LTX の分だけを扱う。
-- **最初の一手**: 何が足りないかの棚卸し（操作パネルの LTX の機能と Gradio の突き合わせ）。いまは一覧を持たない。分かっているのは、Gradio に LTX 用の Retake・Outpainting・Inpainting の画面が無いこと（H3 のテーマの棚卸しで確認）。
-- **棚卸しから外すもの**: Dynamic Prompts は、H3 のテーマ（裁定 121 の段 6）で LTX の送り口にも入った（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14 の「Dynamic Prompts」）。Settings の「テキストエンコーダーの条件付けのキャッシュ」も、同じテーマ（段 2）で LTX の全部の送り口に入った（同 §6.14 の「Settings の 3 行」）。
-- **関連**: H3 の分の設計の正本は、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121。着手のときに参照する。
-- **出典**: オーナー裁定 2026-12-17（H3 のテーマの範囲から LTX の分を外し、本項として起票）。
 
 ### 1-319. 研究に用いたものを別のリポジトリに分ける（起票：2026-12-18）
 
@@ -140,9 +132,14 @@
 - **概要**: 実害が小さい、または窓が狭いと分かっている既知の不整合を溜め、ある程度の数が溜まったところでまとめて直す受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
   - (p) 読み込み（`services/pipeline_manager.py` の `load`・`reload`）に失敗したとき、`state = ERROR` を書いてから後片付け（`_cleanup_after_error`）をするので、そのあいだは読み込み中の守り（`_reject_while_loading`）が効かず、動いているジョブも無いので `has_active` の守りも効かない。別々の客（操作パネルと MCP など）が、失敗した読み込みの後片付けの数秒に重ねて読み込みを頼むと、2 つ目の読み込みが後片付けの書く UNLOADED で上書きされうる。直すと state の値 `error` の扱い（仕様書と操作パネルの型にもある）に及ぶ。
   - (q) `tests/test_mcp_tools_generate.py` の payload_contract の 3 本（本文の鍵の集合を固定するもの）は、試験の handler が `GET /models` に一覧を返さず、省略の Latent anchor が送られないことに頼っていて、壊れやすい。同じ形の handler は同じファイルの 26 本が使っているが、ほかの 23 本は基準の本文と比べるか特定の鍵だけを見るので、偶然には頼っていない見込み。
-- **前提**: (p) は本文なしの読み込みの守りを設計したとき、(q) は同じ形の Latent anchor の 2 本の試験を直したときに見つけました（2026-12-18。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §264）。どちらも実害の観測はありません。
+  - (r) 操作パネルの Edit の Retake と Inpainting は、プロンプトが空でも生成ボタンを押せて、空の文字列を送る（`webui/src/modes/edit/useRetakeForm.ts`・`useInpaintForm.ts`。`useInpaintForm.test.tsx` が「空文字で送る」を固定）。サーバーは `prompt` に `min_length=1` を置いているので 422 で断る（`api/models.py`。`tests/test_validation.py` が固定。開発用の模擬も同じく断る）。一方、[`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) は「空欄でも構いません」と書き、サーバーの展開後の空の検査は inpaint と retake を外している（`api/generate.py`・`api/generate_chain.py`）。Gradio の Edit（MiniMax H3）タブは 3 区画とも空を止める。コードの読みで確かめただけで、実機では流していない。**直す向き（画面で止める／サーバーが空を受ける）は、オーナーの裁定が要る。**
+  - (s) LTX 2.3 の Outpainting と Inpainting は、復号（decode）の段の開始の合図を 2 回送るので（`engine/pipeline/outpaint_pipeline.py`・`engine/pipeline/inpaint_pipeline.py`）、サーバーのログで 2 回目の復号の開始の行が `VAE decode 1/1 steps` と出る。総数は超えず、ログの見た目だけ。直すなら送る側。
+  - (t) 操作パネルの LTX の Outpainting は、Dynamic Prompts がオフのとき、プロンプトの `<lora:…>` タグを取り出さずに文字のまま送る（`webui/src/modes/edit/useOutpaintForm.ts` の LTX の枝。Retake と Inpainting は取り出す）。Gradio は取り出して、固定の LoRA の後ろに足す。コードの読みで確かめただけで、実機では流していない。
+  - (u) Gradio のバッチ A2V の行の警告は、旧い表 `spill_free_frames` の解像度の完全一致のまま（`gradio_ui/manifest.py` の `compute_spill_warnings`）。Generate タブの快適上限の目安の 1 行とは基準が違う。
+  - (v) `H3Shared`・`h3_settings_fields`・`h3_nag_fields` と、それを置く `gradio_ui/h3_shared.py` の説明文は、LTX の区画（Edit（LTX）・Alpha Gen・バッチ i2v・バッチ i2v-long）からも使われていて、名前と実態が合わない。改名は H3 の区画の全部に及ぶ。
+- **前提**: (p) は本文なしの読み込みの守りを設計したとき、(q) は同じ形の Latent anchor の 2 本の試験を直したときに見つけました（2026-12-18。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §264）。(r)・(s) は 2026-12-19 に見つけました（同 §265・§267）。(t)〜(v) も 2026-12-19 に見つけました（同 §268.10）。どれも実害の観測はありません。
 - **留意**: 直すときは 1-279 の原則「終端の状態は後片付けの後に最後に書く」（記録簿 §206.4・§206.5）に揃える。新しい件が見つかったら本項に足し、別番号を立てません。
-- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§264。
+- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§264・§265・§267・§268。
 
 #### 3-281. 軽い症状の原因究明（受け皿）（起票：2026-11-11）
 
@@ -150,8 +147,6 @@
   - GPU の負荷が高い段（MiniMax H3 のノイズ除去の開始など）で、MCP〔AI エージェント向けの道具の口〕の `wait_for_job` がバックエンドとの接続を失う（`Server disconnected` → `BACKEND_UNREACHABLE`〔接続できない〕）。門の台本は再試行で続き、ジョブ自体は影響を受けません。観測は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §121.10・§205.19・§206.10。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-297 の GPU での確認（2026-11-24）でも、ジョブの実行中に合計 12 回返し、そのあいだサーバーのログにエラーは無く、サーバーへ直接問い合わせるとジョブは running のまま進んでいました（同 §233.13）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-300 の GPU での確認（2026-11-25）でも、ジョブの実行中に 3 回返しました（同 §234.6）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-299 の GPU での確認（2026-11-25。LTX 2.3・LTX 2.5）でも返しました（同 §236）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-318 の MCP の GPU での確認（2026-12-17）の 1 回目でも、重みの読み込み中に 1 回返しました（「Server disconnected without sending a response」。台本に先例と同じ再試行を足して流し直すと、起きませんでした。同 §261.2）。原因は調べていません。
   - Gradio の試験（`tests/test_gradio_*.py`）の実行中に、試験の既定の向き先（`http://127.0.0.1:8000/api/v1/loras/reload`）への 500 の警告が出る（変更の前からある。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §227.7）。どの試験が実際の通信を出しているかは調べていません。
   - MiniMax H3 の pi-H3 の Retake で、冒頭と末尾の凍結部分に、ちらつくブロックノイズが出た（オーナーの実機での確認 2026-11-23。裁定は「今回は直さず記録する」）。事実と関連の記録は設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.7 の「知られている性質」。原因は調べていません。
-  - MiniMax H3 のサーバーのログで、テキストエンコーダーの段（encode）の進捗が「6/5」「5/4」のように、番号が総数を超えて表示される（オーナーが以前から見ていた症状で、実害が少ないため放置していた。オーナー指示 2026-11-25）。単発（`generate text encode`）は「3/5 → 4/5 → 5/5 → 6/5」や「3/4 → 4/4 → 5/4」、連結（`chain text encode`）は「3/4 → 4/4 → 5/4」と、段の最後の行だけが総数を 1 超えます（段の最初の行は「1/N」で、0 ではなく 1 から始まります）。キャッシュの ON／OFF にかかわらず出ており（1-298 の GPU での確認のログ `Docs/Outputs-archive/h3-tecache-gates-2026-11-25/logs/server.stderr.log` の単発の 6/5 と連結の 5/4、`Docs/Outputs-archive/h3-refcache-gates-2026-11-24/logs/server.console.excerpt.log` の 1-297 の確認の 5/4。どちらも 2026-12-18 にいまの版から外した。コミット bb3d7db4 の親の版で読める）、1-298 の変更で起きたものではありません。判断材料として、番号と総数を出している場所は、worker 側が `engine_h3/pipeline_h3.py` の `_encode`（`self._progress("encode", index, total)`。総数は `encode_steps`）、ログの行を組み立てる側が `services/engines/ltx/adapter.py` の `_log_stage_progress` を呼ぶ手前（`done = idx if is_step else idx + 1`。`encode` は `_STEP_STAGES` に入っていないので `idx + 1` の側を通る）です。worker 側の最後の呼び出し（`self._progress("encode", 3 + int(has_neg), total)` など）は番号に総数と同じ値を渡すので、`+ 1` された行が総数を超える、というところまでは読み取れましたが、原因としては確かめていません（原因は未調査）。実害の範囲: `encode` の段の進捗の番号は、操作パネルの進捗の帯の位置の計算に使われていません（`_progress_frac` は `encode` で番号を読まない。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §235.3 の棚卸し）。ログの見た目だけの症状です。
-  - ベースモデルを切り替えて戻すと、戻った側の重みの選択が `default` になる（設計の文書の記述と、仕様書・実装が食い違っている）。`POST /pipeline/load` を `base_model` だけ指定して呼ぶと、切り替え先の選択は全部のカテゴリが `default` から始まります（`api/pipeline.py` の `carried = pm.active_models if not base_changed else {}` と、その次の `effective` の行）。読み込みが成功すると、その選択が状態ファイル（`state.json`）のそのベースモデルの欄に書かれ（`services/pipeline_manager.py` の `_remember` → `services/runtime_state.py` の `save`）、前に選んでいた名前は上書きされます。仕様書 [`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.1 の呼び方の表の「`base_model` のみ」の行は、実装と同じことを書いています。一方、設計 [`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §6.3 は「2 回目以降は、`state.json` が覚えている、そのベースモデルで最後に使った組み合わせ」と書いており、`webui/src/shell/useBaseModels.ts` のベースモデルの切り替えの所のコメントと、`services/runtime_state.py` の `save` の説明文も、覚えている選択が戻る前提で書いてあります。覚えている選択が実際に使われるのは、サーバーの起動のときだけです（`api/context.py` の `_restore_selection`）。操作パネルのヘッダーのベースモデルの切り替えは、選択を空にしてベースモデルだけを送るので（`useBaseModels.ts` の `client.loadPipeline({}, id)`）、コードの上では同じ動きになります（実機では未確認）。観測は、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-299 の GPU での確認で、MCP の `load_pipeline` を `base_model` だけで呼んで MiniMax H3 へ戻したとき、H3 の変換器の選択が `default` になったこと（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §236）。**決めること**: 実装を設計 §6.3（覚えている選択へ戻す）に寄せるか、文書を仕様書（`default` から始まる）に寄せるか。オーナーの判断が要ります。
   - MiniMax H3 で、ワーカーが立ち上がって最初のジョブのテキストエンコーダーの段に、読み込みと計算の外の約 13 秒が乗ることがある。オーナーが操作パネルで流した連結 2 本（2026-11-26。どちらも、記録の上では立ち上がって最初のジョブ）のうち 1 本で観測し、もう 1 本では起きませんでした。数字は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §240.9。過去の記録にも「起動して最初のジョブでだけ、段が 14〜18 秒長い」という観測があります（調査ノート [`H3_TE_READ_NOTES.md`](H3_TE_READ_NOTES.md) §3）が、同じものかは確かめていません。原因は確かめていません。オーナーの見解（2026-11-29）: resident transformerの構築などの影響で、初回生成時には生成が遅くなることがある。着手する際は、そのような自然な挙動との切り分けから。
 - **前提**: 症状は門の台本（一時サーバーと MCP の stdio クライアント）で繰り返し観測しました。操作パネルや Gradio で同じ症状が出るかは未確認です。
 - **留意**: 調べるときは仮説を立てて順番に潰す（先行の設計変更へ跳ばない）。新しい件が見つかったら本項に足し、別番号を立てません。
@@ -162,13 +157,6 @@
 - **概要**: VRAM 16GB mode の w4a8 は、qkv をヘッド群の片ごとに計算するたびに、カーネルが入力を 8 ビットに量子化し直す（1 ブロック 21 回）。int8 と fp8 の `scaled` の経路のように 1 ブロック 1 回にすれば、1 ステップの約 1 割の差（int8 比。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210.6・§211.6）が縮む見込み（推測）。
 - **前提**: comfy-kitchen の公開の関数には「量子化済みの入力を受ける w4a8 のカーネル」が無く、公開 API の外の内部を使うことになる。int8 の共有（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5 の例外）と同じく、版と記号の検査・外れたときの戻り道・ComfyUI の経路とのビット一致の確認が要る（裁定 101 ②の忠実さの原則）。
 - **出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5（w4a8）、記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210.6・§211。
-
-#### 3-317. Edit（Retake・Outpainting・Inpainting）でもネガティブプロンプトを使えるようにする（起票：2026-12-17）
-
-- **概要**: 操作パネルと Gradio UI の Edit（Retake・Outpainting・Inpainting）から、ネガティブプロンプトを送れるようにする。いまはどちらも送らない。Gradio UI の Edit（H3 の分は、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121 のテーマで新設した。同 ③・§6.14）も操作パネルに揃えて送らないので、本項で両方をまとめて扱う。オーナーの判断（2026-12-17）は「UI/UX の悪影響がないなら、将来的に Edit でもネガティブプロンプトを使えるようにしたほうがよい」。
-- **前提（いまの状態）**: Retake の画面から送らないことは、オーナー裁定 2026-11-10 で現状維持（送らない。LTX でも送っていない。要るときに別に起票）とされ、理由の記述は無い（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-127 の「留保」・記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §202.9）。Outpainting・Inpainting については、送らないと決めた記述が見つからない。操作パネルでは、共有のネガティブプロンプトのアコーディオン（`webui/src/shell/AppShell.tsx` の `NagAccordion`）が Edit タブでも見えたまま灰色にならず、入力しても Edit の要求には載らない（黙って効かない）。Edit のフォーム（`webui/src/modes/edit/`）は `nagRequestFields` を使っていない。サーバーは Edit 系の要求でもネガティブプロンプトを受ける（MiniMax H3 は VSF 方式〔Value Sign Flip。負のプロンプトの値の符号を反転する方式〕だけで、NAG 方式〔要求の `neg_method` の既定値。本書 §4-48〕は 422。設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.5「API とフィーチャースコープ」）。
-- **着手するときに確かめること**: H3 の Outpainting・Inpainting と VSF の組み合わせ、LTX の Retake・Inpainting とネガティブプロンプトの組み合わせは、試験・実機の記録が見当たらない（実機での確認が要る）。費用として、ネガティブプロンプトの符号化のぶん生成が延びる（設計正本 §3.5「費用」）。有効で本文が空なら生成を止める規則（単発・連結と同じ）も Edit に要る。
-- **出典**: オーナー指示 2026-12-17（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-127 の「留保」にある「要るときに別に起票」にあたる）。
 
 ### 研究課題（上の改修項目より優先度が下）
 
@@ -328,12 +316,6 @@
 - **出典**: [`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §6・§16。
 - **状態**: 将来の研究課題（着手時期未定）。
 
-#### 3-229. MCP に Alpha Gen の出口（透過つき動画・塗りつぶし動画の作成と取得）を足す（起票：2026-10-15）
-
-- **概要**: Alpha Gen の出口（透過つき動画・塗りつぶし動画の作成と取得）は操作パネルにだけあり、MCP には無い。AI エージェントからも透過つき動画（ProRes 4444 の MOV）と塗りつぶし動画を作って取り出せるように、`save_job_video` の `which` に `rgba`／`chroma`（＋色）を足し、作成を頼むツール（`export_alpha_rgba`・`export_alpha_chroma`）を足す。ツールを足すときは `tests/test_mcp_registration.py` の `EXPECTED_TOOLS`・README の表・[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) §8 をそろえる。
-- **出典**: [`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §10、第 3 弾の計画の敵対的レビュー（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §157）。
-- **状態**: 将来の改修項目（着手はオーナー判断）。
-
 #### 3-230. 操作パネルの WebView2 で、初回より後のトップレベル遷移の防御と失敗時の再読み込み（起票：2026-10-15）
 
 - **概要**: ホスト（`webview_host.cpp`）には `NavigationStarting` が無く、初回の読み込みより後にトップレベルの遷移が起きると、成功すればページ自体が置き換わり（操作パネルが消える）、ダウンロード以外の理由で失敗すれば Chromium のエラーページで止まる（どちらも再読み込みの経路が無い）。いまこの遷移を起こすのは `💾`（透過つき動画のダウンロード。遷移がダウンロードに化けるのでページは残る）だけで、実害は無い。直すなら「初回以外の遷移は取り消す、ただしバックエンドの origin へのダウンロードは通す」と「失敗したら `index.html` へ戻す」の 2 点。
@@ -431,8 +413,7 @@
 - **概要（残る4件）**: ①`GET /jobs/{id}/metadata`エンドポイント（GUIでVRAMピークやバックエンド種別を表示する用途。「新規エンドポイントを足さない」方針で見送り）②`gr.BrowserState`による言語／テーマの永続化（固定secretと実機検証が必要）③`gr.render`によるキーフレーム／クリップ行の動的追加（現状は固定スロット）④Settingsのデフォルトnegative promptの設定欄（NAG経由ならnegative promptは生きるが、**既定negative promptをどこに持たせるかの設計が未着手**のため見送り）。
 - **何が塞いでいるか**: いずれもバックエンド同梱GUIの利便性向上であり、製品の入口はフロントエンド側という位置づけのため優先度が低い。
 - **①の判断材料**: 既定の設定のとき（`output.save_metadata_json`が真で、要求の`embed_mp4_metadata`がon）、完了したジョブの記録（`metadata.json`と同じJSON。`backend`と、`vram_optimization`ブロックの中の`peak_vram_mb`を含む）は、Gradioの「MP4 Info（mp4 情報）」タブで`output.mp4`を開けば読める（読み出し口は`POST /utils/mp4-info`。書き込みの規則はバックエンド[`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.6、画面は同§12.2）。①に着手する前に、この画面で用が足りるかを確かめること。なお①を見送った理由の「新規エンドポイントを足さない」方針は、`POST /utils/mp4-info`を足したので、それだけでは理由として成り立たなくなっている。
-- **既知の差分**: in-outpaintingアダプタをIC-LoRA制御アダプタのドロップダウンから除外する挙動（フロントエンド[`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §73）はWebUIのみに効き、Gradioには効かない。`gradio_ui/adapters.py`が`/config`のキーを直接列挙して選択肢を作る実装のため。α版の割り切りとしてWebUI側のみで対応する方針である。
-- **出典**: [`Nz-Videomni/Docs/VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §23.5、フロントエンド[`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §73。
+- **出典**: [`Nz-Videomni/Docs/VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §23.5。
 
 ### 4-7. V2V／チェーンの音声まわりの残件3点
 
@@ -716,6 +697,12 @@
 - **概要**: H3 の Chained の快適上限マーカーはクリップごとの総行数だけを見る（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-276。快適上限表 [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §19）。これとは別に、連結の全長（総フレーム数）に比例する要求がある。音声の復号は全長を一括で行い（1 潜在あたり約 0.51MB。調査時の見積もり〔計画 §1〕で、実測はない）、主メモリは復号したフレームを uint8 で持つので総長に比例する。クリップ数は DiT〔ノイズ除去の本体〕の山には効かない。どちらも較正していない。
 - **前提（何が塞いでいるか）**: 長い動画を作る利用者は珍しく、較正の労力に見合わない（オーナー裁定 2026-11-07）。
 - **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §199.6・監督の計画ファイル `cozy-gliding-pudding` §2 の 1（オーナー裁定 2026-11-07。範囲外として起票）。
+
+### 4-50. Gradio に入れない LTX の機能（起票：2026-12-19）
+
+- **概要**: 操作パネルにある LTX の機能のうち、物体追尾・繰り返し生成・プロンプトのトークン数のカウンター・推定所要時間は、Gradio UI に入れない（そのほかの LTX の機能は Gradio に入れた。仕様書 [`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2）。
+- **前提（何が塞いでいるか）**: トークン数のカウンターと推定所要時間は、使い勝手のための便利機能で、動画生成という本来の機能には関係ない（オーナーの言葉。2026-12-19）。物体追尾（タイムラインのオブジェクトを起点にする操作そのものが機能で、ブラウザーの画面には持ち込めない）と繰り返し生成（操作感の機能）は、監督のおすすめをオーナーが了承した（2026-12-19）。
+- **出典**: オーナーの裁定 2026-12-19（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-316 の範囲を決めたとき）。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §268。
 
 ---
 

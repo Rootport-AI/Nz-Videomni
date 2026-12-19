@@ -1,5 +1,5 @@
-"""IC-LoRA reference-video control. The Generate tab exposes an adapter
-Dropdown whose choices are rebuilt on page load from /config model.ic_loras;
+"""IC-LoRA reference-video control. The Generate and Clip Chain tabs expose an
+adapter Dropdown whose choices are rebuilt from /config model.ic_loras;
 the static list below is the offline fallback (server /config unavailable).
 ``ADAPTER_NONE`` is the sentinel value meaning "no adapter" (the payload
 carries no adapter entry in ``loras`` and no ``reference_video_id``). The
@@ -10,6 +10,8 @@ shown as-is.
 from __future__ import annotations
 
 import numpy as np
+
+from ltx_client_math import OUTPAINT_LORA_NAME
 
 from .i18n import L, _DEFAULT_LANG
 
@@ -30,12 +32,16 @@ _FALLBACK_MAX_VIDEO_MB = 200
 
 #: Registered IC-LoRA names that are never offered as an adapter choice.
 #: ``alpha-gen`` is used internally by ``POST /generate/alpha`` only (the
-#: Gradio UI has no AlphaGen screen). Gradio runs in its own process and does
-#: not import the service layer, so the name is written here. The operation
-#: panel hides it with ``UI_HIDDEN_CONTROL_LORA_NAMES``
-#: (webui/src/lora/controlLoras.ts); the server has no reserved-name mechanism
-#: (AlphaGen phase-1 plan, section 11, review finding 5).
-HIDDEN_ADAPTER_NAMES = frozenset({"alpha-gen"})
+#: server pins it; the Gradio UI sends that endpoint from the LTX Edit tab's
+#: Alpha Gen area, gradio_ui/ltx_alpha.py). Gradio runs in its own process and
+#: does not import the service layer, so the name is written here.
+#: ``in-outpainting`` is the control adapter LTX Outpainting and Inpainting pin
+#: (the LTX Edit tab sends it itself; picked here, it would make a plain
+#: generation). The operation panel hides both with
+#: ``UI_HIDDEN_CONTROL_LORA_NAMES`` (webui/src/lora/controlLoras.ts); the server
+#: has no reserved-name mechanism (AlphaGen phase-1 plan, section 11, review
+#: finding 5).
+HIDDEN_ADAPTER_NAMES = frozenset({"alpha-gen", OUTPAINT_LORA_NAME})
 
 
 def build_adapter_choices(config: dict | None, lang: str = _DEFAULT_LANG) -> list[tuple[str, str]]:
@@ -191,9 +197,10 @@ def model_active_value(models_json: dict | None, category: str,
     """The currently active NAME for a category (``"default"`` fallback).
 
     With ``base_model`` set to a base model that is NOT the active one the
-    server lists that base model's ``active`` as ``"default"`` (no live
-    selection exists for it), so this returns ``"default"`` — the right
-    pre-selection for a base model the user is only browsing."""
+    server lists that base model's remembered selection as its ``active``
+    (``"default"`` where nothing usable is remembered), so this pre-selects
+    the weights that base model last loaded — the ones a switch back to it
+    tries first."""
     block = _category_block(models_json, category, base_model)
     return block.get("active") or MODEL_DEFAULT
 

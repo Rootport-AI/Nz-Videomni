@@ -1,6 +1,6 @@
 """The Generate tab reads the loaded base model's GET /models ``constraints``
 (MiniMax H3 stage 2, PLAN §3.3 / §3.6): sampling sliders, the shape precheck,
-the width / height / frames labels and the spill-free warning. A server that
+the width / height / frames labels and the LTX comfort guide. A server that
 sends no ``constraints`` reads as the LTX rules, so LTX is unchanged.
 MockTransport only -- no server, no GPU.
 """
@@ -13,6 +13,7 @@ import gradio as gr
 import httpx
 
 from gradio_ui.api_client import ApiClient
+from gradio_ui.comfort import effective_acceleration_fields, single_ltx_comfort_frames
 from gradio_ui.constraints import (
     LTX_CONSTRAINTS,
     active_scope,
@@ -26,7 +27,7 @@ from gradio_ui.constraints import (
 )
 from gradio_ui.handlers import make_generate_handler
 from gradio_ui.i18n import LABELS
-from gradio_ui.presets import KF_MAX_SLOTS, compute_spill_warning
+from gradio_ui.presets import KF_MAX_SLOTS
 from gradio_ui.ui import build_spill_rows, build_ui
 
 #: The H3 block exactly as PLAN §3.3 fixes it.
@@ -229,7 +230,16 @@ def test_scope_updates_ltx_is_the_fixed_look():
     assert w["label"] == LABELS["en"]["lbl_width"] and w["step"] == 64
 
 
-def test_spill_warning_hidden_for_a_family_without_a_comfort_table():
+_DEFAULT_ACCEL = effective_acceleration_fields("sdpa", True, False, True, "default", False)
+
+
+def _ltx_comfort(cfg, family):
+    """The Generate tab's LTX comfort guide at 1280x768 (None = hidden)."""
+    return single_ltx_comfort_frames(cfg["limits"], family, "", _DEFAULT_ACCEL,
+                                     1280, 768, LTX_SERVED["num_frames"])
+
+
+def test_ltx_comfort_guide_hidden_for_a_family_without_a_comfort_table():
     cfg = {"limits": {"spill_free_frames": {"1280x768": 257},
                       "comfort_budgets": {"ltx": {"rows": [{}]}}}}
     assert comfort_table_missing(cfg, "h3") is True
@@ -237,11 +247,13 @@ def test_spill_warning_hidden_for_a_family_without_a_comfort_table():
     # Unknown family / no comfort_budgets served: the LTX behaviour stays.
     assert comfort_table_missing(cfg, "") is False
     assert comfort_table_missing({"limits": {}}, "h3") is False
-    assert compute_spill_warning(1280, 768, 321, cfg, "en", "ltx")["visible"] is True
-    assert compute_spill_warning(1280, 768, 321, cfg, "en", "h3")["visible"] is False
+    # The empty row matches (no requires) and its missing budget falls back
+    # to 44,880: 40*24 cells at 1280x768 -> n = 46 -> 8*45+1.
+    assert _ltx_comfort(cfg, "ltx") == 361
+    assert _ltx_comfort(cfg, "h3") is None
 
 
-def test_spill_warning_hidden_for_a_rows_line_family():
+def test_ltx_comfort_guide_hidden_for_a_rows_line_family():
     # Without ``rows``, and as served (``model_dump`` fills ``rows: []``).
     for h3_profile in (
         {"single_rows_budget": 219516},
@@ -251,18 +263,25 @@ def test_spill_warning_hidden_for_a_rows_line_family():
         cfg = {"limits": {"spill_free_frames": {"1280x768": 257},
                           "comfort_budgets": {"h3": h3_profile}}}
         assert comfort_table_missing(cfg, "h3") is True
-        assert compute_spill_warning(1280, 768, 321, cfg, "en", "h3")["visible"] is False
+        assert _ltx_comfort(cfg, "h3") is None
         assert build_spill_rows(cfg, "h3") == []
 
 
-def test_ltx_profile_served_with_a_null_rows_line_keeps_the_spill_warning():
+def _is_ltx_table(rows, legacy_1280x768="257") -> bool:
+    """The Settings comfort table for an LTX family: six rows of a resolution
+    and seven cells, 1280x768 fourth with its spill_free_frames value first."""
+    return (len(rows) == 6 and all(len(row) == 8 for row in rows)
+            and rows[3][:2] == ["1280x768", legacy_1280x768])
+
+
+def test_ltx_profile_served_with_a_null_rows_line_keeps_the_comfort_guide():
     """The server serves ``single_rows_budget: None`` on the LTX profiles too:
     the judgment is on the value, not on the key."""
     cfg = {"limits": {"spill_free_frames": {"1280x768": 257},
                       "comfort_budgets": {"ltx": {"rows": [{}], "single_rows_budget": None}}}}
     assert comfort_table_missing(cfg, "ltx") is False
-    assert compute_spill_warning(1280, 768, 321, cfg, "en", "ltx")["visible"] is True
-    assert build_spill_rows(cfg, "ltx") == [["1280x768", 257]]
+    assert _ltx_comfort(cfg, "ltx") == 361
+    assert _is_ltx_table(build_spill_rows(cfg, "ltx"))
 
 
 # --------------------------------------------------------------- wiring ---
@@ -327,7 +346,7 @@ def test_dispatch_hands_scope_and_sliders_to_generate():
     assert labels[i_steps + 2] == LABELS["en"]["lbl_shift_audio"]
 
 
-# ------------------------------------------- Settings spill-free table ---
+# ----------------------------------------- Settings comfort-limit table ---
 
 
 def test_settings_spill_table_follows_the_comfort_table():
@@ -335,11 +354,14 @@ def test_settings_spill_table_follows_the_comfort_table():
 
     cfg = {"limits": {"spill_free_frames": {"1280x768": 257},
                       "comfort_budgets": {"ltx": {"rows": [{}]}}}}
-    assert build_spill_rows(cfg, "ltx") == [["1280x768", 257]]
+    assert _is_ltx_table(build_spill_rows(cfg, "ltx"))
+    # Both LTX families see the same table.
+    assert build_spill_rows(cfg, "ltx25") == build_spill_rows(cfg, "ltx")
     assert build_spill_rows(cfg, "h3") == []
-    # Unknown family / no family argument: the LTX rows stay.
-    assert build_spill_rows(cfg) == [["1280x768", 257]]
-    assert build_spill_rows(cfg, "") == [["1280x768", 257]]
+    # Unknown family / no family argument: no table, as in the WebUI
+    # (comfortDisplayTableFor("") is null).
+    assert build_spill_rows(cfg) == []
+    assert build_spill_rows(cfg, "") == []
 
 
 _SPILL_CFG = {"limits": {"spill_free_frames": {"1280x768": 257},
@@ -356,17 +378,17 @@ def _config_demo():
 
 
 def test_config_fetch_builds_the_settings_table_for_the_loaded_family():
-    # The spill table is the 6th output of on_page_load, the 5th of
+    # The comfort table is the 6th output of on_page_load, the 5th of
     # on_config_retry and the 3rd of on_refresh_config.
     demo = _config_demo()
     assert demo.on_page_load({}, "en", _H3_SCOPE)[5]["value"] == []
-    assert demo.on_page_load({}, "en", _LTX_SCOPE)[5]["value"] == [["1280x768", 257]]
-    # No scope (before the first GET /models): the LTX rows stay.
-    assert demo.on_page_load({}, "en")[5]["value"] == [["1280x768", 257]]
+    assert _is_ltx_table(demo.on_page_load({}, "en", _LTX_SCOPE)[5]["value"])
+    # No scope (before the first GET /models): no table, as in the WebUI.
+    assert demo.on_page_load({}, "en")[5]["value"] == []
     assert demo.on_config_retry({}, 1, "en", _H3_SCOPE)[4]["value"] == []
-    assert demo.on_config_retry({}, 1, "en", _LTX_SCOPE)[4]["value"] == [["1280x768", 257]]
+    assert _is_ltx_table(demo.on_config_retry({}, 1, "en", _LTX_SCOPE)[4]["value"])
     assert demo.on_refresh_config({}, "en", _H3_SCOPE)[2]["value"] == []
-    assert demo.on_refresh_config({}, "en", _LTX_SCOPE)[2]["value"] == [["1280x768", 257]]
+    assert _is_ltx_table(demo.on_refresh_config({}, "en", _LTX_SCOPE)[2]["value"])
 
 
 def test_base_model_change_rebuilds_the_settings_table():
@@ -374,7 +396,15 @@ def test_base_model_change_rebuilds_the_settings_table():
     dep = next(d for d in demo.fns.values()
                if getattr(d.fn, "__name__", "") == "_spill_table_for_scope")
     assert dep.fn(_SPILL_CFG, _H3_SCOPE)["value"] == []
-    assert dep.fn(_SPILL_CFG, _LTX_SCOPE)["value"] == [["1280x768", 257]]
+    assert _is_ltx_table(dep.fn(_SPILL_CFG, _LTX_SCOPE)["value"])
+    # Rebuilt on a change of the held config as well as of the loaded base
+    # model, so the page load's /config and /models fetches end on the right
+    # table whichever lands last.
+    config_state, scope_state = dep.inputs
+    assert isinstance(config_state, gr.State) and config_state.value == {}
+    assert isinstance(scope_state, gr.State) and scope_state.value["engine_family"] == ""
+    assert sorted(tuple(t) for t in dep.targets) == sorted([(config_state._id, "change"),
+                                                           (scope_state._id, "change")])
 
 
 # -------------------------------------------------------------- pi-H3 ---

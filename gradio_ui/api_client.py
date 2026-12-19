@@ -126,13 +126,16 @@ class ApiClient:
         r.raise_for_status()
         return r.json()["image_id"]
 
-    def upload_video(self, path: str) -> str:
+    def upload_video(self, path: str, max_frames: int | None = None) -> str:
         # Video upload (POST /upload/video). Videos can be large (the server
         # caps them at ``upload.max_video_size_mb``), so use a longer timeout
         # than image uploads. Returns the server's ``video_id``.
+        # ``max_frames`` (the server's query of the same name) keeps only the
+        # first N frames; omitted, the request carries no query.
         with open(path, "rb") as fh:
             files = {"file": (Path(path).name, fh.read())}
-        r = self.client.post(self._url("/api/v1/upload/video"), files=files,
+        params = None if max_frames is None else {"max_frames": int(max_frames)}
+        r = self.client.post(self._url("/api/v1/upload/video"), files=files, params=params,
                              headers=self.headers, timeout=300)
         r.raise_for_status()
         return r.json()["video_id"]
@@ -170,6 +173,57 @@ class ApiClient:
         tmp.write(r.content)
         tmp.close()
         return tmp.name
+
+    # --- Alpha Gen flow ---
+    def generate_alpha(self, payload: dict) -> httpx.Response:
+        # Alpha Gen start (POST /generate/alpha). Same thin style as
+        # ``generate``: return the raw response so the caller branches on
+        # 409 / >=400. The endpoint responds 202 with the job envelope.
+        return self.client.post(self._url("/api/v1/generate/alpha"), json=payload,
+                                headers=self.headers, timeout=60)
+
+    def alpha_rgba(self, job_id: str, payload: dict) -> httpx.Response:
+        # Alpha Gen exit (POST /jobs/{id}/alpha/rgba): the transparent MOV and
+        # its checkerboard preview. Synchronous on the server (ffmpeg), so the
+        # operation panel's 120s timeout; the raw response, as ``join_job``.
+        return self.client.post(self._url(f"/api/v1/jobs/{job_id}/alpha/rgba"),
+                                json=payload, headers=self.headers, timeout=120)
+
+    def alpha_chroma(self, job_id: str, payload: dict) -> httpx.Response:
+        # Alpha Gen exit (POST /jobs/{id}/alpha/chroma): the mp4 filled with
+        # ``payload["color"]``. Synchronous like ``alpha_rgba``, same timeout.
+        return self.client.post(self._url(f"/api/v1/jobs/{job_id}/alpha/chroma"),
+                                json=payload, headers=self.headers, timeout=120)
+
+    def _fetch_to_temp(self, path: str, prefix: str, suffix: str) -> str:
+        """GET ``path`` into a temp file named ``{prefix}…{suffix}`` and return
+        its path; an error status raises ``httpx.HTTPStatusError`` (its
+        ``response`` carries the server's error envelope)."""
+        r = self.client.get(self._url(path), headers=self.headers, timeout=120)
+        r.raise_for_status()
+        tmp = tempfile.NamedTemporaryFile(prefix=prefix, suffix=suffix, delete=False)
+        tmp.write(r.content)
+        tmp.close()
+        return tmp.name
+
+    def fetch_matte(self, job_id: str) -> str:
+        """Download an Alpha Gen job's ``matte.mkv`` (GET /jobs/{id}/matte)."""
+        return self._fetch_to_temp(f"/api/v1/jobs/{job_id}/matte", f"{job_id}_matte_", ".mkv")
+
+    def fetch_alpha_rgba(self, job_id: str) -> str:
+        """Download ``rgba.mov`` (GET /jobs/{id}/alpha/rgba)."""
+        return self._fetch_to_temp(f"/api/v1/jobs/{job_id}/alpha/rgba", f"{job_id}_rgba_",
+                                   ".mov")
+
+    def fetch_alpha_preview(self, job_id: str) -> str:
+        """Download ``alpha_preview.mp4`` (GET /jobs/{id}/alpha/preview)."""
+        return self._fetch_to_temp(f"/api/v1/jobs/{job_id}/alpha/preview",
+                                   f"{job_id}_alpha_preview_", ".mp4")
+
+    def fetch_alpha_chroma(self, job_id: str, color: str) -> str:
+        """Download ``chroma_<color>.mp4`` (GET /jobs/{id}/alpha/chroma/{color})."""
+        return self._fetch_to_temp(f"/api/v1/jobs/{job_id}/alpha/chroma/{color}",
+                                   f"{job_id}_chroma_{color}_", ".mp4")
 
     # --- V2V join flow ---
     def join_job(self, job_id: str, payload: dict | None = None) -> httpx.Response:

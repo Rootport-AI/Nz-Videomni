@@ -6,6 +6,7 @@ import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
 import { resolveGenerationConstraints } from "../../shell/generationConstraints";
 import type { GenerationConstraints } from "../../shell/generationConstraints";
 import { H3_NO_CONDITIONING, h3ComfortFrames, h3SequenceRows } from "../../shell/h3SequenceRows";
+import type { NagSettings } from "../../shell/nagSettings";
 import { publishInpaintPartialFilter, publishInpaintTarget, resetInpaintSlots } from "../../timeline/inpaintSlots";
 import type { SelectionItem, TimelineSelection } from "../../timeline/menuSelection";
 import { FALLBACK_APP_CONFIG } from "../single/defaultConfig";
@@ -320,6 +321,65 @@ describe("useInpaintForm（H3）— buildRequest", () => {
     expect(body.inpaint).toMatchObject({ blend_dilation_stage1: 5, audio_strength: 0.8 });
     expect(body.inpaint).not.toHaveProperty("blend_dilation_stage2");
     expect(body.num_inference_steps).toBe(30);
+  });
+});
+
+// 台帳 §3-317: H3 の形の要求にも、ネガの 7 欄が LTX と同じく親の階層に載る。
+describe("useInpaintForm（H3）— ネガティブプロンプト（deps.nag）", () => {
+  const NAG_KEYS = [
+    "negative_prompt",
+    "nag_enabled",
+    "nag_scale",
+    "nag_tau",
+    "nag_alpha",
+    "neg_method",
+    "vsf_scale",
+  ] as const;
+  /** H3 で送られうる VSF の形（`AppShell` が方式を VSF に寄せる）。値は既定と違うもの。 */
+  const ENABLED_NAG: NagSettings = {
+    text: "blurry, watermark",
+    enabled: true,
+    scale: 9,
+    tau: 3,
+    alpha: 0.5,
+    method: "vsf",
+    vsfScale: 2.5,
+  };
+
+  it("有効で本文があれば、7 つの鍵が値どおり親の階層に載る（入れ子の inpaint には入らない）", async () => {
+    seedBothSlots();
+    const { result } = renderForm("a cat", { nag: ENABLED_NAG });
+    await waitFor(() => expect(result.current.isValid).toBe(true));
+    const body = result.current.buildRequest("mask-1");
+    expect(body).toMatchObject({
+      negative_prompt: "blurry, watermark",
+      nag_enabled: true,
+      nag_scale: 9,
+      nag_tau: 3,
+      nag_alpha: 0.5,
+      neg_method: "vsf",
+      vsf_scale: 2.5,
+    });
+    for (const key of NAG_KEYS) expect(body.inpaint).not.toHaveProperty(key);
+  });
+
+  it.each([
+    ["未指定", {}],
+    ["無効", { nag: { ...ENABLED_NAG, enabled: false } }],
+  ] as const)("%s なら 7 つの鍵は 1 つも載らない", async (_label, extra) => {
+    seedBothSlots();
+    const { result } = renderForm("a cat", extra);
+    await waitFor(() => expect(result.current.isValid).toBe(true));
+    const body = result.current.buildRequest("mask-1");
+    for (const key of NAG_KEYS) expect(body).not.toHaveProperty(key);
+  });
+
+  it("有効で本文が空白だけなら nagNegativeEmpty で止める", async () => {
+    seedBothSlots();
+    const { result } = renderForm("a cat", { nag: { ...ENABLED_NAG, text: "   " } });
+    await waitFor(() => expect(result.current.uploadStatus).toBe("ready"));
+    await waitFor(() => expect(result.current.validityReasons).toEqual(["nagNegativeEmpty"]));
+    expect(result.current.isValid).toBe(false);
   });
 });
 

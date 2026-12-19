@@ -59,6 +59,7 @@ from gradio_ui.h3_shared import (
 from gradio_ui.handlers import build_generate_payload, make_chain_handler, make_generate_handler
 from gradio_ui.handlers import parse_prompt_loras
 from gradio_ui.i18n import LABELS
+from gradio_ui.ltx_chain import CHAIN_EXTRA_DEFAULTS
 from gradio_ui.manifest import STAT_DONE, STAT_WAITING, BatchRow
 from gradio_ui.presets import KF_MAX_SLOTS
 
@@ -514,10 +515,18 @@ def _dp_boxes(demo) -> list:
                                         "dp_lbl_write_template")]
 
 
+#: The screens that read H3Shared's tail by name: the H3 ones, then LTX's Edit
+#: tab (gradio_ui/ltx_edit_ui.py, with its Alpha Gen area), the Clip Chain
+#: tab's Batch i2v-long Start and the Generate tab's Batch i2v Start
+#: (gradio_ui/ltx_batch_i2v_ui.py), in sorted order.
 _H3_FLOWS = ["h3_batch_chain_start", "h3_chain_generate", "h3_chain_on_summary",
              "h3_edit_inpaint_generate", "h3_edit_on_inpaint_guide",
              "h3_edit_on_outpaint_guide", "h3_edit_outpaint_generate",
-             "h3_edit_retake_generate"]
+             "h3_edit_retake_generate", "ltx_alpha_generate", "ltx_batch_i2v_long_start",
+             "ltx_batch_i2v_start",
+             "ltx_edit_inpaint_generate", "ltx_edit_on_inpaint_guide",
+             "ltx_edit_on_outpaint_guide", "ltx_edit_outpaint_generate",
+             "ltx_edit_retake_generate"]
 
 
 def test_6_the_settings_tab_has_the_three_checkboxes_at_the_servers_defaults():
@@ -559,7 +568,9 @@ def test_6_every_send_takes_the_three_after_the_last_settings_row():
         name = getattr(dep.fn, "__name__", "")
         ins = list(getattr(dep, "inputs", []))
         if name == "chain_dispatch":
-            # Appended last, after the conditioning cache.
+            # Appended after the conditioning cache, last before the tab's
+            # extras block.
+            ins = ins[:-len(CHAIN_EXTRA_DEFAULTS)]
             assert ins[-4] is cache and ins[-3:] == boxes
             seen.add(name)
         elif name in ("dispatch", *_H3_FLOWS):
@@ -648,7 +659,8 @@ def _chain_tab_body(demo, dp, ktc=False) -> bytes:
     wire = _Wire()
     demo.api._client = wire.api()._client
     trailing = ["sdpa", True, False, True, "default", False, True, "standard",
-                False, 20, 2, ktc, *[dp[k] for k in DYNAMIC_PROMPTS_FIELDS]]
+                False, 20, 2, ktc, *[dp[k] for k in DYNAMIC_PROMPTS_FIELDS],
+                *CHAIN_EXTRA_DEFAULTS.values()]
     args = _chain_args_ui()
     args[0] = PROMPT_DYN
     list(demo.chain_dispatch(*args, *trailing))

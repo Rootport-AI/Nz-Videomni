@@ -15,8 +15,9 @@ written back to the server default.
 
 Two exceptions to "back to the server default", each noted at its entry:
 
-* a layout block that holds no value (the reference-video accordion) is only
-  hidden -- its :data:`RESET_VALUES` entry is ``None``, "write no value";
+* a layout block that holds no value (the reference-video accordion, the LTX
+  Edit tab's Alpha Gen area) is only hidden -- its :data:`RESET_VALUES` entry
+  is ``None``, "write no value";
 * the NAG method radio goes to ``"vsf"``, not to the server default
   ``"nag"``: a base model that refuses the NAG method (MiniMax H3) takes the
   VSF negative prompt, so the hidden radio is moved onto the method that still
@@ -76,6 +77,10 @@ FEATURE_UI: dict[str, tuple[str, ...]] = {
     # "Keep reference latents resident" and "Text encoder combined read".
     "keep_reference_latents": ("accel_keep_reference_latents",),
     "te_combined_read": ("accel_te_combined_read",),
+    # LTX 2.5 only (LTX 2.3 and MiniMax H3 name it): the LTX Edit tab's Alpha
+    # Gen area (gradio_ui/ltx_edit_ui.py). It holds no value of its own: its
+    # controls are sent only by its own buttons.
+    "alpha_gen": ("ltx_alpha_accordion",),
 }
 
 #: The value a hidden control is reset to — the server's own default for the
@@ -119,6 +124,8 @@ RESET_VALUES: dict[str, str | bool | float | None] = {
     # it is on, so a hidden box puts nothing on the wire.
     "accel_keep_reference_latents": False,
     "accel_te_combined_read": False,
+    # A layout block: nothing to write back, it is only hidden.
+    "ltx_alpha_accordion": None,
 }
 
 #: Every gated control id, in :data:`FEATURE_UI` order and deduplicated. This

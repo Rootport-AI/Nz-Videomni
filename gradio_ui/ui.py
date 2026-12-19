@@ -1,7 +1,7 @@
 """UI assembly: ``build_ui()`` assembles the top common bar, the shared
 prompt / Negative Prompt (NAG) area above the tabs, and gr.Tabs (Generate /
-Clip Chain / Clip Chain (MiniMax H3) / Edit (MiniMax H3) / Style LoRA / Jobs /
-MP4 Info / Settings).
+Clip Chain / Clip Chain (MiniMax H3) / Edit (LTX) / Edit (MiniMax H3) / Style
+LoRA / Jobs / MP4 Info / Settings).
 """
 
 from __future__ import annotations
@@ -59,6 +59,7 @@ from .handlers import (
     _resolve_poll,
     suggest_frames_for_audio,
 )
+from .ltx_chain import CHAIN_EXTRA_DEFAULTS
 from . import manifest as batch_manifest
 from .batch import (
     BatchSnapshot,
@@ -86,6 +87,13 @@ from .h3_batch_chain_ui import wire_h3_batch_chain
 from .h3_chain_ui import build_h3_chain_tab, wire_h3_chain
 from .h3_edit_ui import build_h3_edit_tab, wire_h3_edit
 from .h3_shared import H3Shared
+from .ltx_batch_i2v_ui import (
+    build_ltx_batch_i2v,
+    build_ltx_batch_i2v_long,
+    wire_ltx_batch_i2v,
+    wire_ltx_batch_i2v_long,
+)
+from .ltx_edit_ui import build_ltx_edit_tab, wire_ltx_edit
 from .manifest import (
     IMAGE_SHARED,
     MAX_FRAMES,
@@ -110,7 +118,6 @@ from .presets import (
     # (the warning's display), which would shadow the function.
     chain_preset_warning as compute_chain_preset_warning,
     compute_chain_duration_label,
-    compute_spill_warning,
     format_duration_label,
     pick_default_preset,
     slot_step_state,
@@ -130,12 +137,16 @@ from .constraints import (
     split_fast_vae,
 )
 from .comfort import (
+    COMFORT_TABLE_COLUMNS,
     STAGE2_WINDOW_DEFAULT,
     build_stage2_window_choices,
+    comfort_table_rows,
+    effective_acceleration_fields,
     engine_info_from_models,
     pi_h3_availability,
     single_comfort_frames,
     single_comfort_text,
+    single_ltx_comfort_frames,
     stage2_window_choices_for,
     status_availability,
     weight_class_from_models,
@@ -179,19 +190,18 @@ _GEN_MIN_FROM_LABELS_JS = r"""() => {
 
 def build_spill_rows(config: dict | None,
                      engine_family: str | None = None) -> list[list]:
-    """Rows for the Settings spill-free table: [resolution, max comfortable
-    frames] built from /config limits.spill_free_frames.
+    """Rows for the Settings comfort-limit table: the WebUI's six resolutions
+    x seven columns (:func:`gradio_ui.comfort.comfort_table_rows`) from the
+    /config limits, for the loaded engine family (``engine_family``, from GET
+    /models). Empty unless that family is an LTX one -- also while it is
+    unknown (``None`` / ``""``), as in the WebUI."""
+    return comfort_table_rows((config or {}).get("limits"), engine_family)
 
-    ``spill_free_frames`` is LTX's table, so it is empty when the loaded engine
-    family (``engine_family``, from GET /models) has no
-    ``limits.comfort_budgets`` table or is a rows-line family
-    (``single_rows_budget``) -- the same judgment as the Generate
-    tab's spill warning (:func:`gradio_ui.constraints.comfort_table_missing`).
-    An unknown family (``None`` / ``""``) keeps the LTX rows."""
-    if comfort_table_missing(config, engine_family):
-        return []
-    spill = ((config or {}).get("limits") or {}).get("spill_free_frames") or {}
-    return [[res, frames] for res, frames in spill.items()]
+
+def spill_table_headers(lang: str) -> list[str]:
+    """The Settings comfort-limit table's headers: the resolution, then one
+    per :data:`gradio_ui.comfort.COMFORT_TABLE_COLUMNS`."""
+    return [L("col_res", lang), *(L(key, lang) for key, _source in COMFORT_TABLE_COLUMNS)]
 
 
 # --------------------------------------------------------------------------- #
@@ -285,7 +295,7 @@ def batch_maxdur_text(width, height, fps, config, lang: str,
     ``spill_free_frames`` is LTX's table, so that ceiling is left out for a
     loaded engine family (``engine_family``, from GET /models) without a
     ``limits.comfort_budgets`` table or with a rows line (MiniMax H3) -- the
-    Generate tab's spill-warning rule
+    rule of the Generate tab's LTX comfort guide
     (:func:`gradio_ui.constraints.comfort_table_missing`). An unknown family
     keeps the LTX line."""
     fps_v = _resolve_fps(fps)
@@ -386,10 +396,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         """The loaded engine family held in a gen_scope_state value."""
         return (scope or {}).get("engine_family") if isinstance(scope, dict) else None
 
-    # ``scope`` (gen_scope_state, the LAST input of each config wiring) lets the
-    # Settings spill-free table -- LTX's -- come out empty for a loaded family
-    # without a comfort table (build_spill_rows). Optional, so a call without
-    # it keeps the LTX rows.
+    # ``scope`` (gen_scope_state, the LAST input of each config wiring) is the
+    # loaded family the Settings comfort-limit table is built for
+    # (build_spill_rows: LTX's table, empty for any other family and while the
+    # family is unknown, ``None`` included).
     def on_page_load(current_cfg, lang, scope=None):
         status = refresh_status()
         cfg, err = fetch_config_safe(api, lang)
@@ -406,7 +416,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # Rebuild the adapter choices from /config model.ic_loras; keep the
         # current value (ADAPTER_NONE "None", which is always the first choice).
         adapter_update = gr.update(choices=build_adapter_choices(cfg))
-        # Settings: populate the raw-config viewer + spill-free table.
+        # Settings: populate the raw-config viewer + comfort-limit table.
         # NOTE: chain_preset choices are NOT returned here -- they are refreshed
         # by a dedicated config_state.change listener (see events) so this
         # closure keeps its exact return arity (frozen by test_gradio_handlers).
@@ -435,8 +445,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 next_attempt, gr.update(active=False))
 
     def on_refresh_config(current_cfg, lang, scope=None):
-        # Top-bar Refresh also refreshes the Settings config viewer + spill table
-        # and rebuilds preset/adapter choices. On fetch failure everything is
+        # Top-bar Refresh also refreshes the Settings config viewer + comfort
+        # table and rebuilds preset/adapter choices. On fetch failure everything is
         # left as-is (only the status line, refreshed separately, changes) and
         # a gr.Warning surfaces the failure instead of clobbering good state.
         cfg, err = fetch_config_safe(api, lang)
@@ -495,7 +505,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # {"engine_family", "constraints"} of the LOADED base model, from
         # GET /models (gradio_ui/constraints.py). Refilled by every
         # refresh_model_dropdowns run; its .change re-shapes the Generate
-        # tab (sampling sliders, labels, spill warning). Starts as the LTX
+        # tab (sampling sliders, labels, comfort guides). Starts as the LTX
         # rules, so the tab shows the LTX look until GET /models says
         # otherwise.
         gen_scope_state = gr.State(default_scope())
@@ -604,7 +614,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                      "lbl_preset")
                         with gr.Row():
                             # NOTE: no server-side ``minimum=`` here. A live
-                            # .change listener (duration/spill) preprocesses the
+                            # .change listener (duration/comfort) preprocesses the
                             # value on every keystroke, and Gradio's Number
                             # preprocess raises "Value N is less than minimum" for
                             # any in-progress sub-minimum digit (e.g. "8" while
@@ -665,9 +675,6 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                     # same reason as the width field above.
                                     frame_rate = reg(gr.Number(
                                         value=24, label=L("lbl_fps"), precision=0), "lbl_fps")
-
-                        spill_warning = gr.Markdown("", visible=False,
-                                                    elem_classes=["spill-warning"])
 
                         # Steps / CFG are decorative (fixed at 8 / 1.0) on a
                         # base model without sampling sliders (LTX distilled).
@@ -939,6 +946,11 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                             batch_stop_btn = reg(gr.Button(
                                 L("batch_stop"), variant="stop"), "batch_stop", "value")
 
+                        # accordion: Batch i2v (one video per image), wired
+                        # with the shared controls further down
+                        # (gradio_ui/ltx_batch_i2v_ui.py).
+                        batch_i2v_controls = build_ltx_batch_i2v(reg)
+
                     # RIGHT: action panel (Generate first) -> progress -> job id -> video
                     with gr.Column(scale=2):
                         generate_btn = reg(gr.Button(L("btn_generate"), variant="primary"),
@@ -948,9 +960,15 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                         # the served line at this size and composition, plus
                         # the panel's warning once Frames is past it
                         # (on_gen_comfort). Hidden on LTX, whose guide is the
-                        # spill warning on the left.
+                        # next line.
                         gen_comfort_md = gr.Markdown("", visible=False,
                                                      elem_classes=["note"])
+                        # The comfort guide on LTX (on_gen_ltx_comfort): the
+                        # same one line from the served token budget of the
+                        # acceleration settings and weight class in force, else
+                        # the spill_free_frames table. Hidden on MiniMax H3.
+                        gen_ltx_comfort_md = gr.Markdown("", visible=False,
+                                                         elem_classes=["note"])
                         # The Reference notices (h3_requests.reference_notices,
                         # the operation panel's notices under Generate): shown
                         # only while the base model takes references.
@@ -972,14 +990,14 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 with gr.Row():
                     # LEFT: shared + join params + clip list
                     with gr.Column(scale=3):
-                        # ---- generation mode (none / V2V) ----
-                        # ONE radio picks the mode; A2V has no entry on this tab (see
-                        # below), so a Clip Chain request never pairs source_video with
-                        # source_audio (the API's 422). Each mode's panel is shown only
-                        # while selected.
+                        # ---- generation mode (none / V2V / A2V) ----
+                        # ONE radio picks the mode, so a Clip Chain request never
+                        # pairs source_video with source_audio (the API's 422).
+                        # Each mode's panel is shown only while selected.
                         chain_mode = reg(gr.Radio(
                             choices=[(L("v2v_mode_none"), "none"),
-                                     (L("v2v_mode_v2v"), "v2v")],
+                                     (L("v2v_mode_v2v"), "v2v"),
+                                     (L("v2v_mode_a2v"), "a2v")],
                             value="none", label=L("v2v_mode_label"),
                         ), "v2v_mode_label")
                         reg(gr.Markdown(L("v2v_cap_mode"), elem_classes=["note"]),
@@ -1021,9 +1039,91 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                             reg(gr.Markdown(L("v2v_cap_join"), elem_classes=["note"]),
                                 "v2v_cap_join", "value")
 
-                        # A2V has no entry point on this tab: it runs from the Generate
-                        # tab's Audio-to-Video accordion. The chain handler's A2V branch
-                        # (MODE_A2V) remains, unreachable from here.
+                        # ---- A2V panel (visible in a2v mode only): long A2V,
+                        # one audio file under the whole chain
+                        # (GenerateChainRequest.source_audio; the server gives
+                        # each clip its stretch). The clip lengths stay the
+                        # user's (no fit to the audio's length). ----
+                        with gr.Group(visible=False) as chain_a2v_group:
+                            chain_audio = reg(gr.File(
+                                label=L("a2v_lbl_audio"), type="filepath",
+                                file_count="single", file_types=["audio"],
+                            ), "a2v_lbl_audio")
+                            reg(gr.Markdown(L("chain_a2v_note"), elem_classes=["note"]),
+                                "chain_a2v_note", "value")
+
+                        # ---- End source (GenerateChainRequest.end_source):
+                        # one video or image the chain ends on; the anchor is
+                        # the operation panel's fixed 8 frames (no control). ----
+                        with gr.Accordion(L("chain_end_accordion"),
+                                          open=False) as chain_end_accordion:
+                            reg(chain_end_accordion, "chain_end_accordion", "label")
+                            chain_end_source = reg(gr.File(
+                                label=L("chain_end_lbl_file"), type="filepath",
+                                file_count="single", file_types=["video", "image"],
+                            ), "chain_end_lbl_file")
+                            chain_end_strength = reg(gr.Slider(
+                                0.0, 1.0, value=1.0, step=0.05,
+                                label=L("chain_end_lbl_strength"),
+                                info=L("chain_end_info_strength"),
+                            ), "chain_end_lbl_strength")
+                            reg(chain_end_strength, "chain_end_info_strength", "info")
+                            reg(gr.Markdown(L("chain_end_note"), elem_classes=["note"]),
+                                "chain_end_note", "value")
+                            reg(gr.Markdown(L("chain_end_note_overlap"),
+                                            elem_classes=["note"]),
+                                "chain_end_note_overlap", "value")
+
+                        # ---- Reference video (IC-LoRA) for the whole chain:
+                        # the Generate tab's controls and rules (the adapter
+                        # choices follow /config and the language like the
+                        # Generate tab's; see the events below). ----
+                        with gr.Accordion(L("lbl_iclora_accordion"),
+                                          open=False) as chain_ref_accordion:
+                            reg(chain_ref_accordion, "lbl_iclora_accordion", "label")
+                            chain_ref_adapter = reg(gr.Dropdown(
+                                choices=build_adapter_choices(None),
+                                value=ADAPTER_NONE, label=L("lbl_adapter"),
+                            ), "lbl_adapter")
+                            chain_ref_adapter_strength = reg(gr.Slider(
+                                0.05, 2.0, value=1.0, step=0.05,
+                                label=L("lbl_adapter_strength"),
+                            ), "lbl_adapter_strength")
+                            chain_ref_control_adherence = reg(gr.Slider(
+                                0.0, 1.0, value=1.0, step=0.05,
+                                label=L("lbl_control_adherence"),
+                                info=L("info_control_adherence"),
+                            ), "lbl_control_adherence")
+                            reg(chain_ref_control_adherence, "info_control_adherence", "info")
+                            chain_ref_reference_strength = reg(gr.Slider(
+                                0.0, 1.0, value=1.0, step=0.05,
+                                label=L("lbl_reference_strength"),
+                                info=L("info_reference_strength"),
+                            ), "lbl_reference_strength")
+                            reg(chain_ref_reference_strength, "info_reference_strength", "info")
+                            chain_ref_video = reg(gr.File(
+                                label=L("lbl_ref_video"), type="filepath",
+                                file_count="single", file_types=["video"],
+                                interactive=False,
+                            ), "lbl_ref_video")
+                            reg(gr.Markdown(L("note_ref128"), elem_classes=["note"]),
+                                "note_ref128", "value")
+                            reg(gr.Markdown(L("chain_ref_note"), elem_classes=["note"]),
+                                "chain_ref_note", "value")
+
+                        # The tab's added controls by ltx_chain.CHAIN_EXTRA_DEFAULTS'
+                        # names: chain_dispatch reads them off the end of its
+                        # inputs in that order.
+                        chain_extra_controls = {
+                            "src_audio": chain_audio,
+                            "end_source": chain_end_source,
+                            "end_source_strength": chain_end_strength,
+                            "ref_adapter": chain_ref_adapter,
+                            "ref_adapter_strength": chain_ref_adapter_strength,
+                            "ref_control_adherence": chain_ref_control_adherence,
+                            "ref_reference_strength": chain_ref_reference_strength,
+                            "ref_video": chain_ref_video,
+                        }
 
                         # Shared prompt lives in the draft box above the tabs
                         # (it is the common base for every clip). Negative
@@ -1218,10 +1318,23 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                             chain_joined_video = reg(gr.Video(label=L("v2v_lbl_joined")),
                                                      "v2v_lbl_joined")
 
+                # accordion: Batch i2v-long (one chain per image), full width
+                # under the tab's two columns, wired with the shared controls
+                # further down (gradio_ui/ltx_batch_i2v_ui.py).
+                batch_i2v_long_controls = build_ltx_batch_i2v_long(reg)
+
             # ===================== Clip Chain (MiniMax H3) ====================
             # Shown only while the loaded base model publishes
             # constraints.chain (gradio_ui/h3_chain_ui.py; wired below).
             h3_chain_controls = build_h3_chain_tab(reg)
+
+            # ============================ Edit (LTX) ==========================
+            # Retake / Outpainting / Inpainting, each shown while the loaded
+            # base model does NOT publish its constraints key: the reverse of
+            # the H3 Edit tab next to it (gradio_ui/ltx_edit_ui.py; wired below).
+            # Alpha Gen, the fourth area, is gated by feature_scope.py's
+            # alpha_gen row (_gated_components below).
+            ltx_edit_controls = build_ltx_edit_tab(reg)
 
             # ======================== Edit (MiniMax H3) =======================
             # Retake / Outpainting / Inpainting, shown while the loaded base
@@ -1589,15 +1702,18 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 ), "dp_lbl_write_template")
                 reg(dp_write_template, "dp_info_write_template", "info")
 
-                # ---- Server config viewer (raw /config + spill-free table) ----
+                # ---- Server config viewer (raw /config + comfort-limit table) ----
                 reg(gr.Markdown(f"### {L('h_server')}"), "h_server", "value")
                 with gr.Accordion(L("sum_config"), open=False) as config_accordion:
                     reg(config_accordion, "sum_config", "label")
                     server_config_json = gr.JSON(value={})
                 reg(gr.Markdown(L("lbl_maxframes")), "lbl_maxframes", "value")
+                # The WebUI's table: six resolutions x seven columns
+                # (build_spill_rows; empty unless an LTX model is loaded).
                 spill_table = gr.Dataframe(
-                    headers=[L("col_res"), L("col_maxframes")],
-                    datatype="str", column_count=(2, "fixed"),
+                    headers=spill_table_headers("en"),
+                    datatype="str",
+                    column_count=(1 + len(COMFORT_TABLE_COLUMNS), "fixed"),
                     interactive=False, value=[],
                 )
                 reg(gr.Markdown(L("cap_over"), elem_classes=["note"]), "cap_over", "value")
@@ -1659,12 +1775,13 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
 
         # ---- events ----
         refresh_btn.click(refresh_status, outputs=status_box)
-        # Top-bar Refresh also refreshes the Settings config viewer + spill table.
-        # The Settings spill-free table is LTX's: the three /config wirings
-        # take gen_scope_state as their last input and build it for the loaded
-        # family (empty without a comfort_budgets table or for a rows-line
-        # family, single_rows_budget); a change of the
-        # loaded base model rebuilds it from the held config (below).
+        # Top-bar Refresh also refreshes the Settings config viewer + comfort
+        # table. The table is LTX's: the three /config wirings take
+        # gen_scope_state as their last input and build it for the loaded
+        # family (build_spill_rows); a change of the held config or of the
+        # loaded base model rebuilds it from both (below), so the page load's
+        # two fetches (/config and /models) end on the right table whichever
+        # lands last.
         def _spill_table_for_scope(cfg_v, scope_v):
             return gr.update(value=build_spill_rows(cfg_v, _family(scope_v)))
 
@@ -1696,22 +1813,13 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             inputs=config_state, outputs=chain_preset,
         )
 
-        # The spill-free warning also needs the loaded engine family (from
-        # gen_scope_state): spill_free_frames is LTX's table. lang_state stays
-        # the LAST input of these wirings (§1-66).
-        def _apply_preset_for_scope(name, cfg_v, scope_v, lang_v):
-            return apply_preset(name, cfg_v, lang_v,
-                                (scope_v or {}).get("engine_family"))
-
-        def _spill_warning_for_scope(w, h, nf, cfg_v, scope_v, lang_v):
-            return compute_spill_warning(w, h, nf, cfg_v, lang_v,
-                                         (scope_v or {}).get("engine_family"))
-
+        # The comfort guides follow the new size through their own
+        # width / height / frames listeners.
         preset.change(
-            _apply_preset_for_scope,
-            inputs=[preset, config_state, gen_scope_state, lang_state],
+            apply_preset,
+            inputs=[preset, config_state],
             outputs=[width, height, num_frames, crop_enabled, crop_w, crop_h,
-                     crop_row, spill_warning],
+                     crop_row],
         ).then(
             format_duration_label, inputs=[num_frames, frame_rate],
             outputs=duration_md,
@@ -1724,38 +1832,24 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         qmode.change(on_qmode_change, inputs=[qmode, lang_state], outputs=qmode)
         crop_enabled.change(on_crop_toggle, inputs=crop_enabled, outputs=crop_row)
 
-        # Spill-free warning: recompute on any manual width/height/num_frames
-        # edit (preset application already includes it in its own outputs above).
-        _spill_inputs = [width, height, num_frames, config_state,
-                         gen_scope_state, lang_state]
-        for _ctrl in (width, height, num_frames):
-            _ctrl.change(
-                _spill_warning_for_scope,
-                inputs=_spill_inputs,
-                outputs=spill_warning,
-            )
-
         # The loaded base model's constraints changed (a refresh / Load picked
         # up another base model): re-shape the sampling sliders and the
-        # width / height / frames labels, re-evaluate the spill warning (LTX's
-        # table; hidden for a family without a comfort table), then re-apply
-        # the HTML ``min`` step-snap base of the three Numbers client-side
-        # from their new labels (see _min_attr_js below for why ``min`` is
-        # not a server-side prop).
+        # width / height / frames labels, then re-apply the HTML ``min``
+        # step-snap base of the three Numbers client-side from their new
+        # labels (see _min_attr_js below for why ``min`` is not a server-side
+        # prop). The comfort guides listen to gen_scope_state themselves.
         # The Settings pi-H3 radio is an input so a reload onto another H3
         # weight keeps the sliders locked while a choice is on.
-        def on_gen_scope_change(scope_v, w, h, nf, cfg_v, lang_v, pi_h3_v):
+        def on_gen_scope_change(scope_v, lang_v, pi_h3_v):
             pi_h3_v, _sol = split_fast_vae(pi_h3_v)
             return single_scope_updates(scope_constraints(scope_v), lang_v,
-                                        pi_h3_v) + (
-                _spill_warning_for_scope(w, h, nf, cfg_v, scope_v, lang_v),)
+                                        pi_h3_v)
 
         gen_scope_state.change(
             on_gen_scope_change,
-            inputs=[gen_scope_state, width, height, num_frames, config_state,
-                    lang_state, accel_pi_h3],
+            inputs=[gen_scope_state, lang_state, accel_pi_h3],
             outputs=[steps, cfg, shift_video, shift_audio, cap_lock,
-                     width, height, num_frames, spill_warning],
+                     width, height, num_frames],
             show_progress="hidden",
         ).then(None, js=_GEN_MIN_FROM_LABELS_JS)
 
@@ -1776,9 +1870,11 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                      accel_pi_h3_warning],
             show_progress="hidden",
         )
-        gen_scope_state.change(_spill_table_for_scope,
-                               inputs=[config_state, gen_scope_state],
-                               outputs=spill_table, show_progress="hidden")
+        gr.on(
+            triggers=[config_state.change, gen_scope_state.change],
+            fn=_spill_table_for_scope, inputs=[config_state, gen_scope_state],
+            outputs=spill_table, show_progress="hidden",
+        )
 
         # ---- MiniMax H3 parts that follow the loaded base model ----
         # Each is shown on the key its constraints publish
@@ -2267,7 +2363,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # Attaching a .wav to the A2V audio field auto-adjusts
         # Frames to fit its measured duration (non-wav / unreadable / cleared
         # attachments are a no-op). num_frames' OWN .change listeners (Duration
-        # readout, spill-free warning — wired above) fire on this programmatic
+        # readout, comfort guides) fire on this programmatic
         # update too (gradio's .change semantics do not distinguish a
         # user edit from a value set by another event's output), so no extra
         # wiring is needed here to keep those in sync.
@@ -2308,7 +2404,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         )
 
         # Live "max duration" readout tracks resolution / fps edits (independent
-        # of the Duration / spill listeners so it never interferes with them),
+        # of the Duration / comfort listeners so it never interferes with them),
         # and the loaded base model: its LTX spill-free part is left out for a
         # rows-line family (MiniMax H3), as on the Generate tab.
         def on_batch_maxdur(width_v, height_v, fps_v, config_v, scope_v, lang):
@@ -2738,26 +2834,37 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # checkbox, the keep-resident checkbox, the fused-dequant checkbox, the
         # VAE radio (PrunaVAED, VERIFICATION_LOG §52) AND the
         # keep-resident-embeddings checkbox are
-        # APPENDED at the very end of the chain inputs list below, in that
+        # APPENDED near the end of the chain inputs list below, in that
         # order (attention_backend, accel_prefetch, accel_keep_resident,
         # accel_fused_dequant, accel_vae, accel_keep_resident_embeddings),
         # followed by the Output embed-mp4-metadata checkbox, the
         # chain-only stage-2 window dropdown, the MiniMax H3 Spark-H3 toggle
         # and its two sliders, the Settings row "Text encoder conditioning
         # cache" (every family takes it; the key rides only when it is on)
-        # and, LAST, the three Dynamic Prompts checkboxes (every family; the
+        # and the three Dynamic Prompts checkboxes (every family; the
         # keys ride only while the switch is on).
         # generate_chain keeps
-        # ``src_audio`` as its last POSITIONAL parameter (never wired from this
-        # tab, and relied on positionally by tests/test_gradio_v2v_a2v.py's
-        # _chain_args), so these trailing values cannot be delivered
-        # positionally -- this thin wrapper peels them off and forwards them as
-        # KEYWORDS, the same discipline the Generate tab's dispatch() uses.
+        # ``src_audio`` as its last POSITIONAL parameter (not wired
+        # positionally from this tab, and relied on positionally by
+        # tests/test_gradio_v2v_a2v.py's _chain_args), so these trailing values
+        # cannot be delivered positionally -- this thin wrapper peels them off
+        # and forwards them as KEYWORDS, the same discipline the Generate tab's
+        # dispatch() uses.
         # NOTE: every negative index below is tied to the LENGTH of that
         # trailing block. Appending one more Acceleration input means shifting
         # ALL of them (and the ``args[:-N]`` slice) by one -- a silent
         # mis-wiring otherwise. tests/test_gradio_ui.py locks the order.
+        # AFTER that block come the tab's end source, reference video and
+        # long-A2V audio controls (chain_extra_controls, in
+        # CHAIN_EXTRA_DEFAULTS' order): they are taken off the end first, by
+        # name, and handed over as ONE dict (``extras``), so the indices above
+        # keep their meaning on what remains.
+        chain_extra_inputs = [chain_extra_controls[name] for name in CHAIN_EXTRA_DEFAULTS]
+
         def chain_dispatch(*args):
+            n_extra = len(CHAIN_EXTRA_DEFAULTS)
+            extras = dict(zip(CHAIN_EXTRA_DEFAULTS, args[-n_extra:]))
+            args = args[:-n_extra]
             yield from chain_generate(*args[:-15],
                                       attention_backend=args[-15],
                                       block_swap_prefetch=args[-14],
@@ -2773,7 +2880,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                       keep_text_conditioning=bool(args[-4]),
                                       dynamic_prompts_enabled=bool(args[-3]),
                                       dynamic_prompts_link_seed=bool(args[-2]),
-                                      dynamic_prompts_write_template=bool(args[-1]))
+                                      dynamic_prompts_write_template=bool(args[-1]),
+                                      extras=extras)
 
         chain_generate_btn.click(
             on_generate_btn_start, inputs=lang_state, outputs=chain_generate_btn,
@@ -2786,8 +2894,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             # are appended right after it in inputs=[...] below, matching the
             # signature's declared order exactly (chunked_upsample -> nag x4
             # -> neg_method/vsf_scale -> src_audio). ``src_audio``
-            # itself is never wired from this tab (A2V lives on Generate), so
-            # it is intentionally left off the end and keeps its None default.
+            # itself is left off here and keeps its None default: the tab's
+            # audio field rides in the trailing ``extras`` block instead.
             # The Acceleration attention selector, the block-swap prefetch
             # checkbox, the keep-resident checkbox, the fused-dequant checkbox,
             # the VAE radio (PrunaVAED, VERIFICATION_LOG §52) AND the
@@ -2795,8 +2903,9 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             # embed-mp4-metadata checkbox, then the stage-2 window
             # dropdown, then the Spark-H3 toggle and its two sliders, then the
             # "Text encoder conditioning cache" checkbox, then the three
-            # Dynamic Prompts checkboxes, are APPENDED last (in that order)
-            # and reach the handler as keywords via chain_dispatch above.
+            # Dynamic Prompts checkboxes, are APPENDED (in that order) and
+            # reach the handler as keywords via chain_dispatch above; the
+            # tab's extras block closes the list.
             inputs=[prompt, negative, chain_width, chain_height,
                     chain_crop_enabled, chain_crop_w, chain_crop_h, chain_fps, chain_seed,
                     chain_overlap, chain_overlap_strength,
@@ -2811,7 +2920,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     accel_spark_h3, accel_spark_h3_ratio,
                     accel_spark_h3_full_steps,
                     accel_keep_text_conditioning,
-                    dp_enabled, dp_link_seed, dp_write_template],
+                    dp_enabled, dp_link_seed, dp_write_template,
+                    *chain_extra_inputs],
             outputs=[chain_progress, chain_job, chain_video],
         ).then(
             make_generate_btn_restore("btn_concat"),
@@ -2824,19 +2934,34 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             mp4_info, inputs=[mp4info_file, lang_state], outputs=mp4info_text,
         )
 
-        # ---- V2V mode switching ----
+        # ---- V2V / A2V mode switching ----
         # The V2V panel + join panel are visible in v2v mode only; clip 1's start
         # image is unavailable in V2V (the frozen source tail occupies clip 0's
         # head — the server rejects the combination with 422, and the handler
-        # prechecks it too). A2V lives on the Generate tab, so this radio is
-        # a none/v2v toggle only.
+        # prechecks it too). The A2V panel is visible in a2v mode only.
         def on_chain_mode_change(mode):
             is_v2v = mode == "v2v"
             return (gr.update(visible=is_v2v), gr.update(visible=is_v2v),
-                    gr.update(interactive=not is_v2v))
+                    gr.update(interactive=not is_v2v),
+                    gr.update(visible=mode == "a2v"))
 
         chain_mode.change(on_chain_mode_change, inputs=chain_mode,
-                          outputs=[v2v_group, v2v_join_panel, c1_image])
+                          outputs=[v2v_group, v2v_join_panel, c1_image, chain_a2v_group])
+
+        # ---- Clip Chain reference video (IC-LoRA) ----
+        # The Generate tab's rules: the video input is greyed out and cleared
+        # unless a real adapter is chosen, and the adapter choices are rebuilt
+        # whenever /config is read (page load, refresh, retry all land in
+        # config_state; on_page_load's return arity is pinned, hence this
+        # listener) and on a language switch (switch_language).
+        chain_ref_adapter.change(on_adapter_change, inputs=chain_ref_adapter,
+                                 outputs=chain_ref_video)
+
+        def on_chain_adapter_choices(cfg, lang):
+            return gr.update(choices=build_adapter_choices(cfg, lang))
+
+        config_state.change(on_chain_adapter_choices, inputs=[config_state, lang_state],
+                            outputs=chain_ref_adapter, show_progress="hidden")
 
         # ---- V2V join ("Create joined version") ----
         # Hangs off the finished chain job id shown in chain_job; the checkbox
@@ -2873,6 +2998,36 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         wire_h3_batch_chain(h3_chain_controls, h3_shared)
         # ---- Edit (MiniMax H3) ----
         wire_h3_edit(h3_edit_controls, h3_shared)
+        # ---- Edit (LTX): the same shared controls, and the Clip Chain tab's
+        # engine State for Retake's Stage-2 labels ----
+        wire_ltx_edit(ltx_edit_controls, h3_shared, chain_engine_state)
+        # ---- Batch i2v (Generate tab): the same shared controls, the
+        # Generate tab's values by name and its keyframe slots ----
+        wire_ltx_batch_i2v(
+            batch_i2v_controls, h3_shared,
+            generate={"width": width, "height": height, "crop_enabled": crop_enabled,
+                      "crop_w": crop_w, "crop_h": crop_h, "num_frames": num_frames,
+                      "frame_rate": frame_rate, "seed": seed, "steps": steps,
+                      "shift_video": shift_video, "shift_audio": shift_audio,
+                      "adapter": adapter, "adapter_strength": adapter_strength,
+                      "control_adherence": control_adherence,
+                      "reference_strength": reference_strength_slider,
+                      "ref_video": ref_video},
+            keyframes=kf_inputs)
+        # ---- Batch i2v-long (Clip Chain tab): the same shared controls, the
+        # tab's values by name, its clip slots and its end source / reference
+        # video / long-A2V controls ----
+        wire_ltx_batch_i2v_long(
+            batch_i2v_long_controls, h3_shared,
+            chain={"width": chain_width, "height": chain_height,
+                   "crop_enabled": chain_crop_enabled, "crop_w": chain_crop_w,
+                   "crop_h": chain_crop_h, "frame_rate": chain_fps, "seed": chain_seed,
+                   "overlap_frames": chain_overlap,
+                   "overlap_strength": chain_overlap_strength, "mode": chain_mode,
+                   "src_video": v2v_video, "context_frames": v2v_context,
+                   "chunked_upsample": chain_chunked_upsample,
+                   "stage2_window": chain_stage2_window},
+            slots=chain_clip_inputs, extras=chain_extra_controls)
 
         # ---- Jobs tab events ----
         def on_jobs_refresh(lang):
@@ -2949,8 +3104,9 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # component. Components with language-dependent CHOICES (quality radios,
         # theme dropdown, adapter dropdown) fold a ``choices`` rebuild into the
         # SAME update (values unchanged) so they never appear twice in outputs.
-        # Two components carry language-dependent Dataframe HEADERS (jobs / spill)
-        # and are not label-registered, so they are appended as explicit extras.
+        # Two components carry language-dependent Dataframe HEADERS (jobs /
+        # comfort table) and are not label-registered, so they are appended as
+        # explicit extras.
         lang_switch_extras = [jobs_table, spill_table]
         # The Generate tab's Numbers whose label follows gen_scope_state.
         _scope_labelled = {id(width): "width", id(height): "height",
@@ -2963,7 +3119,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             theme_choices = [(L("opt_dark", lang), "dark"),
                              (L("opt_light", lang), "light")]
             mode_choices = [(L("v2v_mode_none", lang), "none"),
-                            (L("v2v_mode_v2v", lang), "v2v")]
+                            (L("v2v_mode_v2v", lang), "v2v"),
+                            (L("v2v_mode_a2v", lang), "a2v")]
             batch_mode_choices = [(L("batch_mode_add", lang), "add"),
                                   (L("batch_mode_replace", lang), "replace")]
             batch_out_choices = [(L("batch_out_auto", lang), "auto"),
@@ -2980,7 +3137,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     kwargs["choices"] = theme_choices
                 elif component is chain_mode:
                     kwargs["choices"] = mode_choices
-                elif component is adapter:
+                elif component is adapter or component is chain_ref_adapter:
                     kwargs["choices"] = adapter_choices
                 elif component is batch_add_replace:
                     kwargs["choices"] = batch_mode_choices
@@ -2995,7 +3152,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                                 lang)[_scope_labelled[id(component)]]
                 updates.append(gr.update(**kwargs))
             updates.append(gr.update(headers=jobs_table_headers(lang)))
-            updates.append(gr.update(headers=[L("col_res", lang), L("col_maxframes", lang)]))
+            updates.append(gr.update(headers=spill_table_headers(lang)))
             return updates
 
         lang_dd.change(
@@ -3030,7 +3187,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # The width/height/frames Numbers carry NO server-side ``minimum`` (an
         # in-progress sub-minimum keystroke -- e.g. "8" while typing "80" -- would
         # otherwise raise "Value 8 is less than minimum value 64" inside Gradio's
-        # Number preprocess on every live duration/spill .change listener, which
+        # Number preprocess on every live duration/comfort .change listener, which
         # surfaced as the reported queue/join errors). The ``min`` attribute is
         # still wanted on the rendered <input> purely as the browser's arrow-key /
         # spinner step-snap BASE (width/height -> 64n; frames -> 8n+1, i.e. base
@@ -3093,6 +3250,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             "nag_method": nag_method,
             "accel_keep_reference_latents": accel_keep_reference_latents,
             "accel_te_combined_read": accel_te_combined_read,
+            # The LTX Edit tab's Alpha Gen area (gradio_ui/ltx_edit_ui.py).
+            "ltx_alpha_accordion": ltx_edit_controls.alpha.accordion,
         }
         # chain_engine_state sits between the category dropdowns and
         # the gated controls, so the gated updates stay the TAIL.
@@ -3240,6 +3399,40 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             inputs=[lang_dd, config_state, chain_engine_state, *_accel_inputs],
             outputs=chain_stage2_window, show_progress="hidden",
         )
+
+        # ---- The Generate tab's comfort guide on LTX ----
+        # The operation panel's Duration marker as one line under the Generate
+        # button (comfort.single_ltx_comfort_frames): the row of the loaded
+        # family's served table for the six acceleration values and the
+        # transformer's weight class (chain_engine_state, with the sage /
+        # prefetch availability), else the spill_free_frames table. Hidden on
+        # a family the LTX tables do not apply to (MiniMax H3 has
+        # on_gen_comfort). The language is read from lang_dd (see above).
+        def on_gen_ltx_comfort(w, h, nf, cfg_v, scope_v, engine_v, lang, *accel_values):
+            engine_v = engine_v or {}
+            fields = effective_acceleration_fields(
+                *accel_values, sage_available=engine_v.get("sage_available"),
+                prefetch_available=engine_v.get("prefetch_available"))
+            frames = single_ltx_comfort_frames(
+                (cfg_v or {}).get("limits"), _family(scope_v) or "",
+                engine_v.get("weight_class") or "", fields, w, h,
+                scope_constraints(scope_v)["num_frames"])
+            if frames is None:
+                return gr.update(value="", visible=False)
+            return gr.update(value=single_comfort_text(frames, nf, lang,
+                                                       over_key="ltx_comfort_over"),
+                             visible=True)
+
+        gr.on(
+            triggers=[width.change, height.change, num_frames.change,
+                      config_state.change, gen_scope_state.change,
+                      chain_engine_state.change, lang_dd.change,
+                      *(c.change for c in _accel_inputs)],
+            fn=on_gen_ltx_comfort,
+            inputs=[width, height, num_frames, config_state, gen_scope_state,
+                    chain_engine_state, lang_dd, *_accel_inputs],
+            outputs=gen_ltx_comfort_md, show_progress="hidden",
+        )
         # show_progress="hidden": same rationale as on_page_load's show_progress.
         demo.load(refresh_model_dropdowns_quiet,
                   inputs=[lang_state, accel_pi_h3], outputs=model_refresh_outputs,
@@ -3249,8 +3442,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             """Re-fill the four category dropdowns from the SELECTED base
             model's own listing (``base_models[].categories``), so the user
             picks parts of the base model they are about to load rather than
-            of the one still loaded. Nothing is loaded here — the Load button
-            sends the selection.
+            of the one still loaded. Each dropdown starts on that listing's
+            ``active``: for a base model that is not loaded, the weights it
+            last loaded. Nothing is loaded here — the Load button sends the
+            selection.
 
             Wired to ``.input`` (user edits only), never ``.change``: a
             programmatic ``gr.update(value=...)`` from refresh / page load /
@@ -3408,6 +3603,11 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
     demo.make_chain_step = _make_chain_step  # type: ignore[attr-defined]
     demo.chain_dispatch = chain_dispatch  # type: ignore[attr-defined]
     demo.on_chain_window_preset_warning = on_chain_window_preset_warning  # type: ignore[attr-defined]
+    # Clip Chain: the end source / reference video / long-A2V controls by
+    # name, the mode switch and the adapter-choice rebuild.
+    demo.ltx_chain_extras = chain_extra_controls  # type: ignore[attr-defined]
+    demo.on_chain_mode_change = on_chain_mode_change  # type: ignore[attr-defined]
+    demo.on_chain_adapter_choices = on_chain_adapter_choices  # type: ignore[attr-defined]
     # "Set audios" closure: lets a test drive the scan/merge/write path with an
     # explicit frame cap without a live event round-trip.
     demo.on_batch_set_audios = on_batch_set_audios  # type: ignore[attr-defined]
@@ -3417,10 +3617,18 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
     demo.on_ref_tags = on_ref_tags  # type: ignore[attr-defined]
     demo.on_gen_ref_notices = on_gen_ref_notices  # type: ignore[attr-defined]
     demo.on_gen_comfort = on_gen_comfort  # type: ignore[attr-defined]
+    # The Generate tab's comfort guide on LTX.
+    demo.on_gen_ltx_comfort = on_gen_ltx_comfort  # type: ignore[attr-defined]
     # MiniMax H3's chain tab: its controls and wired functions.
     demo.h3_chain = h3_chain_controls  # type: ignore[attr-defined]
     # MiniMax H3's Batch Chained accordion: its controls and wired functions.
     demo.h3_batch_chain = h3_chain_controls.batch  # type: ignore[attr-defined]
     # MiniMax H3's Edit tab: its controls and wired functions.
     demo.h3_edit = h3_edit_controls  # type: ignore[attr-defined]
+    # LTX's Edit tab: its controls and wired functions.
+    demo.ltx_edit = ltx_edit_controls  # type: ignore[attr-defined]
+    # The Generate tab's Batch i2v accordion: its controls and wired functions.
+    demo.ltx_batch_i2v = batch_i2v_controls  # type: ignore[attr-defined]
+    # The LTX Clip Chain tab's Batch i2v-long accordion, the same way.
+    demo.ltx_batch_i2v_long = batch_i2v_long_controls  # type: ignore[attr-defined]
     return demo

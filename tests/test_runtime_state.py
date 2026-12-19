@@ -70,6 +70,27 @@ def test_save_keeps_the_other_base_models_selection(tmp_path):
     assert again.selection_for("LTX23") == {"transformer": "alt"}
 
 
+def test_forget_drops_one_base_models_selection_and_writes_it(tmp_path):
+    """The rest is kept: another base model's selection and the active base
+    model (a failed switch leaves the server on the one it was on)."""
+    path = tmp_path / "state.json"
+    state = RuntimeState(path)
+    state.save("LTX23", {"transformer": "alt"})
+    state.save("LTX25", {"transformer": "default"})
+    state.forget("LTX23")
+    assert state.selection_for("LTX23") == {}
+    again = RuntimeState.load(path)
+    assert again.selection_for("LTX23") == {}
+    assert again.selection_for("LTX25") == {"transformer": "default"}
+    assert again.active_base_model == "LTX25"
+
+
+def test_forget_of_a_base_model_with_nothing_remembered_writes_nothing(tmp_path):
+    path = tmp_path / "state.json"
+    RuntimeState(path).forget("LTX23")
+    assert not path.exists()
+
+
 @pytest.mark.parametrize(
     "payload",
     [

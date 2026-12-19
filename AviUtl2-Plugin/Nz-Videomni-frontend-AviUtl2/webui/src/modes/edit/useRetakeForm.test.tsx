@@ -5,6 +5,7 @@ import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
 import { resolveGenerationConstraints } from "../../shell/generationConstraints";
 import type { GenerationConstraints } from "../../shell/generationConstraints";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import type { NagSettings } from "../../shell/nagSettings";
 import type { GenerationPrefill } from "../../timeline/generationPrefill";
 import type { TimelineSelection } from "../../timeline/menuSelection";
 import { resetProvisionalReservation } from "../../timeline/provisionalReservation";
@@ -557,6 +558,80 @@ describe("useRetakeForm — buildRequest", () => {
       expect(body.fused_gguf_dequant_kernel).toBe(false);
       expect(Object.keys(body).sort()).toEqual([...baselineKeys, "fused_gguf_dequant_kernel"].sort());
     });
+  });
+});
+
+// 台帳 §3-317: 共有のネガティブプロンプト（`deps.nag`）が Create/Chain と同じ
+// `nagRequestFields`／`isNagNegativeEmpty` を通って Retake にも効く。
+describe("useRetakeForm — ネガティブプロンプト（deps.nag）", () => {
+  const NAG_KEYS = [
+    "negative_prompt",
+    "nag_enabled",
+    "nag_scale",
+    "nag_tau",
+    "nag_alpha",
+    "neg_method",
+    "vsf_scale",
+  ] as const;
+  /** 既定とは違う値にしてあるので、載った値が `nag` から来たことまで分かる。 */
+  const ENABLED_NAG: NagSettings = {
+    text: "blurry, watermark",
+    enabled: true,
+    scale: 9,
+    tau: 3,
+    alpha: 0.5,
+    method: "vsf",
+    vsfScale: 2.5,
+  };
+
+  function renderWithNag(nag: NagSettings | undefined) {
+    const nativeBridge = createBridge();
+    return renderHook(
+      (props: { nag: NagSettings | undefined }) =>
+        useRetakeForm({
+          prompt: "a cat",
+          nativeBridge,
+          initialIntent: makeIntent(),
+          ...(props.nag ? { nag: props.nag } : {}),
+        }),
+      { initialProps: { nag } },
+    );
+  }
+
+  it("有効で本文があれば、7 つの鍵が値どおり親の階層に載る（入れ子の retake には入らない）", async () => {
+    const { result } = renderWithNag(ENABLED_NAG);
+    await waitReady(result);
+    expect(result.current.validityReasons).not.toContain("nagNegativeEmpty");
+    expect(result.current.isValid).toBe(true);
+    const body = result.current.buildRequest();
+    expect(body).toMatchObject({
+      negative_prompt: "blurry, watermark",
+      nag_enabled: true,
+      nag_scale: 9,
+      nag_tau: 3,
+      nag_alpha: 0.5,
+      neg_method: "vsf",
+      vsf_scale: 2.5,
+    });
+    for (const key of NAG_KEYS) expect(body.retake).not.toHaveProperty(key);
+  });
+
+  it("未指定・無効なら 7 つの鍵は 1 つも載らず、無効の要求は未指定と同じ形", async () => {
+    const { result, rerender } = renderWithNag(undefined);
+    await waitReady(result);
+    const omitted = result.current.buildRequest();
+    for (const key of NAG_KEYS) expect(omitted).not.toHaveProperty(key);
+
+    rerender({ nag: { ...ENABLED_NAG, enabled: false } });
+    expect(JSON.stringify(result.current.buildRequest())).toBe(JSON.stringify(omitted));
+    expect(result.current.isValid).toBe(true);
+  });
+
+  it("有効で本文が空白だけなら nagNegativeEmpty で止める", async () => {
+    const { result } = renderWithNag({ ...ENABLED_NAG, text: "   " });
+    await waitReady(result);
+    expect(result.current.validityReasons).toEqual(["nagNegativeEmpty"]);
+    expect(result.current.isValid).toBe(false);
   });
 });
 

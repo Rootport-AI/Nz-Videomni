@@ -66,7 +66,7 @@ def test_pick_default_preset_fallback_is_minimal():
 
 def test_apply_preset_fallback_uses_small_by_name():
     (width, height, frames, crop_enabled, crop_w, crop_h,
-     crop_row_update, _spill_update) = apply_preset("small", {})
+     crop_row_update) = apply_preset("small", {})
     assert (width, height, frames) == (960, 576, 121)
     assert crop_enabled is True
     assert (crop_w, crop_h) == (960, 540)

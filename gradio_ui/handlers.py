@@ -44,24 +44,16 @@ from .h3_requests import (
 )
 from .i18n import L, _DEFAULT_LANG
 from .presets import KF_STRENGTH_DEFAULT
-from .validation import check_chain_total, check_v2v_context
+from .validation import check_chain_total
 
 # Clip-chain generation modes (stable values of the chain handler's ``mode``;
-# the mode Radio offers only MODE_NONE / MODE_V2V, since A2V lives on the
-# Generate tab, which builds its own payload). V2V and A2V are mutually
+# the mode Radio offers MODE_NONE / MODE_V2V / MODE_A2V, A2V laying one audio
+# file under the whole chain). V2V and A2V are mutually
 # exclusive by construction — ONE mode value (mirrors the API's
 # source_video x source_audio 422 without ever being able to trigger it).
 MODE_NONE = "none"
 MODE_V2V = "v2v"
 MODE_A2V = "a2v"
-
-# A2V source-audio precheck fallbacks used when /config is unavailable. Kept
-# here since only the chain flow consumes them. The size mirrors the server
-# default (config.py UploadConfig.max_audio_size_mb); the extensions stay
-# audio-only on purpose, since the Gradio picker accepts audio files only (the
-# server also takes video containers).
-_FALLBACK_AUDIO_EXTS = [".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg"]
-_FALLBACK_MAX_AUDIO_MB = 200
 
 # Acceleration: block-swap prefetch checkbox default. Default-on was approved
 # by the owner after the real-device gate (bit-exact output + VRAM headroom)
@@ -1557,13 +1549,25 @@ def _precheck_reject(message: str) -> str:
 
 # --------------------------------------------------------------------------- #
 # Clip-chain flow, factored out for unit testing (mock transport). Mirrors
-# make_generate_handler: prechecks (zero API calls on violation) -> optional
-# clip-0 start-image upload -> POST /generate/chain -> shared poll loop. The 24
-# FIXED clip slots are flattened into positional args; only slot 1 carries a
-# start image + strength (structural guarantee that conditioning lives on clip 0
-# only). ``clips`` are emitted in slot order, enabled slots only.
+# make_generate_handler: prechecks (ltx_chain.plan_ltx_chain, then
+# check_chain_total; zero API calls on violation) -> uploads (clip-0 start
+# image, V2V/A2V source, end source, reference video) -> body
+# (ltx_chain.build_ltx_chain_payload) -> POST /generate/chain -> shared poll
+# loop. The 24 FIXED clip slots are flattened into positional args; only
+# slot 1 carries a start image + strength (structural guarantee that
+# conditioning lives on clip 0 only). ``clips`` are emitted in slot order,
+# enabled slots only.
 # --------------------------------------------------------------------------- #
 def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
+    # ltx_chain imports this module, so it is imported here, not at the top.
+    from .ltx_chain import (
+        CHAIN_EXTRA_DEFAULTS,
+        END_SOURCE_MAX_UPLOAD_FRAMES,
+        REFERENCE_MAX_UPLOAD_FRAMES,
+        build_ltx_chain_payload,
+        plan_ltx_chain,
+    )
+
     default_lang = lang
 
     def generate_chain(prompt, negative_prompt, width, height,
@@ -1667,7 +1671,16 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                        # <lora:...> tags are left for the server.
                        dynamic_prompts_enabled=DYNAMIC_PROMPTS_ENABLED_DEFAULT,
                        dynamic_prompts_link_seed=DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
-                       dynamic_prompts_write_template=DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT):
+                       dynamic_prompts_write_template=DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT,
+                       # The tab's end source, reference video and long-A2V
+                       # audio (keyword, last): one dict by the names of
+                       # ltx_chain.CHAIN_EXTRA_DEFAULTS, from ui.py's
+                       # chain_dispatch. A name left out takes its default
+                       # there, so a call without it sends the body it
+                       # always has. The tab's audio arrives as
+                       # ``"src_audio"``, in place of the positional
+                       # parameter of that name.
+                       extras=None):
         # Runtime language + poll cadence from Settings; optional so callers
         # that stop at ``config`` keep working (None -> the factory's language
         # and _resolve_poll's fallbacks).
@@ -1677,199 +1690,79 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
         # source_audio key.
         lang = ui_lang or default_lang
         interval, timeout_s = _resolve_poll(poll_interval, poll_timeout_min)
-        mode = mode if mode in (MODE_V2V, MODE_A2V) else MODE_NONE
+        # The values by name (ltx_chain's ``form``). Slot 1 additionally
+        # carries the start image + strength (image conditions clip 0 only).
+        form = {
+            "prompt": prompt, "negative_prompt": negative_prompt,
+            "width": width, "height": height,
+            "crop_enabled": crop_enabled, "crop_w": crop_w, "crop_h": crop_h,
+            "frame_rate": frame_rate, "seed": seed,
+            "overlap_frames": overlap_frames, "overlap_strength": overlap_strength,
+            "slots": [
+                (c1_enabled, c1_prompt, c1_frames, c1_image, c1_strength),
+                (c2_enabled, c2_prompt, c2_frames, None, None),
+                (c3_enabled, c3_prompt, c3_frames, None, None),
+                (c4_enabled, c4_prompt, c4_frames, None, None),
+                (c5_enabled, c5_prompt, c5_frames, None, None),
+                (c6_enabled, c6_prompt, c6_frames, None, None),
+                (c7_enabled, c7_prompt, c7_frames, None, None),
+                (c8_enabled, c8_prompt, c8_frames, None, None),
+                (c9_enabled, c9_prompt, c9_frames, None, None),
+                (c10_enabled, c10_prompt, c10_frames, None, None),
+                (c11_enabled, c11_prompt, c11_frames, None, None),
+                (c12_enabled, c12_prompt, c12_frames, None, None),
+                (c13_enabled, c13_prompt, c13_frames, None, None),
+                (c14_enabled, c14_prompt, c14_frames, None, None),
+                (c15_enabled, c15_prompt, c15_frames, None, None),
+                (c16_enabled, c16_prompt, c16_frames, None, None),
+                (c17_enabled, c17_prompt, c17_frames, None, None),
+                (c18_enabled, c18_prompt, c18_frames, None, None),
+                (c19_enabled, c19_prompt, c19_frames, None, None),
+                (c20_enabled, c20_prompt, c20_frames, None, None),
+                (c21_enabled, c21_prompt, c21_frames, None, None),
+                (c22_enabled, c22_prompt, c22_frames, None, None),
+                (c23_enabled, c23_prompt, c23_frames, None, None),
+                (c24_enabled, c24_prompt, c24_frames, None, None),
+            ],
+            "config": config,
+            "mode": mode, "src_video": src_video, "context_frames": context_frames,
+            "chunked_upsample": chunked_upsample,
+            "nag_enabled": nag_enabled, "nag_scale": nag_scale, "nag_tau": nag_tau,
+            "nag_alpha": nag_alpha, "neg_method": neg_method, "vsf_scale": vsf_scale,
+            "attention_backend": attention_backend,
+            "block_swap_prefetch": block_swap_prefetch,
+            "keep_resident": keep_resident,
+            "fused_gguf_dequant_kernel": fused_gguf_dequant_kernel,
+            "vae_mode": vae_mode,
+            "keep_resident_embeddings": keep_resident_embeddings,
+            "embed_mp4_metadata": embed_mp4_metadata,
+            "stage2_window": stage2_window,
+            "spark_h3": spark_h3, "spark_h3_ratio_percent": spark_h3_ratio_percent,
+            "spark_h3_full_steps": spark_h3_full_steps,
+            "keep_text_conditioning": keep_text_conditioning,
+            "dynamic_prompts_enabled": dynamic_prompts_enabled,
+            "dynamic_prompts_link_seed": dynamic_prompts_link_seed,
+            "dynamic_prompts_write_template": dynamic_prompts_write_template,
+            **CHAIN_EXTRA_DEFAULTS, "src_audio": src_audio, **(extras or {}),
+        }
         # --- prechecks (localized; NO API call on any violation). Every
         # rejection ALSO fires a gr.Warning toast (_precheck_reject) so the
         # early return is visible even when the progress textbox goes
         # unnoticed. ---
-        if not prompt or not prompt.strip():
-            yield _precheck_reject(L("msg_prompt_required", lang)), "", None
-            return
-
-        # NAG (non-CFG Negative) precheck: enabled but no negative prompt to
-        # apply -> reject with zero API calls (mirrors make_generate_handler).
-        if nag_enabled and not (negative_prompt or "").strip():
-            yield _precheck_reject(L("nag_msg_negative_required", lang)), "", None
-            return
-
-        try:
-            w, h = int(width), int(height)
-        except (TypeError, ValueError):
-            yield _precheck_reject(L("msg_bad_dimension", lang)), "", None
-            return
-        if w % 64 != 0 or h % 64 != 0:
-            yield _precheck_reject(L("msg_bad_dimension", lang)), "", None
-            return
-        limits = (config or {}).get("limits") or {}
-        max_w = limits.get("max_width", 1920)
-        max_h = limits.get("max_height", 1088)
-        if w > max_w or h > max_h:
-            yield _precheck_reject(L("msg_size_limit", lang).format(maxw=max_w, maxh=max_h)), "", None
-            return
-
-        if crop_enabled:
-            try:
-                cw, ch = int(crop_w), int(crop_h)
-            except (TypeError, ValueError):
-                cw = ch = 0
-            if cw < 32 or ch < 32 or cw > w or ch > h:
-                yield _precheck_reject(L("msg_crop_range", lang)), "", None
-                return
-
-        try:
-            # Snap at the PARSE point, not just before the payload: every later
-            # check has to see the same number the request will carry. In
-            # particular the chain-total precheck below (check_chain_total ->
-            # compute_chain_layout, the arithmetic behind the server's 422 for
-            # non-integer fps, VERIFICATION_LOG §91) would otherwise
-            # reject an ordinary 29.97 clip list locally, before the rounding at
-            # the payload could have saved it. float() stays on the INSIDE so a
-            # missing or non-numeric value lands in the except below (the Gradio
-            # field is ``gr.Number(precision=0)``, which delivers an int or None).
-            fps = _snap_frame_rate(float(frame_rate))
-        except (TypeError, ValueError):
-            yield _precheck_reject(L("msg_fps_range", lang)), "", None
-            return
-        if fps < 1.0 or fps > 60.0:
-            yield _precheck_reject(L("msg_fps_range", lang)), "", None
-            return
-
-        # Collect enabled clips in slot order. Slot 1 additionally carries the
-        # start image + strength (image conditions clip 0 only).
-        raw_slots = [
-            (c1_enabled, c1_prompt, c1_frames, c1_image, c1_strength),
-            (c2_enabled, c2_prompt, c2_frames, None, None),
-            (c3_enabled, c3_prompt, c3_frames, None, None),
-            (c4_enabled, c4_prompt, c4_frames, None, None),
-            (c5_enabled, c5_prompt, c5_frames, None, None),
-            (c6_enabled, c6_prompt, c6_frames, None, None),
-            (c7_enabled, c7_prompt, c7_frames, None, None),
-            (c8_enabled, c8_prompt, c8_frames, None, None),
-            (c9_enabled, c9_prompt, c9_frames, None, None),
-            (c10_enabled, c10_prompt, c10_frames, None, None),
-            (c11_enabled, c11_prompt, c11_frames, None, None),
-            (c12_enabled, c12_prompt, c12_frames, None, None),
-            (c13_enabled, c13_prompt, c13_frames, None, None),
-            (c14_enabled, c14_prompt, c14_frames, None, None),
-            (c15_enabled, c15_prompt, c15_frames, None, None),
-            (c16_enabled, c16_prompt, c16_frames, None, None),
-            (c17_enabled, c17_prompt, c17_frames, None, None),
-            (c18_enabled, c18_prompt, c18_frames, None, None),
-            (c19_enabled, c19_prompt, c19_frames, None, None),
-            (c20_enabled, c20_prompt, c20_frames, None, None),
-            (c21_enabled, c21_prompt, c21_frames, None, None),
-            (c22_enabled, c22_prompt, c22_frames, None, None),
-            (c23_enabled, c23_prompt, c23_frames, None, None),
-            (c24_enabled, c24_prompt, c24_frames, None, None),
-        ]
-        enabled = [(p, nf, img, strg) for en, p, nf, img, strg in raw_slots if en]
-
-        # Clip-count floor: plain chain needs 2-24, V2V allows 1-24 (the frozen
-        # source tail IS the prior segment). A2V is capped at 1 HERE ONLY — the
-        # API accepts multi-clip A2V (long A2V, VERIFICATION_LOG §56),
-        # but this LTX tab has no per-clip audio timeline to show, so long A2V stays
-        # with the AviUtl2 front end and Gradio keeps offering the single-clip
-        # form.
-        if mode == MODE_V2V:
-            if not (1 <= len(enabled) <= 24):
-                yield _precheck_reject(L("v2v_msg_clip_count", lang)), "", None
-                return
-        elif mode == MODE_A2V:
-            if len(enabled) != 1:
-                yield _precheck_reject(L("a2v_msg_clip_count", lang)), "", None
-                return
-        elif not (2 <= len(enabled) <= 24):
-            yield _precheck_reject(L("msg_chain_clip_count", lang)), "", None
-            return
-
-        # Per-clip num_frames: 8n+1 within [9, 481].
-        clip_frames: list[int] = []
-        for n, (_p, nf, _img, _strg) in enumerate(enabled, start=1):
-            try:
-                nf_i = int(nf)
-            except (TypeError, ValueError):
-                yield _precheck_reject(L("msg_chain_bad_frames", lang).format(n=n)), "", None
-                return
-            if nf_i < 9 or nf_i > 481 or (nf_i - 1) % 8 != 0:
-                yield _precheck_reject(L("msg_chain_bad_frames", lang).format(n=n)), "", None
-                return
-            clip_frames.append(nf_i)
-
-        # overlap_frames (K_v LATENT) must be < every clip's stage-1 latent-frame
-        # count = (num_frames - 1)//8 + 1 (mirrors api/models.py).
-        try:
-            kv = int(overlap_frames)
-        except (TypeError, ValueError):
-            kv = 3
-        max_kv = min((nf - 1) // 8 + 1 for nf in clip_frames) - 1
-        if kv < 1 or kv > max_kv:
-            yield _precheck_reject(L("msg_chain_overlap_too_large", lang).format(kv=kv, maxkv=max_kv)), "", None
-            return
-
-        # --- V2V prechecks (zero API calls on violation; mirrors the API's
-        # LTX checks: SourceVideoSpec's cap + validate_ltx_chain) ---
-        upload_cfg = (config or {}).get("upload") or {}
-        if mode == MODE_V2V:
-            err = check_v2v_context(context_frames, clip_frames[0], lang, config)
-            if err is not None:
-                yield _precheck_reject(err), "", None
-                return
-            if not src_video:
-                yield _precheck_reject(L("v2v_msg_video_required", lang)), "", None
-                return
-            allowed_exts = upload_cfg.get("allowed_video_extensions") or _FALLBACK_VIDEO_EXTS
-            ext = Path(str(src_video)).suffix.lower()
-            if ext not in [e.lower() for e in allowed_exts]:
-                yield _precheck_reject(L("v2v_msg_bad_extension", lang).format(exts=", ".join(allowed_exts))), "", None
-                return
-            max_mb = upload_cfg.get("max_video_size_mb")
-            if max_mb is None:
-                max_mb = _FALLBACK_MAX_VIDEO_MB
-            try:
-                size_mb = os.path.getsize(str(src_video)) / (1024 * 1024)
-            except OSError:
-                size_mb = 0.0
-            if size_mb > max_mb:
-                yield _precheck_reject(L("v2v_msg_too_large", lang).format(limit=max_mb)), "", None
-                return
-            # The frozen source tail occupies clip 0's head — a start image on
-            # clip 1 would conflict (server 422); reject before any upload.
-            if enabled[0][2]:
-                yield _precheck_reject(L("v2v_msg_image_conflict", lang)), "", None
-                return
-
-        # --- A2V prechecks (zero API calls on violation) ---
-        if mode == MODE_A2V:
-            if not src_audio:
-                yield _precheck_reject(L("a2v_msg_audio_required", lang)), "", None
-                return
-            allowed_audio = upload_cfg.get("allowed_audio_extensions") or _FALLBACK_AUDIO_EXTS
-            ext = Path(str(src_audio)).suffix.lower()
-            if ext not in [e.lower() for e in allowed_audio]:
-                yield _precheck_reject(L("a2v_msg_bad_extension", lang).format(exts=", ".join(allowed_audio))), "", None
-                return
-            max_audio_mb = upload_cfg.get("max_audio_size_mb")
-            if max_audio_mb is None:
-                max_audio_mb = _FALLBACK_MAX_AUDIO_MB
-            try:
-                size_mb = os.path.getsize(str(src_audio)) / (1024 * 1024)
-            except OSError:
-                size_mb = 0.0
-            if size_mb > max_audio_mb:
-                yield _precheck_reject(L("a2v_msg_too_large", lang).format(limit=max_audio_mb)), "", None
-                return
-
-        # Total-timeline geometry: same arithmetic as the API validator. For V2V
-        # the frozen-head geometry (incl. the stage-2 tile-fit invariant) is
-        # forwarded so the precheck matches the server's compute_chain_layout.
-        err = check_chain_total(
-            clip_frames, fps, kv, lang,
-            source_context_px=int(context_frames) if mode == MODE_V2V else None,
-            stage2_window=stage2_window or None,
-        )
+        plan, err = plan_ltx_chain(form, lang)
+        if err is None:
+            # The chain-total check, on the plan's geometry.
+            geometry = plan["geometry"]
+            err = check_chain_total(
+                geometry["clip_frames"], geometry["fps"], geometry["overlap_frames"], lang,
+                source_context_px=geometry["source_context_px"],
+                stage2_window=geometry["stage2_window"],
+                end_context_px=geometry["end_context_px"],
+            )
         if err is not None:
             yield _precheck_reject(err), "", None
             return
+        mode = plan["mode"]
 
         # --- prompt-embedded <lora:...> tokens from the SHARED prompt (chain
         # LoRA). They resolve into GenerateChainRequest.loras, whose
@@ -1879,13 +1772,12 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
         # (mirrors the Generate tab's 1c block). Only the SHARED prompt is
         # scanned — per-clip prompts are left as authored (out of scope).
         # GET /loras runs ONLY when a token is present, so a token-free prompt
-        # makes no extra call and its payload carries no ``loras`` key. This
-        # Chained-tab handler has no reference-video field of its own (the API
-        # accepts GenerateChainRequest.reference_video_id on chains, but this
-        # tab offers no upload for it), so a reference-video CONTROL token
-        # (canny/pose/upscaler/depth) is left to the server's 422 (rendered via
-        # format_api_error): LORA_REQUIRES_REFERENCE, or LORA_DEPTH_CHAIN_UNSUPPORTED
-        # for a depth token on a >1-clip chain. ---
+        # makes no extra call and its payload carries no ``loras`` key. The
+        # control adapter of the tab's reference video joins these in the body
+        # (build_ltx_chain_payload); a CONTROL token (canny/pose/upscaler/depth)
+        # without a reference video, or a depth adapter on a >1-clip chain, is
+        # left to the server's 422 (rendered via format_api_error):
+        # LORA_REQUIRES_REFERENCE / LORA_DEPTH_CHAIN_UNSUPPORTED. ---
         send_prompt = prompt
         chain_loras: list[dict] = []
         if _LORA_TOKEN_RE.search(prompt or ""):
@@ -1904,8 +1796,8 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
 
         # --- clip-0 start image (only slot 1 can carry one) -> upload ---
         conditioning: list[dict] = []
-        clip0_image = enabled[0][2]
-        clip0_strength = enabled[0][3]
+        clip0_image = plan["start_image"]
+        clip0_strength = plan["start_image_strength"]
         if clip0_image:
             yield L("msg_uploading_keyframe", lang).format(i=1, n=1), "", None
             try:
@@ -1933,126 +1825,42 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
         elif mode == MODE_A2V:
             yield L("a2v_msg_uploading", lang), "", None
             try:
-                source_audio_id = api.upload_audio(str(src_audio))
+                source_audio_id = api.upload_audio(str(form["src_audio"]))
             except Exception as exc:
                 yield L("msg_upload_failed", lang).format(err=exc), "", None
                 return
 
-        # --- build payload (clips in slot order; per-clip prompt omitted when
-        # blank; conditioning attached to clip 0 only) ---
-        crop_output = None
-        if crop_enabled and int(crop_w) > 0 and int(crop_h) > 0:
-            crop_output = {"width": int(crop_w), "height": int(crop_h)}
+        # --- end source, then reference video (after the sources). Each video
+        # upload carries the operation panel's max_frames. ---
+        end_source_id: str | None = None
+        end = plan["end_source"]
+        if end:
+            yield L("chain_end_msg_uploading", lang), "", None
+            try:
+                if end["kind"] == "video":
+                    end_source_id = api.upload_video(
+                        end["path"], max_frames=END_SOURCE_MAX_UPLOAD_FRAMES)
+                else:
+                    end_source_id = api.upload_image(end["path"])
+            except Exception as exc:
+                yield L("msg_upload_failed", lang).format(err=exc), "", None
+                return
+        reference_video_id: str | None = None
+        if plan["reference_video"]:
+            yield L("msg_uploading_ref", lang), "", None
+            try:
+                reference_video_id = api.upload_video(
+                    plan["reference_video"], max_frames=REFERENCE_MAX_UPLOAD_FRAMES)
+            except Exception as exc:
+                yield L("msg_upload_failed", lang).format(err=exc), "", None
+                return
 
-        clips_payload: list[dict] = []
-        for idx, (p, nf, _img, _strg) in enumerate(enabled):
-            entry: dict = {"num_frames": int(nf)}
-            if p and str(p).strip():
-                entry["prompt"] = p
-            if idx == 0 and conditioning:
-                entry["conditioning_images"] = conditioning
-            clips_payload.append(entry)
-
-        payload = {
-            "prompt": send_prompt,
-            "negative_prompt": negative_prompt or "",
-            "width": w,
-            "height": h,
-            "crop_output": crop_output,
-            "frame_rate": fps,
-            "num_inference_steps": 8,
-            "guidance_scale": 1.0,
-            "seed": int(seed),
-            "pipeline": "distilled",
-            "overlap_frames": kv,
-            "overlap_strength": float(overlap_strength),
-            "chunked_upsample": bool(chunked_upsample),
-            "clips": clips_payload,
-        }
-        # Chain LoRA: the SHARED prompt's <lora:...> style/character
-        # adapters, applied uniformly across the chain. Key added ONLY when
-        # non-empty, so a token-free chain payload carries no ``loras`` key.
-        if chain_loras:
-            payload["loras"] = chain_loras
-        # Source keys: only present in their mode, so a mode="none"
-        # request carries neither source_video nor source_audio (frozen-API
-        # discipline mirrored client-side).
-        if mode == MODE_V2V:
-            payload["source_video"] = {
-                "video_id": source_video_id,
-                "context_frames": int(context_frames),
-            }
-        elif mode == MODE_A2V:
-            payload["source_audio"] = {"audio_id": source_audio_id}
-
-        # NAG (additive): keys appended only when enabled, mirroring
-        # build_a2v_chain_payload's discipline, so the NAG-off chain payload
-        # carries none of the NAG/VSF keys.
-        if nag_enabled:
-            payload["nag_enabled"] = True
-            payload["nag_scale"] = float(nag_scale)
-            payload["nag_tau"] = float(nag_tau)
-            payload["nag_alpha"] = float(nag_alpha)
-            payload["neg_method"] = neg_method
-            payload["vsf_scale"] = float(vsf_scale)
-
-        # Acceleration (additive, conditional): appended AFTER the NAG/VSF block
-        # and only for a non-default backend, mirroring the single-generate path
-        # and build_a2v_chain_payload.
-        if attention_backend != "sdpa":
-            payload["attention_backend"] = attention_backend
-        # Block-swap prefetch (additive, conditional): appended right after
-        # attention_backend, only when it differs from BLOCK_SWAP_PREFETCH_DEFAULT,
-        # mirroring the single-generate path and build_a2v_chain_payload (see
-        # there for why "only when True" is unsafe when the server's own
-        # default is on).
-        if block_swap_prefetch != BLOCK_SWAP_PREFETCH_DEFAULT:
-            payload["block_swap_prefetch"] = bool(block_swap_prefetch)
-        # keep-resident (additive, conditional): same rule, against
-        # KEEP_RESIDENT_DEFAULT.
-        if keep_resident != KEEP_RESIDENT_DEFAULT:
-            payload["keep_resident"] = bool(keep_resident)
-        # fused GGUF dequantization kernel (additive, conditional): appended
-        # after keep_resident, same rule, against
-        # FUSED_GGUF_DEQUANT_KERNEL_DEFAULT.
-        if fused_gguf_dequant_kernel != FUSED_GGUF_DEQUANT_KERNEL_DEFAULT:
-            payload["fused_gguf_dequant_kernel"] = bool(fused_gguf_dequant_kernel)
-        # vae_mode (additive, conditional): appended after
-        # fused_gguf_dequant_kernel, same rule. Default "default" never
-        # changes (owner ruling 0-11, Docs/PRUNAVAED_WORKORDER.md §0), so the
-        # key rides only when the pruned decoder (PrunaVAED, "prune_vaed") is
-        # selected.
-        if vae_mode != "default":
-            payload["vae_mode"] = vae_mode
-        # keep-resident embeddings (additive, conditional): appended after
-        # vae_mode, same rule, against KEEP_RESIDENT_EMBEDDINGS_DEFAULT.
-        if keep_resident_embeddings != KEEP_RESIDENT_EMBEDDINGS_DEFAULT:
-            payload["keep_resident_embeddings"] = bool(keep_resident_embeddings)
-        # mp4 metadata embedding (additive, conditional): appended after
-        # keep_resident_embeddings, same rule, against
-        # EMBED_MP4_METADATA_DEFAULT.
-        if embed_mp4_metadata != EMBED_MP4_METADATA_DEFAULT:
-            payload["embed_mp4_metadata"] = bool(embed_mp4_metadata)
-        # Stage-2 window (additive, conditional; VERIFICATION_LOG §116):
-        # appended last and omitted at the default, like the WebUI
-        # (chainUtils.ts), so a chain that never touches the dropdown carries
-        # no stage2_window key.
-        import chain_math   # function-local, like the other helpers here
-        if stage2_window and stage2_window != chain_math.STAGE2_WINDOW_DEFAULT:
-            payload["stage2_window"] = stage2_window
-        # Spark-H3 (MiniMax H3, additive, conditional): appended after the
-        # stage-2 window, the three keys only when on (spark_h3_payload).
-        payload.update(spark_h3_payload(
-            spark_h3, spark_h3_ratio_percent, spark_h3_full_steps))
-        # Text encoder conditioning cache (additive, conditional): appended
-        # last, only when on.
-        payload.update(settings_rows_body(
-            keep_text_conditioning=keep_text_conditioning))
-        # Dynamic Prompts (additive, conditional): right after the Settings
-        # keys, none of them while it is off.
-        payload.update(dynamic_prompts_fields(
-            dynamic_prompts_enabled, dynamic_prompts_link_seed,
-            dynamic_prompts_write_template))
+        # --- build payload (ltx_chain) ---
+        payload = build_ltx_chain_payload(
+            form, plan, prompt=send_prompt, loras=chain_loras,
+            conditioning=conditioning, source_video_id=source_video_id,
+            source_audio_id=source_audio_id, end_source_id=end_source_id,
+            reference_video_id=reference_video_id)
 
         try:
             resp = api.generate_chain(payload)
@@ -2071,7 +1879,7 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
             return
         job_id = resp.json()["job_id"]
 
-        yield L("msg_chain_started", lang).format(n=len(clips_payload), job_id=job_id), job_id, None
+        yield L("msg_chain_started", lang).format(n=len(payload["clips"]), job_id=job_id), job_id, None
 
         # poll — shared with the generate flow (cadence from Settings).
         yield from _poll_job_until_done(api, job_id, lang, interval, timeout_s)
@@ -2169,7 +1977,7 @@ _FINISHED_STATES = ("completed", "failed", "cancelled")
 # Settings tab: /config fetch + automatic retry. A failed fetch comes back as
 # a warning instead of being swallowed into ``{}``: a single fetch that raced
 # server startup or hit a transient error would otherwise leave the
-# Settings-tab spill-free table (and preset/adapter choices) empty with no
+# Settings-tab comfort-limit table (and preset/adapter choices) empty with no
 # error and no retry, indistinguishable from "still loading". These two
 # module-level helpers (mirroring ``delete_finished_jobs`` below: take the
 # ApiClient explicitly, no Gradio runtime needed) are shared by ui.py's

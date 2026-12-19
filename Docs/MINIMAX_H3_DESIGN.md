@@ -18,7 +18,7 @@
 | [`PENDING_TASKS.md`](PENDING_TASKS.md) の MiniMax H3 の項目 | 次の作業の入口（α版の記録は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-239） |
 | [`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) | 土台。記述子（§4）・エンジンアダプタ（§5.2）・仮想環境（§5.3）・推論モード（§5.8）・写像表（§9） |
 | [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) | 調査の記録（参考資料）。**進め方の裁定**は同ノート §10。配布ファイルの実測は同 §13.2 |
-| [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) | 実測と検証の正本（第 1 弾の門の結果は §165、第 2 弾は §166、第 3 弾は §167、VRAM 16GB mode の計測は §168・実装と門は §169、キーフレームは §170、LoRA は §176、A2V は §178、Ref2VA は §180、テキストエンコーダーの VRAM は §181〜§182、連結は §183〜§184、参照付きの連結は §185〜§186、連結の V2V と冒頭画像は §193、Retake は §200、ネガティブプロンプト（VSF）は §201〜§203、クリップごとの A2V とバッチ A2V は §204、Outpainting は §205、参照とキーフレームの併用は §214、Chained の後続クリップへの参照素材の使い回しと MCP の参照素材は §232、参照素材の潜在の常駐は §233、テキストエンコーダーの条件付けのキャッシュは §235、同じキャッシュの LTX 2.3・2.5 への展開〔裁定 112〕は §236、テキストエンコーダーのまとめ読みの計測は §241〜§243、その実装の確認は §244、テキストエンコーダーの先読みの実装の確認は §245、Gradio と MCP を操作パネルに追いつかせるテーマ〔裁定 121〕は §255〜§262） |
+| [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) | 実測と検証の正本（第 1 弾の門の結果は §165、第 2 弾は §166、第 3 弾は §167、VRAM 16GB mode の計測は §168・実装と門は §169、キーフレームは §170、LoRA は §176、A2V は §178、Ref2VA は §180、テキストエンコーダーの VRAM は §181〜§182、連結は §183〜§184、参照付きの連結は §185〜§186、連結の V2V と冒頭画像は §193、Retake は §200、ネガティブプロンプト（VSF）は §201〜§203、クリップごとの A2V とバッチ A2V は §204、Outpainting は §205、参照とキーフレームの併用は §214、Chained の後続クリップへの参照素材の使い回しと MCP の参照素材は §232、参照素材の潜在の常駐は §233、テキストエンコーダーの条件付けのキャッシュは §235、同じキャッシュの LTX 2.3・2.5 への展開〔裁定 112〕は §236、テキストエンコーダーのまとめ読みの計測は §241〜§243、その実装の確認は §244、テキストエンコーダーの先読みの実装の確認は §245、Gradio と MCP を操作パネルに追いつかせるテーマ〔裁定 121〕は §255〜§262、Edit でもネガティブプロンプトを送る件〔裁定 122〕は §267・§269） |
 | `engine_h3/venv-engine-h3.freeze.txt` | 仮想環境の**版の正本**。本書は版の数字を書かない（例外は、freeze に載せない Spark-H3 の部品の版。§6.11 の「インストーラー」） |
 | `engine_h3/engine_h3-venv-pyproject.toml` | 仮想環境を手で作り直すときの依存の仕様（なぜその版かの説明つき） |
 
@@ -297,6 +297,7 @@
 - **裁定 96 【オーナー裁定・監督裁定】**: H3 の Retake（入力動画の指定した区間だけを描き直す機能）を開いたときの裁定（台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-123。2026-11-08）です。仕組みの正本は §3.4、API の形は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2b (h)、操作パネルの判断はフロントエンド `Docs/DEVLOG.md` §163、MCP は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D33 にあります。計画の敵対的レビューの採否・実装差分のレビュー・門は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §200 にだけ書きます（本書には写しません）。
   - **範囲（オーナー裁定）**: エンジン・API・操作パネル（Edit タブの Retake のサブタブを開き、右クリックから送れるようにする）・MCP。Gradio は外す（Retake の画面がもともと無いため）。
     > **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 4 の分）。H3 の Retake は、Gradio のタブ「Edit（MiniMax H3）」のアコーディオン「Retake」から送れるようになった（生成サイズは利用者が選ぶ。既定 1280×704。§6.14 の「Edit のタブ」）。LTX の Retake の画面は、Gradio にまだ無い（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 1-316）。
+    > **更新（2026-12-19）**: LTX の Retake も、Gradio のタブ「Edit（LTX）」から送れるようになった（台帳 1-316。正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2）。
   - **凍結フレーム数（オーナー裁定）**: 窓の頭も尾も 22 フレームの固定（Chained の重なりと同じ）。設定項目にしない。
   - **固定行の時刻（オーナー裁定）**: 連結・V2V と同じく、潜在そのまま・時刻 0.999（裁定 84-2）。新しい計測は足さない。台帳 §1-123 の起票時の前提「時刻 1.0（DiffSynth の Retake の作法）」は、これに合わせて書き直した。
   - **音声（オーナー裁定）**: 頭と尾の音声は固定し、真ん中の音声に A2V と同じ Strength を当てる。Strength 0 で真ん中は自由、1.0 で元の波形になる。GPU の門は、同じ窓・同じ種で Strength 0／0.5／1.0 の 3 本を目視と試聴で比べる。
@@ -337,6 +338,7 @@
   - **⑦ 元動画の維持（オーナー裁定）**: 元の動画を保つことが正しい機能であり、素材の縁にある線は出力にも残す。オーナーの言葉は「線のある動画で線が消えたら元動画を維持できていない。線のある動画では線が残るのが Outpainting に望まれる機能」。縁の線を消すための設計の変更（縁のトークンを固定から外すなど）は入れない（§3.6 の「元動画の維持の原則」）。
   - **⑧ Gradio（オーナー裁定）**: 見送る（LTX にも Outpainting の画面が無い）。範囲はバックエンド＋操作パネル＋MCP。
     > **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 4 の分）。H3 の Outpainting は、Gradio のタブ「Edit（MiniMax H3）」のアコーディオン「Outpainting」から送れるようになった（元動画の幅・高さ・フレーム数は手入力。裁定 121 ⑥。§6.14 の「Edit のタブ」）。LTX の Outpainting の画面は、Gradio にまだ無い（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 1-316）。
+    > **更新（2026-12-19）**: LTX の Outpainting も、Gradio のタブ「Edit（LTX）」から送れるようになった（台帳 1-316。正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2）。
   - **受付の細目（監督の裁定）**: 元動画の縦横が奇数なら 422（切り出しが yuv420p で符号化できないため）。`freeze_source_audio` は `true` の明示も 422。元動画が無いときの 404 は専用のコード。フレーム数の照合は 24fps に換算した枚数で行う。A2V・Ref2VA の参照・キーフレームとの併用は 422。なじませ幅の丸めは半分切り上げ。アプリ層の分岐は系統名ではなく要求の形（`outpaint.source_video_id` の有無）で行う。理由は §3.6 の「API とフィーチャースコープ」。
   - **進め方（オーナー裁定）**: 裁定 90 と同じ（コーディング担当は設計を勝手に変えず、疑問があれば手を止めてエスカレーションする。計画は敵対的レビューを受け、指摘は「過剰設計・スパゲッティ化の危険」と「調査で裏付けが取れるか」の 2 点で採否を決める）。
   - **状態**: 完結（2026-11-10。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-125）。弾 1（エンジンと GPU の門 G0〜G4）は go（記録簿 §205.16）、弾 2 の GPU の門 G5（快適上限）・G6（20 ステップの完走）は記録簿 §205.19・§205.20、配布は §205.22、オーナーの実機の門 G7（6 項目すべて合格）は §205.25。
@@ -349,6 +351,7 @@
   - **⑥ 音声（オーナー裁定）**: Strength の既定は 0.5。Outpainting と同じ部品（音声の潜在の固定の値を 1−s にする）。
   - **⑦ 第 1 弾の範囲（オーナー裁定）**: エンジン・API・MCP・操作パネルの `inpaint` の開放まで。Gradio は触らない（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-243）。エンジンは切り出した窓の先頭から見て、アプリが `window_start_sec` で元動画を切り出す（オーナー確認 2026-11-11）。
     > **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 4 の分）。H3 の Inpainting は、Gradio のタブ「Edit（MiniMax H3）」のアコーディオン「Inpainting」から送れるようになった（白黒のマスク動画は利用者が付け、元動画の幅・高さ・フレーム数は手入力。裁定 121 ⑥。§6.14 の「Edit のタブ」）。LTX の Inpainting の画面は、Gradio にまだ無い（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 1-316）。
+    > **更新（2026-12-19）**: LTX の Inpainting も、Gradio のタブ「Edit（LTX）」から送れるようになった（台帳 1-316。正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2）。
   - **⑧ 追加の実験（オーナー裁定）**: 回さない。操作パネルから試せる状態を先に作る。
   - **細目（監督の裁定）**: マスクの外への合成の重みは厳密なユークリッド距離で作る（scipy は使わない）。マスクの枚数は 24fps 換算で `num_frames` 以上あればよい（先頭を使う）。元の動画の辺の下限 256 と赤 128 の二値化は LTX と同じ。白が 1 画素も無いマスク・全面が白いマスクも、そのまま受け付けて記録する。製品には画素のビット一致の自己検査を入れない（GPU の門の台本で測る）。MCP で Outpainting と Inpainting を同時に指定したら、送る前に断る。理由は §3.7。
   - **進め方（オーナー裁定）**: 裁定 90 と同じ（コーディング担当は設計を勝手に変えず、疑問があれば手を止めてエスカレーションする。計画は敵対的レビューを受け、指摘は「過剰設計・スパゲッティ化の危険」と「調査で裏付けが取れるか」の 2 点で採否を決める）。製品実装はバックエンド（弾 1）→ 操作パネル（弾 2）の順。
@@ -695,6 +698,8 @@
   - **① 範囲（オーナー裁定）**: H3 について、Gradio と MCP を操作パネルに追いつかせます。範囲は、棚卸しの差分の全部（単発の A2V の経路・Clip Chain の H3 への対応・H3 で断られる部品を閉じる〔台帳 3-243〕・単発の Ref2VA・H3 の連結の全体・Edit〔Retake・Outpainting・Inpainting〕・バッチChained・Settings の 3 行〔参照素材の潜在の常駐・テキストエンコーダーのまとめ読み・テキストエンコーダーの条件付けのキャッシュ〕・H3 の快適上限の目安）と、MCP の穴と、Gradio の Dynamic Prompts です。
   - **② 寄せる先（オーナー裁定）**: 操作パネルと MCP で振る舞いが違うときは、操作パネルに寄せます。
   - **③ 見送るものと起票（オーナー裁定）**: LTX の側の Gradio のキャッチアップは見送り、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 1-316 に起票しました。Edit（Retake・Outpainting・Inpainting）でもネガティブプロンプトを使えるようにする件は、同 3-317 に起票しました。Gradio の Edit は操作パネルに揃えて、ネガティブプロンプトを送りません。
+    > **更新（2026-12-19）**: → 2026-12-19 裁定 122 で更新。操作パネルの Edit と Gradio の Edit（MiniMax H3）タブは、ネガティブプロンプトを送るようになった（台帳 3-317 の実装）。
+    > **更新（2026-12-19）**: LTX の側の Gradio のキャッチアップ（台帳 1-316）を、同じ物差し（④）で行った。Gradio の LTX の区画の説明の正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2、記録は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §268。
   - **④ 合格の物差し（オーナー裁定）**: 「操作パネルが作れる H3 の要求を、Gradio と MCP でも作れること」です。操作感（右クリック・確認ダイアログ・カードの自動の書き換え・素材の実寸の自動の取得）は写しません。操作パネルが黙って送らない規則は、MCP の明示の引数には写しません（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D35 の規律。明示した値はそのまま送り、使えるかどうかはサーバーの 422 が決める）。Gradio は画面なので、操作パネルと同じく送らない規則に従い、注意文を出します。
   - **⑤ 作りの置き場（オーナー裁定）**: Gradio の H3 の連結・Edit・バッチChained は、LTX の区画に手を入れず、別の区画で作ります。計算は、Gradio と MCP が共有する純粋なモジュール `h3_client_math.py`（リポジトリ直下。標準ライブラリだけを読む）に置き、MCP が import してよいもの（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D2）を広げます。操作パネルの計算との一致は、操作パネルの試験の期待値を写した表で固定します。
   - **⑥ 作らないものと手入力（オーナー裁定）**: MCP にバッチChained の道具は作りません。Gradio には Dynamic Prompts を入れます。Gradio の Outpainting・Inpainting では、元動画の幅・高さ・フレーム数を利用者が手で入力します（MCP と同じ形。操作パネルは AviUtl2 から実寸を得て自動で計算しますが、Gradio には動画の寸法を知る手段がありません。食い違いはサーバーの 422 の文をそのまま出します）。
@@ -704,6 +709,13 @@
   - **⑩ 歯止め（オーナー裁定）**: API・エンジン・操作パネルは 1 行も変えません。変えたくなったら止めて相談します。仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) は、限界の記述を直す文書のみの版にします。
   - **⑪ 進め方（オーナー裁定）**: 段に分けて直列に進めます（共有モジュール → MCP → Gradio の土台〔Settings・閉じる部品・単発・バッチ A2V・目安〕→ Gradio の H3 の連結 → Edit → バッチChained → Dynamic Prompts → 文書と台帳）。オーナーの不在のあいだは、GPU を使わない軽い試験（偽物のバックエンドと、本物の受付の検査）で進め、実機の確認は帰宅の後にまとめて行います（どうしても必要なら GPU を使ってよい）。確認の項目は、段が終わるたびに台帳 §2 に起票します。main への取り込みは、オーナーの実機の確認の合格の後です。
   - **状態**: 共有モジュール `h3_client_math.py`（段 0。dev の `7cb62585`）と MCP（段 1。`1501b22b`）を実装し、アプリの試験の全件に合格しました（2026-12-17。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §255）。続いて Gradio の土台（段 2。`d0c8c8b2`。中身は §6.14）を実装し、アプリの試験の全件に合格しました（2026-12-17。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §256）。Gradio の画面と GPU での確認は、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 1-318 です。続いて Gradio の H3 の連結のタブ（段 3。`03e9ce54`。中身は §6.14 の「H3 の連結のタブ」）を実装し、アプリの試験の全件に合格しました（2026-12-17。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §257）。その画面と GPU での確認も、同じ 1-318 です。続いて Gradio の Edit のタブ（段 4。`15b53ee0`。中身は §6.14 の「Edit のタブ」）を実装し、アプリの試験の全件に合格しました（2026-12-17。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §258）。その画面と GPU での確認も、同じ 1-318 です。続いて Gradio のバッチChained（段 5。`0efb1013`。中身は §6.14 の「バッチChained」）を実装し、アプリの試験の全件に合格しました（2026-12-17。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §259）。その画面と GPU での確認も、同じ 1-318 です。続いて Gradio の Dynamic Prompts（段 6。`eb73828c`。全系統の全部の送り口に載せた。中身は §6.14 の「Dynamic Prompts」）を実装し、アプリの試験の全件に合格しました（2026-12-17。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §260）。その画面と GPU での確認も、同じ 1-318 です。文書と台帳の締め（段 7）も済み、これで全部の段を実装しました。台帳 §3-243・§3-259 のクローズと main への取り込みは、1-318 の合格の後です（⑦・⑪）。1-318 のうち MCP の GPU での確認（2 本）は、オーナーの了承を得て監督が流し、合格しました（2026-12-17。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §261）。1-318 のオーナーの確認（2026-12-18）は、Gradio の H3 の連結のタブの Latent anchor の 3 つの数値の欄が 0 のときにサーバーに断られる 1 点を除いて合格し、MCP の 3 クリップの連結（T2）の出力も、オーナーの目視で合格しました。その不具合は、0 を空欄と同じに扱う形に直しました（§6.14 の「H3 の連結のタブ」。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §262）。1-318 の残りは、その直しのオーナーの確かめ直し（生成 1 本）です。その確かめ直しも合格しました（2026-12-18。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §262.8）。これで 1-318 を閉じ、台帳 3-243・3-259 もクローズしました（⑦）。dev は main へ取り込みました（2026-12-18。⑪）。閉じたあとの台帳の項は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-318・3-243・3-259 です（本裁定の中で「[`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 1-318」「§3-243・§3-259」と書いている所は、閉じたあとはこちら）。
+- **裁定 122 【オーナー裁定・監督裁定】**: Edit（Retake・Outpainting・Inpainting）でもネガティブプロンプトを送るときの裁定です（2026-12-19。台帳の項は [`PENDING_TASKS.md`](PENDING_TASKS.md) 3-317）。裁定 121 ③の「Gradio の Edit は操作パネルに揃えて、ネガティブプロンプトを送りません」を改めます。オーナーの決定（2026-12-19）と、監督が承認した計画（監督の計画ファイル `four-items-2026-12-19-DCB`。このセッションに限ったオーナーの委任による）の要点をまとめます。機械の試験と点検の記録は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §267 です。本裁定で改める所には、裁定 121 ③と §3.4・§6.14 に注記を入れ、§3.5 と §6.14 の本文を直しました。
+  - **① 範囲（オーナー裁定）**: 操作パネルの Retake・Outpainting・Inpainting（LTX と H3 の 5 つの本文）と、Gradio の Edit（MiniMax H3）タブの 3 区画から、共有のネガティブプロンプトの 7 欄を送ります。Alpha Gen には渡しません（プロンプトもネガティブプロンプトも持たない）。MCP は前から併用できたので、説明文だけを直します（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D51）。API・エンジン・アダプターは変えません。
+  - **② 止める規則（オーナー裁定）**: 有効で本文が空なら、単発・連結と同じ規則（操作パネルの `isNagNegativeEmpty`）で止めます。新しい規則は作りません。理由の行は単発の文言を借ります。Gradio は、連結のタブと同じ検査と文（`nag_msg_negative_required`）を、プロンプトが空かの検査の直後に置きます。
+  - **③ 見え方と出力（オーナー裁定）**: アコーディオン（`NagAccordion`）の見え方は変えません。H3 では方式が VSF に書き換わる（§3.5 の「操作パネル」）ので、Edit にも VSF が渡ります。アコーディオンをオンにしている利用者の Edit の出力が変わり、ネガティブプロンプトの符号化のぶん時間が延びることは受け入れます。
+  - **④ 載せる位置（監督裁定）**: 7 欄は入れ子（`retake`・`outpaint`・`inpaint`）ではなく親の階層に、操作パネルは高速化の欄の直前、Gradio は Settings の欄の前に載せます（単発・連結と同じ並び）。無効なら鍵は 1 つも載らず、ネガティブプロンプトを使わない利用者の要求は前と同じです。
+  - **⑤ 変えないもの（監督裁定）**: 操作パネルの「テキストエンコーダーのまとめ読み」の注釈（「※Singleでもネガティブプロンプトがある場合…」。§6.12 の「操作パネル」）は、Edit の Outpainting・Inpainting にも当てはまりますが、誤りではないので変えません。
+  - **状態**: 実装し（dev の `7c7e2cd7`）、機械の試験に合格しました（記録簿 §267）。実機の確認は台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 3-317 です。その実機の確認も、オーナーの検証機で合格しました（2026-12-20。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §269）。これで 3-317 を閉じました。閉じたあとの台帳の項は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-317 です（本裁定の中で「[`PENDING_TASKS.md`](PENDING_TASKS.md) 3-317」「§2 の 3-317」と書いている所は、閉じたあとはこちら）。
 
 ### 裁定ではなく設計として決めたこと（裁定 17 の論点）
 
@@ -1266,6 +1278,8 @@ MCP の `submit_chain` は `retake_audio_strength` を受け、のりしろの 2
 
 > **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 4 の分）。Gradio に、H3 のときだけ出るタブ「Edit（MiniMax H3）」を作った。アコーディオン「Retake」が `POST /generate/chain` の `retake`（`video_id`・`window_start_sec`・`audio_strength`）を、操作パネルの H3 の本文と同じ形で送る（のりしろの 2 つは送らない）。生成サイズは利用者が選び（既定 1280×704）、ネガティブプロンプトは送らない（§6.14 の「Edit のタブ」）。LTX の Retake の画面は、まだ無い。
 
+> **更新（2026-12-19）**: → 2026-12-19 裁定 122 で更新。Gradio の Retake も、操作パネルの Retake の画面も、ネガティブプロンプトを送るようになった（§3.5 の「操作パネル」・§6.14 の「Edit のタブ」）。
+
 ### 既知の限界
 
 - **CPU のメモリの山**: 窓の読み込みは全フレームを uint8 で持ち、`np.stack` で複写するので、1920×1088×481 フレームで約 6GB の山になる（算術）。映像 VAE の符号化は 17 フレームの塊ごとに GPU へ載せるので、VRAM の山は窓の長さに比例しない。長い窓（481 フレーム）は GPU の門で完走したが、解像度を小さくして回したので、1080p の山は測っていない（記録簿 §200.7）。
@@ -1320,6 +1334,7 @@ MCP の `submit_chain` は `retake_audio_strength` を受け、のりしろの 2
 - **スキーマは変えない**: LTX と同じ 7 欄（`nag_enabled`・`negative_prompt`・`neg_method`・`vsf_scale`・`nag_scale`・`nag_tau`・`nag_alpha`）をそのまま使う。H3 は `nag_enabled`・`negative_prompt`・`neg_method`・`vsf_scale` を動作として読み、ワーカーへは LTX と同じ形の `nag: {negative_prompt, method, vsf_scale}` を `nag_enabled` のときだけ渡す。NAG の強さの 3 欄は VSF では効かない従属欄である。
 - **NAG 方式は 422**: `neg_method="nag"`（既定値）は、単発でも連結でも 422 `FEATURE_UNSUPPORTED`（機能名 `nag`）で断る。`detail` は「MiniMax H3 のネガティブプロンプトは VSF 方式だけです（neg_method を "vsf" にしてください）。」の 1 文で、単発と連結で同じ文を使う。
 - **`nag` は `unsupported_features` に残る**: 意味は「NAG 方式が使えない」である。配信の一覧は拒否表から導くので、`nag` の行が NAG 方式だけを断る形になっても機能名は残り、操作パネルはこれを読んで NAG のラジオだけを閉じる。
+- **Edit の要求も同じ欄で受ける**: Outpainting・Inpainting（`POST /generate` の `outpaint`・`inpaint`）と Retake（`POST /generate/chain` の `retake`）も、親の階層の 7 欄を単発・連結と同じに読む。スキーマとサーバーは前から受けていて、画面から送るようにしたのは 2026-12-19（裁定 122）。
 
 ### 既定値と範囲
 
@@ -1327,7 +1342,7 @@ MCP の `submit_chain` は `retake_audio_strength` を受け、のりしろの 2
 
 ### 操作パネル
 
-共有のネガティブプロンプトのアコーディオンは H3 でも操作できる。機能名 `nag` が閉じるのは NAG のラジオだけで、マウスを載せると「このベースモデルでは NAG 方式は使えません（VSF 方式だけ使えます）。」が出る（裁定 35・88 の更新）。チェック・本文・VSF のラジオ・スライダーはそのまま使える。NAG 方式を持たないベースモデルを読み込むと、保存されている方式を 1 回だけ VSF に書き換える（一方向。LTX に戻しても NAG へは戻さない）。要求の本文は LTX と同じ欄を運び、本文が空のまま有効にすると Generate が止まる規則も LTX と同じである。Retake の画面は負のプロンプトを送らない（LTX でも同じ）。判断の詳細はフロントエンド `Docs/DEVLOG.md` §165。
+共有のネガティブプロンプトのアコーディオンは H3 でも操作できる。機能名 `nag` が閉じるのは NAG のラジオだけで、マウスを載せると「このベースモデルでは NAG 方式は使えません（VSF 方式だけ使えます）。」が出る（裁定 35・88 の更新）。チェック・本文・VSF のラジオ・スライダーはそのまま使える。NAG 方式を持たないベースモデルを読み込むと、保存されている方式を 1 回だけ VSF に書き換える（一方向。LTX に戻しても NAG へは戻さない）。要求の本文は LTX と同じ欄を運び、本文が空のまま有効にすると Generate が止まる規則も LTX と同じである。Edit の Retake・Outpainting・Inpainting の画面も、同じ欄を送り、同じ規則で止まる（2026-12-19。裁定 122。LTX でも同じ）。判断の詳細はフロントエンド `Docs/DEVLOG.md` §165（Edit の配線は §200）。
 
 ### 採らなかった案
 
@@ -1529,6 +1544,8 @@ H3 の形の Inpainting は操作パネルで開放済みである（操作パ�
 MCP の `submit_generate` は `inpaint_*` の 4 引数（マスクの ID・音声の Strength・なじませ段数・窓の開始）を受け、有効なベースモデルが `constraints.inpaint` を配信しているときだけ、元動画の ID（`reference_video_id`）を `inpaint.source_video_id` へ移して送る（H3 のみ）。配信していなければ（LTX）送る前に断り、LTX の Inpainting は MCP では未対応のままである。Outpainting との同時指定も送る前に断る（Outpainting の枝が先に `reference_video_id` を取り出してしまうため）。詳細は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D36。Gradio は触っていない（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-243。裁定 100-⑦）。
 
 > **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 4 の分）。Gradio のタブ「Edit（MiniMax H3）」のアコーディオン「Inpainting」が、`inpaint` の `mask_video_id`・`source_video_id`・`window_start_sec`・`audio_strength`・`blend_dilation_stage1` を、操作パネルの H3 の本文と同じ形で送る。マスクは利用者が付ける白黒の動画で、キャンバスは、手で入れた元動画の幅と高さを 32 の倍数へ切り上げた大きさ（裁定 121 ⑥。§6.14 の「Edit のタブ」）。LTX の Inpainting の画面は、まだ無い。
+
+> **更新（2026-12-19）**: 台帳 1-316 で、LTX の Inpainting も MCP と Gradio から送れるようになった。MCP の `submit_generate` は、`constraints.inpaint` が配られないとき（LTX。`GET /models` を読めないときも）送る前に断るのをやめ、LTX の形（`reference_video_id` を残し、`in-outpainting` を `loras` の先頭に足す）で組む（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D52）。Gradio はタブ「Edit（LTX）」から送る（正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2）。H3 の本文は変えていない。
 
 ### 既知の限界
 
@@ -2736,6 +2753,7 @@ Sage と同じ扱いです（裁定 113 ⑥）。Sage の判定の流れの正�
 - **初回の組み立ての待ち時間**: 動画の大きさ（解像度とフレーム数の組）が変わった最初の 1 回だけ、部品の組み立てに時間がかかります（秒数は記録簿 §238.8）。結果はディスクのキャッシュに残り、割合を変えても組み立て直しは起きません。キャッシュの置き場所は変えず（Sage と同じ既定の場所）、画面にも出しません。利用者向けには README の「生成の高速化」の Spark-H3 の節に書いてあります。
 - **対応する GPU**: 配布物があるのは RTX 30 系・40 系・50 系だけです（系統の番号 8.6・8.9・12.0 の完全一致）。それ以外の GPU では使えません（上の「使えない環境」）。README の書き方は「RTX 40 系と RTX 30 系は確認済み。RTX 50 系はこちらでは未確認（作者は確認済みと記載）」です。RTX 30 系は、検証用の別の機械での確認に合格したので、確認済みと書きました（2026-11-29。記録簿 §239.12・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-301）。
 - **実験で確かめていない組み合わせ**: 実験の条件は記録簿 §238.3 の表のものだけです。pi-H3・A2V・参照素材・Inpainting・先頭の画像つきなど、それ以外の機能と組み合わせた生成と、VRAM 16GB mode をオフにした生成は、実験で確かめていません。製品に組み込んだあと、先頭の画像・A2V・参照素材（Ref2VA の重みと Reference）・Inpainting・pi-H3_4s・Sol との組み合わせは、開発機で完走と記録を確かめました（記録簿 §239.10。絵と音の良し悪しは見ていない）。Edit の Retake と Outpainting は、Spark-H3 ありではまだ生成していません。VRAM 16GB mode をオフにした生成は、製品に組み込んだあとの開発機での確認で試しました（記録簿 §239.6。次の項）。
+  > **更新（2026-12-20）**: Outpainting は、Spark-H3 ありで 1 本流れ、描き足しは元の動画と自然につながった（オーナーの検証用の別の機械。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §269.3）。Retake は、Spark-H3 ありではまだ生成していない。
 - **VRAM 溢れが起きている条件では、かえって大幅に遅くなることがある**: 快適上限を超えて VRAM 溢れが起きている条件で Spark を使うと、間引いたステップが極端に遅くなることがあります（開発機で 1 例。VRAM 16GB mode オフの 1280×768・124 フレーム。この条件は Spark が無くても VRAM 溢れが起きていた。数値と、確かめていないことは記録簿 §239.6）。VRAM 16GB mode がオンで、快適上限の内側なら、Spark の VRAM の上乗せは小さい（記録簿 §238.7）。利用者向けには README の Spark-H3 の節に、快適上限マーカーの内側で使うよう書いてあります。
 - **操作パネルの短い動画の判定の誤差**: 操作パネルの関数はプロンプトの長さを数えないので、実際の系列より数十トークン少なく出ます。境目のごく近くでは、注意文が出ても実際には Spark が働くことがあります。エンジンは実際の長さで判定します。
 - **作者のモジュールの中に残る小さなキャッシュ**: クリップを閉じると、制御の役と区画表と添字は手放しますが、作者のモジュールが自分の中に持つキャッシュ（格子ごとの添字の表など）は、クリップを閉じたあとも小さく残ります。ComfyUI 版でも同じです。
@@ -3168,7 +3186,7 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
 操作パネルの Edit タブで作れる H3 の要求（Retake・Outpainting・Inpainting）を、Gradio で作るタブです（英語の画面では「Edit (MiniMax H3)」）。仕組みの正本は §3.4（Retake）・§3.6（Outpainting）・§3.7（Inpainting）で、ここには Gradio の作りだけを書きます。
 
 - **出す条件**: タブは H3 の連結のタブのすぐ後ろ（Style LoRA タブの前）に、隠した状態で作ってあり、`constraints` に `retake`・`outpaint`・`inpaint` のどれかがあるとき（H3）だけ出します。中は 3 つのアコーディオン（Retake・Outpainting・Inpainting）で、それぞれ自分の鍵があるときだけ出します。タブ専用の `demo.load` は持たず、モデル一覧の読み直しが書く制約の State（`gen_scope_state`）だけに従います。制約が変わると、Retake の幅と高さの刻み（`dimension_multiple`）と、配信のスライダー（3 区画の音声の Strength〔範囲と既定は `constraints.<区画>.audio_strength`〕と、Outpainting と Inpainting のマスクブラー〔`constraints.<区画>.blend_dilation_stage1`〕）を書き直します。
-- **タブの外と共有するもの**: 共有のプロンプト（タブの上の欄）と Settings タブの値は、Generate タブと同じ部品を読みます（`H3Shared`。H3 の連結のタブと同じ形）。ネガティブプロンプトのアコーディオンは、配線の入力には入りますが、読みません（下の「ネガティブプロンプト」）。
+- **タブの外と共有するもの**: 共有のプロンプト（タブの上の欄）・ネガティブプロンプトのアコーディオン・Settings タブの値は、Generate タブと同じ部品を読みます（`H3Shared`。H3 の連結のタブと同じ形）。
 - **タブに 1 組のもの**: 左の列の上に、seed とサンプリングの 3 本のスライダー（pi-H3 のときは Generate タブと同じく固定し、理由の 1 行を出す）を、右の列に、出力（進み具合・ジョブの ID・結果の動画）を、タブで 1 組だけ置きます。生成ボタンは区画ごとにあり（文言は Retake が「Retake」、Outpainting が「生成」、Inpainting が「Inpaintingを実行」）、どのボタンも同じ出力に書きます。押すと灰色になり、終わると戻ります（H3 の連結のタブと同じ 3 段の配線）。
 - **Retake**（`POST /generate/chain` の `retake`）: 部品は、撮り直す動画・生成サイズ（幅と高さ。既定 1280×704。刻みは配信の倍数）・撮り直す区間の開始（秒）・撮り直す区間のフレーム数（既定 124）・音声の Strength です。
   - 本文は、窓を 1 つのクリップ（`clips[0].num_frames`）にした連結に、`retake{video_id, window_start_sec, audio_strength}` を付けたものです（操作パネルの `webui/src/modes/edit/useRetakeForm.ts` の `buildRequest` の H3 の枝の写し）。のりしろ（`head_px`・`tail_px`）・`regenerate_audio`・`overlap_*`・`stage2_window` は送りません。
@@ -3181,8 +3199,9 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
   - キャンバスは、元動画の幅と高さを 32 の倍数へ切り上げた大きさです（`inpaintWindow.ts` の `roundUpTo32` の写し。§3.7 の幾何）。
   - 本文は `inpaint{mask_video_id, source_video_id, window_start_sec, audio_strength, blend_dilation_stage1}` です（`useInpaintForm.ts` の H3 の枝の写し）。アップロードは元動画、マスク動画の順で、マスクのあいだは進み具合の欄に「マスクを送信しています…」を出します。
   - マスク動画は、利用者が作って付けます（操作パネルは、プラグインが部分フィルタから描く。[`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §5。H3 での扱いは同 §6.4）。
-- **3 区画に共通の本文**: プロンプト（LoRA のタグを取り出した残り。Dynamic Prompts が有効なあいだは、動的なタグを残す。下の「Dynamic Prompts」）・`loras`（タグがあるときだけ）・大きさ・`frame_rate`（配信の値）・`seed`・サンプリングの 3 値（pi-H3 で固定されるときは送らず、`pi_h3` を送る）・Settings の鍵（Generate タブの単発の本文と同じ条件。`h3_shared.h3_settings_fields`）です。鍵の並びまで、操作パネルの H3 の枝の本文と一致します（違いは下の「操作パネルとの既知の差」の LoRA のタグの 3 つ目の数値と `keep_resident` の 2 点）。
-- **ネガティブプロンプト**: 3 区画とも送りません（オーナー裁定。操作パネルの Edit に揃える。裁定 121 ③）。共有のアコーディオンはタブの上に見えたままですが、注意の表示は足していません（操作パネルも出していない）。Edit でも使えるようにする件は、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-317 です。
+- **3 区画に共通の本文**: プロンプト（LoRA のタグを取り出した残り。Dynamic Prompts が有効なあいだは、動的なタグを残す。下の「Dynamic Prompts」）・`loras`（タグがあるときだけ）・大きさ・`frame_rate`（配信の値）・`seed`・サンプリングの 3 値（pi-H3 で固定されるときは送らず、`pi_h3` を送る）・ネガティブプロンプトの 7 欄（オンのときだけ。入れ子の後。`h3_shared.h3_nag_fields`）・Settings の鍵（Generate タブの単発の本文と同じ条件。`h3_shared.h3_settings_fields`）です。鍵の並びまで、操作パネルの H3 の枝の本文と一致します（違いは下の「操作パネルとの既知の差」の LoRA のタグの 3 つ目の数値と `keep_resident` の 2 点）。
+- **ネガティブプロンプト**: 3 区画とも、連結のタブと同じ条件で 7 欄を送ります（上の「3 区画に共通の本文」）。オンで文が空なら、送る前に断ります（下の「送る前の検査」）。操作パネルの Edit も同じく送ります（裁定 122）。
+  > **更新（2026-12-19）**: → 2026-12-19 裁定 122 で更新。裁定 121 ③では 3 区画とも送らず（操作パネルの Edit に揃えた）、Edit で使えるようにする件を台帳 3-317 に起票していた。
 - **寸法の手入力**（裁定 121 ⑥）: Outpainting と Inpainting の元動画の幅・高さ・フレーム数は、利用者が打ち込みます（既定は、幅と高さが 0〔または空欄。どちらも未入力として扱う〕、フレーム数が 124）。Gradio には動画の寸法を知る手段が無く、アップロードの応答にも幅と高さは含まれません。サーバーは「キャンバス − 4 辺 ＝ 元動画の実寸」（Inpainting は、実寸を 32 の倍数へ切り上げた大きさ）を厳密に照合するので、打ち間違いはサーバーの 422 で断られます（§3.6・§3.7 の「API とフィーチャースコープ」）。
 - **快適上限の目安**（Outpainting と Inpainting）: 各区画の生成ボタンのすぐ下に、Generate タブと同じ形の 1 行「快適上限の目安: N フレーム」を出し、フレーム数が N を超えると同じ注意文を太字で足します（生成は止めない）。線の選び方は上の「快適上限の目安」と同じで、キャンバスの大きさを、条件の行なし（キーフレームも参照も 0）で数えます（操作パネルの `useOutpaintForm.ts`・`useInpaintForm.ts` の `comfortFrames` と同じ入力）。
   - N を探す範囲は、Outpainting が配信の格子（`constraints.num_frames`）、Inpainting が操作パネルのフレーム数の欄の範囲 22〜345（`inpaintWindow.ts` の `H3_INPAINT_FRAMES_MIN`・`H3_INPAINT_FRAMES_MAX`）です。
@@ -3190,7 +3209,7 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
   - Inpainting の 1 行は、監督の判断で足しました（操作パネルが印を出していることと、「目安は無いより不正確でもある方がよい」の原則による）。
   - 区画ごとに 1 つの配線（`gr.on`。`trigger_mode="always_last"`・進み具合の表示は隠す）が、生成ボタンと同じ値から作ります。引き金は、元動画の幅・高さ・フレーム数（Outpainting は 4 辺も）・制約と重みの種類の State・`GET /config` の State・言語です。Settings の 3 行は引き金にしません。
   - Retake には、目安の行を出しません。
-- **送る前の検査**: プロンプトが空（空白だけを含む）・元動画が無い・マスク動画が無い（Inpainting）・LoRA のタグが知らない名前を指す（LoRA の一覧が読めないときも）、の 4 つだけです。そのときは何も送らず、アップロードもしません。大きさ・フレーム数・開始の秒・寸法の食い違いは画面では判定せず、サーバーの 422 の文をそのまま進み具合の欄に出します。
+- **送る前の検査**: プロンプトが空（空白だけを含む）・ネガティブプロンプトのチェックがオンで文が空（2026-12-19 から。裁定 122）・元動画が無い・マスク動画が無い（Inpainting）・LoRA のタグが知らない名前を指す（LoRA の一覧が読めないときも）、の 5 つだけです。そのときは何も送らず、アップロードもしません。大きさ・フレーム数・開始の秒・寸法の食い違いは画面では判定せず、サーバーの 422 の文をそのまま進み具合の欄に出します。
 - **ほかのタブ**: Generate タブ・LTX の Clip Chain タブ・H3 の連結のタブの部品・配線・本文と、`handlers.py`・`h3_chain.py`・`h3_chain_ui.py`・`h3_shared.py`・`h3_requests.py` は、このタブのために変えていません（Clip Chain と H3 の連結の生成の配線の入力の数と、Edit のタブの配線が Edit のタブの部品にしか書かないことを試験で固定。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §258）。
 
 ### バッチChained（H3 の連結のタブの中のアコーディオン「バッチChained: MiniMax H3」。段 5）
@@ -3315,7 +3334,9 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
 段の切り方は裁定 121 ⑪です。**すべての段を dev に実装しました。** Gradio の段は、段 2（Gradio の土台）`d0c8c8b2`・段 3（H3 の連結のタブ）`03e9ce54`・段 4（Edit のタブ）`15b53ee0`・段 5（バッチChained）`0efb1013`・段 6（Dynamic Prompts）`eb73828c` です（段 0 の共有モジュールと段 1 の MCP は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §255）。機械の試験と点検は記録簿 §256〜§260 で合格しました。オーナーの実機での確認は、Latent anchor の 3 つの数値の欄が 0 のときにサーバーに断られる 1 点を除いて合格し、その不具合を直しました（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §262）。直しのオーナーの確かめ直しも合格し（2026-12-18。記録簿 §262.8）、台帳の項を閉じて（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-318・3-243・3-259）、main へ取り込みました（裁定 121 ⑪）。
 
 - 裁定 121 の範囲で、Gradio にまだ無いものはありません。操作感のうち写さないものは、上の「操作パネルとの既知の差」です。
+  > **更新（2026-12-19）**: 裁定 121 の棚卸しに入っていなかった H3 のバッチ i2v（操作パネルのバッチの i2v モード。H3 でも動く）は、台帳 1-316 で、Generate タブのアコーディオン「バッチi2v（画像1枚につき1本）」として LTX と共通に入れた（H3 ではキーフレームの強さを送らない。正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2）。
 - LTX の側の Gradio のキャッチアップは、範囲の外です（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 1-316。裁定 121 ③）。
+  > **更新（2026-12-19）**: LTX の側は台帳 1-316 で行った（Gradio の LTX の区画の正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2、記録は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §268）。これで、本節の LTX についての次の記述は今の姿と違う: 「快適上限の目安」の「LTX の溢れの警告は今までどおり」（LTX も目安の 1 行になった）・「H3 の連結のタブ」の「LTX の Clip Chain タブ」の部品の数を固定する試験（1-316 で部品を足し、数を書き直した）・「Edit のタブ」の「H3 の連結のタブのすぐ後ろ」（あいだにタブ「Edit（LTX）」が入った。H3 を読み込んでいるあいだは隠れるので、見え方は変わらない）・「Dynamic Prompts」の「載せる送り口」（Edit（LTX）・バッチ i2v・バッチ i2v-long にも載せる）。`h3_shared.py` の部品（`H3Shared`・`h3_nag_fields`・`h3_settings_fields`）は LTX の区画からも使うようになり、名前と実態が合わない（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 3-280）。
 
 ### 採らなかった案
 
@@ -3326,6 +3347,7 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
 - **長い音声の強さを、タブ全体で 1 つにする**: 操作パネルはクリップごとに強さを変えられるので、スロットごとのスライダーにしました（監督の判断）。
 - **Edit の元動画の寸法を自動で導く**: Gradio には動画の寸法を知る手段が無く、アップロードの応答にも幅と高さは含まれません。手入力にしました（オーナー裁定。裁定 121 ⑥）。寸法の食い違いも画面では検査せず、サーバーの 422 の文をそのまま出します（同 ⑥）。
 - **Edit でネガティブプロンプトを送る**: 操作パネルに揃えて送りません（オーナー裁定。裁定 121 ③。将来の対応は台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-317）。
+  > **更新（2026-12-19）**: → 2026-12-19 裁定 122 で更新。操作パネルとそろえて、送る側に改めた（上の「Edit のタブ」）。
 - **バッチChained で、連結のタブに付けた音声を黙って外して流す**: 利用者が音声つきのつもりで数時間のバッチを流すと、思っていない音声なしの生成が続いてしまいます。開始を止めて知らせます（監督の判断。上の「バッチChained」の「開始を止める条件」）。
 - **バッチChained で、行ごとの手直し・素材の長さの計測・再開用の保存・確認ダイアログを作る**: オーナーが承認した計画で、作らないものとしました。行ごとに違うプロンプトの要求は、バッチを分ければ作れます（上の「操作パネルとの既知の差」）。
 

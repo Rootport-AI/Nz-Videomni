@@ -416,7 +416,7 @@ Alpha Gen のジョブにだけ現れます。
 
 ### 10.5 Gradio の区画（2026-12-19）
 
-Gradio のタブ「Edit（LTX）」の Alpha Gen の区画（LTX 2.5 のときだけ出る）から、マットの生成と、同じ出口（透過つき動画・塗りつぶし動画・マットの取り出し）を使えます。正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2 です（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 1-316）。
+Gradio のタブ「Edit（LTX）」の Alpha Gen の区画（LTX 2.5 のときだけ出る）から、マットの生成と、同じ出口（透過つき動画・塗りつぶし動画・マットの取り出し）を使えます。正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2 です（台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-316）。
 
 ## 11. 第 1 弾に入れないもの
 
@@ -519,7 +519,7 @@ AviUtl2 に透過つきの動画をエンコードせずに直接渡すには、
 - 第 1 弾の実装と検証: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §152（オーナーの目視は §152.7）
 - 第 2 弾・第 3 弾の実装と検証: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §153・§154（第 2 弾）、§156・§157（第 3 弾）
 - LoRA の配布: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §161
-- MCP の出口と Gradio の区画の実装と検証: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §268
+- MCP の出口と Gradio の区画の実装と検証: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §268（Gradio の区画の実機の確認は §269）
 - API 契約: [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6（Alpha Gen は §6.3b・出口は §6.3c）
 - 快適上限: [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §9.5
 - 台帳: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-222・§3-223・§3-225・§3-228・§3-230、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-224（第 1 弾）・3-226（追補）・3-227（第 2 弾）・3-231（第 3 弾）・3-235（LoRA の配布）・3-229（MCP の出口）

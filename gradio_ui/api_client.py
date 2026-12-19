@@ -126,13 +126,16 @@ class ApiClient:
         r.raise_for_status()
         return r.json()["image_id"]
 
-    def upload_video(self, path: str) -> str:
+    def upload_video(self, path: str, max_frames: int | None = None) -> str:
         # Video upload (POST /upload/video). Videos can be large (the server
         # caps them at ``upload.max_video_size_mb``), so use a longer timeout
         # than image uploads. Returns the server's ``video_id``.
+        # ``max_frames`` (the server's query of the same name) keeps only the
+        # first N frames; omitted, the request carries no query.
         with open(path, "rb") as fh:
             files = {"file": (Path(path).name, fh.read())}
-        r = self.client.post(self._url("/api/v1/upload/video"), files=files,
+        params = None if max_frames is None else {"max_frames": int(max_frames)}
+        r = self.client.post(self._url("/api/v1/upload/video"), files=files, params=params,
                              headers=self.headers, timeout=300)
         r.raise_for_status()
         return r.json()["video_id"]

@@ -1,7 +1,7 @@
 """UI assembly: ``build_ui()`` assembles the top common bar, the shared
 prompt / Negative Prompt (NAG) area above the tabs, and gr.Tabs (Generate /
-Clip Chain / Clip Chain (MiniMax H3) / Edit (MiniMax H3) / Style LoRA / Jobs /
-MP4 Info / Settings).
+Clip Chain / Clip Chain (MiniMax H3) / Edit (LTX) / Edit (MiniMax H3) / Style
+LoRA / Jobs / MP4 Info / Settings).
 """
 
 from __future__ import annotations
@@ -86,6 +86,7 @@ from .h3_batch_chain_ui import wire_h3_batch_chain
 from .h3_chain_ui import build_h3_chain_tab, wire_h3_chain
 from .h3_edit_ui import build_h3_edit_tab, wire_h3_edit
 from .h3_shared import H3Shared
+from .ltx_edit_ui import build_ltx_edit_tab, wire_ltx_edit
 from .manifest import (
     IMAGE_SHARED,
     MAX_FRAMES,
@@ -1227,6 +1228,12 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             # Shown only while the loaded base model publishes
             # constraints.chain (gradio_ui/h3_chain_ui.py; wired below).
             h3_chain_controls = build_h3_chain_tab(reg)
+
+            # ============================ Edit (LTX) ==========================
+            # Retake / Outpainting / Inpainting, each shown while the loaded
+            # base model does NOT publish its constraints key: the reverse of
+            # the H3 Edit tab next to it (gradio_ui/ltx_edit_ui.py; wired below).
+            ltx_edit_controls = build_ltx_edit_tab(reg)
 
             # ======================== Edit (MiniMax H3) =======================
             # Retake / Outpainting / Inpainting, shown while the loaded base
@@ -2861,6 +2868,9 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         wire_h3_batch_chain(h3_chain_controls, h3_shared)
         # ---- Edit (MiniMax H3) ----
         wire_h3_edit(h3_edit_controls, h3_shared)
+        # ---- Edit (LTX): the same shared controls, and the Clip Chain tab's
+        # engine State for Retake's Stage-2 labels ----
+        wire_ltx_edit(ltx_edit_controls, h3_shared, chain_engine_state)
 
         # ---- Jobs tab events ----
         def on_jobs_refresh(lang):
@@ -3450,4 +3460,6 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
     demo.h3_batch_chain = h3_chain_controls.batch  # type: ignore[attr-defined]
     # MiniMax H3's Edit tab: its controls and wired functions.
     demo.h3_edit = h3_edit_controls  # type: ignore[attr-defined]
+    # LTX's Edit tab: its controls and wired functions.
+    demo.ltx_edit = ltx_edit_controls  # type: ignore[attr-defined]
     return demo

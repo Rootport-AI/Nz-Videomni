@@ -118,10 +118,11 @@ def test_tab_order_is_generate_chain_style_jobs_mp4info_settings():
     en = LABELS["en"]
     # MiniMax H3's chain tab sits right after the LTX Clip Chain tab (built
     # hidden; shown on the loaded base model's constraints.chain), and its Edit
-    # tab right after that (shown on constraints.retake / outpaint / inpaint).
+    # tab right after that (shown on constraints.retake / outpaint / inpaint),
+    # with LTX's Edit tab just before it (shown while those keys are absent).
     assert tabs == [en["tab_gen"], en["tab_concat"], en["tab_h3_chain"],
-                    en["tab_h3_edit"], en["tab_style_lora"], en["tab_jobs"],
-                    en["tab_mp4info"], en["tab_settings"]]
+                    en["tab_ltx_edit"], en["tab_h3_edit"], en["tab_style_lora"],
+                    en["tab_jobs"], en["tab_mp4info"], en["tab_settings"]]
 
 
 def test_top_bar_load_unload_buttons_removed():
@@ -818,7 +819,13 @@ _H3_EDIT_FLOWS = ("h3_edit_inpaint_generate", "h3_edit_on_inpaint_guide",
 #: order is pinned by tests/test_gradio_h3_batch_chain.py. First, to keep
 #: _H3_FLOWS in sorted order.
 _H3_BATCH_CHAIN_FLOWS = ("h3_batch_chain_start",)
-_H3_FLOWS = _H3_BATCH_CHAIN_FLOWS + _H3_CHAIN_FLOWS + _H3_EDIT_FLOWS
+#: LTX's Edit tab's five wirings (gradio_ui/ltx_edit_ui.py) read the same
+#: H3Shared tail by name; their order is pinned by
+#: tests/test_gradio_ltx_edit.py. Last, to keep _H3_FLOWS in sorted order.
+_LTX_EDIT_FLOWS = ("ltx_edit_inpaint_generate", "ltx_edit_on_inpaint_guide",
+                   "ltx_edit_on_outpaint_guide", "ltx_edit_outpaint_generate",
+                   "ltx_edit_retake_generate")
+_H3_FLOWS = _H3_BATCH_CHAIN_FLOWS + _H3_CHAIN_FLOWS + _H3_EDIT_FLOWS + _LTX_EDIT_FLOWS
 
 
 def _wiring_inputs(dep):

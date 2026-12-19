@@ -325,6 +325,27 @@ LABELS: dict[str, dict[str, str]] = {
         "h3e_msg_video_required": "Please select the source video.",
         "h3e_msg_mask_required": "Please select the mask video.",
         "h3e_msg_uploading_mask": "Sending the mask…",
+        # --- LTX's Edit tab (gradio_ui/ltx_edit_ui.py; shown while the loaded
+        # base model publishes none of constraints.retake / outpaint /
+        # inpaint). The words the two Edit tabs share are the h3e_* ones above;
+        # these are LTX's own (the WebUI's edit.retake, edit.inpainting).
+        "tab_ltx_edit": "Edit (LTX)",
+        "lte_lbl_fps": "Frame rate (fps)",
+        "lte_note_retake_size": ("Keep the source video's aspect ratio: the source is scaled to "
+                                 "this size and cropped at the centre."),
+        "lte_chk_regenerate_audio": "Redo the sound too",
+        "lte_info_regenerate_audio": "Off: picture only (keep the original sound).",
+        "lte_lbl_stage2_window": "Stage-2 (upscale pass) length",
+        "lte_info_stage2_window": ("Sets the longest section that can be retaken "
+                                   "(standard: 169 frames)."),
+        "lte_note_outpaint_source": ("The source video is used from its first frame. This form "
+                                     "cannot cut out a later part: to extend one, cut it out "
+                                     "beforehand."),
+        "lte_note_inpaint_mask": ("The mask video must have the source video's resolution and "
+                                  "be drawn at the frame rate above, from the start of the "
+                                  "section; its first Frames frames are used."),
+        "lte_lbl_blend_stage1": "Blend margin around the mask: Stage-1",
+        "lte_lbl_blend_stage2": "Blend margin around the mask: Stage-2",
         # Batch Chained (MiniMax H3), inside the H3 chain tab
         # (gradio_ui/h3_batch_chain_ui.py). The words are the operation
         # panel's (strings.ts batchV2vRefLong) where it has them.
@@ -1077,6 +1098,21 @@ LABELS: dict[str, dict[str, str]] = {
         "h3e_msg_video_required": "元動画を選択してください。",
         "h3e_msg_mask_required": "マスク動画を選択してください。",
         "h3e_msg_uploading_mask": "マスクを送信しています…",
+        "tab_ltx_edit": "Edit（LTX）",
+        "lte_lbl_fps": "フレームレート（fps）",
+        "lte_note_retake_size": ("幅と高さは元動画と同じ縦横比にしてください。元動画はこの大きさに"
+                                 "拡大縮小し、中央で切り抜きます。"),
+        "lte_chk_regenerate_audio": "音声も撮り直す",
+        "lte_info_regenerate_audio": "オフ: 映像のみ（音声は元のまま）。",
+        "lte_lbl_stage2_window": "Stage-2（アップスケール工程）の長さ",
+        "lte_info_stage2_window": "撮り直せる区間の長さの上限がこれで決まります（standard: 169フレーム）。",
+        "lte_note_outpaint_source": ("元動画は先頭のフレームから使います。この画面では途中の区間を"
+                                     "切り出せないので、途中の区間を広げたいときは、先に切り出した"
+                                     "動画を使ってください。"),
+        "lte_note_inpaint_mask": ("マスク動画は元動画と同じ解像度で、上のフレームレートで区間の先頭から"
+                                  "描いてください。先頭からフレーム数の分だけを使います。"),
+        "lte_lbl_blend_stage1": "マスク周囲の「のりしろ」: Stage-1",
+        "lte_lbl_blend_stage2": "マスク周囲の「のりしろ」: Stage-2",
         "h3b_accordion": "バッチChained: MiniMax H3",
         "h3b_note_material": ("このバッチは、上のクリップ連結（MiniMax H3）の設定だけを使います。"
                               "そこに付けた素材（冒頭素材・参照・音声）は使わず、各行は下のフォルダの"

@@ -422,6 +422,22 @@ LABELS: dict[str, dict[str, str]] = {
         "h3b_col_source": "Start source",
         "h3b_col_refs": "References",
         "h3b_col_result": "Output / error",
+        # Batch i2v, inside the Generate tab (gradio_ui/ltx_batch_i2v_ui.py).
+        # The folder, output and table words are the Batch Chained ones above.
+        "bi2v_accordion": "Batch i2v (one video per image)",
+        "bi2v_note": ("One video per image: each image directly in the image folder, in "
+                      "file-name order, is sent to POST /generate with the Generate tab's values "
+                      "at the time \"Start batch\" is pressed, as the keyframe at frame 0. Its "
+                      "strength is that of the keyframe image with the smallest frame position "
+                      "(0.8 without one; not sent on MiniMax H3). The keyframe images themselves, "
+                      "the Audio-to-Video audio and the Reference files are not sent."),
+        "bi2v_lbl_img_dir": "Image folder",
+        "bi2v_info_out_dir": ("Blank: an \"{image folder name}_i2v_out\" folder next to the image "
+                              "folder."),
+        "bi2v_btn_scan": "Scan folder",
+        "bi2v_msg_scanned": "Images: {n}",
+        "bi2v_msg_no_images": ("The image folder has no image of a supported format ({exts}) "
+                               "directly in it."),
         "lbl_qmode": "Quality mode",
         "qmode_fast": "Fast (distilled) — 8 steps / CFG 1.0",
         "qmode_hq": "High quality (two_stage_hq) — backend support pending",
@@ -1234,6 +1250,17 @@ LABELS: dict[str, dict[str, str]] = {
         "h3b_col_source": "冒頭素材",
         "h3b_col_refs": "参照素材",
         "h3b_col_result": "出力／エラー",
+        "bi2v_accordion": "バッチi2v（画像1枚につき1本）",
+        "bi2v_note": ("画像1枚につき1本：画像フォルダの直下の画像を、ファイル名の順に、「バッチを開始」を"
+                      "押した時点の生成タブの値で POST /generate に送ります。画像はフレーム 0 の"
+                      "キーフレームになります。強さは、フレーム位置がいちばん小さいキーフレーム画像の"
+                      "強さです（無ければ 0.8。MiniMax H3 では送りません）。キーフレーム画像そのもの・"
+                      "音声から動画生成の音声・Reference のファイルは送りません。"),
+        "bi2v_lbl_img_dir": "画像フォルダ",
+        "bi2v_info_out_dir": "空欄なら、画像フォルダの隣の「フォルダ名_i2v_out」。",
+        "bi2v_btn_scan": "フォルダをスキャン",
+        "bi2v_msg_scanned": "画像：{n}枚",
+        "bi2v_msg_no_images": "画像フォルダの直下に、対応する形式（{exts}）の画像がありません。",
         "lbl_qmode": "品質モード",
         "qmode_fast": "高速 (distilled) — 8ステップ / CFG 1.0",
         "qmode_hq": "高品質 (two_stage_hq) — バックエンド未対応",

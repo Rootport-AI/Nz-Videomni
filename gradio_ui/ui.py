@@ -87,6 +87,7 @@ from .h3_batch_chain_ui import wire_h3_batch_chain
 from .h3_chain_ui import build_h3_chain_tab, wire_h3_chain
 from .h3_edit_ui import build_h3_edit_tab, wire_h3_edit
 from .h3_shared import H3Shared
+from .ltx_batch_i2v_ui import build_ltx_batch_i2v, wire_ltx_batch_i2v
 from .ltx_edit_ui import build_ltx_edit_tab, wire_ltx_edit
 from .manifest import (
     IMAGE_SHARED,
@@ -939,6 +940,11 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                 L("batch_regen_row")), "batch_regen_row", "value")
                             batch_stop_btn = reg(gr.Button(
                                 L("batch_stop"), variant="stop"), "batch_stop", "value")
+
+                        # accordion: Batch i2v (one video per image), wired
+                        # with the shared controls further down
+                        # (gradio_ui/ltx_batch_i2v_ui.py).
+                        batch_i2v_controls = build_ltx_batch_i2v(reg)
 
                     # RIGHT: action panel (Generate first) -> progress -> job id -> video
                     with gr.Column(scale=2):
@@ -2985,6 +2991,19 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # ---- Edit (LTX): the same shared controls, and the Clip Chain tab's
         # engine State for Retake's Stage-2 labels ----
         wire_ltx_edit(ltx_edit_controls, h3_shared, chain_engine_state)
+        # ---- Batch i2v (Generate tab): the same shared controls, the
+        # Generate tab's values by name and its keyframe slots ----
+        wire_ltx_batch_i2v(
+            batch_i2v_controls, h3_shared,
+            generate={"width": width, "height": height, "crop_enabled": crop_enabled,
+                      "crop_w": crop_w, "crop_h": crop_h, "num_frames": num_frames,
+                      "frame_rate": frame_rate, "seed": seed, "steps": steps,
+                      "shift_video": shift_video, "shift_audio": shift_audio,
+                      "adapter": adapter, "adapter_strength": adapter_strength,
+                      "control_adherence": control_adherence,
+                      "reference_strength": reference_strength_slider,
+                      "ref_video": ref_video},
+            keyframes=kf_inputs)
 
         # ---- Jobs tab events ----
         def on_jobs_refresh(lang):
@@ -3584,4 +3603,6 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
     demo.h3_edit = h3_edit_controls  # type: ignore[attr-defined]
     # LTX's Edit tab: its controls and wired functions.
     demo.ltx_edit = ltx_edit_controls  # type: ignore[attr-defined]
+    # The Generate tab's Batch i2v accordion: its controls and wired functions.
+    demo.ltx_batch_i2v = batch_i2v_controls  # type: ignore[attr-defined]
     return demo

@@ -15,7 +15,7 @@
 
 | 文書 | 関係 |
 |------|------|
-| [`PENDING_TASKS.md`](PENDING_TASKS.md) | 作業の入口。本機能は完結済み（記録は `PENDING_TASKS_CLOSED.md` §3-54-02）。マスク受け渡し契約の正本は [`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §6 で、台帳側では §4-25 が外部プラグイン由来のマスクの入口を扱う |
+| [`PENDING_TASKS.md`](PENDING_TASKS.md) | 作業の入口。本機能は完結済み（記録は `PENDING_TASKS_CLOSED.md` §3-54-02）。マスク受け渡し契約の正本は [`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §6 で、外部プラグイン由来のマスクの入口を扱っていた元 §4-25 は代替手段確立により [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 4-25 でクローズ済み（サードパーティ製プラグインとの直接連携は未実装） |
 | [`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) | 仮想環境をエンジン系統ごとに1つ持つ方針の正本（§5.3）。本機能はその並びに**推論エンジンではない**仮想環境を1つ足す最初の例 |
 | [`STORAGE_POLICY.md`](STORAGE_POLICY.md) | 保存領域の設計原則。本機能は保存物を作らないので、この原則の適用対象外である |
 | [`SDK_REFERENCE.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/SDK_REFERENCE.md) §16 | AviUtl2本体の実機確定知見。エイリアスの `frame=` が両端を含むこと、エイリアスのヘッダが `length` 引数に勝つことの正本、および (n) WebView2 をクリックしても作業中オブジェクトは外れないこと |
@@ -355,7 +355,7 @@ UETrackは動画生成とは別の依存関係（CPU版のPyTorchなど）で動
 - アップロード置き場も出力置き場も使いません。一時ファイルも作りません。したがって [`STORAGE_POLICY.md`](STORAGE_POLICY.md) の適用対象外です。
 - **動画生成のジョブとは完全に独立です。** 追尾は生成ボタンを止めませんし、サーバーが生成で忙しいかどうかを追尾は見ません。追尾はCPUだけを使い、生成はGPUを使うので、取り合いになりません。
 - **MCPサーバーの道具にはしません。** AviUtl2のタイムラインの上でしか意味を持たない操作だからです。
-- **マスク動画の作成は本機能の外です。** マスクはAviUtl2側のオブジェクトから作る話で、契約の正本は [`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §6、外部プラグイン由来のマスクの入口は台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-25 です。追尾で動かした部分フィルタも、手で作ったオブジェクトも、そちらから見れば同じ「AviUtl2側のオブジェクト」です。
+- **マスク動画の作成は本機能の外です。** マスクはAviUtl2側のオブジェクトから作る話で、契約の正本は [`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §6 です（外部プラグイン由来のマスクの入口を扱っていた元 §4-25 は代替手段確立により [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 4-25 でクローズ済み。サードパーティ製プラグインとの直接連携は未実装）。追尾で動かした部分フィルタも、手で作ったオブジェクトも、そちらから見れば同じ「AviUtl2側のオブジェクト」です。
 
 ## 9. 検証の関門
 
@@ -556,7 +556,7 @@ UETrackを推論の別形式（ONNX）へ変換して速くする改造は、あ
 
 ## 参照
 
-- 台帳: [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-54-02（本機能の完結記録）／[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-25（AviUtl2側で作ったマスクの受け口）・§4-8(C)（参照条件のマスクの露出）
+- 台帳: [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-54-02（本機能の完結記録）・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 4-25（AviUtl2側で作ったマスクの受け口。代替手段確立によりクローズ、サードパーティ製プラグインとの直接連携は未実装）／[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-8(C)（参照条件のマスクの露出）
 - マスク受け渡し契約: [`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §6（正本）
 - UETrack 公式リポジトリ: <https://github.com/kangben258/UETrack>
 - UETrack 論文（CVPR 2026）: <https://openaccess.thecvf.com/content/CVPR2026/html/Kang_UETrack_A_Unified_and_Efficient_Framework_for_Single_Object_Tracking_CVPR_2026_paper.html>

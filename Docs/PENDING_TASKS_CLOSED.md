@@ -4050,3 +4050,51 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **留保**: 任意の手順 8（Clip Chain の長尺 A2V＋参照動画）は流していません。Gradio の Retake・Outpainting の区画とバッチ i2v は、確認の一覧を整理したときに外し、機械の試験に任せました（記録簿 §268.9）。
 - **状態**: 完結（2026-12-20）。コミットのハッシュは git の履歴を正とします。
 - **正本・出典**: 起票はオーナー裁定 2026-12-17、範囲はオーナーの裁定 2026-12-19。Gradio の LTX の区画の正本は仕様書 [`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2、MCP は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D52・D53。記録は記録簿 §268（計画・段ごとの実装・試験・点検・確認の組み方）・§269（実機の確認）。
+
+### 4-3（①・③のみ）. VRAMの残レバーのうち peak② 低減と層ストリーミング（クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-3 の小項目クローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-3 の小項目 ①・③ のみクローズ。親項目 `§4-3`（残る ②：`layers_on_gpu` の未露出）は同書に存置しているため、無印の `4-3` は将来の全体クローズ用に温存する。
+- **区分**: **実装済み**（①は主要因解消・残余別項、③は実装済み）。
+- **①（peak② の低減）の根拠**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §12 の `--dit-cpu-load`（`DitCpuLoadService`・既定 ON）で transformer ロード段スパイクを 15,815 MB → 1,444 MB（−14.4 GB）へ解消済み。同 §12.5 の残余「高トークン時の denoise stage-2 成長成分」は [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-2・§4-32・§4-35（いずれもスコープ外・再訪条件つき）および [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) が扱う（オーナー裁定 2026-12-20 で追加クローズ）。
+- **③（opt-in の層ストリーミング）の根拠**: 同期 `BlockSwapService` に加え、先読み Block Swap（`engine/transformer/block_swap_prefetch.py` の `PrefetchEngine`、本書 §3-60、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §44）が LTX 2.3 / LTX 2.5 / MiniMax H3 の全 3 系統で既定 ON 稼働済み、`keep_resident` も製品化済み（本書 §3-64、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §48）。
+- **保全する判断材料**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §15.4 に記録されていた計測前提（`torch.cuda.max_memory_allocated`＋WDDM Dedicated/Shared＋committed bytes）。
+- **状態**: 完結（2026-12-20。小項目 ①・③ のみクローズ）。
+- **正本・出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §11.5・§12（§12.5 含む）・§15（§15.4 含む）・§44・§48、本書 §3-60・§3-64、[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md)、[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-2・§4-3・§4-32・§4-35。オーナー裁定 2026-12-20。
+
+### 4-9（①のみ）. A2V API層のうち複数クリップの A2V（クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-9 の小項目クローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-9 の小項目 ① のみクローズ。親項目 `§4-9`（残 4 点）は同書に存置しているため、無印の `4-9` は将来の全体クローズ用に温存する。
+- **区分**: **実装済み**。
+- **根拠**: LTX 2.3 / LTX 2.5 の長尺 A2V（本書 §3-74、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §56、`chain_math.audio_segment_windows`、Gradio は本書 1-316）および MiniMax H3 のクリップごとの A2V（本書 1-120、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §204、`engine_h3/chain_h3.py`、Gradio は本書 1-318）として全 3 系統で実装・実機検証済み。[`A2V_DESIGN.md`](A2V_DESIGN.md) §2.5 でも 2026-08-10 に除外済み。
+- **状態**: 完結（2026-12-20。小項目 ① のみクローズ）。
+- **正本・出典**: [`A2V_DESIGN.md`](A2V_DESIGN.md) §2.5、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.3、本書 §3-74・1-120・1-316・1-318、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §56・§204、[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-9。
+
+### 4-42. 拡散 VAE を置いたときの復号タイルの決め方（起票：2026-10-01、クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-42 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §4-42（2026-10-01 起票）。**同書側は欠番**。
+- **区分**: **他案件への統合**（オーナー裁定 2026-12-20）。
+- **統合先と保全内容**: 固有の判断材料（`engine25/chain25.py` の `run_chain`〔`ensure_tiling_config(AUTO_TILING, ...)`〕・`_retake_encode_tiling`、`video_vae_kind == "diff"`）、選択肢 A（DiffVAE のみモデル構築後の空き VRAM で決め直す）／B（上流 `ensure_tiling_config` の `free_bytes=` に固定値を渡して保守的な固定タイルへ倒す。優劣なし）、および出典（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §133・§146）を [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-33 へ統合済み。
+- **状態**: 完結（2026-12-20。[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-33 へ統合）。
+- **正本・出典**: 統合先は [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-33、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §133・§146、関連コードは `engine25/chain25.py`。オーナー裁定 2026-12-20。
+
+### 4-6. バックエンド同梱Gradio UIの残4件（クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-6 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §4-6（原典は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §23〔2026-07-04〕・§23.5。かつての ⑤・⑥ は本書 §3-161・§3-162 でクローズ済み。本書の 3-50〔旧 §4-6〕とは別案件）。**同書側は欠番**。
+- **区分**: **①は代替手段によるおおむね達成（専用 API 未実装）／②〜④はオーナー裁定による不採用（追加実装しない・未実装）**。
+- **各項目の扱い（未実装の明記）**:
+  - ① `GET /jobs/{id}/metadata`：専用エンドポイント自体は**未実装**だが、MP4 Info タブ（`POST /utils/mp4-info`、本書 §3-164、[`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.6・§12.2）で既定設定の `output.mp4` から `metadata.json` 相当 JSON（`backend`・`vram_optimization.peak_vram_mb` 等）を確認でき、目的をおおむね達成。
+  - ② `gr.BrowserState` による言語／テーマ等の永続化、③ `gr.render` によるキーフレーム／クリップ行の動的追加、④ Settings のデフォルト negative prompt 設定欄：いずれも**未実装**のまま、追加実装は行わないという**オーナー裁定（2026-12-20）によりクローズ**（実装済みではない）。
+- **状態**: 完結（2026-12-20。①は代替手段によるおおむね達成、②〜④はオーナー裁定による不採用クローズ）。
+- **正本・出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §23・§23.5、本書 §3-161・§3-162・§3-164・1-316・1-318、[`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.6・§12.2、[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-50。オーナー裁定 2026-12-20。
+
+### 4-25. AviUtl2側で作成したマスク動画のバックエンド接続（起票：2026-08-03、クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-25 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §4-25（2026-08-03 起票。本書の 3-52〔旧 §4-25〕とは別案件）。**同書側は欠番**。
+- **区分**: **代替手段による解決（サードパーティ製プラグインとの直接連携は未実装）**。
+- **確立済みの代替手段（3 点）**:
+  - ① Inpainting のマスク受け渡し契約・API（[`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §6、`InpaintSpec.mask_video_id`・uploads レール。LTX 2.3〔本書 §3-55-02〕・LTX 2.5〔本書 §3-150〕・MiniMax H3〔本書 1-124〕の全 3 系統完結）。
+  - ② 自前 UETrack 物体追尾＋部分フィルタからのマスク動画自動描画（[`OBJECT_TRACKING_DESIGN.md`](OBJECT_TRACKING_DESIGN.md)・本書 §3-54-02、`timeline.renderMaskVideo` / `RenderMaskVideoWorker`）。
+  - ③ Gradio UI（Edit（LTX）・Edit（MiniMax H3）、本書 1-316・1-318）および MCP サーバー（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D36・D52）からの外部白黒マスク動画の直接入力口。
+- **未実装の明記**: AviUtl2 のサードパーティ製物体認識・追尾マスクプラグインの調査および直接連携機能は**未実装**である（オーナー裁定 2026-12-20 により代替手段確立をもってクローズ）。
+- **状態**: 完結（2026-12-20。代替手段確立によりクローズ・サードパーティ製プラグインとの直接連携は未実装）。
+- **正本・出典**: [`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §6、[`OBJECT_TRACKING_DESIGN.md`](OBJECT_TRACKING_DESIGN.md)、[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D36・D52、本書 §3-54-02・§3-55-02・§3-150・1-124・1-316・1-318、[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-8。オーナー裁定 2026-12-20。

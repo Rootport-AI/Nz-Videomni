@@ -2018,7 +2018,7 @@ diffusers／PEFT の分離 QKV の LoRA・量子化 LoRA・LoHa／LoKr／DoRA・
   - スライダーを更新する経路は 2 つ（読み込み中のモデルの制約が変わったとき、切り替えを動かしたとき）で、同じ純関数（`pi_h3_sampling_updates`）を共有します。切り替えを動かしたときに更新するのは、スライダー 3 本・固定の理由・注意書きだけで、幅・高さ・フレーム数の欄には触りません。
   - off に戻すと、H3 の制約のときは既定値に戻って動かせます。LTX の制約のときは LTX の見た目（ステップ数 8 で固定）のままです。
 - **注意書きの見た目**: 赤い太字です（選択 B。既存のこはく色の注意の見た目は使い回さない）。色の指定には `!important` を付けています（理由は記録簿 §264.3）。2026-11-23 の確認（記録簿 §227.11）で赤い太字にならなかった件の直しです。直した後は、暗いテーマと明るいテーマの両方で赤い太字に出ることを、オーナーの目視で確かめました（2026-12-18）。
-- **選択は保存されません**（選択 D）。Gradio の設定はどれも保存されない作りで、ページを開き直すと off に戻ります（保存の仕組みは台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-6 で保留）。
+- **選択は保存されません**（選択 D）。Gradio の設定はどれも保存されない作りで、ページを開き直すと off に戻ります（保存機能は追加実装しないオーナー裁定でクローズ。台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 4-6）。
 - **重みの組み合わせが合わないとき**、Gradio が出す先頭の決まり文句は変えません（選択 H。pi-H3 に限らない既存の文）。事実を書いたサーバーの文は、その下にそのまま出ます。
 - **MCP**（`mcp_server/tools/generate.py`）: `submit_generate` と `submit_chain` に引数 `pi_h3`（既定 `"off"`）を置き、`"off"` 以外のときだけ要求に載せます（`vae_mode` と同じ規則。選択 E。連結・V2V・Retake でも効くため両方の道具に足す）。送る前の検査（ステップ数や shift との食い違い）は足さず、サーバーの 422 を正本にします（選択 F）。道具の説明文に `pi_h3` の項を足し、古くなる記述（H3 のステップ数と shift、LTX 2.5 で使えない引数）を直しました。道具の本数と名前は変えていません。
 - **インストーラー**: 取得の指定と台本の処理は段 1 のままです。記述子 `scripts/manifests/40-minimaxh3.json` の `_note` に 1 文、`scripts/install_model.ps1` の H3 のライセンスの案内に pi-H3 の 1 行を足しました。pi-H3 のファイルの照合値（SHA-256）の検査は足しません（選択 G。照合の仕組みは本体の重みの種別の判定にも使われ、巻き込みが大きい。取得のあとの大きさの検査は既存の仕組みで働く）。
@@ -3104,7 +3104,7 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
 | テキストエンコーダーのまとめ読み（`te_combined_read`。§6.12） | H3 だけ（LTX では隠し、オフに戻す） | Generate タブの単発・A2V・バッチ A2V と、H3 の連結のタブ（その中のバッチChained を含む）と、Edit のタブ |
 
 - どれも既定はオフで、オンのときだけ鍵を送ります（操作パネルと同じ）。オフの要求は、この 3 行が入る前と同じ本文です。バッチ A2V とバッチChained は、開始の時点の値を全部の行に使います。
-- 選択は保存しません（ページを開き直すとオフ。Gradio の Settings に共通の性質。台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-6）。
+- 選択は保存しません（ページを開き直すとオフ。Gradio の Settings に共通の性質。保存機能は追加実装しないオーナー裁定でクローズ。台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 4-6）。
 
 ### 閉じる部品（台帳 3-243 の分）
 
@@ -3260,7 +3260,7 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
   - 「Dynamic prompts」（有効にする。英語の画面も同じ）・「シード連動」（英語は「Link to generation seed」）・「メタデータに元のプロンプトも記録」（英語は「Also record the original prompt in metadata」）の順です。
   - 既定は API と同じオフ・オフ・オンです（`dynamic_prompts.py` の 3 つの定数。API の `api/models.py` の既定の写し）。
   - 名前と説明の文は、操作パネルの `Toolbox > Prompts` の同じ意味の文に合わせました。有効にするチェックの説明は、操作パネルと同じ 2 文（基本の記法と、ワイルドカードの置き場）です。
-  - ベースモデルでは出し分けません（`unsupported_features` で隠さない）。選択は保存しません（ほかの Settings と同じ。台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-6）。
+  - ベースモデルでは出し分けません（`unsupported_features` で隠さない）。選択は保存しません（ほかの Settings と同じ。保存機能は追加実装しないオーナー裁定でクローズ。台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 4-6）。
 - **載せる送り口**: 全部です。Generate タブの単発（LTX・H3）・A2V（LTX の連結の道・H3 の単発）・バッチ A2V（両方の道。開始の時点の値で凍結）・LTX の Clip Chain タブ・H3 の連結のタブ・その中のバッチChained（開始の時点の値で凍結）・Edit のタブの 3 区画です。H3 の区画は、`h3_shared.py` の 3 つの口（Settings の部品の並び `H3_SETTINGS_FIELDS`・Settings の鍵 `h3_settings_fields`・LoRA のタグの取り出し `strip_prompt_loras`）を通ります。区画のファイル（`h3_chain.py`・`h3_edit.py`・`h3_batch_chain.py`）の変更は、`strip_prompt_loras` に Settings の値を渡す 1 行ずつだけです。
 - **送る鍵**: 操作パネルの `dynamicPromptsRequestFields` と同じです。無効なら、ほかの 2 つの値によらず 3 つとも送りません。有効なら `dynamic_prompts_enabled: true` と、サーバーの既定と違う残りの 2 つ（シード連動がオンのときの `dynamic_prompts_link_seed: true`・記録がオフのときの `dynamic_prompts_write_template: false`）だけを送ります。
   - 鍵は、各送り口の Settings の鍵のすぐ後ろに置きます。操作パネルと鍵の位置が違う送り口があります（LTX の A2V・バッチ A2V・Clip Chain タブでは本文の最後）が、サーバーは鍵の名前で読むので、要求としては同じです。

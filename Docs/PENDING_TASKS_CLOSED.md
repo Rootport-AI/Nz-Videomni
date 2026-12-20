@@ -4098,3 +4098,249 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **未実装の明記**: AviUtl2 のサードパーティ製物体認識・追尾マスクプラグインの調査および直接連携機能は**未実装**である（オーナー裁定 2026-12-20 により代替手段確立をもってクローズ）。
 - **状態**: 完結（2026-12-20。代替手段確立によりクローズ・サードパーティ製プラグインとの直接連携は未実装）。
 - **正本・出典**: [`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §6、[`OBJECT_TRACKING_DESIGN.md`](OBJECT_TRACKING_DESIGN.md)、[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D36・D52、本書 §3-54-02・§3-55-02・§3-150・1-124・1-316・1-318、[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-8。オーナー裁定 2026-12-20。
+
+### 3-43（キャラ特徴注入）. クリップ毎のキャラクター特徴注入（キャラ設計ドリフト対策）（クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-43 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-43。**同書側は欠番**。本書の旧世代無印 `3-43`（旧§4-20：素材系右クリックの尺基準のトリム追従。[`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) 第 12 版・§5-12 が参照中）とは別案件のため、元番号 `3-43` を維持しつつ見出し重複を避ける括弧ラベルを付した。
+- **区分**: **代替手段による目的の達成（MiniMax H3）／課題の陳腐化（LTX 側未実装・未検証）**。
+- **根拠・保全する知見**:
+  - MiniMax H3 はクリップ別 Reference（Ref2VA：`api/models.py` の `ChainClip.references`、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.2・§3.3、本書 3-258・3-264）により実用上の目的を達成済み（構図を変える展開でのショット切替は既知の限界＝[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-263）。
+  - LTX 側も長尺 IC-LoRA（`chain_math.video_segment_windows`、本書 §3-78、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §57）により旧「参照はクリップ 0 のみ・1 クリップ構成限定」制約は撤廃済み。
+  - 当面の緩和策（改修不要）：キャラクター LoRA を学習してチェーン全体へ一様適用すれば、現行機構のままドリフトを大きく引き戻せる。研究一次資料は [`PHASE3_CLIP_CONCAT_STATUS.md`](PHASE3_CLIP_CONCAT_STATUS.md)「キャラクター特徴注入研究の一次情報」節（URL 16 本）に保全。
+- **未実装・未検証の明記**: **LTX 側の残課題 ① Ingredients IC-LoRA（`Lightricks/LTX-2.3-22b-IC-LoRA-Ingredients` 等）の現行 LTX 機構での動作検証（入力形式・LTX 2.5 対応可否を含む）② クリップごとの静止画／参照シート個別差し替え API・エンジン機構 は、いずれも未実装・未検証のままクローズ（LTX 側まで解決済みではない）**。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。H3 による代替達成および LTX 側課題の陳腐化によりクローズ・LTX 側 2 点は未実装／未検証）。
+- **正本・出典**: [`PHASE3_CLIP_CONCAT_STATUS.md`](PHASE3_CLIP_CONCAT_STATUS.md)「キャラクター特徴注入研究の一次情報」節、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.2・§3.3、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §57、本書 §3-78・3-258・3-264、[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-263、`api/models.py`。オーナー裁定 2026-12-20。
+
+### 3-92. グローバル音声パス（音声だけ全長一括生成する再設計）（起票：2026-08-18、クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-92 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-92（2026-08-18 起票）。**同書側は欠番**。
+- **区分**: **費用対効果の低下（LTX 固有の大規模再設計・未実装／未検証）**。
+- **保全する知見・判断材料**: 逆順 Chained の複数クリップ構成では最終クリップのみ End source と同じ雰囲気の音楽になり、他クリップは各々異なる音楽・効果音になる（試聴確認済み・[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §65.8）。原因は、逆順継ぎ目の音声のりしろが 1 潜在（約 40ms）しかなく楽曲構造を運べないこと（映像の錨 8 フレームとは時間スケールが異なる）。音声一貫性の改善という目的自体には価値があるが、LTX 固有パイプラインの大規模再設計は費用対効果が悪く、後発モデルの性能向上待ちとする。
+- **未実装・未検証の明記**: 映像側のセグメント分割・Stage-1 ループを保ったまま音声のみを全長一括生成へ切り出せるかは**未検証・未実装**（`chain_math` 幾何・Stage-1 ループ・凍結スケジュールへの広範な影響が見込まれ、音声 VAE 時間支持区間・チャンク境界・既存 A2V 経路整理の設計調査も未着手）。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。費用対効果の低下により未実装・未検証のままクローズ）。
+- **正本・出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §65.8、[`CHAIN_STAGE2_RESEARCH_NOTES.md`](CHAIN_STAGE2_RESEARCH_NOTES.md) §11、本書 §3-84。オーナー裁定 2026-12-20。
+
+### 3-96. End source付き連結クリップの改善研究（起票：2026-08-19、クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-96 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-96（2026-08-19 起票）。**同書側は欠番**。
+- **区分**: **課題の陳腐化・費用対効果の低下（LTX 固有方式に起因・追加研究見送り／未実装・未検証）**。
+- **保全する知見・判断材料**:
+  - 旧方式（正順・`internal_segment`、R2-0）と新方式（逆順 Chained、R2-4）は「初期値問題 vs 境界値問題」として継ぎ目の弱点がちょうど裏返しの構造的非対称である（本書 §3-91 と同根）。`chain_math.py` の `end_source_mode_override` は API 未露出のテスト・切戻し専用キーワード引数（死蔵）のまま。
+  - Start＋End 併用はブリッジモード（本書 §3-90）が 1 ジョブで扱うため、本項の対象は「素材（末尾）のみ」の複数クリップ連結であった。
+  - 実用代替手順「本体は正順 Chained → 最終クリップのみ End source（窓内モード）で補間」とその弱点（素材の雰囲気が届くのは最終クリップのみで、全クリップに素材世界を行き渡らせる目的には現行の遡り生成が勝る）を保全。
+- **未実装・未検証の明記**: 切替 UI・API 露出は**未実装**、上記実用代替手順の**通しの実機検証も未実施**のままクローズ。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。LTX 固有方式の課題陳腐化・費用対効果の低下により追加研究見送り・未実装のままクローズ）。
+- **正本・出典**: [`CHAIN_STAGE2_RESEARCH_NOTES.md`](CHAIN_STAGE2_RESEARCH_NOTES.md) §11、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §64.2・§64.7（R2-7 追記）、本書 §3-84・§3-90・§3-91、`chain_math.py`。オーナー裁定 2026-12-20。
+
+### 3-130. LTX 2.3 既定構成にも賢い快適上限線を引けるようにする（境界のモデル化）（起票：2026-08-31、クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-130 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-130（2026-08-31 起票）。**同書側は欠番**。
+- **区分**: **課題の陳腐化（旧世代モデルの特定量子化・設定限定・未実装）**。
+- **保全する知見・判断材料**:
+  - LTX 2.3 の 4bit・Q6_K 既定構成は素の VAE デコーダによるデコード段退避でトークン数に対する非単調性が出るため、`comfort_budgets` に行を持たず既存の簡易表 `spill_free_frames` へ落ちる設計で運用可能（8bit は既定も全on と同段のため条件なし行あり）。
+  - **禁止事項**: 検証なしに加速条件なしの 4bit／Q6_K 行を `scripts/manifests/10-ltx23.json` へ足してはならない（退避領域まで快適と誤表示するため）。
+  - 較正作法として境界付近の非決定性に対する 1 点最低 2 回走行（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §84.7）、および前ジョブ居残り解消（本書 §3-105、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §100）は前処理区間のヘッドルームを広げるのみでデコード段境界を動かさない事実を保全。
+- **未実装・未検証の明記**: 境界モデル化候補 3 点（[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §8）はいずれも**未検証・未実装**のままクローズ。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。旧世代モデル固有課題の陳腐化により未実装のままクローズ）。
+- **正本・出典**: [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §1.1・§4.8・§8、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §84（§84.7 含む）・§100、本書 §3-105、`scripts/manifests/10-ltx23.json`。オーナー裁定 2026-12-20。
+
+### 3-217. Settings の快適上限の表の列見出し「全on」は宣言である（起票：2026-10-06、クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-217 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-217（2026-10-06 起票）。**同書側は欠番**。
+- **区分**: **運用注意事項の正本文書移管（独立した研究・改修課題ではないためクローズ・追加実装なし）**。
+- **保全する運用規則・移管先**:
+  - 列見出し「全on」／「all on」（現在該当するのは LTX 2.3 の 4bit・Q6_K 列のみ、LTX 2.5 は全行無条件）は、マニフェスト（`scripts/manifests/10-ltx23.json`・`20-ltx25.json` の `comfort.rows`）の `requires` から自動導出されない宣言である。
+  - 条件変更時は操作パネル（`webui/src/shell/comfortDisplayTable.ts`・`webui/src/i18n/strings.ts` の `comfortColumnLtx4bit`／`comfortColumnLtxQ6k`）と Gradio UI（`gradio_ui/comfort.py` の `COMFORT_TABLE_COLUMNS`・`gradio_ui/i18n.py` の `comfort_col_ltx_4bit`／`comfort_col_ltx_q6k`）の両方を整合更新し、無条件化時は「全on」／「all on」を外すこと。
+  - **保全先**: 関連設計正本 [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §1.4 留保 5 へ収録済み。
+- **未実装の明記**: 自動導出化などの追加実装は行っていない。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。設計正本へ運用注意事項を移管・保全済みのためクローズ）。
+- **正本・出典**: [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §1.4 留保 5、本書 3-216、`scripts/manifests/10-ltx23.json`・`20-ltx25.json`、`webui/src/shell/comfortDisplayTable.ts`・`webui/src/i18n/strings.ts`、`gradio_ui/comfort.py`・`gradio_ui/i18n.py`。オーナー裁定 2026-12-20。
+
+### 3-218. 快適上限の判定を生成時間で見る基準（v4 のたたき台）の検討（起票：2026-10-06、クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-218 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-218（2026-10-06 起票）。**同書側は欠番**。
+- **区分**: **課題の陳腐化（LTX 固有の追加研究・未採用／未実装）**。
+- **保全する知見・計測資産**:
+  - 現行快適上限マーカー（判定規則 v3′）の運用に支障がないため、生成時間判定基準（v4 たたき台 3 案＝単発 stage-2 +10%／LTX 2.5 連結タイル中央値 1.5 倍／LTX 2.3 連結は線引き不可；LTX 2.3 Q6_K・fp8mixed の溢れは +2〜5% で時間に出ず識別不能）は**未採用・未実装のままクローズ**。
+  - 計測データと検討成果の保全先：[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §15.6・§16.6、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §147・§148、保管庫複写 [`Outputs-archive/comfort-calib-2026-10-03/time_analysis.md`](Outputs-archive/comfort-calib-2026-10-03/time_analysis.md)・[`Outputs-archive/comfort-calib-2026-10-04/time_analysis.md`](Outputs-archive/comfort-calib-2026-10-04/time_analysis.md)（`outputs/` 原本は既削除のため保管庫写しが現存一次資料）。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。LTX 固有の追加研究として未採用・未実装のままクローズ）。
+- **正本・出典**: [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §15.6・§16.6、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §147・§148、[`Outputs-archive/comfort-calib-2026-10-03/time_analysis.md`](Outputs-archive/comfort-calib-2026-10-03/time_analysis.md)、[`Outputs-archive/comfort-calib-2026-10-04/time_analysis.md`](Outputs-archive/comfort-calib-2026-10-04/time_analysis.md)、本書 3-216。オーナー裁定 2026-12-20。
+
+### 3-261. MiniMax H3 の Chained の推定時間（Est.）の表示（起票：2026-10-29、クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-261 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-261（2026-10-29 起票）。**同書側は欠番**。
+- **区分**: **オーナー裁定による不採用（UI 変更なし・未実装）**。
+- **裁定根拠・UI 非変更の明記**:
+  - マシン構成および多軸化した生成設定（重み形式・Turbo／pi-H3・Sol-H3-VAE・Spark-H3・Ref2VA・各種キャッシュ・VSF・VRAM 16GB mode・復号／TE 段・GPU 機種差）により所要が大きく変動するため、不正確な推定時間を表示するより**表示しないほうが UI/UX として望ましい**というオーナー裁定により不採用クローズ（**未実装**）。
+  - **UI 非変更の明記**: 今回 UI の変更は一切行っておらず、`ChainedScreen.tsx` の H3 固定重なりモードのみ `Est.` 非表示（出力合計長のみ表示）という現状のまま不変であり、**`SingleScreen.tsx`（全系統）および LTX `ChainedScreen.tsx` の既存 `estimateLabel`（`estimateUtils.ts`）が撤去されたわけではない**（Gradio は [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-50 で対象外）。
+- **保全する計測資産**: 1 ステップ DiT 時間モデル（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §196.6：int8 ConvRot・VRAM 16GB mode on・sage で `t = 28.67·s + 57.86·s²`〔`s = S / 100,000`〕、全 14 点 ±0.5% 一致、[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §17.4 参照）および [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §183・§184・§196・§199・§205・§210〜§212・§224・§228・§233・§235・§239・§244〜§245・§249・§254、[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §17〜§22、本書 3-262・3-268・1-276。これらは性能分析や高速化研究に引き続き利用可能。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。オーナー裁定による不採用クローズ・UI 変更なし・未実装）。
+- **正本・出典**: [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §2 裁定 85、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §183・§184・§196（§196.6 含む）・§199・§205・§210〜§212・§224・§228・§233・§235・§239・§244〜§245・§249・§254、[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §17〜§22、本書 3-262・3-268・1-276、[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-50。オーナー裁定 2026-12-20。
+
+### 3-53（LTX固有候補のみ）. 生成時間の小粒最適化のうち LTX 固有候補（クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 の部分クローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53（2026-08-03 起票）の LTX 固有候補のみ部分クローズ。親項目 `§3-53`（NVENC 動画エンコード・VAE デコード＋エンコード並行化・VAE 単独 `torch.compile`・音声／映像デコード並行化・条件付き `int8 ConvRot` 回転整数化）は同書に存置。本書の旧世代無印 `3-53`（旧§4-26：`uv sync` 任意依存刈り取り対処と `checkpoint_path` 後始末）とは別案件であり、**将来親項目 `§3-53` を完全クローズする際も無印 `3-53.` は旧§4-26 と衝突するため括弧ラベル等で区別する必要がある**。
+- **区分**: **費用対効果の低下・課題の陳腐化（LTX 固有 4 候補は未実装クローズ／候補 (1) は全 3 系統実装済み〔本書 1-298・1-299〕／次世代転用可能施策は親項目存置）**。
+- **部分クローズ対象・保全する知見（未実装／実装済みの明記）**:
+  - ① **未実装のままクローズする LTX 固有 4 候補**: (3) GGUF per-layer 逆量子化バッファ使い回し（毎パス約 500 回・32MB、見込み 0.1〜0.3 秒；H3 非該当）、(5) IC-LoRA Depth 前処理（Video-Depth-Anything）の fp16 化（G0 実測 7.7s→5.6s、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §49.2 系列；H3 は IC-LoRA 非対応）、(6) QKV/FFN 射影 grouped GEMM（LTX 個別 `to_q`/`to_k`/`to_v`＋K-quant＋LoRA パッチ衝突、天井 0.1〜0.5 秒；H3 は構造上融合済み）、(7) LTX 固定 8 ステップ要素事前計算（0.1〜0.5 秒・per-layer Python forward と block swap 同期が CUDA Graph の障害；H3 は RoPE 事前計算済み、AdaLN／CUDA Graph は [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-246）。
+  - ② **実装済み候補**: (1) プロンプト埋め込みキャッシュは `keep_text_conditioning` として全 3 系統実装済み（本書 1-298〔H3〕・1-299〔LTX 2.3/2.5〕、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.10、[`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §5.9。LTX 2.5 は文字列並び全体一致制約あり）。
+  - ③ **親項目へ条件付き存置**: (8) `int8 ConvRot` 回転整数化（`torch._int_mm`、本書 3-214）は H3 推論ホットパス非該当だが weight-only dequant 方針の後発モデルへの転用可能性を否定できないため、[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 へ条件付き存置。
+  - ④ **歴史的計測資料の保全（現行基準値と混同しないこと）**: LTX 2.3 計測値（165s〔[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §48.10〕／147.60s〔同 §50〕／119.20s〔同 §52.8、PrunaVAED は既定 OFF 選択制〕）および LTX 2.5 `metadata.json` の `ltx25.phases`（`10_prompt_encode` の内訳 `10a_te_build`・`10b_ep_build` 等、[`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.6）は [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) に研究資料として保全。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。LTX 固有 4 候補を未実装クローズ、候補 (1) の実装済み整理を完了、次世代転用可能施策は [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 に存置）。
+- **正本・出典**: [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md)、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §48.10・§49.2・§50・§51・§52.8、[`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.6、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.10、[`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §5.9、本書 1-298・1-299・3-214、[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53・§3-246。オーナー裁定 2026-12-20。
+
+### 4-2. attention tilingの再実装（クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-2 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §4-2（本書 `4-3（①・③のみ）` が参照していた残課題の 1 つ）。**同書側は欠番**。
+- **区分**: **費用対効果の低下・課題の陳腐化（LTX 系統未実装）**。
+- **保全する知見・未実装の明記**:
+  - LTX 系統の現行 16GB 運用が二段パイプライン＋block-swap で成立しており旧世代向け再実装の合理性が低下。現行コードにエンジン実装と `attention_tile_size` は無く（`config.py`・`config.yaml.example`・`services/low_vram.py` に `GET /status` 凍結契約維持用ダミー鍵 `attention_tiling`〔worker 非伝播〕のみ残存）、**未実装のままクローズ**。
+  - 対比：MiniMax H3 は VRAM 16GB mode でヘッド群分割を実装済み（[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.5）。
+  - 再実装時の候補値（256／512／1024／2048）と効果・副作用の実測必要性を保全。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。費用対効果の低下・課題の陳腐化により LTX 系統未実装のままクローズ）。
+- **正本・出典**: [`SCALEUP_16GB_RESEARCH.md`](SCALEUP_16GB_RESEARCH.md) §2、`config.py`・`config.yaml.example`・`services/low_vram.py`、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.5、本書 `4-3（①・③のみ）`。オーナー裁定 2026-12-20。
+
+### 4-3. VRAMの残レバー（`layers_on_gpu` の未露出）（クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-3 からクローズ・親項目完結）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §4-3 の残る小項目 ②（`layers_on_gpu` の未露出）のクローズにより**親項目 `§4-3` 全体が完結**（**同書側は欠番**）。過去にクローズ済みの小項目 ①・③（本書 `4-3（①・③のみ）`、実装済み）とは明確に区別し、温存していた無印 `4-3` を本節へ充当する（本書の旧世代 `3-49`〔旧§4-3〕とは別案件。また `4-3（①・③のみ）` が参照していた残課題 `4-2`・`4-32`・`4-35` も同 Wave 2 で本書へクローズ済み）。
+- **区分**: **費用対効果の低下・オーナー裁定による不採用（②は LTX 側で未露出・未実装のままクローズ；①・③は実装済み＝本書 `4-3（①・③のみ）`）**。
+- **保全する知見・未実装の明記**:
+  - LTX 2.3 の Gemma 層オフロードは `engine/gemma/gguf_quant_service.py` の `_GEMMA_LAYERS_ON_GPU = 2` ハードコード（`engine/worker.py` 受け口なし；1 でピーク低減、3〜4 で速度トレード可）。
+  - LTX 2.5 は `engine25/worker.py` に `te_layers_on_gpu`（既定 `DEFAULT_TE_LAYERS_ON_GPU = 0`、`engine25/pipeline25.py`）の CLI／IPC 受け口があるが、`config.py`・`config.yaml`・`services/engines/ltx25/adapter.py`（`_build_load_payload`）はいずれも**未露出・未実装のままクローズ**。
+  - MiniMax H3 は層をディスクから直接読むため該当レバーなし。計測前提（`torch.cuda.max_memory_allocated`＋WDDM Dedicated／Shared＋committed bytes）を保全。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。小項目 ② を未露出・未実装のまま不採用クローズし、親項目 `§4-3` 全体が完結）。
+- **正本・出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §11.6、`engine/gemma/gguf_quant_service.py`・`engine/worker.py`・`engine25/worker.py`・`engine25/pipeline25.py`・`services/engines/ltx25/adapter.py`・`config.py`、本書 `4-3（①・③のみ）`・`4-2`・`4-32`・`4-35`。オーナー裁定 2026-12-20。
+
+### 4-4. VRAM 8GB環境での能力見積り（参考メモ）（クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-4 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §4-4。**同書側は欠番**。
+- **区分**: **課題の陳腐化・スコープ外方針の確定（旧世代前提の参考資料・未実測）**。
+- **保全する知見・留保**:
+  - LTX 2.3 16GB 実測枠組み（[`RESOLUTION_DURATION_CAPABILITY.md`](RESOLUTION_DURATION_CAPABILITY.md) §8.4・§8.6）を 8GB VRAM へ外挿したフェルミ推定表（480p 約 177f／720p 約 73〜81f／1080p 約 33f／1440p 約 9f／4K は静止画 1 枚のみ）。**実測値ではなく** Windows メモリ断片化により実値はこれより低くなりうる**楽観的上限**（8GB 実機は**未実測**）。
+  - 有効な調整軸は `block_swap_blocks_on_gpu`（本番既定 8 から下げるとベースライン VRAM 低減・上限フレーム増、代償として PCIe ストリーミング増で低速化）。
+  - **将来への留保**: 現プロジェクトでは 8GB 対応をスコープ外としているが、**将来の 8GB 対応そのものを否定するものではない**。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。旧世代前提の参考メモとして未実測のままクローズ）。
+- **正本・出典**: [`RESOLUTION_DURATION_CAPABILITY.md`](RESOLUTION_DURATION_CAPABILITY.md) §8.4〜§8.6。オーナー裁定 2026-12-20。
+
+### 4-5. VLM（画像を見る言語モデル）の再導入（クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-5 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §4-5。**同書側は欠番**。
+- **区分**: **課題の陳腐化（LTX 旧構想・未実装）**。
+- **保全する知見・事実訂正・留保**:
+  - LTX の Gemma text-only 化を巻き戻し画像認識（`enhance_i2v` やフレーム参照での隙間埋め提案）を再導入する旧構想を**未実装のままクローズ**。
+  - **事実訂正の保全**: 旧台帳記述にあった「VRAM を 22.7GB 回収」は誤記であり、一次記録（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §14、[`QAT_RECLAMATION_RESEARCH.md`](QAT_RECLAMATION_RESEARCH.md)、[`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §5.2〜§5.3）のとおり **22.7GB はディスク容量の回収**（`models/gemma-3-12b-it-qat/` 削除によるストレージ削減。`peak_vram_mb` は 9,164 → 8,440MB 程度の微小低下）。
+  - **将来への留保**: 本クローズは LTX Gemma 巻き戻し構想の終了であり、**将来、独立した VLM やプロンプトリライターを導入する可能性まで否定するものではない**。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。LTX 旧構想の陳腐化により未実装のままクローズ）。
+- **正本・出典**: [`PHASE3_NEXT_WORK_SURVEY.md`](PHASE3_NEXT_WORK_SURVEY.md)、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §14、[`QAT_RECLAMATION_RESEARCH.md`](QAT_RECLAMATION_RESEARCH.md)、[`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §5.2〜§5.3。オーナー裁定 2026-12-20。
+
+### 4-7. V2V／チェーンの音声まわりの残件3点（クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-7 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §4-7。**同書側は欠番**。
+- **区分**: **費用対効果の低下（LTX 2.3 実用上受容済み・追加改修未実装）**。
+- **保全する知見・未実装と必須留保の明記**:
+  - LTX 2.3 で観測されオーナー試聴で実用上受容済みの 3 点——① stage-2 音声タイル継ぎ目（チェーン由来 backlog と同族で V2V 固有ではない）② fps リサンプル全体変換（末尾 context 区間のみの部分変換最適化は未実装；可変フレームレート素材は未ストレステスト）③ ハンドル方式クロスフェード窓に残る浅い一時的凹み（深さ 0.42、源とハンドルが同一音楽の別レンダのため位相干渉が部分残存；ノイズフロア整合等は案止まり）。いずれも追加改修は**未実装**。
+  - **必須留保**: **①②③ は LTX 2.3 の試聴・実測のみであり、LTX 2.5 では同条件の計測を行っていない**。
+  - 関連知見として本書 §3-117（逆順 Chained の音声継ぎ目。原因は音声 VAE・ボコーダの性質と確認済み）を保全。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。LTX 2.3 で実用上受容済み・費用対効果の低下により追加改修未実装のままクローズ）。
+- **正本・出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §24.5・§24.7、[`V2V_AUDIO_JOIN_RESEARCH.md`](V2V_AUDIO_JOIN_RESEARCH.md) §4、本書 §3-117。オーナー裁定 2026-12-20。
+
+### 4-8. 未対応のIC-LoRAアダプタ（Motion-Track）＋`conditioning_attention_mask`の露出（クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-8 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §4-8 の残る枝番 (B)・(C) を両方クローズし、**親項目 `§4-8` を完結**（**同書側は欠番**）。枝番 **(A)（Depth・Deblur 対応）は過去に本書 §3-63 で実装完了クローズ済み**であり、未実装の (B)・(C) とは明確に区別する。なお本書 `4-25`（Wave 1）から参照されていた `§4-8` も本節でクローズ済みとなった。
+- **区分**: **費用対効果の低下・需要未確認（(B)・(C) は未実装のままクローズ；(A) のみ実装済み＝本書 §3-63）**。
+- **保全する知見・未実装の明記**:
+  - **(B) Motion-Track（動きの軌跡追従）**: **未対応・未実装**。前処理器新設・登録経路は Depth で実証済みだが需要未確認。旧 19b 世代アダプタは適用してもエラー無しで視覚効果ゼロのため流用不可。
+  - **(C) `conditioning_attention_mask` の API 露出**: **未着手・未実装**。ただし**マスク受け渡し契約の正本は [`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §6（ピクセル精度 1 本・1ch グレースケール動画・uploads レール・受信側二値化）で確定・実装済み**であり、将来のモデル・機能でマスク入力を応用する場合も契約を作り直さず同 §6 を流用する。参考先例として公式 ComfyUI ノード `LTXAddVideoICLoRAGuideAdvanced`（`Lightricks/ComfyUI-LTXVideo` の `iclora.py`、`attention_mask`〔F×H×W, 0〜1〕＋`attention_strength`）を保全。
+  - 将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。(B)・(C) を未実装のままクローズし、親項目 `§4-8` 全体が完結）。
+- **正本・出典**: [`IC_LORA_PHASE_C_STATUS.md`](IC_LORA_PHASE_C_STATUS.md)、[`IC_LORA_PHASE_C_RESEARCH.md`](IC_LORA_PHASE_C_RESEARCH.md)、[`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §6、本書 §3-63・`4-25`。オーナー裁定 2026-12-20。
+
+### 4-13. 時間アップスケーラ（temporal upscaler x2）（クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-13 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §4-13。**同書側は欠番**。
+- **区分**: **課題の陳腐化・需要未確認（LTX 2.3 専用・未実装）**。
+- **保全する知見・未実装の明記・留保**:
+  - LTX 2.3 公式の時間アップスケーラ（x2、フレーム数 2 倍化）はモデル取得も配線も**未実装**（`scripts/manifests/10-ltx23.json`・`services/base_models.py` の `assets` は空間アップスケーラのみ）。追加取得による容量増および VRAM 影響実測も**未着手**。
+  - **将来への留保**: LTX 2.3 専用機能の不導入であり、**将来の汎用的なフレーム補間機能の導入まで否定するものではない**。将来、後発モデルや汎用機能で同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。LTX 2.3 専用機能の陳腐化・需要未確認により未実装のままクローズ）。
+- **正本・出典**: [`LTX23_REFERENCE.md`](LTX23_REFERENCE.md)、`services/base_models.py`、`scripts/manifests/10-ltx23.json`。オーナー裁定 2026-12-20。
+
+### 4-24. Style LoRAの音声強度制御を4軸へ拡張する「Style LoRA Advanced mode」（起票：2026-08-02、クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-24 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §4-24（2026-08-02 起票。本書の旧世代 `3-46`〔旧§4-24〕とは別案件）。**同書側は欠番**。
+- **区分**: **費用対効果の低下・需要未確認（LTX 固有・未実装）**。
+- **保全する知見・未実装の明記**: 音声強度制御（`audio_strength`）は映像軸・音声軸の既存 2 軸制御で実装済み・実用上の需要を充足。LTX 2.3 のクロス注意方向別 4 軸制御（「Style LoRA Advanced mode」、リップシンク需要時の拡張構想）は需要未確認のため**未実装のままクローズ**。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。費用対効果の低下・需要未確認により未実装のままクローズ）。
+- **正本・出典**: [`LORA_AUDIO_STRENGTH_WORKORDER.md`](LORA_AUDIO_STRENGTH_WORKORDER.md) §1・§3。オーナー裁定 2026-12-20。
+
+### 4-26. Control系IC-LoRAの複数同時適用（クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-26 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §4-26（本書の旧世代 `3-53`〔旧§4-26〕とは別案件）。**同書側は欠番**。
+- **区分**: **費用対効果の低下・需要未確認（LTX 固有拡張の見送り・未実装）**。
+- **保全する知見・未実装の明記・留保**:
+  - canny／pose 等 Control 系 IC-LoRA の複数同時適用は**未実装**。単一制御に限定している現行 3 層——① `api/models.py` 単数 `reference_video_id` ② `api/generate.py`・`api/generate_chain.py` の 400 `LORA_PREPROCESS_CONFLICT` ③ LTX 2.3 `engine/pipeline/fast_video_pipeline.py`・`engine/pipeline/chain_pipeline.py` および LTX 2.5 `engine25/pipeline25.py`・`engine25/chain25.py` の単一制御前提——と、2026-08-03 調査知見（1 本重ね描き方式の実例ゼロ、公式チュートリアルでの VRAM 問題による非推奨、実現するなら ComfyUI `LTXVAddGuideMulti` 型〔独立複数制御動画〕が本筋）を保全。
+  - **将来への留保**: 後発モデルの性能向上待ちであり、**複数の制御信号を利用する機能自体を将来にわたって否定するものではない**。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。LTX 固有拡張の見送りにより未実装のままクローズ）。
+- **正本・出典**: [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §15.2、[`IC_LORA_PHASE_C_STATUS.md`](IC_LORA_PHASE_C_STATUS.md)、`api/models.py`・`api/generate.py`・`api/generate_chain.py`・`engine/pipeline/fast_video_pipeline.py`・`engine/pipeline/chain_pipeline.py`・`engine25/pipeline25.py`・`engine25/chain25.py`、LTX 公式 IC-LoRA ドキュメント・ComfyUI-LTXVideo issue #479。オーナー裁定 2026-12-20。
+
+### 4-30. stage-1の快適予算（参照動画つき）の配信化（起票：2026-08-12、クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-30 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §4-30（2026-08-12 起票）。**同書側は欠番**。
+- **区分**: **費用対効果の低下（LTX 固有・未実装、現行固定値で運用成立）**。
+- **保全する知見・変更時の必須注意事項・未実装の明記**:
+  - 参照動画つき stage-1 快適予算（`chain_math.py` の `CHAIN_STAGE1_COMFORT_TOKEN_BUDGET = 25_000`、`webui/src/shell/tokenBudget.ts` ミラー定数；[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §57 G4 で実測急変点と一致確認済み）のサーバー配信化は**未実装**（現行固定値で運用成立）。
+  - **変更時の必須注意事項**: ① 配信化する場合の設計分岐（`LimitsConfig` 独立鍵 vs マニフェスト `comfort_budgets` 別軸行）② **参照エンコードのタイル化しきい値 `REFERENCE_ENCODE_TILE_TOKEN_BUDGET = 5_000`（`25,000 ÷ 5`）は `25,000` に自動追随しない（コードコメント明記）。両者を同時に見直さないと画面警告位置と実際のタイル化切替位置がずれる**（正本：[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §101.2）③ 参照動画つき単発生成の線とは別軸。関連：本書 `4-39`。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。現行固定値で運用成立・費用対効果の低下により未実装のままクローズ）。
+- **正本・出典**: 本書 §3-85・`4-39`、`chain_math.py`、`webui/src/shell/tokenBudget.ts`、[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §6、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §57・§101.2。オーナー裁定 2026-12-20。
+
+### 4-32. 1.86Mpx超の解像度におけるSingle長尺クリップの実現（起票：2026-07-27、クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-32 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §4-32（2026-07-27 起票、元 `§3-42`。本書の旧世代 `3-42` とは別案件。本書 `4-3（①・③のみ）` が参照していた残課題の 1 つ）。**同書側は欠番**。
+- **区分**: **費用対効果の低下（LTX 2.5 Chained による大半の需要回収・Single への移植は未実装）**。
+- **保全する知見・未実装の明記**:
+  - LTX 2.5 の Chained（窓 22）が 1088p でも快適上限内・ドリフトほぼ不可視と実証され高解像度×長尺需要の大半を回収したため、単発生成（`/generate`）へのチャンク化アップサンプル＋stage-2 タイル化のセット移植は**未実装のままクローズ**（移植しても Single API 上限 481f 天井は不変）。
+  - Single／Chained 棲み分け原則（[`CHAIN_STAGE2_RESEARCH_NOTES.md`](CHAIN_STAGE2_RESEARCH_NOTES.md) §7）、片方のみでは上限が伸びないセット移植必須性、先行最小スライスの参照 VAE タイル化（倍率 1＝[`ICLORA_DEPTH_DEBLUR_WORKORDER.md`](ICLORA_DEPTH_DEBLUR_WORKORDER.md)、倍率 2＝[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §101）、および LTX 2.3 基準フェルミ推定値（960×576 約 481／1280×768 481／1920×1088 約 300／2560×1472 約 100〜150、最小確認パス 1080p 241→361→481。**実測前の推定であり LTX 2.5 へ自動援用しない**）を保全。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。Chained による需要回収および費用対効果の低下により Single 移植は未実装のままクローズ）。
+- **正本・出典**: [`PHASE3_CLIP_CONCAT_STATUS.md`](PHASE3_CLIP_CONCAT_STATUS.md)、[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md)、[`CHAIN_STAGE2_RESEARCH_NOTES.md`](CHAIN_STAGE2_RESEARCH_NOTES.md) §1-B・§6〜§8、[`ICLORA_DEPTH_DEBLUR_WORKORDER.md`](ICLORA_DEPTH_DEBLUR_WORKORDER.md)、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §101、本書 `4-3（①・③のみ）`。オーナー裁定 2026-12-20。
+
+### 4-35. FFNチャンキング（LTX 系統）（クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-35 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §4-35（元 `§3-44`、2026-09-05 移送。本書の旧世代 `3-44` とは別案件。本書 `4-3（①・③のみ）` が参照していた残課題の 1 つ）。**同書側は欠番**。
+- **区分**: **費用対効果の低下・スコープ外（LTX 系統未実装／MiniMax H3 では同種実装済み）**。
+- **保全する知見・未実装の明記**:
+  - LTX 系統の Transformer FFN チャンキングは**未実装**。主な動機であった 8GB 対応が現プロジェクトのスコープ外（本書 `4-4`）であり 16GB 運用では効果が薄い（LTX 系統は二段パイプライン・VAE タイル・block-swap 実装済みの一方、Attention Tiling〔本書 `4-2`〕も未実装）。対比：MiniMax H3 の VRAM 16GB mode（`engine_h3/lowvram.py` の `block_forward`・`row_chunks`）では同種の FFN 行チャンク化を**既に実装済み**。
+  - オーナー決定（2026-09-05）の設計知見（activation offloading は PCIe 帯域が先読み block swap と衝突するため不採用、チャンク化は過剰分割でも損失数%のため最適分割数の境界探索不要）およびコミュニティ参考値（`ffn_chunks`：600f→8／800f→12〜16／900f+→16〜24、24GB 実績のみ・GGUF／block-swap 併用未検証）を保全。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。スコープ外・費用対効果の低下により LTX 系統未実装のままクローズ）。
+- **正本・出典**: [`SCALEUP_16GB_RESEARCH.md`](SCALEUP_16GB_RESEARCH.md) §2・付録 A、`engine_h3/lowvram.py`、本書 `4-2`・`4-3（①・③のみ）`・`4-4`。オーナー裁定 2026-12-20。
+
+### 4-39. 参照エンコードのタイル化の残件（起票：2026-09-05、クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-39 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §4-39（2026-09-05 起票、元 `§3-144`、本書 §3-76 の後継）。**同書側は欠番**。
+- **区分**: **費用対効果の低下・実用上の問題未顕在化（LTX 固有の追加研究見送り・未着手／未検証）**。
+- **保全する知見・未着手／未検証の明記**:
+  - 参照自身の潜在トークン数がしきい値（5,000；1152×1536 で単一クリップ 369f 以上）を超える帯での品質劣化報告が無く、残件 3 点はいずれも**未着手・未検証のままクローズ**：① LTX 2.5 に残る LTX 2.3 より大きい実差の原因切り分け（有力仮説＝時間方向重なりが 2.5 VAE 受容野に不足；実験計画＝タイル幾何クロス＋重なり掃引；落ちた場合の 3 分岐〔エンジン別しきい値／重なり引き上げ／受容〕は事前オーナー裁定要）② 本番制御動画（canny／pose 前処理済み）での再測（「B-1 改」。既存値は生動画入力）③ 快適バナー 25,000 線の再較正と 217〜361f 帯に意図的に残した軽いスピルの扱い（「ゲート C 較正」。本書 `4-30` と同値のため連動必須）。
+  - 測定設計の落とし穴 3 点（出力二値化・外部判定定数の流用禁止・生成物比較指標）および LTX 2.5 計測足場の欠落（`engine25/reference25.py` の参照エンコード区間ピーク未出力＝[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §101.8、`engine25/worker.py` のログ時刻未出力＝同 §100.9）を保全。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。実用上の問題未顕在化・費用対効果の低下により未着手・未検証のままクローズ）。
+- **正本・出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §101（特に §101.2・§101.8・§101.11）・§100.9、本書 §3-76・`4-30`、`engine25/reference25.py`・`engine25/worker.py`。オーナー裁定 2026-12-20。
+
+### 4-41. 短い連結に限った一括アップサンプルへの切替（起票：2026-08-23、クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-41 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §4-41（2026-08-23 起票、元 `§3-109`）。**同書側は欠番**。
+- **区分**: **オーナー裁定による不採用・費用対効果の低下（LTX 2.5 固有・未実装）**。
+- **保全する判断材料・未実装の明記**:
+  - LTX 2.5 Chained の拡大工程（`chunked_upsample`：32f＋のり代 18、API 既定 off・UI／Gradio 既定 on、Stage-2 の 22 潜在窓とは別機構）を約 20 万トークン以内（1280×768 約 69 秒／1920×1088 約 32 秒）の短い連結に限り一括処理へ切り替える案は、**過去に実装しないというオーナー裁定があり未実装のままクローズ**。
+  - 判断材料：① 得られる短縮は拡大工程の数秒以下のみ ② 無条件一括化は連結の総尺上限を生み棲み分け原則（[`CHAIN_STAGE2_RESEARCH_NOTES.md`](CHAIN_STAGE2_RESEARCH_NOTES.md) §7）と衝突 ③ 条件付き自動切替でもチャンク化経路の `channels_last_3d` による cuDNN カーネル・bf16 加算順の差（実用解像度で差の 73% を説明、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §72.2(d)）のためチャンク数 1 でも一括と出力一致せず、尺境界で出力性質が静かに変わる隠れた切替となる。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。オーナー裁定による不採用・費用対効果の低下により未実装のままクローズ）。
+- **正本・出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §71.4・§71.5・§72.2(d)・§72.6、[`LTX25_RESEARCH_NOTES.md`](LTX25_RESEARCH_NOTES.md) §11、[`CHUNKED_UPSAMPLE_WORKORDER.md`](CHUNKED_UPSAMPLE_WORKORDER.md)、[`CHAIN_STAGE2_RESEARCH_NOTES.md`](CHAIN_STAGE2_RESEARCH_NOTES.md) §7・§12(5)。オーナー裁定 2026-12-20。
+
+### 4-9（LTX固有3点のみ）. A2V API層のうち LTX 固有の未着手 3 点（vocoder 音声返却・音声トリミング・modality_scale）（クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-9 の小項目クローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-9 の残 4 点のうち LTX 固有 3 点のみクローズ（小項目 ① 複数クリップの A2V は本書 `4-9（①のみ）` で先行クローズ済み。既存節は追記専用のため無変更）。親項目 `§4-9`（残る「A2V と V2V の同時指定」）は同書に存置しているため、**無印の `4-9` は引き続き将来の全体クローズ用に温存する**。
+- **区分**: **オーナー裁定による不採用（LTX 側では 3 点とも未実装のまま追加実装しない）**。
+- **保全する知見（3 点の LTX 未実装実態と H3 側実装対比）**:
+  1. **Vocoder 生成音声の返却（LTX 2.3 / LTX 2.5 側）**: LTX 連結 `source_audio`（`engine/pipeline/chain_pipeline.py`・`engine25/chain25.py`）は音声潜在を全長ハード凍結し、上流 `a2vid_two_stage.py` の原音忠実契約に従い vocoder をスキップして原波形直接 mux 一択（`vocoder_skipped: True`, `muxed_original_waveform: True`）。対比：MiniMax H3 は単発 A2V（`api/models.py::SingleSourceAudioSpec`・`engine_h3/pipeline_h3.py::_decode`）の `strength < 1.0`（既定 0.5、`strength == 1.0` は原波形 `"original"`）および連結クリップ別 A2V 全ケース（`engine_h3/chain_h3.py::run_chain_h3`）で `H3AudioVAE.decode` による `audio_output: "decoded"` を実装済み（[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.1・§3.3、本書 3-257・1-120）。
+  2. **`audio_start_time`／`audio_max_duration` の露出（LTX A2V 音声トリミング）**: LTX 上流 `ltx_pipelines/utils/media_io.py::decode_audio_from_file` には引数があるが `api/models.py::SourceAudioSpec` は `audio_id` のみで非露出（動画尺主・先頭切り詰め、不足時 422 `SOURCE_AUDIO_TOO_SHORT`）。対比：H3 単発 `SingleSourceAudioSpec` も非露出だが、H3 連結 `api/models.py::ChainClipSourceAudioSpec` は開始位置指定 `offset_frames` を公開済み（`h3_chain_math.clip_audio_start_sample`・`engine_h3/source_audio.py::load_source_waveform`、同 §3.3 裁定 98）。
+  3. **`modality_scale` の露出（LTX 側）**: LTX 上流非蒸留フルステップの `MultiModalGuiderParams` 由来。本製品の LTX 2.3/2.5 は蒸留 8 ステップ（CFG=1.0）専用で未配線（G0 スパイクで素の双方向クロス注意でのリップシンク成立を確認し見送り、品質限界は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §25.5・本書 `3-4-02`）。対比：H3 は共同注意×行ごとの連続値マスク（`engine_h3/denoise_mask.py`、`m = 1 - strength`）で音声拘束強度 `strength`（既定 0.5）を露出済み。
+- **未実装の明記・将来方針**: LTX 側では上記 3 点とも**未実装**のまま追加実装しない。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
+- **状態**: 完結（2026-12-20。LTX 固有 3 点のみ未実装・不採用クローズ、親項目「A2V と V2V の同時指定」は [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-9 に存置）。
+- **正本・出典**: [`A2V_DESIGN.md`](A2V_DESIGN.md) §0・§1.3〜§1.4・§2.1〜§2.5・§4、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.1・§3.3、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §25.5、`api/models.py`、本書 `3-4-02`・3-257・1-120・`4-9（①のみ）`、[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-9。オーナー裁定 2026-12-20。

@@ -32,12 +32,11 @@
 
 #### 3-53. 生成時間の小粒最適化の積み上げ（起票：2026-08-03）
 
-- **概要**: 生成時間を1〜2秒級の小粒最適化で積み上げて縮めるテーマ。工程ごとの内訳（テキストエンコード／stage1／アップサンプル／stage2／VAEデコード／音声）はバックエンド[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §50、**現ベースライン（119.20秒）は同 §52.8 が正本**（§50 の総時間はベースラインに使わない）。**ここに挙げた分解計測とベースラインはLTX 2.3のもの**である。LTX 2.5は、生成の記録 `metadata.json` の `ltx25.phases` に段ごとの秒数が残り、テキストエンコード（`10_prompt_encode`）にはその内訳（`10a_te_build`〔テキストエンコーダーの組み立て〕・`10b_ep_build`〔埋め込み処理器の組み立て〕）もある（記録の形は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.6 の `ltx25` の行）。
-  - 映像VAEデコードの短縮（PrunaVAED。短縮幅は同 §52.8）は**既定OFFの選択制**なので、既定のジョブの時間は縮んでいない。
-  - **最大の候補は動画エンコード（x264）である。**
-    - **着手の入口**: エンコードの実体は固定ホイール`ltx_pipelines/utils/media_io.py`の`encode_video`（呼び出し口は`engine/pipeline/common.py`の`encode_video_output`）。PyAV＋libx264で**preset/crf未指定＝x264既定のまま**・デコードと同一スレッドで交互実行＝**並行化なし**。改修するならラッパーの中身を自前実装へ差し替える確立パターン。**NVENC（h264_nvenc）はGPUの専用エンコーダASICで動くためCUDA演算と競合せず、CPUエンコード比で数倍高速になることも珍しくない。**
-- **int8 ConvRot の回転の整数化**（`torch._int_mm`・20〜40 行・1080p 単発で 3〜4.6 秒）——候補の詳細は[`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (8)。
-- **候補一覧の正本**: バックエンド[`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md)。
+- **概要**: モデル固有の制約に依らず次世代モデルにも転用可能な小粒〜中粒の生成時間短縮施策を積み上げるテーマ。各候補の詳細・履歴・LTX 2.3 旧計測資料は [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) が正本。
+- **動画エンコードの高速化（NVENC 等：未実装）**: 全 3 系統とも現在は CPU `libx264` で書き出している（LTX 2.3：`engine/pipeline/common.py` の `encode_video_output` → 上流 wheel `ltx_pipelines/utils/media_io.py` の `encode_video`、`preset`/`crf` 未指定・非並行／LTX 2.5：`engine25/ltxcore_compat.py` 経由の上流 wheel `ltx_pipelines/utils/media_io/encode.py` の `encode_video`、`crf=19, preset="veryfast"`・`_encode_chunks_threaded` で並行化済み／MiniMax H3：`engine_h3/media_out.py` の `write_mp4`、`CRF=19, PRESET="veryfast"`・非並行）。NVENC（`h264_nvenc`）は GPU 専用エンコーダ ASIC で動くため CUDA 演算と競合せず、全系統および後発モデル共通の有力候補。
+- **VAE デコードと動画エンコードの並行処理（LTX 2.5 は上流 wheel 実装済み・H3 と LTX 2.3 は未実装）**: MiniMax H3 は `engine_h3/pipeline_h3.py` の `_decode` から `write_mp4` まで直列だが、`H3VideoDecoder._decode_temporal` が時間窓ごとに確定 CPU uint8 片を生成しており並行化の構造余地がある。自前ライタを持つ後発モデルにも転用可能。
+- **その他の転用可能候補**: (2) VAE デコードの単独 `torch.compile`（全 3 系統で `TORCH_COMPILE_DISABLE=1` 固定の共通論点）、(4) 音声生成と動画 VAE デコードの並行化（低優先・H3 では VRAM 節約のため映像デコーダ解放後に音声デコーダを載せており VRAM とのトレードオフあり）、(8) `int8 ConvRot` 回転の整数化（`torch._int_mm`・`engine/sft_quant/dequant.py` 2 分岐・20〜40 行・出自 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-214・詳細は [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (8)。MiniMax H3 の推論ホットパスは `comfy_kitchen` による活性化側回転のため非該当〔`engine_h3/pi_h3.py` の `apply_adapter` によるロード時 CPU 上 1 回のみの素 BF16 層向け呼出を除く〕だが、weight-only dequant 方針の後発モデルへの転用可能性を否定できないため条件付き存置。`torch._int_mm` の Windows／CUDA 実機動作と速度は未確認）。
+- **候補一覧の正本**: [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md)。
 - **状態**: 将来の改修項目（着手はオーナー判断待ち）。
 
 #### 3-149. Toolbox（物体追尾）のマスク形状の変化を滑らかにする（起票：2026-09-14）
@@ -85,7 +84,7 @@
 
 #### 3-246. MiniMax H3 の INT8 ConvRot カーネル高速化（起票：2026-10-21）
 
-- **概要**: 候補は Bit-exact Triton fusion〔ビット一致を目指した融合カーネル〕・RMSNorm／RoPE／SwiGLU の kernel fusion・INT8 GEMM epilogue fusion〔行列積の後処理の融合〕・AdaLN〔条件づけ用の正規化〕の計算の再利用・Regional Compile〔部分的なコンパイル〕・CUDA Graph〔GPU の呼び出し列を記録して再生する仕組み〕。数値が変わりうる候補は裁定 46 の門つきで扱う。「INT8 ConvRot の回転の整数化」は §3-53 にあり、本項では扱わない。
+- **概要**: 候補は Bit-exact Triton fusion〔ビット一致を目指した融合カーネル〕・RMSNorm／RoPE／SwiGLU の kernel fusion・INT8 GEMM epilogue fusion〔行列積の後処理の融合〕・AdaLN〔条件づけ用の正規化〕の計算の再利用・Regional Compile〔部分的なコンパイル〕・CUDA Graph〔GPU の呼び出し列を記録して再生する仕組み〕。数値が変わりうる候補は裁定 46 の門つきで扱う。「INT8 ConvRot の回転の整数化（weight-only 逆回転向けのため活性化側回転の H3 推論ホットパスには非該当。LTX／同方針の後発モデル向けとして [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 に条件付き存置）」は本項では扱わない。
 - **判断材料**: 各候補の概要と未確認の点は研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.3。費用対効果は同 §14.6。
 - **出典**: 研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.3、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.5（「採らないもの」の行）、[`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (8)。
 
@@ -210,14 +209,6 @@
 - **出典**: [`DEVELOPMENT_PLAN.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVELOPMENT_PLAN.md)「次セッションへの引き継ぎ」4・第7-5節、`Nz-Videomni/vendor/LTX-2`の`ltx_pipelines/utils/media_io.py`。
 - **状態**: 将来の研究課題（着手時期未定）。
 
-#### 3-43. クリップ毎のキャラクター特徴注入（キャラ設計ドリフト対策）
-
-- **概要**: 長いチェーンでクリップが進むほど登場人物の見た目がずれていく（ドリフト）問題への対策。MiniMax H3 ではクリップ別の Reference（Ref2VA：`api/models.py` の `ChainClip.references`、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.2・§3.3、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-258・3-264）が実用化済みである（構図を変える展開でのショット切替は既知の限界・本書 §3-263）。LTX 側も長尺 IC-LoRA（`chain_math.video_segment_windows`、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-78、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §57）により「参照はクリップ0のみ・1クリップ構成限定」の旧制約は撤廃済み。
-- **残る研究課題（LTX 側）**: ①参照シートからキャラクターの同一性を注入する公式の Ingredients IC-LoRA（`Lightricks/LTX-2.3-22b-IC-LoRA-Ingredients` 等。ユーザー側の追加学習は不要）が現行 LTX IC-LoRA 機構でそのまま動くかの検証（入力形式・LTX 2.5 対応可否を含む）②現行 LTX 長尺 IC-LoRA は「1本の連続参照動画の時間窓切り分け」であり、クリップごとに静止画・参照シートを個別差し替えする API・エンジン機構は LTX 側に未実装。
-- **当面の緩和策（改修不要）**: キャラクターLoRAを学習してチェーン全体へ一様適用すれば、現行の仕組みのままでドリフトを大きく引き戻せる。
-- **出典**: [`Nz-Videomni/Docs/PHASE3_CLIP_CONCAT_STATUS.md`](PHASE3_CLIP_CONCAT_STATUS.md)「キャラクター特徴注入研究の一次情報」節（一次情報URL 16本。本テーマの正本は本項）、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.2・§3.3、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §57。
-- **状態**: 将来の研究課題（着手時期未定）。
-
 #### 3-58. 中間クリップのキーフレーム（クリップ毎`conditioning_images`の解禁）（起票：2026-08-06）
 
 - **概要**: 現在キーフレーム画像はクリップ0だけに許されている（`api/models.py`。LTX 2.3・LTX 2.5・MiniMax H3 の3系統共通の制約）。2本目以降にも解禁する。LTX 2.3 で触る場所はstage-1の`i>=1`分岐（現状`conds=[]`）への注入と、stage-2の`clips[0].images`決め打ちの解消の2つ。解禁時はあわせて LTX 2.5（`engine25/chain25.py`）と MiniMax H3（`engine_h3/chain_h3.py`）の扱いも決める必要がある。
@@ -249,32 +240,6 @@
 - **状態**: 将来の研究課題（着手時期未定）。LTX 2.3・LTX 2.5 の両系統が対象（どちらも同じ現行仕様）。
 - **出典**: [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-84（実用化本体・オーナー裁定によるテーマ完結の記録）・同§3-82、[`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §79。
 
-#### 3-92. グローバル音声パス（音声だけ全長一括生成する再設計）（起票：2026-08-18）
-
-- **概要**: 逆順Chainedの複数クリップ構成では、**最終クリップだけ**がEnd sourceと同じ雰囲気の音楽になり、他のクリップは各々異なる音楽・効果音になる（試聴で確認済み。バックエンド[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §65.8）。原因は、逆順の継ぎ目が運ぶ音声のりしろが1潜在（約40ミリ秒）しかなく、楽曲の構造を伝えるには短すぎるためである（映像の錨8フレーム＝運動情報とは時間スケールが違う）。この項目は、音声だけをチェーン全体で一括生成し、クリップ単位の分割を持たないパスへ再設計する構想の置き場である。
-- **見込まれる効果**: 音声の一貫性（曲調・テンポ）がクリップ境界をまたいで保たれるようになる可能性がある。ただし映像側のセグメント分割・Stage-1のループ構造には手を入れない前提で、音声だけを独立した生成単位に切り出せるかどうかは未検証。
-- **規模感**: **大掛かりな再設計になる見込み**。現行のチェーン機構は映像・音声を同じセグメント単位で扱う設計になっており、音声だけを分離するには`chain_math`の幾何・エンジンのStage-1ループ・凍結スケジュールの複数箇所に影響が及ぶ可能性が高い。着手前に設計調査（音声VAEの時間支持区間・チャンク境界の扱い・既存のA2V経路との関係整理）が要る。
-- **状態**: 将来の研究課題（着手時期未定・規模が大きいため設計調査を先に行う）。
-- **出典**: バックエンド[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §65.8（試聴結果と考察の正本）、[`CHAIN_STAGE2_RESEARCH_NOTES.md`](CHAIN_STAGE2_RESEARCH_NOTES.md) §11（考察の正本）、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-84（End source実用化テーマの完結記録）。
-
-#### 3-96. End source付き連結クリップの改善研究（起票：2026-08-19）
-
-- **概要**: End source（素材（末尾））の複数クリップ時の継ぎ目品質を、より使いやすい形で解決する方法を実用の中で探る。旧方式（正順・内部区画）と新方式（逆順Chained）は継ぎ目の弱点がちょうど裏返しの構造的な差である（理由は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-91と同じ非対称）。
-- **判断材料**: 切替UIを作るなら、旧方式は現在APIから到達不能の死蔵状態（`chain_math.py`の`end_source_mode_override`はテスト・切り戻し専用のキーワード専用引数）なので、**APIへ露出する設計が新たに要る**。「本体は正順Chained→最終クリップだけEnd sourceで補間」という実用手順（手作業のままで、通しの実機検証はしていない）も本項の材料である。素材（冒頭）を併用する構図はブリッジモード（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-90）が1ジョブで扱うので、本項の対象は**素材（末尾）だけを使う場合**の改善である。
-- **この実用手順の弱点**: 本体を正順で生成する以上、**素材（末尾）の雰囲気が届くのは最終クリップだけ**で、それより前のクリップは素材と無関係に生成される。素材（末尾）だけを使いたい場面では、全クリップが素材の世界で生成されることを保証する現行の遡り生成のほうが勝る（[`CHAIN_STAGE2_RESEARCH_NOTES.md`](CHAIN_STAGE2_RESEARCH_NOTES.md) §11）。
-- **状態**: 将来の研究課題（着手時期未定）。
-- **出典**: バックエンド[`CHAIN_STAGE2_RESEARCH_NOTES.md`](CHAIN_STAGE2_RESEARCH_NOTES.md) §11（A/Bの考察と実用手順の正本）、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §64.2（死蔵引数）・§64.7のR2-7追記（A/Bの記録）、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-84（本体テーマの完結記録）・同§3-91（非対称の考察の完結記録）。
-
-#### 3-130. LTX 2.3 既定構成にも賢い快適上限線を引けるようにする（境界のモデル化）（起票：2026-08-31）
-
-- **何が開いているか**: 賢い快適上限マーカーの配信テーブルは、**LTX 2.3 の 4bit と Q6_K の既定構成にだけ意図的に行を持っていない**（この構成ではレガシー表`spill_free_frames`へ落ちる。8bit は既定構成でも全onと同じ段だったので条件なしの行がある）。素のVAEデコーダを使うため復元（デコード）の段で共有GPUメモリへの退避が起き、快適と非快適の境界がトークン数に対して単調にならないからである。
-- **なぜ効くか**: 既定構成の利用者だけが、解像度ごとの粗い表の値しか受け取れない。**非単調性を説明できる式が見つかれば、この構成にも行を1本足せる。**
-- **完了条件**: 境界を説明する式が実測で裏づけられ、配信テーブル（正本はマニフェスト`scripts/manifests/10-ltx23.json`の`comfort`）に`ltx`の既定構成の行を足せること。**「加速設定の条件が無い 4bit／Q6_K の行」を検証なしに足してはならない**——足せば退避が起きる領域まで快適と表示する。
-- **判断材料**: モデル化の候補3つと未解明の点は[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §8が正本（**本書には写さない**）。着手時は、境界のすぐ内側で同一条件でも判定が割れるため**1点あたり最低2回は走らせる較正の作法**が要る（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §84.7）。**LTX 2.3 は半年ほどで既定のベースモデルから外れる見込みなので、優先度は低い。**
-- **着手時の前提**: 前ジョブの居残りによる2ジョブ目以降のVRAMのせり上がりは、もう起きない（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-105）。**ただし広がるのは前処理区間のヘッドルームだけで、本項が扱うデコード段の境界は動かない**ので、既存の較正値をこの件のために読み替える必要はない（正本は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §100）。
-- **状態**: 将来の研究課題（着手時期未定）。
-- **出典**: バックエンド[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §1.1（行を置かない理由）・§4.8（実測の境界）・§8（モデル化の候補）、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §84。
-
 #### 3-141. RetakeのIC-LoRA（参照動画つき制御）対応（起票：2026-09-02）
 
 - **概要**: 撮り直し（Retake）では、スタイルLoRA（画風・キャラクター系）は使えるが、参照動画を要する制御系のIC-LoRA（canny／pose／depth等）は使えない。**残るのはこの制御系IC-LoRAの対応である。** 制御系は**3つの層で明示的に禁止されている。**
@@ -289,19 +254,6 @@
 - **未検証の懸念**: **凍結帯の境界で、制御の効きが不連続になる可能性がある。** 撮り直しの窓は前後ののりしろ（既定で頭25・尾24画素フレーム）が元映像のまま凍結され、その内側だけが作り直される。参照動画による制御は窓全体へ一様に掛かるので、**凍結された帯では制御が効かず、自由部分では効く**という段差が継ぎ目に出ないかは、実機で見るまで分からない。**着手時はここを最初に確かめること。**
 - **状態**: 未着手（将来の研究課題）。**急ぎではない**（撮り直しでもスタイルLoRAは使える）。
 - **出典**: [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-62-02（スタイルLoRA側の解禁記録と、そこで置いた設計判断）、`api/models.py`・`engine/pipeline/chain_pipeline.py`・`engine25/chain25.py`・`chain_math.py`（上記の各シンボル）、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §57（長尺IC-LoRAの窓機構）・§55.3（両側凍結の検証）。
-
-#### 3-217. Settings の快適上限の表の列見出し「全on」は宣言である（起票：2026-10-06）
-
-- **概要**: 操作パネルの Settings の快適上限の表の列見出しにある「全on」は、マニフェスト（`scripts/manifests/10-ltx23.json`・`20-ltx25.json`）の行の条件を写した宣言であり、行から自動では導かれない。マニフェストの行の条件を変えたら、操作パネルの見出し（`i18n/strings.ts`）と並べて Gradio UI（`gradio_ui/i18n.py`・`gradio_ui/comfort.py`）も直すこと。将来、種別の行を無条件にするなら、見出しから「全on」を外す。
-- **状態**: 未着手（行の条件を変えるときに対応する）。
-- **出典**: [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) 第 1.4 節の留保 5、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-216。
-
-#### 3-218. 快適上限の判定を生成時間で見る基準（v4 のたたき台）の検討（起票：2026-10-06）
-
-- **概要**: 第 7・8 弾の生成時間の集計（[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) 第 15.6・16.6 節。たたき台 3 案＝単発は stage-2 の区間が傾向から +10%／LTX 2.5 の連結はタイルが中央値の 1.5 倍／LTX 2.3 の連結は線を引けない。LTX 2.3 の Q6_K・fp8mixed の溢れは時間に出ない）を、判定規則 v3′ の補助や置き換えに使えるかを検討する。
-- **判断材料**: 一次記録 `outputs/comfort-calib-2026-10-03/`・`outputs/comfort-calib-2026-10-04/` の `time_analysis.md`（写しは `Docs/Outputs-archive/` の同名フォルダ）。
-- **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §147・§148、[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) 第 15.6・16.6 節。
-- **備考**: 監督の判断で起票（第 16.6 節の「§1-31〔[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-216〕で検討」の行き先が無かったため）。
 
 #### 3-222. エンコードなしの直接入力（自前の入力プラグイン）（起票：2026-10-07）
 
@@ -329,13 +281,6 @@
 - **判断材料**: 生成の軌道が変わりやすく、4 ステップの Turbo との相性に懸念がある。PSNR・SSIM〔画質の客観指標〕だけでは主観で見た映像と音声の品質を保証できないため、優先度は低い。外部の実測と参考資料は研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.5。
 - **出典**: 研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.5。
 - **状態**: 将来の研究課題（着手時期未定）。
-
-#### 3-261. MiniMax H3 の Chained の推定時間（Est.）の表示（起票：2026-10-29）
-
-- **概要**: H3 の Chained（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-262。第 1 弾）では、LTX の定数と推定式で出している「Est.」（推定時間）を隠し、「出力の合計長」だけを H3 の式（各クリップの長さの合計 − 22×(本数−1)）で出す。H3 用の推定時間を操作パネルでどう表示するかを設計する。
-- **前提（蓄積済みの計測資料）**: 1 ステップの DiT 時間モデルは [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §196.6 で整理済み（int8 ConvRot・VRAM 16GB mode on・sage で `t = 28.67·s + 57.86·s²`〔`s = S / 100,000`〕、全 14 点で ±0.5% 一致。[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §17.4 が参照）。また [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §183・§184・§196・§199・§205・§210〜§212・§224・§228・§233・§235・§239・§244〜§245・§249・§254（および [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §17〜§22）に、量子化形式差・pi-H3・Sol-H3-VAE・Spark-H3・Ref2VA・各種キャッシュ／まとめ読み／先読み・復号時間の実測と較正記録が蓄積済み（Single の較正は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-268、Chained の較正は同 1-276 で完了）。
-- **着手時の論点**: 課題はデータ不足ではなく、多軸化した変動要因（重み形式・Turbo／pi-H3・Sol-H3-VAE・Spark-H3・Ref2VA・各種キャッシュ・VSF・VRAM 16GB mode・復号／TE 段・GPU 機種差）のどこまでを粗い目安へ折り込むかの設計、および `ChainedScreen.tsx` で非表示中の `Est.` と `SingleScreen.tsx` で表示中の `estimateLabel`（LTX 線形近似）との整合である（Gradio 側は本書 §4-50 で対象外）。
-- **出典**: [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §2 裁定 85、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §183・§196.6 ほか上記各節、[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §17〜§22。
 
 #### 3-263. Ref2VA の参照付き連結で、新しい区間がショット切り替えになる事象（対処せず記録。再訪条件つき）（起票：2026-10-31）
 
@@ -386,63 +331,11 @@
   - **Windows のコミット（仮想メモリ）制約**（同 §9.1）: 巨大な safetensors をコピーオンライトの mmap で開くと、読む量に関係なくファイルサイズ分のコミットが予約され、巨大なページファイルなしでは落ちる。OS 側にこの予約を止める設定は無い。現行設計はモノリスを開かず、小さな部品ファイルと GGUF（共有読み取り専用の memmap）だけを読むので当たらない。大きな safetensors を直接読む必要が出たら、safetensors 0.8 以降の `backend="pread"`（`.venv-engine-ltx25` の 0.8.0 にはあり、`.venv-engine` の 0.7.0 には無い）か「テンソルを1本ずつ読んで即 GPU へ送る」で収める。
   - **dev モデルの扱い**: dev も同じ 22B 構造なので `Nz-GGUF-Converter-LTX23` で GGUF にでき、読み込み自体は現行の 16GB 機で塞がっていない（前例＝非蒸留の 10Eros を Q4_K_M に変換し読み込みまで確認、Converter の VERIFICATION §6。蒸留 LoRA は `StyleLoRA` から実行時に当てられる。Q6_K への変換も同ツールで可能）。本項の本当のコストは時間で、CFG はステップごとに順伝播が2回になり、ステップ数も 8 ではなく数十になる。2回の順伝播をバッチにすると活性化が倍になり快適上限を割りやすく、逐次にすると時間が伸びる、という設計上の分かれ目がある。「CFG あり・多ステップ」の推論経路は未検証（10Eros は蒸留 LoRA 込みの 8 ステップで確認しただけ）。着手時は、dev チェックポイントのテンソル名・形状が参照 GGUF の型マップと過不足なく一致することの照合から始める。§4-28（`two_stage_hq`＝非量子化の第2段）は bf16 を VRAM に載せる前提なので、本項とは別に塞がったまま。
 
-### 4-2. attention tilingの再実装
+### 4-9. A2V と V2V の同時指定
 
-- **概要**: LTX 系統で attention（注意機構）の計算を分割してピークVRAMを抑える仕組み（MiniMax H3 は VRAM 16GB mode でヘッド群分割を持つ。[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.5）。現行のコードにはエンジン実装と `attention_tile_size` が無く（`config.py`・`config.yaml.example`・`services/low_vram.py` に `GET /status` 凍結契約維持用のダミー鍵 `attention_tiling`〔worker 非伝播〕のみ残存）、**再投入するなら実装からやり直し**になる。
-- **何が塞いでいるか**: 現行の16GB運用が二段パイプライン＋block-swapで足りており、作り直す動機と実測がまだ無い。高解像度側へ踏み込むときに、実装を作り直したうえで推奨値（256／512／1024／2048）の効果と副作用を測るところから。
-- **出典**: [`Nz-Videomni/Docs/SCALEUP_16GB_RESEARCH.md`](SCALEUP_16GB_RESEARCH.md) §2、`Nz-Videomni/config.yaml`・`config.yaml.example`・`config.py`・`services/low_vram.py`、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.5。
-
-### 4-3. VRAMの残レバー（`layers_on_gpu` の未露出）
-
-- **概要**: LTX 系統のテキストエンコーダ層オフロード数（GPU に載せる層数）が設定ファイルから操作できない。
-  - **LTX 2.3**: Gemma の層オフロードは `engine/gemma/gguf_quant_service.py` の `_GEMMA_LAYERS_ON_GPU = 2` がハードコードで `engine/worker.py` にも受け口がない（1 に下げれば encode ピーク低減、3〜4 に上げれば速度とトレード可能）。
-  - **LTX 2.5**: `engine25/worker.py` に `te_layers_on_gpu`（既定 `DEFAULT_TE_LAYERS_ON_GPU = 0`、`engine25/pipeline25.py`）の CLI／IPC 受け口があるが、`config.py`・`config.yaml`・`services/engines/ltx25/adapter.py`（`_build_load_payload`）はいずれも未露出。
-  - **MiniMax H3**: 層をディスクから直接読むため該当レバーなし。
-- **何が塞いでいるか**: 現行の16GB運用では実害が出ておらず、着手には計測環境（`torch.cuda.max_memory_allocated`＋WDDMのDedicated／Shared＋committed bytes）の用意が前提になる。
-- **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §11.6、`engine/gemma/gguf_quant_service.py`・`engine/worker.py`・`engine25/worker.py`・`engine25/pipeline25.py`・`services/engines/ltx25/adapter.py`・`config.py`。
-
-### 4-4. VRAM 8GB環境での能力見積り（参考メモ）
-
-- **概要**: VRAM 8GBのGPUで何が動くかのフェルミ推定表（480p約177フレーム／720p約73〜81フレーム／1080p約33フレーム／1440p約9フレーム／4Kは静止画1枚のみ）。実測ではなく16GBの実測枠組みからの外挿で、Windowsのメモリ断片化により**実値はこれより低くなりうる楽観的上限**として扱う前提。
-- **何が塞いでいるか**: 8GB対応は現プロジェクトの対象外というオーナー方針。要件化されたときの入口として残す。着手時の有効な調整軸は`block_swap_blocks_on_gpu`（本番既定の8から減らすとベースラインVRAMが下がり上限フレームが増えるが、代償としてPCIeストリーミングが増えて低速化する）。
-- **出典**: [`Nz-Videomni/Docs/RESOLUTION_DURATION_CAPABILITY.md`](RESOLUTION_DURATION_CAPABILITY.md) §8.5。
-
-### 4-5. VLM（画像を見る言語モデル）の再導入
-
-- **概要**: 入力画像をモデルに見せてプロンプトを補強する`enhance_i2v`や、フレームを見たうえでの隙間埋め提案。
-- **何が塞いでいるか**: テキストエンコーダのGemmaを**text-only化してVRAMを22.7GB回収した**現行構成と正面から衝突する。巻き戻す判断が必要なため計画外で、要件化されたときに別途判断する。
-- **出典**: [`Nz-Videomni/Docs/PHASE3_NEXT_WORK_SURVEY.md`](PHASE3_NEXT_WORK_SURVEY.md)。
-
-### 4-7. V2V／チェーンの音声まわりの残件3点
-
-- **概要**: ①stage-2の音声タイル継ぎ目（チェーン由来のbacklogと同族でV2V固有ではない）②fpsリサンプルが**全体変換**になっている（末尾のcontext区間だけの部分変換に最適化できる。単一ユーザーでは実害小。可変フレームレート素材は未ストレステスト）③ハンドル方式のクロスフェード窓に残る**浅い一時的な凹み**（深さ0.42。源とハンドルが同一音楽の別レンダのため位相干渉が部分的に残る）。
-- **何が塞いでいるか**: ①②③とも、オーナーの試聴で実用上受容済み。③はノイズフロア整合などの追加手段が候補として挙がっている段階。
-- **①②③はLTX 2.3の試聴・実測だけである**: **LTX 2.5では同じ3点を計測していない。** 着手するときは2.5でも測り直すこと。**題材が同じ「連結の継ぎ目の音」なので、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-117（逆順Chainedの音声の継ぎ目。原因はモデル〔音声VAE・ボコーダ〕の性質と確認済み）の知見を踏まえ、1つの試聴セッションにまとめるのが合理的である。**
-- **出典**: [`Nz-Videomni/Docs/VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §24.5・§24.7、[`Nz-Videomni/Docs/V2V_AUDIO_JOIN_RESEARCH.md`](V2V_AUDIO_JOIN_RESEARCH.md) §4。
-
-### 4-8. 未対応のIC-LoRAアダプタ（Motion-Track）＋`conditioning_attention_mask`の露出
-
-**(B) Motion-Track（動きの軌跡追従）＝ 未対応**（枝番(A)は欠番）
-
-- 未対応のIC-LoRA制御アダプタは**Motion-Track だけ**である。
-- **何が塞いでいるか**: **需要が確認できていない**こと。技術的に塞がれているわけではない——「制御信号を作る前処理器を新設して登録する」経路はDepthで実証済みなので、必要になれば同じ型で足せる。なお旧19b世代のアダプタは、適用してもエラーは出ないが**視覚効果がゼロ**と報告されており流用できない。
-
-**(C) `conditioning_attention_mask`のAPI露出 ＝ 未着手**
-
-- **概要**: 参照条件の効かせ方を画面の場所ごとに絞るマスク。IC-LoRA Phase Cのスコープ外項目として唯一未着手のまま残っている。
-- **何が塞いでいるか**: **`conditioning_attention_mask`のAPI露出の設計が未着手であること**（マスクの受け渡し契約そのものは[`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §6で**確定・実装済み**である）。**契約の正本は同§6**（ピクセル精度1本・1chグレースケール動画・uploadsレール・受信側の二値化）で、**本項はその応用先の1つである**——契約を本項で作り直さないこと。なお AviUtl2 側のマスク接続案（元 §4-25）は代替手段確立により [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 4-25 でクローズ済み（サードパーティ製プラグインとの直接連携は未実装）。
-- **参考（2026-09-15）**: 公式のComfyUIノード`LTXAddVideoICLoRAGuideAdvanced`（Lightricks/ComfyUI-LTXVideoの`iclora.py`）は、参照の効き方を領域ごとに変える`attention_mask`（F×H×W、0〜1）と`attention_strength`を持つ。本項の露出設計を始めるときは、この公式実装が先例になる。
-- **出典**: [`Nz-Videomni/Docs/IC_LORA_PHASE_C_STATUS.md`](IC_LORA_PHASE_C_STATUS.md)「スコープ外」（着手時の入口）、[`Nz-Videomni/Docs/IC_LORA_PHASE_C_RESEARCH.md`](IC_LORA_PHASE_C_RESEARCH.md)。
-
-### 4-9. A2V API層の残4点
-
-- **概要**: A2V API 層で未着手のまま残っている4点。
-  - **A2V と V2V の同時指定**（LTX・H3 とも現在は 422 で排他）
-  - **vocoder で生成した音声の返却（LTX 2.3 / LTX 2.5 側）**: MiniMax H3 では単発 A2V の `strength < 1.0`（既定 0.5、`strength == 1.0` は原波形 `"original"`）および連結 A2V 全ケースで `H3AudioVAE.decode` による復号音声返却（`audio_output: "decoded"`）が実装済み（[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.1・§3.3、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-257・1-120）。未実装のまま原波形 mux 一択（`vocoder_skipped: True`）なのは **LTX 2.3 / LTX 2.5 の A2V（連結 `source_audio`）経路のみ**。
-  - **`audio_start_time`／`audio_max_duration` の露出**（LTX A2V の音声トリミング。なお H3 連結のクリップ音声は `ChainClipSourceAudioSpec.offset_frames` を持つ）
-  - **`modality_scale` の露出**（LTX 側）
-- **何が塞いでいるか**: いずれも需要が確認できていない。凍結APIへの加算的拡張として後から足せる形は保たれている。
-- **出典**: [`A2V_DESIGN.md`](A2V_DESIGN.md) §2.5、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.1・§3.3。
+- **概要**: `POST /generate/chain` で A2V（LTX の最上位 `source_audio`／MiniMax H3 の `clips[i].source_audio`）と V2V 継続（`source_video`）を同時に指定できるようにする構想。現行は `api/models.py` の `GenerateChainRequest.validate_chain_constraints` が両経路とも 422（`VALIDATION_ERROR`）で排他している（LTX 2.3・LTX 2.5・MiniMax H3 の全 3 系統共通）。
+- **何が塞いでいるか**: 需要が確認できていない。着手する場合は、クリップ 0 先頭の V2V 凍結帯（LTX の `context_frames`／H3 の固定 22 フレーム）における入力動画音声と A2V 音声の優先・接続規則（マスク値・音声窓開始位置・先頭トリム・JOIN 用音声ハンドルの整合）の設計が要る。凍結 API への加算的拡張として排他を緩める形は保たれている。
+- **出典**: `api/models.py`（`GenerateChainRequest.validate_chain_constraints`）、[`A2V_DESIGN.md`](A2V_DESIGN.md) §2.1・§2.5、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.3。
 
 ### 4-10. 120クリップ級の長尺チェーン構想
 
@@ -456,12 +349,6 @@
 - **何が塞いでいるか**: 「動かない」わけではなく、失敗の伝え方が遅いという性質の問題のため優先度が低い。
 - **現行ゲートでの再確認が要る**: いまのゲートは`controlLoraNeedsReference`（制御系LoRAに参照動画の同伴を求める交差検査）である。**無駄なアップロードが起きるのかを、まず実地で確かめること。**
 - **出典**: `webui/src/modes/chained/useChainForm.ts`（`controlLoraNeedsReference`）・`webui/src/lora/controlLoras.ts`、`Nz-Videomni`の`api/generate_chain.py`。
-
-### 4-13. 時間アップスケーラ（temporal upscaler x2）
-
-- **概要**: LTX 2.3には空間アップスケーラ（x2）と並んで**時間方向のアップスケーラ（x2）**が公式に存在するが、本プロジェクトは空間側だけを導入しており、時間側は取得も配線もしていない。フレーム数を後段で2倍に増やす（＝滑らかにする）用途にあたる。
-- **何が塞いでいるか**: 需要が未確認で、モデルの追加取得（ダウンロード容量の増加）とVRAM影響の実測が要る。
-- **出典**: [`Nz-Videomni/Docs/LTX23_REFERENCE.md`](LTX23_REFERENCE.md)（モデル変種一覧）、`Nz-Videomni`の`services/base_models.py`とベースモデル記述子の`assets`ブロック（空間アップサンプラはここにあり、時間側は無い）。
 
 ### 4-16. Join（V2V結合）の既知の縮退3ケース
 
@@ -515,35 +402,12 @@
 - **再訪条件**: 上記の現方針で実運用上の不都合が出たとき。
 - **出典**: [`Nz-Videomni/Docs/STORAGE_POLICY.md`](STORAGE_POLICY.md)。
 
-### 4-24. Style LoRAの音声強度制御を4軸へ拡張する「Style LoRA Advanced mode」（起票：2026-08-02）
-
-- **概要**: 音声強度制御（`audio_strength`）は映像軸・音声軸の**2軸**で実装済みである。LTX 2.3の実構造ではクロス注意の方向別に軸を分けると4軸まで取りうるが、「どちらのストリームに書き込むか」で2軸へ畳み込んで実装した。
-- **スコープ外とした理由**: 4軸のほうが厳密だが、2軸のほうがユーザーが理解しやすく使いやすいと判断した（UX優先）。クロス注意の方向別に個別制御したいという需要は未確認。
-- **再訪条件**: リップシンクにかかわるStyle LoRA需要を発見したとき。既定の2軸UIは維持したまま「Style LoRA Advanced mode」を新設して4軸指定を追加する形を想定。
-- **出典**: バックエンド[`LORA_AUDIO_STRENGTH_WORKORDER.md`](LORA_AUDIO_STRENGTH_WORKORDER.md) §1・§3。
-
-### 4-26. Control系IC-LoRAの複数同時適用
-
-- **概要**: canny-control・pose-control等、複数の前処理種別を同じ参照動画に併用したい需要への対応。単一制御に限定しているのは当方の次の3層——①`reference_video_id`が単数（`api/models.py`）②前処理種が2種以上だと400 `LORA_PREPROCESS_CONFLICT`（`api/generate.py`・`api/generate_chain.py`）③エンジン側の参照条件付けが単一制御前提（LTX 2.3 の `engine/pipeline/fast_video_pipeline.py`・`engine/pipeline/chain_pipeline.py`、LTX 2.5 の `engine25/pipeline25.py`・`engine25/chain25.py`）。
-- **判断材料**: 複数信号を1本の動画へ重ね描きする方式は公式・コミュニティとも実例ゼロで、公式チュートリアルは複数モード同時実行をVRAM問題として明示的に非推奨としている。実現するなら公式ComfyUIの`LTXVAddGuideMulti`と同型の「制御動画を複数本、独立に条件付けする」方式が本筋で、上記3層の拡張が正面から必要になる（調査は2026-08-03）。
-- **何が塞いでいるか**: 公式が実運用で非推奨としており、需要の証拠も薄いため。
-- **出典**: [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §15.2、[`Nz-Videomni/Docs/IC_LORA_PHASE_C_STATUS.md`](IC_LORA_PHASE_C_STATUS.md)、`Nz-Videomni`の`api/models.py`・`api/generate.py`・`api/generate_chain.py`・`engine/pipeline/fast_video_pipeline.py`・`engine/pipeline/chain_pipeline.py`・`engine25/pipeline25.py`・`engine25/chain25.py`、[LTX公式 IC-LoRA Adapters](https://docs.ltx.io/open-source-model/integration-tools/ic-lo-ra-adapters)、[ltxworkflow.com IC-LoRAガイド](https://ltxworkflow.com/resources/tutorials/ic-lora-ltx-2-3-complete-guide)、[ComfyUI-LTXVideo issue #479](https://github.com/Lightricks/ComfyUI-LTXVideo/issues/479)（いずれも2026-08-03調査）。
-
 ### 4-28. `two_stage_hq`（非量子化モデル用の高品質パイプラインモード）（起票：2026-07-15）
 
 - **概要**: 品質モード`two_stage_hq`は、非量子化モデル向けの高品質パイプライン種別として、API列挙型（`pipeline: Literal["distilled","two_stage_hq"]`）とGradio UIのラジオに**モック（枠）だけ**用意されている機能。現行唯一の実働パイプライン`distilled`も内部的には二段（Stage1半解像度→x2アップスケール→Stage2）だが、**別物なので混同しないこと**。なお LTX 2.5（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-102）と MiniMax H3（`services/engines/h3/adapter.py`）では既定以外の `pipeline` は 422 で断る。
 - **何が塞いでいるか**: **非量子化モデルを動かせるハイスペックマシンをオーナーが所有していないこと**（**§4-1**と同根）。計算コストはステップ増（8→30〜50）とCFGの2回forwardで**約7〜12倍**になり、活性値も増えるためVRAM 16GBでの実測が必須。
 - **着手するときの入口**: ①未配線箇所は`services/engines/ltx/adapter.py`（旧パス`services/ltx_runner.py`は再エクスポートのshim）が組み立てるworkerペイロード——`op: "generate"`の辞書に`pipeline`と`guidance_scale`が無く、常にdistilled経路になる（ステップ数の扱いは§4-1）。②入口となる重みは非蒸留×量子化のGGUFが実在する（`unsloth/LTX-2.3-GGUF`の`ltx-2.3-22b-dev-Q4_K_M.gguf`、約14.3GB）。
 - **出典**: [`WEBVIEW2_PARITY_BACKLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/WEBVIEW2_PARITY_BACKLOG.md) N12、`Nz-Videomni`の`api/models.py`（pipeline列挙型）・`gradio_ui/i18n.py`（「バックエンド未対応」ラベル）・`services/engines/ltx/adapter.py`（generateペイロード）、[`Nz-Videomni/Docs/FEATURE_RESEARCH_2026-07-04.md`](FEATURE_RESEARCH_2026-07-04.md) D節。
-
-### 4-30. stage-1の快適予算（参照動画つき）の配信化（起票：2026-08-12）
-
-- **概要**: 参照動画つきstage-1の快適予算（`chain_math.py`の`CHAIN_STAGE1_COMFORT_TOKEN_BUDGET`＝25,000トークン）だけが、**サーバーから配信されずフロントエンドのミラー定数のまま**である。stage-2側の予算はエンジン系統ごとの配信テーブル`limits.comfort_budgets`（正本は[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §1.1・§6④）で配信済みで、この25,000はそのテーブルの対象外である。
-- **何が塞いでいるか**: 何も塞いでいない。必要が生じた時点（VRAM容量の異なる機体で25,000線を調整したくなった時点）で着手すればよい。25,000は実機ゲートで実測の急変点と一致することが確認済みの暫定値である（バックエンド[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §57のG4）。
-- **着手時の最初の分岐**: 「`LimitsConfig`へ独立の鍵を1つ足す」か「`comfort_budgets`のテーブル（正本はマニフェスト`scripts/manifests/*.json`の`comfort`）へ行として持たせる」かを選ぶこと。後者を選ぶなら、この予算が**参照動画つきstage-1という別軸**である点を表側でどう表すかの設計が要る。
-- **着手時に必ず同時に決めること**: 参照エンコードのタイル化のしきい値`REFERENCE_ENCODE_TILE_TOKEN_BUDGET`（5,000＝25,000÷5）は、**この線に自動追随しない**（コードのコメントにその旨が明記してある）。25,000を動かすなら、しきい値をどうするかも同じ改修の中で決めること——**放置すると、画面の警告が出る位置と実際にタイル化へ切り替わる位置がずれる。** 正本は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §101.2。
-- **関連**: 参照動画つき単発生成の線は、この25,000とは別軸である。参照動画VAEエンコードのタイル化のしきい値の再較正は本書§4-39の担当。
-- **出典**: [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-85（Chained快適上限マーカーの実装記録）、`Nz-Videomni/chain_math.py`、`webui/src/shell/tokenBudget.ts`、[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §6。
 
 ### 4-31. 失敗ジョブの`metadata.json`が必要になったとき → 失敗経路でも書き出す（起票：2026-08-03）
 
@@ -553,15 +417,6 @@
 - **何が塞いでいるか**: 何も塞いでいない。**「成功したジョブの記録だけ残ればよい」という現状の仕様でオーナーが不便を感じていない**ため、優先度を下げて本節へ置いた。必要が生じた時点で着手すればよい。
 - **着手時の形**: 失敗時にも、要求内容と失敗理由だけを記録した簡易な`metadata.json`を書き出す。成功時の書式と同じ場所（`outputs/{job_id}/`）へ置くか、失敗専用の名前にするかは着手時に決める。
 - **出典**: `Nz-Videomni/services/pipeline_manager.py`（成功経路だけが書き出していることの現物）。
-
-### 4-32. 1.86Mpx超の解像度におけるSingle長尺クリップの実現（起票：2026-07-27）
-
-**1.86Mpx（Chainedのstage-2固定窓設計の解像度上限）を超える解像度で、長尺クリップの需要が実際に生じたとき** → 単発生成（`/generate`）へチャンク化アップサンプルとstage-2のタイル化を移植できるかを検証する。
-
-- **何が塞いでいるか＝前提の変更**: LTX 2.5でChainedの窓22が1088pでも快適上限に収まり、ドリフトもほぼ不可視だと実証されたため、**「高解像度×長尺」という需要の大半はChainedが回収した**。SingleとChainedの役割分担（Single＝解像度自由・尺制約／Chained＝解像度制約・尺自由）を守るというオーナーの戦略判断による。**移植してもSingleはAPI上限481フレームを超えられない**という天井も変わらない。
-- **再訪時の入口（技術的な中身の要約）**: 単発生成の快適上限を縛っているのは「一括アップサンプル」と「フル解像度の一括仕上げデノイズ」の2工程で、どちらもChained側には対策（チャンク化アップサンプル／stage-2の22latent固定窓によるタイル化）が実装・実機検証済みで存在する。**この2つをセットで移植する**のが本項の中身で、片方だけでは上限は伸びない。起点となる現行値は配信テーブルとレガシー表（**数値は本書へ写さない**。正本は[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md)）。なおIC-LoRA参照動画のVAEエンコードは、本テーマの最小スライスとしてタイル化を先行実施済みである（倍率1のアダプタは常時タイル化＝正本は[`ICLORA_DEPTH_DEBLUR_WORKORDER.md`](ICLORA_DEPTH_DEBLUR_WORKORDER.md)、倍率2の制御アダプタは参照の潜在トークン数がしきい値を超えたときに自動でタイル化＝正本は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §101）。
-- **移植後の推定（フェルミ推定・実測前の目安）**: 960×576は約481／1280×768は481（いずれもAPI上限に到達）／1920×1088は約300（最も実測が必要）／2560×1472は約100〜150（下振れリスク大）。最小確認パスは、1080pを現行値から241→361→481と昇順に振るところから始めること。**この推定はLTX 2.3のものであり、LTX 2.5へ援用するかは着手時に別途判断する。**
-- **出典**: [`Nz-Videomni/Docs/PHASE3_CLIP_CONCAT_STATUS.md`](PHASE3_CLIP_CONCAT_STATUS.md)「実運用で得た経験則」節（本テーマの正本は本項）、[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md)、[`CHAIN_STAGE2_RESEARCH_NOTES.md`](CHAIN_STAGE2_RESEARCH_NOTES.md) 6〜7節（SingleとChainedの棲み分けの正本）。
 
 ### 4-33. 拡散デコーダ版の映像VAE（DiffVAE）を採用するかどうか（起票：2026-08-22）
 
@@ -584,16 +439,6 @@
 - **着手時の入口**: **符号化の側では、同じ形状の膨張が`set_conv3d_memory_format`（重みの並びを変えるだけの処置）で大きく落ちている**（往復の一致度はほぼ不変）。原因は bf16 の3次元畳み込みが im2col 経路へ落ちることなので、**復号側にも同種の余地があるかどうかをまず測ること。** 測る前に実装へ進まないこと——符号化で効いたから復号でも効く、とは限らない。
 - **関連**: 画角拡張の較正で見つかった退避への反転は画角拡張に固有で、本項には帰属しない（[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §9.1）。ほかに§3-59（画角拡張のチェーン対応）。
 - **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §79.2、`outputs/ltx25-outpaint-prep/RESULTS.md`（複写: [`Outputs-archive/ltx25-outpaint-prep/RESULTS.md`](Outputs-archive/ltx25-outpaint-prep/RESULTS.md)）の G0-d、オーナー裁定（2026-09-03）。
-
-### 4-35. FFNチャンキング（LTX 系統）
-
-**VRAM 8GB級の低VRAM対応に着手するとき** → Transformer内部のFFN（全結合層）チャンキングの実装を検討する。
-
-- **何が塞いでいるか**: VRAM 8GB対応自体が現プロジェクトのスコープ外というオーナー方針（本書§4-4と同根）。FFNチャンキングは主に長尺（シーケンス長が支配的な領域）向けで720pの空間スケールには必須ではなく、16GB運用では効果が薄いため、いま着手する理由が無い。
-- **概要**: LTX 系統において、FFNが隠れ次元を4倍に広げるときの巨大な中間テンソルをシーケンス方向に分割して計算する省メモリ手法。LTX 系統では二段パイプライン・VAEの空間/時間タイル・block-swapが実装済みである一方、Attention Tiling も de-fork 時に撤去され未実装であり（本書§4-2）、未実装の VRAM レバーは FFN チャンキングだけではない。なお MiniMax H3 の VRAM 16GB mode（`engine_h3/lowvram.py` の `block_forward`・`row_chunks`）では FFN 行チャンク化が既に実装済みである。
-- **参考値**: コミュニティ実装（LTX-2専用の`ffn_chunks`）は600フレームで8・800フレームで12〜16・900フレーム以上で16〜24を推奨し、最大で約8分の1までピークを削減すると謳う。ただし実績は24GB環境のみで、GGUF・block-swapとの併用可否は記載が無い。
-- **実装形は決まっている（オーナー決定）**: **採るのはチャンク化である。** 中間テンソルはタッチ回数こそ少ないが総バイト量が大きいため、メインメモリへ展開する方式（activation offloading相当）は採らない——PCIe帯域が先読みblock swapの経路と衝突する。チャンク化は分割数を過剰にしても損失が数%で済むので、**最適な分割数を探す境界探索も要らない。**
-- **出典**: [`Nz-Videomni/Docs/SCALEUP_16GB_RESEARCH.md`](SCALEUP_16GB_RESEARCH.md) §2（レバー棚卸し）・付録A、`engine_h3/lowvram.py`、オーナーとの議論による実装形の決定（2026-09-05）。
 
 ### 4-36. 仮オブジェクトの完了時自動置換（`resolveProvisional`配線）
 
@@ -623,26 +468,6 @@
 - **何が塞いでいるか**: 何も塞いでいない。着手を正当化する観察——通常運用での減速の頻発——がまだ得られていないだけである。
 - **判断材料**: 減速を観測した唯一の実測（バックエンド[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §47.4）は裏で重量級の並行作業が走っていた**条件の汚れた計測**で、機序（ページアウト）も推定にとどまる。同じ状態でも速度低下ゼロの条件がある。**したがって着手時は既存の実測を出発点にせず、測り直しから始めること。** その測り直しには、**未確定のまま残っている仮説H5——「前ジョブの居残りが、CPU側マスターのページキャッシュを追い出す」（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §100.6）——の検証も含めること**（本項と同じCPU側マスターを扱う仮説であり、別々に測ると同じ計測を二度やることになる）。
 - **LTX 2.5・MiniMax H3 でも状況は同じである**: 2.5にも`keep_resident`は開通しているが、RAM監視・自動降格の機構は無い（「常駐に十分なメモリがあるかは利用者側の選択であって、サーバーが判定すべき環境の能力ではない」という判断。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §48.1-10。同じ理由で`GET /status`にも能力フラグを載せていない＝同 §48.7）。**32GB級のマシンでLTX 2.5＋常駐onという組み合わせが、本項が扱う減速のいちばん出やすい条件である**（2.5は常駐offでも生成中のメインメモリが大きい。実測は同 §76.2(3)）。MiniMax H3 にも同様に常駐・キャッシュ群（`keep_resident`・`keep_reference_latents`・`keep_text_conditioning`、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §4）があり RAM 監視・自動降格は無い（あわせて LTX 2.3 / LTX 2.5 にも `keep_text_conditioning` がある）。
-
-### 4-39. 参照エンコードのタイル化の残件（起票：2026-09-05）
-
-**参照つきの長尺でIC-LoRAの制御の精度が落ちたと体感したとき、またはその報告が上がったとき** → 下の3点に着手する。**新しい分岐が発火するのは参照自身の潜在トークン数がしきい値を超えたときで、1152×1536なら単一クリップ369フレーム以上がこれに当たる**（解像度が低いほど、発火に必要な尺は長くなる。正本は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §101.2）。
-
-- **何が塞いでいるか**: 何も塞いでいない。しきい値以下の帯は出力のバイト同一性を優先して据え置いてあり、制御の精度が落ちたという報告が上がるまでは着手しない、というのが優先度を下げている理由である。
-- **やること（3点）**:
-  1. **LTX 2.5に残る小さな実差の原因を切り分ける。** タイル化した参照の潜在には、LTX 2.3より大きい誤差が残っている。有力仮説（時間方向の重なりが2.5のVAEの受容野に足りていない）と、切り分けの実験設計（タイル幾何のクロスと重なりの掃引。各エンコードは数秒で済む）は出典にある。**2.5が落ちた場合の分岐（エンジン別のしきい値／重なりの引き上げ／受容）は、着手前にオーナーの裁定を取ること。**
-  2. **本番の制御動画コンテンツで測り直す**（出典での呼称は「B-1改」）。canny（輪郭線）・pose（姿勢）系の本番の入力は前処理済みの制御動画だが、手元にある測定値は生の動画を入力にしたものである。
-  3. **快適バナーの線を再較正し、あわせて残っているスピルの扱いを決める**（出典での呼称は「ゲートC較正」）。タイル化のしきい値はバナーの線に合わせた固定値で、線そのものは動いていない。しきい値の下（217〜361フレーム相当の帯）には軽いスピル（VRAMが足りないぶんをメインメモリへ退避する挙動）が意図的に残してあるので、これを解消するかどうかも同じ機会に判断する。**動かす対象の線は本書§4-30（stage-1の快適予算の配信化）が扱う25,000と同じ値なので、着手するときは両項をセットで見ること。**
-- **着手時の注意**: 測定設計の落とし穴が3点（出力側の二値化・判定定数の置き方・生成物どうしを比べる指標）あり、いずれも出典に書いてある。**外から持ってきた判定定数をそのまま使わないこと。** また、**LTX 2.5側は計測の足場がLTX 2.3に劣る**——参照エンコード区間のピークがログに出ず（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §101.8）、ワーカーログには時刻も付いていない（同§100.9）。2.5を測るなら、**まずログの書式を2.3へ揃えるところから工数を見積もること。**
-- **出典**: バックエンド[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) **§101**（本テーマ全体の正本。残件と再訪材料・測定設計の落とし穴の一覧は§101.11）、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-76（クローズ記録）。
-
-### 4-41. 短い連結に限った一括アップサンプルへの切替（起票：2026-08-23）
-
-**連結生成の1回あたり数秒以下の短縮に確かな需要が出て、かつ「尺によって出力の性質が変わる隠れた切替」を受け入れると判断したとき** → LTX 2.5のChainedで、連結の拡大工程（`chunked_upsample`）を短い連結に限って一括処理へ切り替えるかどうかを判断する。
-
-- **概要**: 連結生成の拡大工程（Stage-1のあとStage-2の前に、連結した潜在表現を空間方向へ2倍に引き伸ばす1回きりの工程。ノイズ除去はしない）は、時間方向に32フレーム＋のり代18のチャンクへ分けて処理している（リクエスト項目`chunked_upsample`。APIの既定はオフ、Gradio検証UIと操作パネルの既定はオン）。**Stage-2を潜在22フレームの窓で処理する仕組みとは別の機構である。** LTX 2.5ではVRAM消費がトークン数に線形なので、総尺が約20万トークン以内（1280×768で約69秒・1920×1088で約32秒）の連結なら、一括で拡大しても溢れない。
-- **何が塞いでいるか**: ①得られるのは拡大工程の数秒以下の短縮だけである。②無条件に一括へ戻すと連結の総尺に上限が生まれ、「連結生成は長さが柔軟」という棲み分け原則（[`CHAIN_STAGE2_RESEARCH_NOTES.md`](CHAIN_STAGE2_RESEARCH_NOTES.md) §7）と衝突する。③上限を超えたときだけチャンク化へ自動で戻す条件つきにしても、チャンク化経路は3次元畳み込みのメモリ配置（`channels_last_3d`）を変えるため一括と出力が一致せず、尺が上限をまたいだ瞬間に出力の性質が静かに変わる隠れた切替になる。「規則は単純に、例外を増やさない」という設計方針に反する。**実装しない（オーナー裁定）。**
-- **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §71.4・§71.5・§72.2(d)・§72.6、[`LTX25_RESEARCH_NOTES.md`](LTX25_RESEARCH_NOTES.md) 11節、`CHUNKED_UPSAMPLE_WORKORDER.md`、[`CHAIN_STAGE2_RESEARCH_NOTES.md`](CHAIN_STAGE2_RESEARCH_NOTES.md) §7（棲み分け原則）。
 
 ### 4-43. MiniMax H3 のテキストエンコーダの int8 ConvRot 計算核と bf16 の差が 2 枚の画像で大きい件（診断は回していない）（起票：2026-10-19）
 

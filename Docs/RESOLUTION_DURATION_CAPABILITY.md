@@ -206,9 +206,9 @@ N = (W/32) × (H/32) × (1 + (F-1)/8)
 
 > **▶ 追記（2026-08-31・本節の本文と表はそのまま）**: 本節は 2026-07-01 の直接実測の記録である。**`limits.spill_free_frames` の値は 2026-08-31 に、新しい判定規則（判定規則v3＝同じ解像度の基準点と比べた共有GPUメモリの持続的な上昇だけで線を引く方式）のもとで測り直した。** 現在の値と再測定の経緯は [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §付記・§4.8、較正そのものの記録は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §84 が正本である（数値は本節へは写さない）。
 
-### 8.5 （参考・将来課題）8GB VRAM での capability フェルミ推定 → 台帳へ移設済み
+### 8.5 （参考・将来課題）8GB VRAM での capability フェルミ推定 → 未実装クローズ・保全済み
 
-> ⚠️ **8GB対応は現プロジェクトの当面の対象外。** 本節にあったフェルミ推定表（480p ~177f／720p ~73–81f／1080p ~33f／1440p ~9f／4Kは静止画1枚のみ。実測ではなく §8.4 の枠組みを 8GB へ外挿した**楽観的上限**）は、2026-07-27の整理で[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-4へ移設した。**以後の管理は同書で行う。** 16GB の実測正本は本書§8.4・§8.6（本節の外挿元）。8GB での有効な調整軸（`block_swap_blocks_on_gpu` を 8 から減らす）も同書 §4-4 へ収録済み。
+> ⚠️ **8GB対応は現プロジェクトの当面の対象外。** 本節にあったフェルミ推定表（480p ~177f／720p ~73–81f／1080p ~33f／1440p ~9f／4Kは静止画1枚のみ。実測ではなく §8.4 の枠組みを 8GB へ外挿した**楽観的上限**）は、2026-07-27 の整理で台帳へ移設したのち、2026-12-20 に 8GB スコープ外のため未実測の参考資料として [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 4-4 へ未実装クローズ・保全済みである（将来の 8GB 対応自体は否定しない）。16GB の実測正本は本書§8.4・§8.6（本節の外挿元）。8GB での有効な調整軸（`block_swap_blocks_on_gpu` を 8 から減らす）も [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 4-4 に保全済み。
 
 ### 8.6 直接実測スイープ（2026-07-01・16GB本番設定・dedicated/shared 実測）
 QAT/text-only リファクタ後、本番 production path で 480p–4K × 2–20秒の **11本を生成**し、**専用(dedicated)・共有(shared) GPU メモリを perf-counter で実測**（RTX 4070 Ti SUPER の LUID にロック・全11本成功/OOMゼロ）。これが §8.4 の「溢れない尺」を式外挿でなく直接確定した根拠。データ＝`outputs/vram_sweep/sweep_manifest.json`。

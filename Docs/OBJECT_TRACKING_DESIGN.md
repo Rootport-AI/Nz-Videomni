@@ -556,7 +556,7 @@ UETrackを推論の別形式（ONNX）へ変換して速くする改造は、あ
 
 ## 参照
 
-- 台帳: [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-54-02（本機能の完結記録）・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 4-25（AviUtl2側で作ったマスクの受け口。代替手段確立によりクローズ、サードパーティ製プラグインとの直接連携は未実装）／[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-8(C)（参照条件のマスクの露出）
+- 台帳: [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-54-02（本機能の完結記録）・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 4-25（AviUtl2側で作ったマスクの受け口。代替手段確立によりクローズ、サードパーティ製プラグインとの直接連携は未実装）・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 4-8（参照条件のマスクの露出〔元 §4-8(C)〕は未実装クローズ済み）
 - マスク受け渡し契約: [`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §6（正本）
 - UETrack 公式リポジトリ: <https://github.com/kangben258/UETrack>
 - UETrack 論文（CVPR 2026）: <https://openaccess.thecvf.com/content/CVPR2026/html/Kang_UETrack_A_Unified_and_Efficient_Framework_for_Single_Object_Tracking_CVPR_2026_paper.html>

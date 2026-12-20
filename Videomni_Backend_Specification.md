@@ -36,7 +36,7 @@ LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16
 
 | 項目 | 値 |
 |------|----|
-| 版 | **v0.5.154**（**正本は下の「改訂履歴」の最終行である。本欄はその写しなので、履歴へ1行足したら必ずここも合わせること**——過去に2度、履歴だけ進んで本欄が取り残された） |
+| 版 | **v0.5.155**（**正本は下の「改訂履歴」の最終行である。本欄はその写しなので、履歴へ1行足したら必ずここも合わせること**——過去に2度、履歴だけ進んで本欄が取り残された） |
 | 日付 | **2026-12-20**（v0.5 本体は 2026-07-02。以後の更新は下の改訂履歴を参照） |
 | 対象 | LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16GB VRAM 向け・アプリ1プロセス＋エンジン系統ごとのワーカー・FastAPI + Gradio） |
 | 前版 | `LTX23_Backend_Specification_v04_Phase1_T2V_I2V.md`（v04・全面改訂の元。本書で置換） |
@@ -208,6 +208,7 @@ LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16
 | v0.5.152 | 2026-12-19 | **2 件を反映した**。① **`POST /pipeline/load` でベースモデルを変えるとき、名指ししないカテゴリを、切替先で最後に読み込みに成功した選択（`state.json`）から始めるようにした（サーバーの動きの変更。欄・型・応答形・エラーコードは変わらない。台帳 `Docs/PENDING_TASKS.md` 3-281 の件）**。それまでは全カテゴリ `"default"` から始まり、成功するとその選択で覚えていた選択を上書きしていた。覚えていた名前が事前チェックで落ちたカテゴリは `"default"` に戻して続け、覚えていた組の読み込みが 503 なら覚えていた選択を消して `detail` に 1 文足す。`GET /models` の有効でないベースモデルの `active` も、覚えていた選択を返す。§6.9 の (b)・(c)・(g) を直した。② **AviUtl2 の操作パネルの Edit（Retake・Outpainting・Inpainting）と Gradio UI の Edit（MiniMax H3）タブが、ネガティブプロンプトの欄を送るようにしたのに合わせ、§12.2 の共有 Negative Prompt アコーディオンと Edit（MiniMax H3）タブの「共通」を直した（文書のみ。API の契約・サーバーの動きは変わらない。台帳 3-317）**。記録は `Docs/VERIFICATION_LOG.md` §266・§267 |
 | v0.5.153 | 2026-12-19 | **Gradio UI の LTX の区画を AviUtl2 の操作パネルに追いつかせたのに合わせ、§12.2（Gradio 検証 UI）を改めた（文書のみ。API の契約・サーバーの動き・エラーコードは変わらない。台帳 `Docs/PENDING_TASKS.md` 1-316）**。タブ「Edit（LTX）」（Retake・Outpainting・Inpainting と、LTX 2.5 の Alpha Gen とその出口）を足し、Clip Chain タブに長尺 A2V・素材（末尾）・参照動画（IC-LoRA）とバッチ i2v-long を、Generate タブにバッチ i2v（LTX と MiniMax H3）を足した。Generate タブの LTX の溢れの警告を快適上限の目安の 1 行に、Settings タブの表を 6 行 × 7 列に置き換え、制御アダプタの一覧から `in-outpainting` を外した。§12.2 を Gradio の LTX の区画の説明の正本とし、操作パネルとの既知の差を書いた。あわせて §6.2b (h) の「LTX の撮り直しの画面は Gradio に無い」と、§6.3c の「MCP のツールは今回は無い」（MCP の出口は同じ日に足した。`Docs/MCP_SERVER_DESIGN.md` D53）を直した。記録は `Docs/VERIFICATION_LOG.md` §268 |
 | v0.5.154 | 2026-12-20 | **§0.3「SSOT 地図」の `Docs/INPAINTING_DESIGN.md` 行の台帳参照を更新した（文書のみ。API の契約・サーバーの動き・エラーコードは変わらない）**。`4-25` の代替手段確立クローズ（`Docs/PENDING_TASKS_CLOSED.md` 4-25。サードパーティ製プラグインとの直接連携は未実装）に合わせ、生きている応用先は `Docs/PENDING_TASKS.md` §4-8(C) である旨へ改めた |
+| v0.5.155 | 2026-12-20 | **§0.3「SSOT 地図」の `Docs/INPAINTING_DESIGN.md` 行の台帳参照を更新した（文書のみ。API の契約・サーバーの動き・エラーコードは変わらない）**。`4-8` の未実装クローズ（`Docs/PENDING_TASKS_CLOSED.md` 4-8。`(B)` Motion-Track および `(C)` `conditioning_attention_mask` 露出は未実装）に合わせ、元 `§4-8(C)` もクローズ済みであり将来のマスク応用機能も同書 §6 を参照して契約を作り直さない旨へ改めた |
 
 ### 0.2 スコープ
 
@@ -239,7 +240,7 @@ LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16
 | `Docs/RESOLUTION_DURATION_CAPABILITY.md` | 解像度×尺の能力（spill-free 閾値・生成時間・den2 推定式・UI 含意）の正本 |
 | `Docs/COMFORT_LIMIT_TABLE.md` | 快適上限の正本。**線の表（`limits.comfort_budgets`。値の実体はベースモデルの記述子の `comfort`）と重みの種別の分類の規則は §1、レガシー表 `spill_free_frames` の値は §付記、逆算式は §1.3。** 互換値の2鍵（`single_comfort_token_budget`／`chain_comfort_token_budget`）の較正値もここが正本 |
 | `Docs/OBJECT_TRACKING_DESIGN.md` | **物体追尾（ユーティリティAIモジュール）の設計正本**（利用の流れ・操作パネルの2つの入口〔右クリックと開始ボタン〕・責務の分担・API 契約・プラグイン側の処理・ワーカーとプロトコル・設定 `tracking:`・重みと導入・他機能との関係）。本書 §4.7 はその位置づけを示すだけで、契約と設定の中身は同書が正本である |
-| `Docs/INPAINTING_DESIGN.md` | **Inpainting（マスクによる部分再生成）の設計正本**（利用の流れ・責務の分担・マスク受け渡し契約〔§6〕・窓の規則・ブレンドと脱緑の仕組み・系統ごとの扱い〔LTX 2.5・MiniMax H3〕）。**マスク受け渡し契約の正本は同書 §6 である**——台帳で生きている応用先は `Docs/PENDING_TASKS.md` §4-8(C) で、同書 §6 を参照するだけで契約を作り直さない（元 §4-25 は代替手段確立により `Docs/PENDING_TASKS_CLOSED.md` 4-25 でクローズ済み。サードパーティ製プラグインとの直接連携は未実装） |
+| `Docs/INPAINTING_DESIGN.md` | **Inpainting（マスクによる部分再生成）の設計正本**（利用の流れ・責務の分担・マスク受け渡し契約〔§6〕・窓の規則・ブレンドと脱緑の仕組み・系統ごとの扱い〔LTX 2.5・MiniMax H3〕）。**マスク受け渡し契約の正本は同書 §6 である**——将来マスク入力を応用する機能が新規起票された場合も、同書 §6 を参照するだけで契約を作り直さない（元 §4-8(C) は需要未確認・費用対効果の低下により `Docs/PENDING_TASKS_CLOSED.md` 4-8 で未実装クローズ済み、元 §4-25 は代替手段確立により同書 4-25 でクローズ済み〔サードパーティ製プラグインとの直接連携は未実装〕） |
 | `Docs/ALPHAGEN_DESIGN.md` | **Alpha Gen（動画から透過用の白黒マット動画を作る）の設計正本**（利用の流れ・1 段原寸と軽量モード・出口の決定事項〔§10〕・判断の理由〔第 2 部〕） |
 | `Docs/MINIMAX_H3_DESIGN.md` | **MiniMax H3（エンジン系統 `h3`）の設計正本**（モデルの正体と推論の形・推論の段と常駐・量子化層（int8 ConvRot・fp8・w4a8）の実行・ヘッダの判定・ファイル構成・定数・仮想環境） |
 | `Docs/STORAGE_POLICY.md` | 保存領域（`outputs/` / `uploads/`）の方針と実構造。「Outputs は宝物、Uploads は事実上の一時ファイル置き場」という設計原則・ID の紐づき・ディスク整理ルールの正本 |

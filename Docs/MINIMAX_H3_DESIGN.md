@@ -175,6 +175,7 @@
   - **進捗の帯を一段にする（オーナー裁定）**: Stage 2 が無いので、0.50 で止まる 2 段の帯ではなく、一段で最後まで進める（§3.3）。
   - **LoRA を第 1 弾に含める（オーナー裁定）**: Style LoRA と Turbo LoRA を連結でも使う（クリップごとに付け外し）。
   - **Est. は隠し、出力の合計長だけを出す（オーナー裁定）**: H3 用の推定時間は台帳 §3-261。
+    > **更新（2026-12-20）**: H3 の Chained 用推定時間表示はオーナー裁定により不採用クローズ（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-261。UI 変更なし・既存の Single や LTX Chained の Est. 表示は撤去していない）。
   - **T2V だけ（オーナー裁定）**: 冒頭画像は無し。源入力パネル（動画も画像も）・素材（末尾）・参照動画・長尺 A2V・バッチ i2v-long は H3 で閉じる。
     > **更新（2026-10-31）**: ここで閉じた「参照動画」は IC-LoRA の参照動画（`reference_video_id`）である。Ref2VA の参照素材（`references`）は、クリップごとに付けられるようにした（裁定 87・§3.3）。
     > **更新（2026-11-02）**: 源入力パネルの動画側（V2V）と画像側（クリップ 0 の冒頭画像）、バッチ i2v-long は開いた（裁定 90・§3.3）。素材（末尾）と IC-LoRA の参照動画は灰色ではなく非表示にした。長尺 A2V は閉じたまま（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §1-120）。
@@ -1175,7 +1176,7 @@ H3 の連結の帯は一段である（Stage 2 が無い。LTX の連結の 2 �
 ### 既知の限界・範囲外
 
 - 連結は T2V・V2V（上の「入力動画からの続き（V2V）」）・クリップ 0 の冒頭画像を受ける。Retake は 1 本の連結として受ける（§3.4）。長い音声からの A2V は、クリップごとの音声として受ける（上の「クリップごとの A2V」）。End source（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-47）と、LTX の形の長尺 A2V（連結の最上位の `source_audio`）は無い。参照はクリップごとの Ref2VA だけを付けられる（上の「参照付きの連結」）。クリップをまたぐ時間座標の連続（ガイド方式）は採らない（裁定 86・87）。
-- 重なりは 22 フレームの固定（選べるようにするのは §4-44）。長い連結での焼け（コントラストの累積）への対処は Latent anchor（§6.13・裁定 117）。H3 用の推定時間（Est.）は §3-261。快適上限の較正は Single が快適上限表 §17・§18、Chained が同 §19 で、マーカーは Single（裁定 94）と Chained の各クリップ（線は Single と共用。裁定 95）に出す。連結の全長に比例する上限（音声の復号・主メモリ）は較正していない（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-49）。
+- 重なりは 22 フレームの固定（選べるようにするのは §4-44）。長い連結での焼け（コントラストの累積）への対処は Latent anchor（§6.13・裁定 117）。H3 用の推定時間（Est.）は不採用クローズ済み（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-261。Chained では非表示のまま）。快適上限の較正は Single が快適上限表 §17・§18、Chained が同 §19 で、マーカーは Single（裁定 94）と Chained の各クリップ（線は Single と共用。裁定 95）に出す。連結の全長に比例する上限（音声の復号・主メモリ）は較正していない（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-49）。
 - 合計の上限 11,544 フレームのうち、実測は 1,348 フレームまで（記録簿 §184.6）。復号の主記憶（1344×768 で 1 フレーム当たり uint8 で約 3.1MB）と音声復号器の VRAM は長さに比例する。
 - MCP の `submit_chain` はステップ数と shift の引数を持たないので、H3 では既定（20 ステップ・shift 12／3）で動く。**Turbo LoRA の 8 ステップは MCP から指定できない。** Gradio の Chain タブは LTX の格子（8n+1）と 8 ステップを送るので、H3 では 422 になる（73・209・345・481 フレームのような両方の格子に乗る長さは、8 ステップで走る）。Gradio の Chain タブは LTX 専用。
   > **更新（2026-11-25）**: MCP の `submit_chain` でも、引数 `num_inference_steps`・`shift_video`・`shift_audio` でステップ数と shift を指定できるようになった（Turbo LoRA の 4 ステップの連結も MCP から流せる。省略すれば既定の 20 ステップ・shift 12／3）。Gradio の Chain タブは変わらない（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D41、記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §234）。

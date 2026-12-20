@@ -92,7 +92,7 @@ IC-LoRA は、LTX 公式が提供する「参照動画を手がかりに新し�
 
 ### まだ使えないもの
 
-Motion-Track（動きの軌跡追従）は未対応です。需要が確認できていないためで、技術的に塞がれているわけではありません。あわせて `conditioning_attention_mask`（参照条件を画面の場所ごとに効かせ分けるマスク）の API 露出も未着手です。管理は台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-8 で行っています。
+Motion-Track（動きの軌跡追従）は未対応です。需要が確認できていないためで、技術的に塞がれているわけではありません。あわせて `conditioning_attention_mask`（参照条件を画面の場所ごとに効かせ分けるマスク）の API 露出も未着手です。いずれも未対応・未着手のまま、台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 4-8 でクローズ済みです。
 
 In-Outpainting（画面外の描き足し）は実装済みです（Editタブのサブタブで稼働。台帳CLOSED §3-70参照）。
 

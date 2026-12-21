@@ -3505,8 +3505,7 @@ def run_chain(  # noqa: PLR0915 -- one linear procedure; splitting it would hide
         # ``tiling_config`` was resolved for the WHOLE timeline (``total_px``) at
         # the top of this function -- the decode's own chunking, unrelated to the
         # stage-2 tiles, and shared with the V2V source encode.
-        if progress is not None:
-            progress(STAGE_DECODE, 0, 1)
+        logger.info("chain: decoding audio and video latent")
         chunks = get_video_chunks_number(total_px, tiling_config)
         generator = torch.Generator(device=device).manual_seed(base_seed)
 

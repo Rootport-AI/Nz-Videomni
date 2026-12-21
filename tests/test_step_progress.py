@@ -14,10 +14,12 @@ Two GPU-free layers:
 
 from __future__ import annotations
 
+import ast
 import itertools
 import logging
 import re
 import types
+from pathlib import Path
 
 import pytest
 
@@ -504,3 +506,241 @@ def test_job_record_clip_reaches_job_response():
     rec.clip, rec.clip_count = 2, 3
     resp = rec.to_response()
     assert resp.clip == 2 and resp.clip_count == 3
+
+
+# ----------------------------------------- §3-280: LTX 2.3 / 2.5 VAE decode log
+
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.mark.parametrize("chunks", [1, 3])
+def test_ltx25_chain_decode_progress_logs_without_zero_rate(stage_lines, chunks):
+    """§3-280: LTX 2.5 chain emits decode progress only from ``_decode_progress``
+    (no pre-loop ``progress(STAGE_DECODE, 0, 1)``). For 1 chunk it logs
+    ``started`` without a duplicate ``0.00 step/s`` line; for 3 chunks it logs
+    ``started (3 steps)`` -> ``3/3 steps`` with a positive rate, and every decode
+    event lands on ``frac == 0.95``."""
+    events = [
+        {"event": "progress", "stage": "encode", "index": 0, "total": 1},
+        {"event": "progress", "stage": "encode", "index": 1, "total": 1},
+        {
+            "event": "progress", "stage": "stage1_denoise", "index": 8, "total": 8,
+            "outer_index": 0, "outer_total": 1, "it_s": 0.5,
+        },
+        {"event": "progress", "stage": "stage1", "index": 0, "total": 1},
+        {
+            "event": "progress", "stage": "stage2_denoise", "index": 3, "total": 3,
+            "outer_index": 0, "outer_total": 1, "it_s": 0.4,
+        },
+        {"event": "progress", "stage": "tile", "index": 0, "total": 1},
+        *[
+            {"event": "progress", "stage": "decode", "index": i, "total": chunks}
+            for i in range(chunks)
+        ],
+        {"event": "done", "seed_used": 7},
+    ]
+    calls: list[tuple] = []
+    be = _backend_with_events(events, _RealBackend25)
+
+    result = be._read_chain_events(
+        lambda step, total, frac, stage=None, **kw: calls.append((step, total, frac, stage))
+    )
+
+    assert result["event"] == "done"
+    decode_calls = [c for c in calls if c[3] == "decode"]
+    assert len(decode_calls) == chunks
+    assert all(c[2] == pytest.approx(0.95) for c in decode_calls)
+
+    lines = stage_lines()
+    _assert_counts_within_totals(lines)
+    joined = "\n".join(lines)
+    assert "0.00 step/s" not in joined
+    if chunks == 1:
+        assert "chain VAE decode started" in joined
+        assert "chain VAE decode 1/1 steps" not in joined
+    else:
+        assert f"chain VAE decode started ({chunks} steps)" in joined
+        assert f"chain VAE decode {chunks}/{chunks} steps" in joined
+
+
+@pytest.mark.parametrize("chunks", [1, 3])
+def test_ltx25_two_stage_edit_decode_progress_logs_without_negative_rate(
+    stage_lines, chunks
+):
+    """§3-280: LTX 2.5 outpaint/inpaint omits Stage-1 decode progress and emits
+    ``decode`` only for Stage 2's final decode. The single decode sequence logs
+    cleanly without negative or zero step/s rates."""
+    events = [
+        {"event": "progress", "stage": "encode", "index": 0, "total": 1},
+        {"event": "progress", "stage": "encode", "index": 1, "total": 1},
+        {"event": "progress", "stage": "stage1_denoise", "index": 1, "total": 8, "it_s": 0.5},
+        {"event": "progress", "stage": "stage1_denoise", "index": 8, "total": 8, "it_s": 0.5},
+        {"event": "progress", "stage": "stage2_denoise", "index": 1, "total": 2, "it_s": 0.4},
+        {"event": "progress", "stage": "stage2_denoise", "index": 2, "total": 2, "it_s": 0.4},
+        *[
+            {"event": "progress", "stage": "decode", "index": i, "total": chunks}
+            for i in range(chunks)
+        ],
+        {"event": "done", "seed_used": 1, "peak_vram_mb": 1000},
+    ]
+    calls: list[tuple] = []
+    be = _backend_with_events(events, _RealBackend25)
+
+    result = be._read_worker_events(
+        lambda step, total, frac, stage=None: calls.append((step, total, frac, stage)),
+        chain=False,
+        prefix="generate",
+    )
+
+    assert result["event"] == "done"
+    fracs = [c[2] for c in calls]
+    assert fracs == sorted(fracs)
+    lines = stage_lines()
+    _assert_counts_within_totals(lines)
+    joined = "\n".join(lines)
+    assert "0.00 step/s" not in joined
+    if chunks == 1:
+        assert "generate VAE decode started" in joined
+        assert "generate VAE decode 1/1 steps" not in joined
+    else:
+        assert f"generate VAE decode started ({chunks} steps)" in joined
+        assert f"generate VAE decode {chunks}/{chunks} steps" in joined
+
+
+@pytest.mark.parametrize(
+    "rel_path",
+    [
+        "engine/pipeline/outpaint_pipeline.py",
+        "engine/pipeline/inpaint_pipeline.py",
+    ],
+)
+def test_ltx23_two_stage_edit_emits_decode_progress_only_in_stage2(rel_path: str):
+    """§3-280: LTX 2.3 outpaint/inpaint emits ``progress("decode", ...)`` only
+    once — for Stage 2's final decode, not Stage 1's intermediate decode."""
+    tree = ast.parse((_REPO_ROOT / rel_path).read_text(encoding="utf-8"))
+
+    stage2_lines = [
+        n.lineno
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr == "set_phase"
+        and n.args
+        and isinstance(n.args[0], ast.Constant)
+        and n.args[0].value == "stage2_denoise"
+    ]
+    assert len(stage2_lines) == 1, f"{rel_path}: expected one stage2_denoise marker"
+
+    decode_calls = [
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Name)
+        and n.func.id == "progress"
+        and n.args
+        and isinstance(n.args[0], ast.Constant)
+        and n.args[0].value == "decode"
+    ]
+    assert len(decode_calls) == 1, (
+        f"{rel_path}: expected 1 progress('decode', ...) call, found "
+        f"{[c.lineno for c in decode_calls]}"
+    )
+    assert decode_calls[0].lineno > stage2_lines[0], (
+        f"{rel_path}: progress('decode', ...) at line {decode_calls[0].lineno} "
+        f"must be in Stage 2 (after line {stage2_lines[0]})"
+    )
+
+
+@pytest.mark.parametrize(
+    "rel_path",
+    [
+        "engine25/outpaint25.py",
+        "engine25/inpaint25.py",
+    ],
+)
+def test_ltx25_two_stage_edit_passes_progress_to_decoded_to_u8_only_in_stage2(
+    rel_path: str,
+):
+    """§3-280: LTX 2.5 outpaint/inpaint passes ``progress=...`` to
+    ``_decoded_to_u8`` only once — for Stage 2's final decode, leaving Stage 1
+    silent (default ``progress=None`` without recomputing ``chunks``)."""
+    tree = ast.parse((_REPO_ROOT / rel_path).read_text(encoding="utf-8"))
+
+    stage2_lines = [
+        n.lineno
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr == "announce"
+        and n.args
+        and isinstance(n.args[0], ast.Name)
+        and n.args[0].id == "STAGE_2_DENOISE"
+    ]
+    assert len(stage2_lines) == 1, f"{rel_path}: expected one STAGE_2_DENOISE marker"
+
+    decoded_calls = [
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Name)
+        and n.func.id == "_decoded_to_u8"
+    ]
+    assert len(decoded_calls) == 2, (
+        f"{rel_path}: expected 2 _decoded_to_u8 calls (Stage 1 + Stage 2), found "
+        f"{[c.lineno for c in decoded_calls]}"
+    )
+    with_progress = [
+        c for c in decoded_calls if any(kw.arg == "progress" for kw in c.keywords)
+    ]
+    without_progress = [c for c in decoded_calls if c not in with_progress]
+    assert len(with_progress) == 1, (
+        f"{rel_path}: expected 1 _decoded_to_u8(..., progress=...) call, found "
+        f"{[c.lineno for c in with_progress]}"
+    )
+    assert with_progress[0].lineno > stage2_lines[0], (
+        f"{rel_path}: _decoded_to_u8(..., progress=...) at line "
+        f"{with_progress[0].lineno} must be in Stage 2 (after line {stage2_lines[0]})"
+    )
+    assert without_progress[0].lineno < stage2_lines[0]
+    assert not any(kw.arg == "chunks" for kw in without_progress[0].keywords), (
+        f"{rel_path}: Stage 1 _decoded_to_u8 should not compute chunks without progress"
+    )
+
+
+def test_ltx25_chain_run_chain_has_no_direct_stage_decode_progress_call():
+    """§3-280: ``engine25/chain25.py:run_chain`` must not emit a direct
+    ``progress(STAGE_DECODE, 0, 1)`` before the 4 decode branches; all decode
+    progress comes from ``_decode_progress``."""
+    tree = ast.parse((_REPO_ROOT / "engine25/chain25.py").read_text(encoding="utf-8"))
+    fn = next(
+        n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "run_chain"
+    )
+
+    direct_decode_calls = [
+        n
+        for n in ast.walk(fn)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Name)
+        and n.func.id == "progress"
+        and n.args
+        and (
+            (isinstance(n.args[0], ast.Name) and n.args[0].id == "STAGE_DECODE")
+            or (isinstance(n.args[0], ast.Constant) and n.args[0].value == "decode")
+        )
+    ]
+    assert direct_decode_calls == [], (
+        "run_chain must not call progress(STAGE_DECODE, ...) directly; found at "
+        f"lines {[c.lineno for c in direct_decode_calls]}"
+    )
+
+    helper_calls = [
+        n
+        for n in ast.walk(fn)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Name)
+        and n.func.id == "_decode_progress"
+    ]
+    assert len(helper_calls) == 4, (
+        f"expected _decode_progress in all 4 decode branches, found {len(helper_calls)}"
+    )

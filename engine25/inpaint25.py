@@ -595,10 +595,9 @@ def run_inpaint(  # noqa: PLR0913, PLR0915 -- one linear procedure; splitting it
         vram.reset()
         decode1_started = time.perf_counter()
         gen1 = torch.Generator(device=device).manual_seed(int(seed))
+        logger.info("inpaint: decoding stage-1 latent")
         stage1_pixels = _decoded_to_u8(
             dp.video_decoder(stage1_latent, tiling_config, gen1),
-            progress=progress,
-            chunks=get_video_chunks_number(int(num_frames), tiling_config),
         )
         vram.record("24_stage1_decode", time.perf_counter() - decode1_started)
         del stage1_latent, gen1

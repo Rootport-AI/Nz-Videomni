@@ -510,38 +510,41 @@ class PipelineManager:
                 self.state = self.STATE_READY
                 return
             self.state = self.STATE_LOADING
-        if selection is None:
-            selection = dict(self._active_selection_paths)
-            active_names = dict(self.active_models)
         rollback = None
+        loaded = False
+        cleaned = False
         try:
+            if selection is None:
+                selection = dict(self._active_selection_paths)
+                active_names = dict(self.active_models)
             rollback = self._apply_base_model(base_model)
             self.runner.load(selection=selection or None)
-            self.state = self.STATE_READY
+            loaded = True
         except Exception as exc:
-            self._restore_base_model(rollback)
-            self.state = self.STATE_ERROR
-            self._cleanup_after_error()
+            cleaned = True
+            self._rollback_and_cleanup(rollback, reason="load failure")
             logger.exception("Pipeline load failed")
             raise pipeline_load_failed(detail=str(exc)) from exc
         finally:
-            # Success leaves READY and a failure leaves UNLOADED (via
-            # ``_cleanup_after_error``); only an exit ``except Exception``
-            # cannot see — a BaseException such as KeyboardInterrupt or
-            # SystemExit — still finds LOADING here. Give it the same cleanup
-            # as ``except Exception``: roll the base model back, stop a
-            # half-started worker and end UNLOADED. Never leave LOADING behind:
-            # every load/reload/unload answers 409 while the state says
-            # "loading", so a stuck LOADING would lock the pipeline for good.
-            if self.state == self.STATE_LOADING:
-                self._restore_base_model(rollback)
-                self._cleanup_after_error()
-        if active_names:
-            self.active_models = dict(active_names)
-        self._active_selection_paths = dict(selection)
-        self._remember()
-        self._identify_transformer()
-        self.identify_quant_class()
+            # Only a BaseException (e.g. KeyboardInterrupt or SystemExit) that
+            # bypassed ``except Exception`` reaches here with both flags False.
+            # Run the same rollback + cleanup so LOADING is never left stuck;
+            # the terminal state UNLOADED is written LAST inside cleanup (§1-279).
+            if not loaded and not cleaned:
+                self._rollback_and_cleanup(rollback, reason="interrupted load")
+        try:
+            # Keep STATE_LOADING through post-load publication and weight
+            # identification; write the terminal state LAST under ``_lock``
+            # (§1-279 / §3-280 (p)).
+            if active_names:
+                self.active_models = dict(active_names)
+            self._active_selection_paths = dict(selection)
+            self._remember()
+            self._identify_transformer()
+            self.identify_quant_class()
+        finally:
+            with self._lock:
+                self.state = self.STATE_READY if self.runner.loaded else self.STATE_UNLOADED
 
     def reload(
         self,
@@ -565,17 +568,18 @@ class PipelineManager:
         """
         with self._lock:
             self._reject_while_loading()
-            self.runner.unload()
             self.state = self.STATE_LOADING
         rollback = None
+        loaded = False
+        cleaned = False
         try:
+            self.runner.unload()
             rollback = self._apply_base_model(base_model)
             self.runner.load(selection=selection or None)
-            self.state = self.STATE_READY
+            loaded = True
         except Exception as exc:
-            self._restore_base_model(rollback)
-            self.state = self.STATE_ERROR
-            self._cleanup_after_error()
+            cleaned = True
+            self._rollback_and_cleanup(rollback, reason="swap-load failure")
             logger.exception("Pipeline swap-load failed")
             raise pipeline_load_failed(
                 detail=(
@@ -585,16 +589,22 @@ class PipelineManager:
                 )
             ) from exc
         finally:
-            # Same exit rule as :meth:`load`: the same cleanup as
-            # ``except Exception``, never leave LOADING behind.
-            if self.state == self.STATE_LOADING:
-                self._restore_base_model(rollback)
-                self._cleanup_after_error()
-        self.active_models = dict(active_names)
-        self._active_selection_paths = dict(selection)
-        self._remember()
-        self._identify_transformer()
-        self.identify_quant_class()
+            # Same exit rule as :meth:`load`: clean up BaseException exits and
+            # write the terminal state LAST inside cleanup (§1-279).
+            if not loaded and not cleaned:
+                self._rollback_and_cleanup(rollback, reason="interrupted swap-load")
+        try:
+            # Keep STATE_LOADING through post-load publication and weight
+            # identification; write the terminal state LAST under ``_lock``
+            # (§1-279 / §3-280 (p)).
+            self.active_models = dict(active_names)
+            self._active_selection_paths = dict(selection)
+            self._remember()
+            self._identify_transformer()
+            self.identify_quant_class()
+        finally:
+            with self._lock:
+                self.state = self.STATE_READY if self.runner.loaded else self.STATE_UNLOADED
 
     def unload(self) -> None:
         # One rule for the whole lifecycle: while a load is in flight, every
@@ -784,11 +794,22 @@ class PipelineManager:
 
     def _cleanup_after_error(self) -> None:
         try:
-            self.runner.unload()
+            try:
+                self.runner.unload()
+            except Exception:
+                pass
+            safe_memory_cleanup()
+        finally:
+            with self._lock:
+                self.state = self.STATE_UNLOADED
+
+    def _rollback_and_cleanup(self, rollback, *, reason: str) -> None:
+        try:
+            self._restore_base_model(rollback)
         except Exception:
-            pass
-        safe_memory_cleanup()
-        self.state = self.STATE_UNLOADED
+            logger.exception("Failed to restore base model after %s", reason)
+        finally:
+            self._cleanup_after_error()
 
     # ------------------------------------------------------------- run job
 

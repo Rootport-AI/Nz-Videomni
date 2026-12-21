@@ -30783,3 +30783,12 @@ A のすべての段（`3d24a889` まで）を入れた dev で 1 回流しま�
 ### 270.4 今回直さず台帳に足した件
 
 1. `services/video_io.py` の `extract_frame_at()` が FFmpeg 9.0 で廃止された `-vsync 0` を渡しており、同梱 FFmpeg 9.0.1 環境で `tests/test_video_io.py` の 6 件（`test_extract_frame_at_is_exact` 等）が `Unrecognized option 'vsync'` で失敗する（同ファイル他所では `-fps_mode passthrough` を使用済み）。→ 台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 3-280 (w)。
+
+## 271. 台帳 3-280 (w) video_io.extract_frame_at の FFmpeg 9.0.1 非対応オプション修正（2026-12-21）
+
+- **修正内容**: `services/video_io.py` の `extract_frame_at()` が FFmpeg 9.0 で廃止された `-vsync 0` を渡していたため、同ファイルの `fill_mask_green_mp4` と揃えて `-fps_mode passthrough` へ置換した（リポジトリ全域のコード・テストで他の `-vsync` 使用箇所は 0 件を確認）。
+- **検証（物差し明記）**:
+  - 物差し：`.\.venv\Scripts\python.exe -m pytest tests/test_video_io.py tests/test_video_io_alpha.py tests/test_inpaint_green_fill.py -v`（`PATH` 先頭に `tools\ffmpeg\bin`〔FFmpeg 9.0.1〕、所要 20.36 秒）
+  - 結果：**合格 99・失敗 0・飛ばし 0**（内訳：`tests/test_video_io.py` 48 件・`tests/test_video_io_alpha.py` 30 件・`tests/test_inpaint_green_fill.py` 21 件、警告 1）。
+  - 境界確認：`extract_frame_at` に範囲外フレーム番号 `999` を渡した際、オプションエラーではなく本来の出力未生成（`out of range?`）の `FFmpegError` が送出されることを確認。
+- **扱い**: GPU も AviUtl2 本体も関与しない FFmpeg ヘルパー単体修正かつ実 FFmpeg 9.0.1 バイナリによるフレーム単位抽出テスト全緑のため、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 を経ず完了扱いとし、同書 3-280 から (w) を削除した。

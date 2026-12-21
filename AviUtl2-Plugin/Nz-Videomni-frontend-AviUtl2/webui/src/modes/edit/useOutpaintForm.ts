@@ -162,9 +162,9 @@ export interface UseOutpaintFormDeps {
    * （`LTX_GENERATION_CONSTRAINTS`）で、LTX の画面・要求は従来と同じ。 */
   constraints?: GenerationConstraints | undefined;
   /** §1-125: whether the engine takes no LoRA audio strength
-   * (`featureScope.loraAudioStrengthHiddenFor`, as Retake). `true` drops
-   * `loras[].audio_strength` from the prompt's LoRA tags. Read on the H3 shape
-   * only (LTX's Outpainting sends the pinned control LoRA, never the tags). */
+   * (`featureScope.loraAudioStrengthHiddenFor`, as Retake / Inpainting). `true`
+   * drops `loras[].audio_strength` from the prompt's LoRA tags on the H3 shape
+   * (LTX keeps `audio_strength` on tag-derived LoRAs). */
   loraAudioHidden?: boolean | undefined;
 }
 
@@ -642,20 +642,20 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
     h3 && known && rowsBudget !== null ? h3ComfortFrames(h3Shape, rowsBudget, minFrames, numFramesCeiling) : null;
 
   const buildRequest = useCallback((): GenerateRequest => {
+    const { strippedPrompt, loras } = parseLoraPrompt(prompt, {
+      skipDynamicVariants: Boolean(dynamicPrompts?.enabled),
+    });
     if (h3) {
       // §1-125: H3 の形。`reference_video_id` と `in-outpainting` のピン留めは送らない
       // （元動画は `outpaint.source_video_id`）。LoRA は Retake と同じくプロンプトの
       // LoRA タグから取る。`blend_dilation_stage1` は**常に送る** —— 「既定なら省く」を
       // 残すと、利用者が 5 を選んでもサーバーが配信の既定を書き戻してしまう。
       // `blend_dilation_stage2` と `freeze_source_audio` は送らない（後者は明示すると 422）。
-      const { strippedPrompt, loras: parsedLoras } = parseLoraPrompt(prompt, {
-        skipDynamicVariants: Boolean(dynamicPrompts?.enabled),
-      });
-      const loras = loraAudioHidden ? omitLoraAudioStrength(parsedLoras) : parsedLoras;
+      const h3Loras = loraAudioHidden ? omitLoraAudioStrength(loras) : loras;
       return {
         prompt: strippedPrompt,
         // タグが 1 つも無ければキーごと省く（Retake の `buildRequest` と同じ作法）。
-        ...(loras.length > 0 ? { loras } : {}),
+        ...(h3Loras.length > 0 ? { loras: h3Loras } : {}),
         width: canvas.width,
         height: canvas.height,
         num_frames: numFrames,
@@ -685,7 +685,7 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
         ? {}
         : { blend_dilation_stage1: blendDilation, blend_dilation_stage2: stage2FromStage1(blendDilation) };
     return {
-      prompt,
+      prompt: strippedPrompt,
       // The EXTENDED canvas — the server cross-checks
       // `width - pad_left - pad_right` against the reference video's own width.
       width: canvas.width,
@@ -694,9 +694,9 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
       frame_rate: frameRate,
       seed,
       reference_video_id: sourceId,
-      // Pinned, never user-selectable: the server requires exactly one
-      // control-kind LoRA alongside `outpaint`.
-      loras: [{ name: OUTPAINT_LORA_NAME, strength: OUTPAINT_LORA_STRENGTH }],
+      // Pinned control LoRA first; prompt-tag LoRAs follow in order (matching
+      // `useInpaintForm` / Gradio; duplicate resolution is left to the server).
+      loras: [{ name: OUTPAINT_LORA_NAME, strength: OUTPAINT_LORA_STRENGTH }, ...loras],
       outpaint: {
         pad_left: pads.left,
         pad_right: pads.right,

@@ -7,6 +7,8 @@ import { LanguageProvider } from "../../i18n/LanguageContext";
 import { ToastProvider } from "../../shell/ToastContext";
 import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
+import { DYNAMIC_PROMPTS_DEFAULTS } from "../../shell/dynamicPromptsSettings";
+import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import type { NagSettings } from "../../shell/nagSettings";
 import type { GenerationPrefill } from "../../timeline/generationPrefill";
 import { EditScreen } from "./EditScreen";
@@ -98,6 +100,8 @@ interface RenderOptions {
    * straight through to `EditScreen` — production wiring for the ledger item
    * this file's acceleration tests cover. */
   acceleration?: AccelerationSettings;
+  /** Dynamic Prompts settings, threaded straight through to `EditScreen`. */
+  dynamicPrompts?: DynamicPromptsSettings;
   /** 台帳 §3-317: the shared Negative Prompt accordion's settings, threaded
    * straight through to `EditScreen`. */
   nag?: NagSettings;
@@ -149,6 +153,7 @@ function renderPanel(bridge: NativeBridge, options: RenderOptions = {}) {
             prompt={options.prompt}
             onJobSubmitted={options.onJobSubmitted}
             {...(options.acceleration ? { acceleration: options.acceleration } : {})}
+            {...(options.dynamicPrompts ? { dynamicPrompts: options.dynamicPrompts } : {})}
             {...(options.nag ? { nag: options.nag } : {})}
           />
         </div>
@@ -1135,5 +1140,55 @@ describe("OutpaintingPanel job reporting", () => {
     await user.click(generate);
 
     await waitFor(() => expect(onJobSubmitted).toHaveBeenCalledWith("job-1"));
+  });
+});
+
+// --- プロンプトの LoRA タグ（台帳 §3-280 (t)） --------------------------------
+describe("OutpaintingPanel LoRA tags", () => {
+  async function submittedBody(options: RenderOptions): Promise<Record<string, unknown>> {
+    const user = userEvent.setup();
+    const { bridge, request } = createPanelBridge();
+    const panel = renderPanel(bridge, options);
+    await attachSource(panel, user);
+
+    const generate = panel.getByRole("button", { name: /^generate$/i });
+    await waitFor(() => expect(generate).toBeEnabled());
+    await user.click(generate);
+
+    const isGenerate = ([method, params]: [string, unknown]) =>
+      method === "backend.request" && (params as { path: string }).path.endsWith("/generate");
+    await waitFor(() => expect(request.mock.calls.some((c) => isGenerate(c as [string, unknown]))).toBe(true));
+    const call = request.mock.calls.find((c) => isGenerate(c as [string, unknown])) as
+      | [string, { body: Record<string, unknown> }]
+      | undefined;
+    if (!call) throw new Error("no POST /generate call was made");
+    return call[1].body;
+  }
+
+  it("extracts 2-arg and 3-arg LoRA tags after the pinned control LoRA, preserving audio_strength", async () => {
+    const body = await submittedBody({
+      prompt: `${PROMPT} <lora:Pixar_Toon:0.8> <lora:style-a:0.7:0.4>`,
+    });
+
+    expect(body.prompt).toBe(PROMPT);
+    expect(body.loras).toEqual([
+      { name: "in-outpainting", strength: 1.0 },
+      { name: "Pixar_Toon", strength: 0.8 },
+      { name: "style-a", strength: 0.7, audio_strength: 0.4 },
+    ]);
+  });
+
+  it("leaves dynamic variant LoRA tags in the prompt and extracts only static tags when Dynamic Prompts is enabled", async () => {
+    const body = await submittedBody({
+      prompt: `${PROMPT} {<lora:a:0.5>|<lora:b:0.5>} <lora:Pixar_Toon:0.8>`,
+      dynamicPrompts: { ...DYNAMIC_PROMPTS_DEFAULTS, enabled: true },
+    });
+
+    expect(body.prompt).toBe(`${PROMPT} {<lora:a:0.5>|<lora:b:0.5>}`);
+    expect(body.loras).toEqual([
+      { name: "in-outpainting", strength: 1.0 },
+      { name: "Pixar_Toon", strength: 0.8 },
+    ]);
+    expect(body.dynamic_prompts_enabled).toBe(true);
   });
 });

@@ -28,6 +28,7 @@ import pytest
 import gradio_ui.batch as batch_module
 from gradio_ui import build_ui
 from gradio_ui.api_client import ApiClient
+from gradio_ui.generation_shared import TAIL_LENGTH
 from gradio_ui.h3_batch_chain import (
     H3_BATCH_FIELDS,
     JOIN_BODY,
@@ -64,7 +65,6 @@ from gradio_ui.h3_chain import (
     chain_uploads,
     plan_h3_chain,
 )
-from gradio_ui.h3_shared import TAIL_LENGTH
 from gradio_ui.i18n import LABELS
 from gradio_ui.manifest import STAT_DONE, STAT_FAILED, STAT_SKIP, STAT_WAITING
 from gradio_ui.presets import CHAIN_MAX_CLIPS

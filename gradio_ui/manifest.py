@@ -384,19 +384,26 @@ def scan_wav_folder(
 
 
 def compute_spill_warnings(
-    rows: list[BatchRow], width, height, spill_free_frames: dict
+    rows: list[BatchRow], width, height, threshold: int | None
 ) -> list[str]:
-    """Return one warning string per non-Skip row whose ``frames`` exceeds the
-    comfortable (spill-free) threshold for ``{width}x{height}`` in
-    ``spill_free_frames`` (the ``/config`` ``limits.spill_free_frames`` mapping,
-    keyed ``"{width}x{height}"``). Unknown resolution -> no warnings. This never
-    changes ``stat`` — spill is a slowdown, not an exclusion
+    """Return one warning string per non-Skip row whose ``frames`` exceeds
+    ``threshold`` (the comfortable frame ceiling computed for the current
+    resolution, engine and acceleration settings). ``None`` or a non-positive
+    threshold — or unreadable / non-positive dimensions — yields no warnings.
+    This never changes ``stat`` — spill is a slowdown, not an exclusion
     (``Docs/BATCH_A2V_CSV_SPEC.md`` §6: the frame-count Skip is
     :func:`over_frame_limit`'s effective cap, not the spill threshold)."""
-    key = f"{int(width)}x{int(height)}"
-    threshold = (spill_free_frames or {}).get(key)
-    if threshold is None:
+    if threshold is None or isinstance(threshold, bool) or threshold <= 0:
         return []
+    if isinstance(width, bool) or isinstance(height, bool):
+        return []
+    try:
+        w, h = int(width), int(height)
+    except (TypeError, ValueError, OverflowError):
+        return []
+    if w <= 0 or h <= 0:
+        return []
+    key = f"{w}x{h}"
     warnings: list[str] = []
     for r in rows:
         if r.stat == STAT_SKIP:

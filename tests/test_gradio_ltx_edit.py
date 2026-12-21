@@ -31,8 +31,13 @@ from gradio_ui import build_ui
 from gradio_ui.api_client import ApiClient
 from gradio_ui.comfort import stage2_window_choices_for
 from gradio_ui.constraints import LTX_CONSTRAINTS, normalize_constraints
+from gradio_ui.generation_shared import (
+    GENERATION_SETTINGS_FIELDS,
+    NAG_FIELDS,
+    TAIL_LENGTH,
+    generation_settings_fields,
+)
 from gradio_ui.h3_edit import EDIT_KINDS
-from gradio_ui.h3_shared import H3_SETTINGS_FIELDS, NAG_FIELDS, TAIL_LENGTH, h3_settings_fields
 from gradio_ui.i18n import LABELS
 from gradio_ui.ltx_edit import (
     LTX_EDIT_COMMON_FIELDS,
@@ -94,7 +99,7 @@ def _values(kind, *, common=None, area=None, nag=None, settings=None, scope=LTX2
             + [a[k] for k in LTX_EDIT_FIELDS[kind]]
             + [n[k] for k in NAG_FIELDS]
             + [scope, weights, lang, 0.01, 1]
-            + [s[k] for k in H3_SETTINGS_FIELDS])
+            + [s[k] for k in GENERATION_SETTINGS_FIELDS])
 
 
 def _form(kind, **kw) -> dict:
@@ -239,8 +244,8 @@ def test_1_the_outpaint_blend_off_the_default_sends_both_stages():
 
 def test_1_the_outpaint_prompt_tags_ride_after_the_pinned_lora(tmp_path):
     """Plan A ruling 8: the prompt's tags are taken out and ride after the
-    pinned control LoRA, as on Inpainting (the panel's LTX Outpainting sends
-    the prompt as it is -- a known difference)."""
+    pinned control LoRA, matching Inpainting and the panel's LTX Outpainting
+    (§3-280 (t))."""
     body = _send("outpaint", tmp_path,
                  common={"prompt": "a wide city street <lora:Pixar_Toon:0.8>"})["body"]
     assert body["prompt"] == "a wide city street"
@@ -345,10 +350,10 @@ def test_3_the_negative_fields_ride_only_with_nag_on(kind, tmp_path):
 
 
 @pytest.mark.parametrize("kind", EDIT_KINDS)
-def test_4_the_settings_keys_are_h3_settings_fields_and_no_h3_key_rides(kind):
+def test_4_the_settings_keys_are_generation_settings_fields_and_no_h3_key_rides(kind):
     """The panel's ``accelerationRequestFields`` and
     ``dynamicPromptsRequestFields``, as every Gradio send makes them
-    (``h3_settings_fields``), at the end of the body. The MiniMax H3 controls
+    (``generation_settings_fields``), at the end of the body. The MiniMax H3 controls
     sit at their LTX reset values (feature_scope), so none of their keys
     rides."""
     assert not {"attention_backend", "vram16_mode", "pi_h3", "sol_vae", "spark_h3",
@@ -359,7 +364,7 @@ def test_4_the_settings_keys_are_h3_settings_fields_and_no_h3_key_rides(kind):
          "embed_mp4_metadata": False, "keep_text_conditioning": True,
          "dynamic_prompts_enabled": True}
     body = _body(kind, settings=s)
-    expected = h3_settings_fields(LTX_CONSTRAINTS, s)
+    expected = generation_settings_fields(LTX_CONSTRAINTS, s)
     assert {"attention_backend", "vae_mode", "dynamic_prompts_enabled"} <= set(expected)
     assert not {"vram16_mode", "pi_h3", "sol_vae", "spark_h3"} & set(expected)
     assert list(body)[-len(expected):] == list(expected)
@@ -401,7 +406,7 @@ def test_5_the_api_client_sends_max_frames_only_when_given(tmp_path):
 
 
 @pytest.mark.parametrize("kind,case", [
-    *((k, "empty_prompt") for k in EDIT_KINDS),
+    ("outpaint", "empty_prompt"),
     *((k, "nag_without_text") for k in EDIT_KINDS),
     *((k, "no_video") for k in EDIT_KINDS),
     ("inpaint", "no_mask"),
@@ -432,6 +437,34 @@ def test_6_the_prechecks_send_and_upload_nothing(tmp_path, kind, case):
                    _values(kind, common=common, area=area, nag=nag))
     assert out == [(expected, "", None)]
     assert "uploads" not in captured and "body" not in captured
+
+
+@pytest.mark.parametrize("raw_prompt", ("", None))
+def test_6_outpaint_rejects_empty_and_none_prompt(tmp_path, raw_prompt):
+    captured: dict = {}
+    with pytest.warns(UserWarning):
+        out = _run(_capture_api(captured), "outpaint",
+                   _values("outpaint", common={"prompt": raw_prompt},
+                           area=_files("outpaint", tmp_path)))
+    assert out == [(LABELS["en"]["msg_prompt_required"], "", None)]
+    assert "uploads" not in captured and "body" not in captured
+
+
+@pytest.mark.parametrize("kind", ("retake", "inpaint"))
+@pytest.mark.parametrize("raw_prompt", ("", None))
+def test_6_retake_and_inpaint_allow_empty_and_none_prompt_as_empty_string(
+    tmp_path, kind, raw_prompt
+):
+    captured = _send(kind, tmp_path, common={"prompt": raw_prompt})
+    assert captured["body"]["prompt"] == ""
+    if kind == "retake":
+        assert captured["paths"] == ["/api/v1/generate/chain"]
+        assert captured["uploads"] == [{}]
+        GenerateChainRequest.model_validate(captured["body"])
+    else:
+        assert captured["paths"] == ["/api/v1/generate"]
+        assert captured["uploads"] == [{}, {"max_frames": "241"}]
+        GenerateRequest.model_validate(captured["body"])
 
 
 def test_6_the_progress_lines_and_a_refusal_are_the_servers(tmp_path):
@@ -666,7 +699,7 @@ def test_8_the_generate_wiring_takes_the_values_by_the_name_constants(kind):
     assert ins[0].label == LABELS["en"]["lbl_prompt"]
     assert ins[1:1 + n_own] == e.own_inputs(kind)
     assert ins[1:3] == [e.common["seed"], e.common["fps"]]
-    # The tail is the H3 screens' (the same H3Shared).
+    # The tail is the H3 screens' (the same GenerationShared).
     h3 = _dep(demo, f"h3_edit_{kind}_generate")
     assert ins[1 + n_own:] == list(h3.inputs)[-TAIL_LENGTH:]
     assert list(dep.outputs) == [e.progress, e.job, e.video]

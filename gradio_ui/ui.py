@@ -83,10 +83,10 @@ from .h3_requests import (
     weights_from_models,
 )
 from .feature_scope import GATED_CONTROLS, RESET_VALUES, hidden_controls
+from .generation_shared import GenerationShared
 from .h3_batch_chain_ui import wire_h3_batch_chain
 from .h3_chain_ui import build_h3_chain_tab, wire_h3_chain
 from .h3_edit_ui import build_h3_edit_tab, wire_h3_edit
-from .h3_shared import H3Shared
 from .ltx_batch_i2v_ui import (
     build_ltx_batch_i2v,
     build_ltx_batch_i2v_long,
@@ -125,9 +125,9 @@ from .presets import (
 from .styles import CUSTOM_CSS
 from .constraints import (
     FAST_VAE_CHOICES,
+    LTX_CONSTRAINTS,
     PI_H3_OFF,
     active_scope,
-    comfort_table_missing,
     default_scope,
     fast_vae_choices,
     field_labels,
@@ -286,30 +286,87 @@ def batch_summary_text(rows, lang: str) -> str:
         skip=counts[STAT_SKIP], waiting=counts[STAT_WAITING])
 
 
-def batch_maxdur_text(width, height, fps, config, lang: str,
-                      engine_family: str | None = None) -> str:
-    """The ``batch_maxdur`` line ("max duration: <MAX_FRAMES>f (Ns)"), plus
-    the comfortable (spill-free) frame ceiling for the CURRENT resolution
-    when /config advertises one.
+_UNSET = object()
 
-    ``spill_free_frames`` is LTX's table, so that ceiling is left out for a
-    loaded engine family (``engine_family``, from GET /models) without a
-    ``limits.comfort_budgets`` table or with a rows line (MiniMax H3) -- the
-    rule of the Generate tab's LTX comfort guide
-    (:func:`gradio_ui.constraints.comfort_table_missing`). An unknown family
-    keeps the LTX line."""
+#: Default six acceleration values in :func:`effective_acceleration_fields`
+#: order, used when a caller invokes :func:`batch_maxdur_text` /
+#: :func:`_ltx_comfort_frames_for` without live UI acceleration inputs.
+_DEFAULT_ACCEL_VALUES = (
+    "sdpa",
+    BLOCK_SWAP_PREFETCH_DEFAULT,
+    KEEP_RESIDENT_DEFAULT,
+    FUSED_GGUF_DEQUANT_KERNEL_DEFAULT,
+    "default",
+    KEEP_RESIDENT_EMBEDDINGS_DEFAULT,
+)
+
+
+def _ltx_comfort_frames_for(
+    width, height, config, engine_family: str | None = None,
+    engine_state: dict | None = None, accel_values=None,
+    frames_grid: dict | None = None,
+) -> int | None:
+    """Resolve the comfortable LTX frame ceiling for ``width`` x ``height``
+    under the active ``engine_state`` and six acceleration values, via
+    :func:`effective_acceleration_fields` + :func:`single_ltx_comfort_frames`.
+    Shared by the Generate tab's LTX comfort line and Batch A2V's readout and
+    spill warning."""
+    state = engine_state or {}
+    accel = accel_values if accel_values else _DEFAULT_ACCEL_VALUES
+    fields = effective_acceleration_fields(
+        *accel,
+        sage_available=state.get("sage_available"),
+        prefetch_available=state.get("prefetch_available"),
+    )
+    grid = frames_grid if frames_grid is not None else LTX_CONSTRAINTS["num_frames"]
+    family = (engine_family if engine_family is not None
+              else (state.get("engine_family") or ""))
+    return single_ltx_comfort_frames(
+        (config or {}).get("limits"),
+        family,
+        state.get("weight_class") or "",
+        fields,
+        width,
+        height,
+        grid,
+    )
+
+
+def batch_maxdur_text(
+    width, height, fps, config, lang: str,
+    engine_family: str | None = None,
+    *,
+    engine_state: dict | None = None,
+    accel_values=None,
+    frames_grid: dict | None = None,
+    threshold=_UNSET,
+) -> str:
+    """The ``batch_maxdur`` line ("max duration: <MAX_FRAMES>f (Ns)"), plus
+    the comfortable frame ceiling for the CURRENT resolution, engine and
+    acceleration settings when LTX's comfort calculation produces one
+    (:func:`_ltx_comfort_frames_for` / :func:`single_ltx_comfort_frames`).
+
+    Left out for a loaded engine family without an LTX comfort table or with a
+    rows line (MiniMax H3). Callers that already computed ``threshold`` may
+    pass it directly to avoid recomputing it."""
     fps_v = _resolve_fps(fps)
     txt = L("batch_maxdur", lang).format(frames=MAX_FRAMES, secs=MAX_FRAMES / fps_v)
-    if comfort_table_missing(config, engine_family):
-        return txt
-    try:
-        spill = ((config or {}).get("limits") or {}).get("spill_free_frames") or {}
-        key = f"{int(width)}x{int(height)}"
-        thr = spill.get(key)
-        if thr:
-            txt = f"{txt} — {key}: {thr}f"
-    except (TypeError, ValueError):
-        pass
+    if threshold is _UNSET:
+        thr = _ltx_comfort_frames_for(
+            width, height, config, engine_family,
+            engine_state=engine_state, accel_values=accel_values,
+            frames_grid=frames_grid,
+        )
+    else:
+        thr = threshold
+    if isinstance(thr, int) and not isinstance(thr, bool) and thr > 0:
+        if not (isinstance(width, bool) or isinstance(height, bool)):
+            try:
+                w, h = int(width), int(height)
+            except (TypeError, ValueError, OverflowError):
+                return txt
+            if w > 0 and h > 0:
+                txt = f"{txt} — {w}x{h}: {thr}f"
     return txt
 
 
@@ -541,7 +598,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
 
         # ---- unified draft prompt (always visible, above the tabs) ----
         # Single source of truth for the Generate and Clip Chain flows and the
-        # H3 screens (H3Shared.prompt): wired DIRECTLY into each generate click
+        # H3 screens (GenerationShared.prompt): wired DIRECTLY into each generate click
         # (no hidden mirror to copy from, so no copy-order race / stale value).
         # Style-LoRA thumbnails append their <lora:...> token here too, so a
         # selection is visible from whichever tab the user is on.
@@ -554,7 +611,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # negative prompt has any effect: the distilled model is frozen at
         # CFG=1, so a plain negative_prompt is otherwise a no-op. One negative
         # prompt is shared by Generate / Clip Chain / Batch A2V and the H3
-        # chain screens (H3Shared.nag; same rationale as the shared prompt box
+        # chain screens (GenerationShared.nag; same rationale as the shared prompt box
         # above), so this accordion sits outside gr.Tabs() rather than being
         # duplicated per tab.
         with gr.Accordion(L("nag_accordion"), open=False) as nag_accordion:
@@ -1566,7 +1623,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 # Wired into dispatch() (single, and the A2V batch's POST
                 # /generate route; ahead of the trailing Acceleration block
                 # shared with the Chain flow) and the H3 screens
-                # (H3Shared.settings); not into LTX's chain_dispatch().
+                # (GenerationShared.settings); not into LTX's chain_dispatch().
                 accel_vram16 = reg(gr.Checkbox(
                     value=VRAM16_MODE_DEFAULT_H3,
                     label=L("accel_lbl_vram16"),
@@ -1596,7 +1653,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 # do), hidden + reset to "off" otherwise (feature_scope.py).
                 # Wired into dispatch() (single, and the A2V batch's POST
                 # /generate route; right after accel_vram16) and the H3 screens
-                # (H3Shared.settings); not into LTX's chain_dispatch(). While a
+                # (GenerationShared.settings); not into LTX's chain_dispatch(). While a
                 # choice is on, the Generate tab's steps / shift sliders show
                 # the server's constraints.pi_h3 values, locked, and are not sent
                 # (constraints.pi_h3_locked_values). The warning below it is not
@@ -1631,7 +1688,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 # feature_scope.py). "Text encoder conditioning cache" is taken
                 # by every family, so it is always shown and rides on every
                 # send (dispatch(), chain_dispatch() and the H3 screens'
-                # H3Shared.settings; each key only when on). None of the three
+                # GenerationShared.settings; each key only when on). None of the three
                 # choices is saved.
                 accel_keep_reference_latents = reg(gr.Checkbox(
                     value=False,
@@ -1676,7 +1733,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 # two options, at the server's defaults (off / off / on), with
                 # the panel's wording. Every family and every send takes them
                 # (dispatch(), chain_dispatch() and the H3 screens through
-                # H3Shared.settings); the keys ride only while the switch is on
+                # GenerationShared.settings); the keys ride only while the switch is on
                 # (dynamic_prompts.dynamic_prompts_fields), and while it is on
                 # the prompt's dynamic <lora:...> tags stay in the text for the
                 # server (handlers.parse_prompt_loras). Not gated by the base
@@ -2403,24 +2460,40 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             inputs=batch_out_mode, outputs=batch_out_dir,
         )
 
-        # Live "max duration" readout tracks resolution / fps edits (independent
-        # of the Duration / comfort listeners so it never interferes with them),
-        # and the loaded base model: its LTX spill-free part is left out for a
-        # rows-line family (MiniMax H3), as on the Generate tab.
-        def on_batch_maxdur(width_v, height_v, fps_v, config_v, scope_v, lang):
-            return gr.update(value=batch_maxdur_text(width_v, height_v, fps_v,
-                                                     config_v, lang, _family(scope_v)))
+        # The six acceleration controls in effective_acceleration_fields()
+        # order; shared by Batch A2V (max-duration readout & Set audios), the
+        # Clip Chain stage-2 window labels, and the Generate tab's LTX comfort
+        # guide.
+        _accel_inputs = [attention_backend, accel_prefetch, accel_keep_resident,
+                         accel_fused_dequant, accel_vae,
+                         accel_keep_resident_embeddings]
 
-        _maxdur_inputs = [width, height, frame_rate, config_state, gen_scope_state,
-                          lang_state]
-        for _mctrl in (width, height, frame_rate):
-            _mctrl.change(
-                on_batch_maxdur,
-                inputs=_maxdur_inputs,
-                outputs=batch_maxdur_md,
-            )
-        gen_scope_state.change(on_batch_maxdur, inputs=_maxdur_inputs,
-                               outputs=batch_maxdur_md, show_progress="hidden")
+        # Live "max duration" readout tracks resolution / fps / config /
+        # loaded base model / engine state / language / acceleration settings
+        # via ONE gr.on listener (independent of the Duration / comfort
+        # listeners). Its LTX comfort ceiling is left out for a rows-line
+        # family (MiniMax H3), as on the Generate tab. The language is read
+        # from lang_dd directly so language switches take effect immediately.
+        def on_batch_maxdur(width_v, height_v, fps_v, config_v, scope_v, lang,
+                            engine_v=None, *accel_values):
+            return gr.update(value=batch_maxdur_text(
+                width_v, height_v, fps_v, config_v, lang, _family(scope_v),
+                engine_state=engine_v,
+                accel_values=accel_values or None,
+                frames_grid=scope_constraints(scope_v)["num_frames"],
+            ))
+
+        gr.on(
+            triggers=[width.change, height.change, frame_rate.change,
+                      config_state.change, gen_scope_state.change,
+                      chain_engine_state.change, lang_dd.change,
+                      *(c.change for c in _accel_inputs)],
+            fn=on_batch_maxdur,
+            inputs=[width, height, frame_rate, config_state, gen_scope_state,
+                    lang_dd, chain_engine_state, *_accel_inputs],
+            outputs=batch_maxdur_md,
+            show_progress="hidden",
+        )
 
         # "Set audios": scan the wav folder, merge over any existing manifest,
         # persist the CSV, and (re)build the table + image dropdown + summary.
@@ -2429,7 +2502,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # same rule the WebView2 frontend uses), so a row over it is excluded
         # here and comes back on the next Set audios once the value is raised.
         def on_batch_set_audios(wav_dir, img_dir, width_v, height_v, fps_v,
-                                num_frames_v, config_v, lang, scope=None):
+                                num_frames_v, config_v, lang, scope=None,
+                                engine_state=None, *accel_values):
             # Locked while a run is in flight: re-scanning would rewrite the CSV
             # the runner owns and desync the displayed rows from its state. Leave
             # the table, rows-state, dropdown, maxdur and summary all untouched
@@ -2467,28 +2541,36 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             for w in warnings:
                 gr.Warning(w)
             # spill (comfortable-limit) advisory — count of over-threshold rows.
-            # LTX's table: none for a rows-line family (MiniMax H3), the
-            # Generate tab's rule (constraints.comfort_table_missing).
-            spill_free = ((config_v or {}).get("limits") or {}).get(
-                "spill_free_frames") or {}
-            spill = ([] if comfort_table_missing(config_v, _family(scope))
-                     else batch_manifest.compute_spill_warnings(
-                         rows, width_v, height_v, spill_free))
+            # Same comfort calculation as the Generate tab's LTX guide
+            # (_ltx_comfort_frames_for / single_ltx_comfort_frames): matched
+            # comfort_budgets row, else nearest-area spill_free_frames; None
+            # for a rows-line family (MiniMax H3) or missing table.
+            threshold = _ltx_comfort_frames_for(
+                width_v, height_v, config_v, _family(scope),
+                engine_state=engine_state,
+                accel_values=accel_values or None,
+                frames_grid=constraints_v["num_frames"],
+            )
+            spill = batch_manifest.compute_spill_warnings(
+                rows, width_v, height_v, threshold)
             if spill:
-                key = f"{int(width_v)}x{int(height_v)}"
                 gr.Warning(L("batch_warn_spill", lang).format(
-                    n=len(spill), res=key, frames=spill_free.get(key)))
+                    n=len(spill), res=f"{int(width_v)}x{int(height_v)}",
+                    frames=threshold))
+            maxdur = batch_maxdur_text(
+                width_v, height_v, fps_v, config_v, lang, _family(scope),
+                threshold=threshold)
             return (gr.update(value=batch_rows_to_table(rows, lang)), rows,
                     gr.update(choices=batch_image_choices(img_dir),
                               value=IMAGE_SHARED),
-                    gr.update(value=batch_maxdur_text(width_v, height_v, fps_v,
-                                                      config_v, lang, _family(scope))),
+                    gr.update(value=maxdur),
                     gr.update(value=batch_summary_text(rows, lang)))
 
         batch_set_btn.click(
             on_batch_set_audios,
             inputs=[batch_wav_dir, batch_img_dir, width, height, frame_rate,
-                    num_frames, config_state, lang_state, gen_scope_state],
+                    num_frames, config_state, lang_state, gen_scope_state,
+                    chain_engine_state, *_accel_inputs],
             outputs=[batch_table, batch_rows_state, batch_img_dd,
                      batch_maxdur_md, batch_summary_md],
         )
@@ -2974,8 +3056,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         )
 
         # ---- Clip Chain (MiniMax H3) ----
-        # The controls outside the tab its wiring reads (gradio_ui/h3_shared.py).
-        h3_shared = H3Shared(
+        # The controls outside the tab its wiring reads (gradio_ui/generation_shared.py).
+        generation_shared = GenerationShared(
             api=api, prompt=prompt,
             nag=(negative, nag_enabled, nag_scale, nag_tau, nag_alpha, nag_method,
                  vsf_scale),
@@ -2993,18 +3075,18 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             on_generate_btn_start=on_generate_btn_start,
             make_generate_btn_restore=make_generate_btn_restore,
         )
-        wire_h3_chain(h3_chain_controls, h3_shared)
+        wire_h3_chain(h3_chain_controls, generation_shared)
         # ---- Batch Chained (MiniMax H3), inside the H3 chain tab ----
-        wire_h3_batch_chain(h3_chain_controls, h3_shared)
+        wire_h3_batch_chain(h3_chain_controls, generation_shared)
         # ---- Edit (MiniMax H3) ----
-        wire_h3_edit(h3_edit_controls, h3_shared)
+        wire_h3_edit(h3_edit_controls, generation_shared)
         # ---- Edit (LTX): the same shared controls, and the Clip Chain tab's
         # engine State for Retake's Stage-2 labels ----
-        wire_ltx_edit(ltx_edit_controls, h3_shared, chain_engine_state)
+        wire_ltx_edit(ltx_edit_controls, generation_shared, chain_engine_state)
         # ---- Batch i2v (Generate tab): the same shared controls, the
         # Generate tab's values by name and its keyframe slots ----
         wire_ltx_batch_i2v(
-            batch_i2v_controls, h3_shared,
+            batch_i2v_controls, generation_shared,
             generate={"width": width, "height": height, "crop_enabled": crop_enabled,
                       "crop_w": crop_w, "crop_h": crop_h, "num_frames": num_frames,
                       "frame_rate": frame_rate, "seed": seed, "steps": steps,
@@ -3018,7 +3100,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # tab's values by name, its clip slots and its end source / reference
         # video / long-A2V controls ----
         wire_ltx_batch_i2v_long(
-            batch_i2v_long_controls, h3_shared,
+            batch_i2v_long_controls, generation_shared,
             chain={"width": chain_width, "height": chain_height,
                    "crop_enabled": chain_crop_enabled, "crop_w": chain_crop_w,
                    "crop_h": chain_crop_h, "frame_rate": chain_fps, "seed": chain_seed,
@@ -3377,13 +3459,9 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # The labels depend on the language, the served limits, the loaded
         # engine (chain_engine_state, refilled by every refresh_model_dropdowns
         # run — the Refresh button, page load and the post-Load re-pull) and
-        # the six acceleration values, so each of those re-runs this one pure
-        # rebuild (the values are window names and never change, so the
-        # selection is kept).
-        _accel_inputs = [attention_backend, accel_prefetch, accel_keep_resident,
-                         accel_fused_dequant, accel_vae,
-                         accel_keep_resident_embeddings]
-
+        # the six acceleration values (_accel_inputs, defined above), so each
+        # of those re-runs this one pure rebuild (the values are window names
+        # and never change, so the selection is kept).
         def relabel_stage2_window(lang, config, engine_state, *accel_values):
             return gr.update(choices=stage2_window_choices_for(
                 lang, config, engine_state, *accel_values))
@@ -3409,14 +3487,12 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # a family the LTX tables do not apply to (MiniMax H3 has
         # on_gen_comfort). The language is read from lang_dd (see above).
         def on_gen_ltx_comfort(w, h, nf, cfg_v, scope_v, engine_v, lang, *accel_values):
-            engine_v = engine_v or {}
-            fields = effective_acceleration_fields(
-                *accel_values, sage_available=engine_v.get("sage_available"),
-                prefetch_available=engine_v.get("prefetch_available"))
-            frames = single_ltx_comfort_frames(
-                (cfg_v or {}).get("limits"), _family(scope_v) or "",
-                engine_v.get("weight_class") or "", fields, w, h,
-                scope_constraints(scope_v)["num_frames"])
+            frames = _ltx_comfort_frames_for(
+                w, h, cfg_v, _family(scope_v) or "",
+                engine_state=engine_v,
+                accel_values=accel_values or None,
+                frames_grid=scope_constraints(scope_v)["num_frames"],
+            )
             if frames is None:
                 return gr.update(value="", visible=False)
             return gr.update(value=single_comfort_text(frames, nf, lang,

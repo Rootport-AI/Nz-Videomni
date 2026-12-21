@@ -805,7 +805,7 @@ _H3_DISPATCH_DEFAULTS = (
 )
 
 #: MiniMax H3's chain tab's two wirings (gradio_ui/h3_chain_ui.py) take every
-#: Settings control too, but read them back BY NAME (h3_shared.read_tail), not
+#: Settings control too, but read them back BY NAME (generation_shared.read_tail), not
 #: by position; their order is pinned by tests/test_gradio_h3_chain.py. The
 #: positional-order canaries below leave them out.
 _H3_CHAIN_FLOWS = ("h3_chain_generate", "h3_chain_on_summary")
@@ -822,7 +822,7 @@ _H3_EDIT_FLOWS = ("h3_edit_inpaint_generate", "h3_edit_on_inpaint_guide",
 #: _H3_FLOWS in sorted order.
 _H3_BATCH_CHAIN_FLOWS = ("h3_batch_chain_start",)
 #: LTX's Edit tab's five wirings (gradio_ui/ltx_edit_ui.py) read the same
-#: H3Shared tail by name; their order is pinned by
+#: GenerationShared tail by name; their order is pinned by
 #: tests/test_gradio_ltx_edit.py. Last, to keep _H3_FLOWS in sorted order.
 _LTX_EDIT_FLOWS = ("ltx_edit_inpaint_generate", "ltx_edit_on_inpaint_guide",
                    "ltx_edit_on_outpaint_guide", "ltx_edit_outpaint_generate",
@@ -1697,7 +1697,7 @@ def test_fast_vae_radio_six_choices_hidden_and_wired_into_generate_and_model_ref
     # put it back to "off" when its version is filtered out. MiniMax H3's
     # chain tab reads it too: its generate and summary wirings, its Batch
     # Chained start and its own sampling row's two lock wirings
-    # (gradio_ui/h3_shared.wire_sampling_row);
+    # (gradio_ui/generation_shared.wire_sampling_row);
     # so does its Edit tab: its five wirings and its own sampling row's two.
     assert names == ["dispatch", *_H3_FLOWS, "on_gen_scope_change", "on_pi_h3_change",
                      "refresh_model_dropdowns", "refresh_model_dropdowns_quiet",

@@ -1,31 +1,36 @@
-"""What the MiniMax H3 screens of the Gradio UI share (the chain, Edit and
-the batch chain): the hand-over of the controls that live outside each screen,
-and the request parts every H3 send is built from.
+"""What the generation screens of the Gradio UI share — both the MiniMax H3
+screens (the chain, Edit and the batch chain) and the LTX screens (Edit LTX,
+Alpha Gen, Batch i2v and Batch i2v-long): the hand-over of the controls that
+live outside each screen, and the request parts their sends are built from.
 
-Each H3 screen is built in two steps, as ``ui.py`` is (controls first, then
-``# ---- events ----``): ``build_…(reg)`` places the screen's controls inside
-``gr.Tabs()``, and ``wire_…(controls, shared)`` wires them once the Settings
-tab exists. :class:`H3Shared` is what ``ui.py`` hands to the second step.
+Each screen that wires against :class:`GenerationShared` is built in two steps,
+as ``ui.py`` is (controls first, then ``# ---- events ----``): ``build_…(reg)``
+places the screen's controls inside ``gr.Tabs()``, and ``wire_…(controls,
+shared)`` wires them once the Settings tab exists. :class:`GenerationShared` is
+what ``ui.py`` hands to the second step.
 
-Every H3 generate wiring takes ``[shared.prompt, *its own controls,
-*shared.tail_inputs()]``; the handler reads the tail back by name
+Every generate / start wiring using it takes ``[*its own controls,
+*shared.tail_inputs()]`` (with ``shared.prompt`` first on every screen that
+sends a prompt; Alpha Gen omits it); the handler reads the tail back by name
 (:func:`read_tail`), so no wiring indexes its inputs from the end. The request
 parts:
 
-* the three sampling values (:func:`h3_sampling_fields`): none while a pi-H3
-  choice locks them (the server fills them in);
-* the seven Negative fields (:func:`h3_nag_fields`): only while NAG is on, as
-  the operation panel's ``nagRequestFields``;
-* the Settings fields (:func:`h3_settings_fields`): each key on the same
-  condition ``handlers.build_generate_payload`` sends it on, the Dynamic
+* MiniMax H3 screens only — the three sampling values
+  (:func:`h3_sampling_fields`): none while a pi-H3 choice locks them (the
+  server fills them in);
+* the seven Negative fields (:func:`negative_prompt_fields`): only while NAG is
+  on, as the operation panel's ``nagRequestFields``;
+* the Settings fields (:func:`generation_settings_fields`): each key on the
+  same condition ``handlers.build_generate_payload`` sends it on, the Dynamic
   Prompts keys last;
 * the prompt's ``<lora:...>`` tags (:func:`strip_prompt_loras`; while Dynamic
   Prompts is on, its dynamic tags stay in the prompt for the server).
 
-Dynamic Prompts' three Settings checkboxes close :data:`H3_SETTINGS_FIELDS`
-(and ``ui.py``'s ``settings``), its keys close :func:`h3_settings_fields` and
-its tag rule lives in :func:`strip_prompt_loras`, to which a screen hands the
-Settings values it already reads (``form["settings"]``).
+Dynamic Prompts' three Settings checkboxes close
+:data:`GENERATION_SETTINGS_FIELDS` (and ``ui.py``'s ``settings``), its keys
+close :func:`generation_settings_fields` and its tag rule lives in
+:func:`strip_prompt_loras`, to which a screen hands the Settings values it
+already reads (``form["settings"]``).
 """
 
 from __future__ import annotations
@@ -64,15 +69,17 @@ NAG_FIELDS: tuple[str, ...] = (
     "negative_prompt", "nag_enabled", "nag_scale", "nag_tau", "nag_alpha",
     "neg_method", "vsf_scale")
 
-#: The Settings tab's per-job controls every H3 send reads, in this order.
+#: The Settings tab's per-job controls shared by the MiniMax H3 screens and the
+#: LTX screens (Edit LTX, Alpha Gen, Batch i2v, Batch i2v-long), in this order.
 #: ``fast_vae`` is the "Fast VAE" radio (pi-H3 and Sol-H3-VAE,
-#: ``constraints.split_fast_vae``). The three controls MiniMax H3 hides
-#: (``vae_mode``, ``keep_resident_embeddings``, ``fused_gguf_dequant_kernel``)
-#: are reset to their defaults there (``feature_scope.py``), so their keys do
-#: not appear: every value is handed over and each key's own condition decides.
-#: The three Dynamic Prompts checkboxes close the tuple
+#: ``constraints.split_fast_vae``). Controls hidden by the active base model
+#: (such as ``vae_mode``, ``keep_resident_embeddings`` and
+#: ``fused_gguf_dequant_kernel`` on MiniMax H3, or the MiniMax H3 controls on
+#: LTX) are reset to their defaults there (``feature_scope.py``), so their keys
+#: do not appear: every value is handed over and each key's own condition
+#: decides. The three Dynamic Prompts checkboxes close the tuple
 #: (``dynamic_prompts.DYNAMIC_PROMPTS_FIELDS``).
-H3_SETTINGS_FIELDS: tuple[str, ...] = (
+GENERATION_SETTINGS_FIELDS: tuple[str, ...] = (
     "attention_backend", "block_swap_prefetch", "keep_resident", "fused_gguf_dequant_kernel",
     "vae_mode", "keep_resident_embeddings", "embed_mp4_metadata", "vram16_mode", "fast_vae",
     "spark_h3", "spark_h3_ratio_percent", "spark_h3_full_steps",
@@ -80,17 +87,19 @@ H3_SETTINGS_FIELDS: tuple[str, ...] = (
     *DYNAMIC_PROMPTS_FIELDS)
 
 #: The States and the two poll Numbers between the Negative controls and the
-#: Settings controls in :meth:`H3Shared.tail_inputs`.
+#: Settings controls in :meth:`GenerationShared.tail_inputs`.
 _TAIL_MIDDLE: tuple[str, ...] = ("scope", "weights", "lang", "poll_interval", "poll_timeout")
 
-#: How many values :meth:`H3Shared.tail_inputs` hands over.
-TAIL_LENGTH = len(NAG_FIELDS) + len(_TAIL_MIDDLE) + len(H3_SETTINGS_FIELDS)
+#: How many values :meth:`GenerationShared.tail_inputs` hands over.
+TAIL_LENGTH = len(NAG_FIELDS) + len(_TAIL_MIDDLE) + len(GENERATION_SETTINGS_FIELDS)
 
 
 @dataclass(frozen=True)
-class H3Shared:
-    """The controls outside an H3 screen that its wiring reads (``ui.py``
-    builds one after the Settings tab)."""
+class GenerationShared:
+    """The controls outside a generation screen that its wiring reads
+    (``ui.py`` builds one after the Settings tab and hands it to the MiniMax H3
+    screens and the LTX screens: Edit LTX / Alpha Gen, Batch i2v and
+    Batch i2v-long)."""
 
     api: ApiClient
     #: The shared prompt above the tabs.
@@ -110,24 +119,25 @@ class H3Shared:
     poll_timeout: gr.Number
     #: The Fast VAE radio (the pi-H3 lock's trigger; also in ``settings``).
     fast_vae: gr.Radio
-    #: The Settings controls, in :data:`H3_SETTINGS_FIELDS` order.
+    #: The Settings controls, in :data:`GENERATION_SETTINGS_FIELDS` order.
     settings: tuple
     on_generate_btn_start: Callable
     make_generate_btn_restore: Callable
 
     def tail_inputs(self) -> list:
         """``[*nag, gen_scope_state, gen_weights_state, lang_state,
-        poll_interval, poll_timeout, *settings]`` -- the end of every H3
-        generate wiring's inputs (:func:`read_tail` reads it back)."""
+        poll_interval, poll_timeout, *settings]`` -- the end of every shared
+        generation wiring's inputs (:func:`read_tail` reads it back)."""
         return [*self.nag, self.gen_scope_state, self.gen_weights_state,
                 self.lang_state, self.poll_interval, self.poll_timeout,
                 *self.settings]
 
 
 def read_tail(values: Sequence) -> dict:
-    """The values of :meth:`H3Shared.tail_inputs`, by name: ``{"nag": {...},
-    "scope", "weights", "lang", "poll_interval", "poll_timeout", "settings":
-    {...}}``. A list of another length is a wiring mistake (``ValueError``)."""
+    """The values of :meth:`GenerationShared.tail_inputs`, by name:
+    ``{"nag": {...}, "scope", "weights", "lang", "poll_interval",
+    "poll_timeout", "settings": {...}}``. A list of another length is a wiring
+    mistake (``ValueError``)."""
     values = list(values)
     if len(values) != TAIL_LENGTH:
         raise ValueError(f"expected {TAIL_LENGTH} tail values, got {len(values)}")
@@ -137,22 +147,23 @@ def read_tail(values: Sequence) -> dict:
     return {
         "nag": dict(zip(NAG_FIELDS, values[:n_nag])),
         **middle,
-        "settings": dict(zip(H3_SETTINGS_FIELDS, values[n_nag + n_mid:])),
+        "settings": dict(zip(GENERATION_SETTINGS_FIELDS, values[n_nag + n_mid:])),
     }
 
 
 def h3_sampling_fields(constraints: Mapping, settings: Mapping,
                        steps, shift_video, shift_audio) -> dict:
-    """``num_inference_steps`` / ``shift_video`` / ``shift_audio``: none while
-    the Fast VAE radio's pi-H3 choice locks them (``pi_h3`` rides instead,
-    :func:`h3_settings_fields`), else ``constraints.sampling_payload``."""
+    """MiniMax H3 screens only — ``num_inference_steps`` / ``shift_video`` /
+    ``shift_audio``: none while the Fast VAE radio's pi-H3 choice locks them
+    (``pi_h3`` rides instead, :func:`generation_settings_fields`), else
+    ``constraints.sampling_payload``."""
     pi_h3, _sol = split_fast_vae(settings.get("fast_vae"))
     if pi_h3_locked_values(constraints, pi_h3) is not None:
         return {}
     return sampling_payload(constraints, steps, shift_video, shift_audio)
 
 
-def h3_nag_fields(nag: Mapping) -> dict:
+def negative_prompt_fields(nag: Mapping) -> dict:
     """The seven Negative fields while NAG is on, none while it is off (the
     operation panel's ``nagRequestFields``; ``negative_prompt`` rides only
     with them)."""
@@ -169,14 +180,15 @@ def h3_nag_fields(nag: Mapping) -> dict:
     }
 
 
-def h3_settings_fields(constraints: Mapping, settings: Mapping) -> dict:
-    """The Settings keys of an H3 send, each on the condition
+def generation_settings_fields(constraints: Mapping, settings: Mapping) -> dict:
+    """The Settings keys of a shared generation send (MiniMax H3 screens and
+    LTX Edit / Alpha Gen), each on the condition
     ``handlers.build_generate_payload`` sends it on (only when it differs from
     the server default; ``pi_h3`` only while it locks the sampling; ``sol_vae``
     only when on; Spark-H3 and the three rows only when on; the Dynamic Prompts
     keys only while it is on), in that function's order.
-    ``tests/test_gradio_h3_chain.py`` and ``tests/test_gradio_dynamic_prompts.py``
-    pin the two against each other."""
+    ``tests/test_gradio_h3_chain.py``, ``tests/test_gradio_ltx_edit.py`` and
+    ``tests/test_gradio_dynamic_prompts.py`` pin the two against each other."""
     s = settings
     out: dict = {}
     if s["attention_backend"] != "sdpa":
@@ -218,9 +230,10 @@ def strip_prompt_loras(api: ApiClient, prompt, lang: str,
     returned as it is with no call. ``error`` is a localized line (the LoRA
     list could not be read, or a tag names an unknown LoRA) meaning "send
     nothing". The block of ``handlers.make_chain_handler`` made a function.
-    ``settings`` is the send's Settings values (:data:`H3_SETTINGS_FIELDS`):
-    while its Dynamic Prompts checkbox is on, the dynamic tags stay in the
-    prompt for the server (``parse_prompt_loras``' ``skip_dynamic_variants``)."""
+    ``settings`` is the send's Settings values
+    (:data:`GENERATION_SETTINGS_FIELDS`): while its Dynamic Prompts checkbox is
+    on, the dynamic tags stay in the prompt for the server
+    (``parse_prompt_loras``' ``skip_dynamic_variants``)."""
     if not _LORA_TOKEN_RE.search(prompt or ""):
         return prompt, [], None
     try:
@@ -273,7 +286,7 @@ def sampling_row_updates(scope, fast_vae) -> tuple:
     return pi_h3_sampling_updates(scope_constraints(scope), pi_h3)
 
 
-def wire_sampling_row(row: SamplingRow, shared: H3Shared) -> None:
+def wire_sampling_row(row: SamplingRow, shared: GenerationShared) -> None:
     """Two wirings, both :func:`sampling_row_updates`: the loaded base model
     changed, and the Fast VAE radio changed. The Generate tab's own wirings
     are not touched."""

@@ -4511,7 +4511,7 @@ def test_mp4_info_transport_error_returns_exception_text():
 # VRAM 16GB mode (vram16_mode): MiniMax H3 only. The server field defaults to
 # None (= the family default, on for H3); the Gradio mirror is on, so the key
 # rides only as ``false``. Tested here on the Generate flow; the H3 screens send
-# it too (h3_shared.h3_settings_fields), LTX's Chain tab does not.
+# it too (generation_shared.generation_settings_fields), LTX's Chain tab does not.
 # --------------------------------------------------------------------------- #
 
 

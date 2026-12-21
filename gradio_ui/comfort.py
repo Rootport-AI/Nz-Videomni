@@ -488,15 +488,19 @@ def single_ltx_comfort_frames(limits: Mapping | None, engine_family: str | None,
     ``None`` for a family the LTX tables do not apply to
     (:func:`gradio_ui.constraints.comfort_table_missing`: no profile, or a
     rows-line family, whose guide is :func:`single_comfort_frames`), for an
-    unreadable size, or when neither gives a number. ``frames_grid`` is the
-    served ``constraints.num_frames``; its ``min`` / ``max`` bound the count,
-    the max further capped by ``limits.max_num_frames``."""
+    unreadable or non-positive size, or when neither gives a number.
+    ``frames_grid`` is the served ``constraints.num_frames``; its ``min`` /
+    ``max`` bound the count, the max further capped by ``limits.max_num_frames``."""
     limits = limits or {}
     if comfort_table_missing({"limits": limits}, engine_family):
+        return None
+    if isinstance(width, bool) or isinstance(height, bool):
         return None
     try:
         w, h = int(width), int(height)
     except (TypeError, ValueError, OverflowError):
+        return None
+    if w <= 0 or h <= 0:
         return None
     max_frames = frames_grid["max"]
     config_max = _usable_rows_budget(limits.get("max_num_frames"))

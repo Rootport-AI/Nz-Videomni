@@ -21,7 +21,8 @@ Each body is the operation panel's for the same choices, its LTX branch
 All three carry the prompt with its ``<lora:...>`` tags taken out and those
 tags (Outpainting too: after the pinned LoRA, as Inpainting), the size, the
 typed fps, the seed, the seven Negative fields while Negative is on
-(``h3_nag_fields``) and the Settings fields (``h3_settings_fields``; the
+(``negative_prompt_fields``) and the Settings fields
+(``generation_settings_fields``; the
 MiniMax H3 controls are reset to their defaults on LTX, so they add nothing).
 Gradio cannot measure the source video, so its width, height and the frame
 count are typed in; nothing here refuses a size, a frame count or a mismatch --
@@ -53,9 +54,14 @@ from .comfort import (
 )
 from .constraints import scope_constraints
 from .formatting import format_api_error
+from .generation_shared import (
+    generation_settings_fields,
+    negative_prompt_fields,
+    read_tail,
+    strip_prompt_loras,
+)
 from .h3_edit import PAD_FIELDS, _float_or, _head, _int_or, outpaint_canvas
 from .h3_requests import takes
-from .h3_shared import h3_nag_fields, h3_settings_fields, read_tail, strip_prompt_loras
 from .handlers import _poll_job_until_done, _precheck_reject, _resolve_poll, _snap_frame_rate
 from .i18n import L, _DEFAULT_LANG
 
@@ -131,7 +137,7 @@ def ltx_inpaint_canvas(source_width, source_height) -> tuple[int, int]:
 
 def read_ltx_edit_form(kind: str, values: Sequence) -> dict:
     """An area's generate wiring values by name: :data:`LTX_EDIT_COMMON_FIELDS`,
-    the area's :data:`LTX_EDIT_FIELDS`, the tail (``h3_shared.read_tail``) and
+    the area's :data:`LTX_EDIT_FIELDS`, the tail (``generation_shared.read_tail``) and
     ``"constraints"`` (the loaded base model's, from the scope State)."""
     values = list(values)
     names = LTX_EDIT_COMMON_FIELDS + LTX_EDIT_FIELDS[kind]
@@ -162,8 +168,8 @@ def ltx_edit_uploads(kind: str, form: Mapping) -> list[tuple[str, str, int | Non
 
 def _tail(form: Mapping) -> dict:
     """The Negative fields, then the Settings fields: the body's end."""
-    return {**h3_nag_fields(form["nag"]),
-            **h3_settings_fields(form["constraints"], form["settings"])}
+    return {**negative_prompt_fields(form["nag"]),
+            **generation_settings_fields(form["constraints"], form["settings"])}
 
 
 def build_ltx_retake_payload(form: Mapping, ids: Mapping, *, prompt, loras) -> dict:
@@ -320,9 +326,10 @@ def ltx_inpaint_guide(form: Mapping, config, lang: str = _DEFAULT_LANG) -> str:
 def make_ltx_edit_handler(api: ApiClient, kind: str, lang: str = _DEFAULT_LANG):
     """The generate button's handler of the ``kind`` area. Takes the wiring's
     values (``[prompt, seed, fps, *the area's controls,
-    *H3Shared.tail_inputs()]``) and yields ``(progress, job_id, video_path)``.
+    *GenerationShared.tail_inputs()]``) and yields ``(progress, job_id, video_path)``.
     Refuses before any call only what the Gradio flows refuse there: an empty
-    prompt, Negative on with no negative text, a missing source (or mask)
+    prompt on Outpainting only (Retake and Inpainting allow an empty prompt),
+    Negative on with no negative text, a missing source (or mask)
     video, a ``<lora:...>`` tag that names no LoRA (or a LoRA list that cannot
     be read)."""
     default_lang = lang
@@ -333,7 +340,8 @@ def make_ltx_edit_handler(api: ApiClient, kind: str, lang: str = _DEFAULT_LANG):
         lang = form.get("lang") or default_lang
         interval, timeout_s = _resolve_poll(form.get("poll_interval"), form.get("poll_timeout"))
         prompt = form.get("prompt")
-        if not prompt or not str(prompt).strip():
+        prompt = "" if prompt is None else str(prompt)
+        if kind == "outpaint" and not prompt.strip():
             yield _precheck_reject(L("msg_prompt_required", lang)), "", None
             return
         nag = form["nag"]

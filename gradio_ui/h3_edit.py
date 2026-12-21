@@ -20,7 +20,7 @@ Each body is the operation panel's for the same choices, its H3 branch
 All three carry the prompt with its ``<lora:...>`` tags taken out and those
 tags, the size, the served fps, the seed, the three sampling values (none while
 pi-H3 locks them), the seven Negative fields while Negative is on
-(``h3_nag_fields``) and the Settings fields. Gradio cannot measure the source
+(``negative_prompt_fields``) and the Settings fields. Gradio cannot measure the source
 video, so its width, height and the frame count are typed in; nothing here
 refuses a size, a frame count or a mismatch -- the server's 422 does.
 
@@ -37,14 +37,14 @@ from .api_client import ApiClient
 from .comfort import single_comfort_frames, single_comfort_text
 from .constraints import scope_constraints
 from .formatting import format_api_error
-from .h3_requests import takes
-from .h3_shared import (
-    h3_nag_fields,
+from .generation_shared import (
+    generation_settings_fields,
     h3_sampling_fields,
-    h3_settings_fields,
+    negative_prompt_fields,
     read_tail,
     strip_prompt_loras,
 )
+from .h3_requests import takes
 from .handlers import _poll_job_until_done, _precheck_reject, _resolve_poll
 from .i18n import L, _DEFAULT_LANG
 
@@ -152,7 +152,7 @@ def inpaint_canvas(source_width, source_height) -> tuple[int, int]:
 
 def read_h3_edit_form(kind: str, values: Sequence) -> dict:
     """An area's generate wiring values by name: :data:`H3_EDIT_COMMON_FIELDS`,
-    the area's :data:`H3_EDIT_FIELDS`, the tail (``h3_shared.read_tail``) and
+    the area's :data:`H3_EDIT_FIELDS`, the tail (``generation_shared.read_tail``) and
     ``"constraints"`` (the loaded base model's, from the scope State)."""
     values = list(values)
     names = H3_EDIT_COMMON_FIELDS + H3_EDIT_FIELDS[kind]
@@ -219,8 +219,8 @@ def build_h3_retake_payload(form: Mapping, ids: Mapping, *, prompt, loras) -> di
             "window_start_sec": _float_or(form.get("start_sec"), 0.0),
             "audio_strength": _audio_strength(form, "retake"),
         },
-        **h3_nag_fields(form["nag"]),
-        **h3_settings_fields(c, form["settings"]),
+        **negative_prompt_fields(form["nag"]),
+        **generation_settings_fields(c, form["settings"]),
     }
 
 
@@ -244,8 +244,8 @@ def build_h3_outpaint_payload(form: Mapping, ids: Mapping, *, prompt, loras) -> 
             "audio_strength": _audio_strength(form, "outpaint"),
             "blend_dilation_stage1": _blend(form, "outpaint"),
         },
-        **h3_nag_fields(form["nag"]),
-        **h3_settings_fields(c, form["settings"]),
+        **negative_prompt_fields(form["nag"]),
+        **generation_settings_fields(c, form["settings"]),
     }
 
 
@@ -270,8 +270,8 @@ def build_h3_inpaint_payload(form: Mapping, ids: Mapping, *, prompt, loras) -> d
             "audio_strength": _audio_strength(form, "inpaint"),
             "blend_dilation_stage1": _blend(form, "inpaint"),
         },
-        **h3_nag_fields(form["nag"]),
-        **h3_settings_fields(c, form["settings"]),
+        **negative_prompt_fields(form["nag"]),
+        **generation_settings_fields(c, form["settings"]),
     }
 
 
@@ -349,7 +349,7 @@ def inpaint_guide(form: Mapping, config, lang: str = _DEFAULT_LANG) -> str:
 def make_h3_edit_handler(api: ApiClient, kind: str, lang: str = _DEFAULT_LANG):
     """The generate button's handler of the ``kind`` area. Takes the wiring's
     values (``[prompt, *the tab's seed and sampling, *the area's controls,
-    *H3Shared.tail_inputs()]``) and yields ``(progress, job_id, video_path)``.
+    *GenerationShared.tail_inputs()]``) and yields ``(progress, job_id, video_path)``.
     Refuses before any call only what the Gradio flows refuse there: an empty
     prompt, Negative on with no negative text, a missing source (or mask)
     video, a ``<lora:...>`` tag that names no LoRA (or a LoRA list that cannot

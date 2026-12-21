@@ -29,6 +29,12 @@ from api.models import GenerateChainRequest, GenerateRequest
 from gradio_ui import build_ui
 from gradio_ui.api_client import ApiClient
 from gradio_ui.constraints import LTX_CONSTRAINTS, normalize_constraints
+from gradio_ui.generation_shared import (
+    GENERATION_SETTINGS_FIELDS,
+    NAG_FIELDS,
+    TAIL_LENGTH,
+    generation_settings_fields,
+)
 from gradio_ui.h3_edit import (
     EDIT_KINDS,
     H3_EDIT_COMMON_FIELDS,
@@ -44,7 +50,6 @@ from gradio_ui.h3_edit import (
     read_h3_edit_form,
     round_up_32,
 )
-from gradio_ui.h3_shared import H3_SETTINGS_FIELDS, NAG_FIELDS, TAIL_LENGTH, h3_settings_fields
 from gradio_ui.i18n import LABELS
 from test_engine_h3_adapter import _activate
 from test_h3_inpaint_api import _mask as _inpaint_mask
@@ -134,7 +139,7 @@ def _values(kind, *, common=None, area=None, nag=None, settings=None, scope=H3_S
             + [a[k] for k in H3_EDIT_FIELDS[kind]]
             + [n[k] for k in NAG_FIELDS]
             + [scope, weights, lang, 0.01, 1]
-            + [s[k] for k in H3_SETTINGS_FIELDS])
+            + [s[k] for k in GENERATION_SETTINGS_FIELDS])
 
 
 def _form(kind, **kw) -> dict:
@@ -339,7 +344,7 @@ def test_2_unreadable_values_are_sent_as_the_one_rule_says():
 
 @pytest.mark.parametrize("kind", EDIT_KINDS)
 def test_3_the_negative_fields_ride_only_with_nag_on(kind, tmp_path):
-    """The panel's ``nagRequestFields`` (the chain tab's ``h3_nag_fields``):
+    """The panel's ``nagRequestFields`` (the chain tab's ``negative_prompt_fields``):
     all seven on the body's top level while on, after the area's block and
     before the Settings fields; none while off."""
     assert not set(NAG_KEYS) & set(_send(kind, tmp_path)["body"])
@@ -372,9 +377,9 @@ def test_4_pi_h3_sends_its_choice_instead_of_the_sampling(kind):
 
 
 @pytest.mark.parametrize("kind", EDIT_KINDS)
-def test_4_the_settings_keys_are_h3_settings_fields(kind):
+def test_4_the_settings_keys_are_generation_settings_fields(kind):
     """The panel's ``accelerationRequestFields``, as every Gradio H3 send makes
-    them (``h3_settings_fields``, pinned against ``build_generate_payload`` by
+    them (``generation_settings_fields``, pinned against ``build_generate_payload`` by
     test_gradio_h3_chain.py's test 9), at the end of the body."""
     assert not {"vram16_mode", "spark_h3", "keep_reference_latents", "keep_text_conditioning",
                 "te_combined_read", "attention_backend", "sol_vae"} & set(_body(kind))
@@ -383,7 +388,7 @@ def test_4_the_settings_keys_are_h3_settings_fields(kind):
          "keep_reference_latents": True, "keep_text_conditioning": True,
          "te_combined_read": True, "attention_backend": "sage"}
     body = _body(kind, settings=s)
-    expected = h3_settings_fields(H3, s)
+    expected = generation_settings_fields(H3, s)
     assert expected["vram16_mode"] is False and expected["sol_vae"] is True
     assert list(body)[-len(expected):] == list(expected)
     assert {k: body[k] for k in expected} == expected
@@ -649,7 +654,7 @@ def test_9_the_generate_wiring_takes_the_values_by_the_name_constants(kind):
     assert ins[1:1 + n_own] == e.own_inputs(kind)
     assert ins[1:5] == [e.common["seed"], e.sampling.steps, e.sampling.shift_video,
                         e.sampling.shift_audio]
-    # The tail is the chain tab's (the same H3Shared).
+    # The tail is the chain tab's (the same GenerationShared).
     chain = _dep(demo, "h3_chain_generate")
     assert ins[1 + n_own:] == list(chain.inputs)[-TAIL_LENGTH:]
     assert list(dep.outputs) == [e.progress, e.job, e.video]

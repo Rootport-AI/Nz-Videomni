@@ -490,6 +490,25 @@ def test_line_is_none_off_the_ltx_tables_or_without_an_answer():
     assert _ltx_frames(limits=None, accel_fields=fields(DEFAULTS)) is None
 
 
+@pytest.mark.parametrize("w,h", [
+    (0, 768),
+    (1280, 0),
+    (0, 0),
+    (-64, 768),
+    (1280, -64),
+    (-64, -64),
+    (True, 768),
+    (1280, False),
+    (True, True),
+    (False, False),
+])
+def test_line_is_none_for_non_positive_or_bool_dimensions(w, h):
+    # Both matched-row (comfort_budgets) and fallback (spill_free_frames) paths
+    # must return None for 0, negative (one or both), and bool dimensions.
+    assert _ltx_frames(w=w, h=h) is None
+    assert _ltx_frames(accel_fields=fields(DEFAULTS), w=w, h=h) is None
+
+
 def test_line_is_bounded_by_the_grid_and_the_served_frame_ceiling():
     assert _ltx_frames(family="ltx25", w=512, h=320) == 481
     assert _ltx_frames(family="ltx25", w=512, h=320,

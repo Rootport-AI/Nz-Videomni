@@ -29,7 +29,7 @@ import gradio_ui.ltx_batch_i2v as i2v_module
 from gradio_ui import build_ui
 from gradio_ui.adapters import ADAPTER_NONE
 from gradio_ui.api_client import ApiClient
-from gradio_ui.h3_shared import H3_SETTINGS_FIELDS, NAG_FIELDS, TAIL_LENGTH
+from gradio_ui.generation_shared import GENERATION_SETTINGS_FIELDS, NAG_FIELDS, TAIL_LENGTH
 from gradio_ui.handlers import MODE_A2V, MODE_NONE, MODE_V2V
 from gradio_ui.i18n import LABELS
 from gradio_ui.ltx_batch_i2v import (
@@ -87,7 +87,7 @@ def _values(*, prompt=PROMPT, tab=None, clips=({}, {}), start_image=None, start_
             + [x[k] for k in CHAIN_EXTRA_DEFAULTS]
             + [n[k] for k in NAG_FIELDS]
             + [LTX_SCOPE, NO_WEIGHTS, lang, 0.01, 1]
-            + [s[k] for k in H3_SETTINGS_FIELDS]
+            + [s[k] for k in GENERATION_SETTINGS_FIELDS]
             + [str(img_dir), str(out_dir), config])
 
 
@@ -128,7 +128,7 @@ def _named(start_inputs: list) -> dict:
     named.update(zip((f"nag:{k}" for k in NAG_FIELDS), tail[:len(NAG_FIELDS)]))
     named.update(zip(("scope", "weights", "lang", "poll_interval", "poll_timeout"),
                      tail[len(NAG_FIELDS):len(NAG_FIELDS) + 5]))
-    named.update(zip((f"s:{k}" for k in H3_SETTINGS_FIELDS), tail[len(NAG_FIELDS) + 5:]))
+    named.update(zip((f"s:{k}" for k in GENERATION_SETTINGS_FIELDS), tail[len(NAG_FIELDS) + 5:]))
     named.update(zip(BATCH_I2V_FIELDS, start_inputs[-1 - len(BATCH_I2V_FIELDS):-1]))
     return named
 
@@ -529,7 +529,7 @@ def test_6_the_start_wiring_reads_the_tabs_controls_and_the_shared_tail():
     for name in CHAIN_TAB_FIELDS:
         assert named[name].label == EN[labels[name]], name
         assert id(named[name]) in under, name
-    # The tail every H3Shared wiring takes (the same objects).
+    # The tail every GenerationShared wiring takes (the same objects).
     assert rest[n_extra:n_extra + TAIL_LENGTH] == list(
         _dep(demo, "ltx_edit_retake_generate").inputs)[-TAIL_LENGTH:]
     assert ins[-3:-1] == b.own_inputs() and isinstance(ins[-1], gr.State)

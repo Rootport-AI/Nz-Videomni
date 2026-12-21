@@ -29,6 +29,13 @@ from .api_client import ApiClient
 from .comfort import single_comfort_frames
 from .constraints import frame_rule, pi_h3_locked_values, scope_constraints, split_fast_vae
 from .formatting import format_api_error
+from .generation_shared import (
+    generation_settings_fields,
+    h3_sampling_fields,
+    negative_prompt_fields,
+    read_tail,
+    strip_prompt_loras,
+)
 from .h3_requests import (
     NOTICE_FL2VA,
     NOTICE_NONE,
@@ -40,13 +47,6 @@ from .h3_requests import (
     references_sent,
     sequence_references,
     takes,
-)
-from .h3_shared import (
-    h3_nag_fields,
-    h3_sampling_fields,
-    h3_settings_fields,
-    read_tail,
-    strip_prompt_loras,
 )
 from .handlers import _poll_job_until_done, _precheck_reject, _resolve_poll
 from .i18n import L, _DEFAULT_LANG
@@ -132,7 +132,7 @@ def chain_audio_strength_spec(constraints: Mapping) -> Mapping | None:
 def read_h3_chain_form(values: Sequence) -> dict:
     """The generate wiring's values by name: the head fields
     (:data:`H3_CHAIN_HEAD_FIELDS`), ``"slots"`` (one dict per slot,
-    :data:`H3_CHAIN_SLOT_FIELDS`), the tail (``h3_shared.read_tail``) and
+    :data:`H3_CHAIN_SLOT_FIELDS`), the tail (``generation_shared.read_tail``) and
     ``"constraints"`` (the loaded base model's, from the scope State)."""
     values = list(values)
     n_head = len(H3_CHAIN_HEAD_FIELDS)
@@ -302,8 +302,8 @@ def build_h3_chain_payload(form: Mapping, plan: Mapping, ids: Mapping, *,
         **h3_sampling_fields(c, settings, form.get("steps"), form.get("shift_video"),
                              form.get("shift_audio")),
         "clips": clips,
-        **h3_nag_fields(form["nag"]),
-        **h3_settings_fields(c, settings),
+        **negative_prompt_fields(form["nag"]),
+        **generation_settings_fields(c, settings),
     }
     crop_w = _int_or(form.get("crop_w"), 0)
     crop_h = _int_or(form.get("crop_h"), 0)
@@ -411,7 +411,7 @@ def _upload_role(kind: str, path: str, plan: Mapping) -> str:
 
 def make_h3_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
     """The generate button's handler. Takes the wiring's values
-    (``[prompt, *the screen's controls, *H3Shared.tail_inputs()]``) and yields
+    (``[prompt, *the screen's controls, *GenerationShared.tail_inputs()]``) and yields
     ``(progress, job_id, video_path)``. Refuses before any call only what the
     Gradio flows always refuse there: an empty prompt, Negative on with no
     negative text, a ``<lora:...>`` tag that names no LoRA (or a LoRA list

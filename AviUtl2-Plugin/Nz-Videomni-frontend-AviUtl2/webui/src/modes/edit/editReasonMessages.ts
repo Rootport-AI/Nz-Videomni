@@ -91,13 +91,14 @@ export function buildOutpaintReasonMessages(
  * §1-17 Retake 版。`buildOutpaintReasonMessages` と同じ形（strings を受けて
  * `code -> 一文` の表を返すだけ）で、同じ `GenerateReasonsNote` が描く。
  *
- * Outpainting と違って `promptEmpty` は入っていない —— 撮り直しは「同じものを
- * もう一度」も正当な使い方なので、プロンプト空欄はブロック理由にしない
- * （`useRetakeForm` の `validityReasons` にもそのコードは存在しない）。
+ * 台帳 §3-280: LTX は「同じものをもう一度」のためにプロンプト空欄を許容する一方、
+ * MiniMax H3 は必須のため `useRetakeForm` が H3 のみ `promptEmpty` を積む。
+ * 文言は Create / Outpainting と同じ `strings.single.generateReasons.promptEmpty` を借りる。
  */
 export function buildRetakeReasonMessages(strings: Strings): Record<string, string> {
   const t = strings.edit.retake.generateReasons;
   return {
+    promptEmpty: strings.single.generateReasons.promptEmpty,
     sourceMissing: t.sourceMissing,
     sourceUploading: t.sourceUploading,
     sourceUploadFailed: t.sourceUploadFailed,
@@ -132,9 +133,9 @@ export interface InpaintReasonMessageParams {
  * 台帳 §3-55 Inpainting 版。上の 2 つとまったく同じ形（strings と実測値を受けて
  * `code -> 一文` の表を返すだけ）で、同じ `GenerateReasonsNote` が描く。
  *
- * `promptEmpty` は入っていない —— プロンプト空欄は正当な使い方（物体を消すだけ
- * なら書くことが無い）で、監督が置いた既定のとおりブロック理由にしない。
- * `useInpaintForm` の `validityReasons` にもそのコードは存在しない。
+ * 台帳 §3-280: LTX は物体消去などのためプロンプト空欄を許容する一方、MiniMax H3 は
+ * 必須のため `useInpaintForm` が H3 のみ `promptEmpty` を積む。文言は Create /
+ * Outpainting と同じ `strings.single.generateReasons.promptEmpty` を借りる。
  */
 export function buildInpaintReasonMessages(
   strings: Strings,
@@ -142,6 +143,7 @@ export function buildInpaintReasonMessages(
 ): Record<string, string> {
   const t = strings.edit.inpainting.generateReasons;
   return {
+    promptEmpty: strings.single.generateReasons.promptEmpty,
     partialFilterMissing: t.partialFilterMissing,
     targetMissing: t.targetMissing,
     sourceUploading: t.sourceUploading,

@@ -577,7 +577,7 @@ class ReferenceInput(BaseModel):
 
 
 class GenerateRequest(BaseModel):
-    prompt: str = Field(..., min_length=1)
+    prompt: str = Field(...)
     negative_prompt: str = Field("")
 
     # NAG（Normalized Attention Guidance, arXiv:2505.21179）— CFG を使わない
@@ -950,6 +950,8 @@ class GenerateRequest(BaseModel):
         # each adapter's ``REQUEST_RULES``, applied by
         # ``services.engines.validate_for_family`` (api/generate.py), with the
         # same messages and a 422 of the same shape.
+        if self.inpaint is None and len(self.prompt) < 1:
+            raise ValueError("prompt must not be empty")
         if self.crop_output is not None:
             if self.crop_output.width > self.width:
                 raise ValueError("crop_output.width must be <= width")
@@ -1555,7 +1557,7 @@ class GenerateChainRequest(BaseModel):
     the seams are continuous.
     """
 
-    prompt: str = Field(..., min_length=1)
+    prompt: str = Field(...)
     negative_prompt: str = Field("")
 
     # NAG（Normalized Attention Guidance, arXiv:2505.21179）— CFG を使わない
@@ -1792,6 +1794,8 @@ class GenerateChainRequest(BaseModel):
         # the timeline geometry and its cap) are not checked here: they run once
         # the active family is known (services.engines.validate_chain_for_family;
         # LTX's are services/engines/ltx/chain_rules.py).
+        if self.retake is None and len(self.prompt) < 1:
+            raise ValueError("prompt must not be empty")
         if self.crop_output is not None:
             if self.crop_output.width > self.width:
                 raise ValueError("crop_output.width must be <= width")

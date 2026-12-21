@@ -40,7 +40,8 @@ export interface InpaintingPanelProps {
  *   一致しない素材は生成させる前に止める（伸縮しない）。
  * - **マスクを作るボタンが無い**（D8）。Generate 押下時に描画→アップロード→
  *   送信を一続きで行う。
- * - **プロンプト欄が無い**。他タブと同じ共有バーを読む。空欄のままでも生成できる。
+ * - **プロンプト欄が無い**。他タブと同じ共有バーを読む。LTX は空欄のままでも
+ *   生成できるが、MiniMax H3 は必須（台帳 §3-280）。
  */
 export function InpaintingPanel({ form, disabled }: InpaintingPanelProps) {
   const strings = useStrings();

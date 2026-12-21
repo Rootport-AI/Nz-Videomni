@@ -95,6 +95,9 @@ export type InpaintReasonCode =
   | "windowNotCovered"
   /** マスクの描画・送信が飛行中。 */
   | "maskRendering"
+  /** 台帳 §3-280: MiniMax H3 でプロンプトが空（LTX は空欄でも生成できる）。
+   * 文言は `single.generateReasons` のものを共有する。 */
+  | "promptEmpty"
   /** 台帳 §3-317: ネガティブプロンプトが有効なのに本文が空（Create/Chain と同じ
    * `isNagNegativeEmpty`。文言も `single.generateReasons` のものを共有する）。 */
   | "nagNegativeEmpty";
@@ -115,8 +118,8 @@ export interface InpaintPlacement {
 
 export interface UseInpaintFormDeps {
   /** 共有プロンプト（`AppShell` の `PromptBar`）。Inpainting はプロンプト欄を
-   * 持たない —— 他タブと同じ 1 本のバーを読むだけ。**空欄でも生成できる**
-   * （物体を消すだけなら書くことが無い）。 */
+   * 持たない —— 他タブと同じ 1 本のバーを読むだけ。LTX は空欄でも生成できる
+   * （物体を消すだけなら書くことが無い）が、MiniMax H3 は必須（台帳 §3-280）。 */
   prompt?: string | undefined;
   /** `GET /config`。快適上限の線（`limits.comfort_budgets`）と seed の既定だけを
    * 読む。省略時は組み込みの既定。 */
@@ -676,6 +679,8 @@ export function useInpaintForm(deps: UseInpaintFormDeps = {}): UseInpaintFormRes
 
   // --- ゲート --------------------------------------------------------------
   const validityReasons: InpaintReasonCode[] = [];
+  // 台帳 §3-280: LTX は空プロンプト許容（物体消去など）、H3 は必須。
+  if (h3 && prompt.trim().length === 0) validityReasons.push("promptEmpty");
   if (!partialFilter) validityReasons.push("partialFilterMissing");
   if (!target) validityReasons.push("targetMissing");
   else {
@@ -727,7 +732,7 @@ export function useInpaintForm(deps: UseInpaintFormDeps = {}): UseInpaintFormRes
       // トリムしていれば `trimOffsetSec` はその切り出し開始秒、していなければ 0。
       const windowStartSec = mapping?.ok ? mapping.startSec - mapping.trimOffsetSec : 0;
       // プロンプトの `<lora:…>` タグは他タブとまったく同じ扱い: 同じパーサで
-      // 指示文と `loras[]` に分け、両方を送る。空欄は正当な使い方なので、
+      // 指示文と `loras[]` に分け、両方を送る。LTX では空欄も正当な使い方なので、
       // ここでは何も足さない。
       const { strippedPrompt, loras } = parseLoraPrompt(prompt, {
         skipDynamicVariants: Boolean(dynamicPrompts?.enabled),

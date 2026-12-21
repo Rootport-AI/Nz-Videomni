@@ -476,6 +476,26 @@ describe("EditScreen — Retake の通し", () => {
     );
     expect(screen.getByRole("button", { name: "Redo the selected range" })).toBeDisabled();
   });
+
+  // 台帳 §3-280: LTX はプロンプト空欄でも生成でき、空プロンプト理由は出ない。
+  it("LTX ではプロンプト空欄でも空プロンプト理由は出ず Generate を押せる（台帳 §3-280）", async () => {
+    render(
+      <LanguageProvider>
+        <ToastProvider>
+          <EditScreen
+            initialIntent={RETAKE_INTENT}
+            prompt=""
+            nativeBridge={createBridge()}
+            onJobSubmitted={vi.fn()}
+            engineLabel="LTX 2.3"
+          />
+        </ToastProvider>
+      </LanguageProvider>,
+    );
+    const button = await screen.findByRole("button", { name: "Redo the selected range" });
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(screen.queryByText(en.single.generateReasons.promptEmpty)).toBeNull();
+  });
 });
 
 /**
@@ -609,14 +629,18 @@ describe("EditScreen — Retake（MiniMax H3・§1-123）", () => {
     retake: { audio_strength: { min: 0, max: 1, step: 0.05, default: 0.5 } },
   });
 
-  function renderH3(options: BridgeOptions = {}, acceleration?: AccelerationSettings) {
+  function renderH3(
+    options: BridgeOptions = {},
+    acceleration?: AccelerationSettings,
+    prompt = "a cat",
+  ) {
     const nativeBridge = createBridge(options);
     render(
       <LanguageProvider>
         <ToastProvider>
           <EditScreen
             initialIntent={RETAKE_INTENT}
-            prompt="a cat"
+            prompt={prompt}
             nativeBridge={nativeBridge}
             onJobSubmitted={vi.fn()}
             engineLabel="MiniMax H3"
@@ -742,5 +766,20 @@ describe("EditScreen — Retake（MiniMax H3・§1-123）", () => {
     const note = await screen.findByText(en.edit.retake.noAudioStrengthWarning);
     expect(note).toHaveClass("warning-banner", "warning-banner-mild");
     expect(document.querySelector(".error-code")).toBeNull();
+  });
+
+  // 台帳 §3-280: H3 では空・空白のみプロンプトで Generate を押せず、
+  // `GenerateReasonsNote` に空プロンプト理由が表示される。
+  it.each([
+    ["空文字", ""],
+    ["空白のみ", "   "],
+  ] as const)("プロンプトが%sなら Generate を押せず空プロンプトの理由が出る（台帳 §3-280）", async (_label, badPrompt) => {
+    renderH3({}, undefined, badPrompt);
+    await waitFor(() =>
+      expect(within(screen.getByRole("note")).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+        en.single.generateReasons.promptEmpty,
+      ]),
+    );
+    expect(screen.getByRole("button", { name: "Redo the selected range" })).toBeDisabled();
   });
 });

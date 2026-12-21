@@ -301,11 +301,11 @@ describe("useInpaintForm（H3）— buildRequest", () => {
 
   it("タグが無ければ loras の鍵ごと省く", async () => {
     seedBothSlots();
-    const { result } = renderForm("");
+    const { result } = renderForm("green lawn");
     await waitFor(() => expect(result.current.isValid).toBe(true));
     const body = result.current.buildRequest("mask-1");
     expect(body).not.toHaveProperty("loras");
-    expect(body.prompt).toBe("");
+    expect(body.prompt).toBe("green lawn");
   });
 
   it("動かした値（なじませ・音声・サンプリング）が載り、stage2 は送らない", async () => {
@@ -321,6 +321,19 @@ describe("useInpaintForm（H3）— buildRequest", () => {
     expect(body.inpaint).toMatchObject({ blend_dilation_stage1: 5, audio_strength: 0.8 });
     expect(body.inpaint).not.toHaveProperty("blend_dilation_stage2");
     expect(body.num_inference_steps).toBe(30);
+  });
+});
+
+describe("useInpaintForm（H3）— 空プロンプト（台帳 §3-280）", () => {
+  it.each([
+    ["空文字", ""],
+    ["空白のみ", "   "],
+  ] as const)("プロンプトが%sなら isValid=false かつ promptEmpty を積む", async (_label, badPrompt) => {
+    seedBothSlots();
+    const { result } = renderForm(badPrompt);
+    await waitFor(() => expect(result.current.uploadStatus).toBe("ready"));
+    await waitFor(() => expect(result.current.validityReasons).toEqual(["promptEmpty"]));
+    expect(result.current.isValid).toBe(false);
   });
 });
 

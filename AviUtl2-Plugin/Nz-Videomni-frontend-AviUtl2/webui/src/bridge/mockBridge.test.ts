@@ -1516,3 +1516,118 @@ describe("POST /generate — single-clip A2V (`source_audio`)", () => {
     }
   });
 });
+
+// 台帳 §3-280 (r): empty-prompt rules on LTX (LTX 2.3 / 2.5) — Inpainting and
+// Retake allow `""`, plain `/generate` / Outpainting / plain Chain reject `""`
+// with 422 VALIDATION_ERROR, and `/generate/alpha`'s internal `" "` still
+// passes with 202.
+describe("台帳 §3-280 — empty prompt rules on LTX", () => {
+  async function bridgeFor(baseModel: "LTX23" | "LTX25") {
+    const bridge = createMockBridge({ delayMs: 0, ltx25Install: "full" });
+    if (baseModel === "LTX25") {
+      const loaded = await bridge.request("backend.request", {
+        method: "POST",
+        path: "/api/v1/pipeline/load",
+        body: { base_model: "LTX25" },
+      });
+      expect(loaded.status).toBe(200);
+    }
+    return bridge;
+  }
+
+  it.each(["LTX23", "LTX25"] as const)(
+    "%s: accepts empty prompt on Inpainting and Retake with 202",
+    async (baseModel) => {
+      const inpaintRes = await (await bridgeFor(baseModel)).request("backend.request", {
+        method: "POST",
+        path: "/api/v1/generate",
+        body: {
+          prompt: "",
+          width: 640,
+          height: 384,
+          num_frames: 49,
+          frame_rate: 24,
+          seed: -1,
+          reference_video_id: "vid-1",
+          loras: [{ name: "in-outpainting", strength: 1.0 }],
+          inpaint: { mask_video_id: "mask-1", window_start_sec: 0, blend_dilation_stage1: 5, blend_dilation_stage2: 2 },
+        },
+      });
+      expect(inpaintRes.status).toBe(202);
+
+      const retakeRes = await (await bridgeFor(baseModel)).request("backend.request", {
+        method: "POST",
+        path: "/api/v1/generate/chain",
+        body: {
+          prompt: "",
+          width: 512,
+          height: 320,
+          frame_rate: 24,
+          seed: -1,
+          overlap_frames: 3,
+          overlap_strength: 0.5,
+          clips: [{ num_frames: 73 }],
+          retake: { video_id: "vid-1", window_start_sec: 0, regenerate_audio: true },
+        },
+      });
+      expect(retakeRes.status).toBe(202);
+    },
+  );
+
+  it.each(["LTX23", "LTX25"] as const)(
+    "%s: rejects empty prompt on plain /generate, Outpainting and plain /generate/chain with 422 VALIDATION_ERROR",
+    async (baseModel) => {
+      const bridge = await bridgeFor(baseModel);
+      const plain = await bridge.request("backend.request", {
+        method: "POST",
+        path: "/api/v1/generate",
+        body: { prompt: "", width: 512, height: 320, num_frames: 49, frame_rate: 24, seed: -1 },
+      });
+      expect(plain.status).toBe(422);
+      expect((plain.body as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+
+      const outpaint = await bridge.request("backend.request", {
+        method: "POST",
+        path: "/api/v1/generate",
+        body: {
+          prompt: "",
+          width: 640,
+          height: 384,
+          num_frames: 49,
+          frame_rate: 24,
+          seed: -1,
+          reference_video_id: "vid-1",
+          loras: [{ name: "in-outpainting", strength: 1.0 }],
+          outpaint: { pad_left: 64, pad_right: 64, pad_top: 32, pad_bottom: 32 },
+        },
+      });
+      expect(outpaint.status).toBe(422);
+      expect((outpaint.body as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+
+      const chained = await bridge.request("backend.request", {
+        method: "POST",
+        path: "/api/v1/generate/chain",
+        body: {
+          prompt: "",
+          width: 512,
+          height: 320,
+          frame_rate: 24,
+          seed: -1,
+          clips: [{ num_frames: 49 }, { num_frames: 33 }],
+        },
+      });
+      expect(chained.status).toBe(422);
+      expect((chained.body as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+    },
+  );
+
+  it("LTX25: keeps accepting POST /generate/alpha (internal single-space prompt) with 202", async () => {
+    const bridge = await bridgeFor("LTX25");
+    const alpha = await bridge.request("backend.request", {
+      method: "POST",
+      path: "/api/v1/generate/alpha",
+      body: { reference_video_id: "mock-video-1", window_start_sec: 0, num_frames: 81, seed: -1, light_mode: false },
+    });
+    expect(alpha.status).toBe(202);
+  });
+});

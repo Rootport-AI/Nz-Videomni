@@ -726,6 +726,85 @@ describe("mockBridge — MiniMax H3", () => {
     expect((await load(chained, "MiniMaxH3")).status).toBe(200);
     expect((await chain(chained, { keep_text_conditioning: true })).status).toBe(202);
   });
+
+  // 台帳 §3-280 (r): MiniMax H3 refuses empty and whitespace-only prompts
+  // across every mode (plain /generate, Outpainting, Inpainting, plain Chain
+  // and Retake) with 422 VALIDATION_ERROR.
+  describe("台帳 §3-280 — empty and whitespace-only prompt rejection on MiniMax H3", () => {
+    it.each(["", "   "] as const)(
+      "rejects %j across plain /generate, Outpainting, Inpainting, Chain and Retake with 422 VALIDATION_ERROR",
+      async (badPrompt) => {
+        const bridge = createMockBridge({ delayMs: 0 });
+        expect((await load(bridge, "MiniMaxH3")).status).toBe(200);
+
+        const plain = await generate(bridge, { ...BODY, prompt: badPrompt });
+        expect(plain.status).toBe(422);
+        expect((plain.body as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+
+        const outpaint = await generate(bridge, {
+          ...BODY,
+          prompt: badPrompt,
+          width: 1344,
+          height: 768,
+          outpaint: {
+            pad_left: 12,
+            pad_right: 20,
+            pad_top: 0,
+            pad_bottom: 48,
+            source_video_id: "vid",
+            audio_strength: 0.5,
+            blend_dilation_stage1: 1,
+          },
+        });
+        expect(outpaint.status).toBe(422);
+        expect((outpaint.body as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+
+        const inpaint = await generate(bridge, {
+          ...BODY,
+          prompt: badPrompt,
+          inpaint: {
+            mask_video_id: "mask",
+            source_video_id: "vid",
+            window_start_sec: 0,
+            audio_strength: 0.5,
+            blend_dilation_stage1: 1,
+          },
+        });
+        expect(inpaint.status).toBe(422);
+        expect((inpaint.body as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+
+        const chained = await chain(bridge, { prompt: badPrompt });
+        expect(chained.status).toBe(422);
+        expect((chained.body as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+
+        const retake = await chain(
+          bridge,
+          { prompt: badPrompt, retake: { video_id: "vid", window_start_sec: 1.5, audio_strength: 0.5 } },
+          [{ num_frames: 124 }],
+        );
+        expect(retake.status).toBe(422);
+        expect((retake.body as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+      },
+    );
+
+    it("checks each clip's composed prompt on Chain (empty clip fails 422; all non-empty passes 202)", async () => {
+      const bridge = createMockBridge({ delayMs: 0 });
+      expect((await load(bridge, "MiniMaxH3")).status).toBe(200);
+
+      const partial = await chain(bridge, { prompt: "   " }, [
+        { num_frames: 124, prompt: "a cat" },
+        { num_frames: 124 },
+      ]);
+      expect(partial.status).toBe(422);
+      expect((partial.body as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+
+      const complete = await chain(bridge, { prompt: "   " }, [
+        { num_frames: 124, prompt: "a cat" },
+        { num_frames: 124, prompt: "a dog" },
+      ]);
+      expect(complete.status).toBe(202);
+    });
+  });
 });
 
 function blocksFeature(blocks: BaseModelBlock[], id: string): string[] {

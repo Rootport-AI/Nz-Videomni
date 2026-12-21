@@ -330,6 +330,15 @@ describe("useRetakeForm — ゲート", () => {
     expect(result.current.validityReasons).toContain("outOfMaterial");
     expect(result.current.isValid).toBe(false);
   });
+
+  // 台帳 §3-280: LTX はプロンプト空欄でも生成できる（MiniMax H3 は必須）。
+  it("LTX はプロンプトが空でも生成できる", async () => {
+    const { result } = renderForm(makeIntent(), {}, "");
+    await waitReady(result);
+    expect(result.current.validityReasons).toEqual([]);
+    expect(result.current.isValid).toBe(true);
+    expect(result.current.buildRequest().prompt).toBe("");
+  });
 });
 
 // 台帳§3-71/§3-72 (2026-09-02): fps 欄は整数だけを持つ。丸めの規則そのものは
@@ -1214,5 +1223,16 @@ describe("useRetakeForm — MiniMax H3（§1-123）", () => {
     expect(body.retake).not.toHaveProperty("audio_strength");
     expect(body.retake).toHaveProperty("regenerate_audio");
     expect(body.width).toBe(result.current.width);
+  });
+
+  // 台帳 §3-280: MiniMax H3 では空・空白のみプロンプトを promptEmpty で止める。
+  it.each([
+    ["空文字", ""],
+    ["空白のみ", "   "],
+  ] as const)("プロンプトが%sなら isValid=false かつ promptEmpty を積む（台帳 §3-280）", async (_label, badPrompt) => {
+    const { result } = renderWith(makeIntent(), H3, { prompt: badPrompt });
+    await waitReady(result);
+    expect(result.current.validityReasons).toEqual(["promptEmpty"]);
+    expect(result.current.isValid).toBe(false);
   });
 });

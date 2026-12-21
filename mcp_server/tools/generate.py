@@ -527,6 +527,8 @@ async def submit_generate(
         正本は ``list_models`` の ``constraints.outpaint.blend_dilation_stage1``
         です。
       * ネガティブプロンプトの引数（``nag_enabled`` ほか）と併用できます。
+      * プロンプトは LTX 2.3 / LTX 2.5・MiniMax H3 のどちらでも必須です（空文字列不可。
+        MiniMax H3 では空白のみも 422）。
 
     部分の描き直し（inpainting、マスクの白い所だけを描き直し、外は元動画に戻す）:
       * 元動画（``upload_video`` で取得したID）を ``reference_video_id`` に、
@@ -570,9 +572,13 @@ async def submit_generate(
         ``INPAINT_SOURCE_MISMATCH`` です（詳細に期待値が載ります）。
       * 画角拡張（``outpaint_pad_*``）と同時には使えません（送る前にエラー）。
       * ネガティブプロンプトの引数（``nag_enabled`` ほか）と併用できます。
+      * プロンプト: LTX 2.3 / LTX 2.5 の Inpainting は ``prompt=""``（空文字列）を
+        許可します。MiniMax H3 では空文字列・空白のみ不可（422）です。
 
     Args:
-        prompt: 生成プロンプト（必須）。
+        prompt: 生成プロンプト（必須引数。LTX 2.3 / LTX 2.5 の Inpainting のみ
+            ``""`` 可。Outpainting・通常生成および MiniMax H3 全機能では空不可、
+            MiniMax H3 では空白のみも 422）。
         negative_prompt: ネガティブプロンプト。``nag_enabled=True`` のときは
             空文字列不可。
         nag_enabled: NAG（Normalized Attention Guidance、CFGを使わないネガ
@@ -866,7 +872,9 @@ async def submit_generate(
             モデル共通）。既定の ``False`` なら、3 つの ``dynamic_prompts_*`` のキーは
             どれも送られません。``True`` のときは、展開後のプロンプトに書かれた
             ``<lora:名前:強さ>`` も ``loras`` に加わります。循環した参照は 422
-            DYNAMIC_PROMPT_CYCLE、展開して空になると 422 DYNAMIC_PROMPT_EMPTY です。
+            DYNAMIC_PROMPT_CYCLE、展開して空になると 422 DYNAMIC_PROMPT_EMPTY です
+            （LTX 2.3 / LTX 2.5 の Inpainting は空展開を許可。Outpainting と
+            MiniMax H3 全機能は 422 DYNAMIC_PROMPT_EMPTY）。
             展開後のプロンプトはメタデータの ``request.prompt`` に残ります。
         dynamic_prompts_link_seed: ``True`` にすると、展開の乱数を生成の ``seed`` に
             連動させます（既定 ``False``＝毎回別の展開）。``dynamic_prompts_enabled``
@@ -1531,6 +1539,8 @@ async def submit_chain(
         ``clips[0].conditioning_images`` とは**すべて排他**です（いずれも1本の
         クリップの端を取り合うため）。
       * ネガティブプロンプトの引数（``nag_enabled`` ほか）とは併用できます。
+      * プロンプト: LTX 2.3 / LTX 2.5 の Retake は ``prompt=""``（空文字列）を
+        許可します。MiniMax H3 では空文字列・空白のみ不可（422）です。
 
     Latent anchor（MiniMax H3 の連結の色調補正。``latent_anchor*`` の引数の正本）:
       * Latent anchor は、連結するクリップが増えると濃くなっていく色調（コントラスト・
@@ -1562,9 +1572,10 @@ async def submit_chain(
         度チェーンでのOOM回避）。常に明示的に送信します。
 
     Args:
-        prompt: チェーン全体の共通プロンプト（全クリップと Stage-2 に使わ
-            れる）。各クリップの ``prompt`` を指定すると、共通プロンプトの
-            後ろに半角スペース1つで追記される。
+        prompt: チェーン全体の共通プロンプト（必須引数。全クリップと Stage-2 に
+            使われる。LTX 2.3 / LTX 2.5 の Retake のみ ``""`` 可。通常チェーンおよび
+            MiniMax H3 全機能では空不可、MiniMax H3 では空白のみも 422）。各クリップの
+            ``prompt`` を指定すると、共通プロンプトの後ろに半角スペース1つで追記される。
         clips: クリップごとの指定（``num_frames`` は LTX の場合 8n+1・9〜481
             で、省略時は49。H3 は上の段落。``prompt`` / ``conditioning_images`` /
             ``references`` / ``source_audio`` は省略可）。
@@ -1791,7 +1802,9 @@ async def submit_chain(
         vram16_mode: submit_generate と同じ意味（省略で送らず H3 の既定の on）。``clips[i].references``
             に動画があるときは省略（on）のまま（off は系列が約 10 万行を超えると不正なメモリアクセス）。
         dynamic_prompts_enabled, dynamic_prompts_link_seed, dynamic_prompts_write_template:
-            submit_generate と同じ意味（共通は連結全体で 1 回、``clips[i].prompt`` は各々展開）。
+            submit_generate と同じ意味（共通は連結全体で 1 回、``clips[i].prompt`` は各々展開。
+            LTX 2.3 / LTX 2.5 の Retake は空展開を許可、MiniMax H3 は 1 クリップでも空展開に
+            なると 422 DYNAMIC_PROMPT_EMPTY）。
         source_audio_strength: **MiniMax H3 専用。** 配る音声の強さ（0〜1、省略で送らず 0.5。
             意味は ``clips[i].source_audio.strength`` と同じ。自分の ``source_audio`` を持つ
             クリップには効かない）。``source_audio_id`` が無い、または有効なベースモデルの

@@ -415,6 +415,28 @@ describe("EditScreen — Inpainting パネルの中身", () => {
     );
     expect(screen.getByRole("button", { name: en.edit.inpainting.generateButton })).toBeDisabled();
   });
+
+  // 台帳 §3-280: LTX はプロンプト空欄でも生成でき、空プロンプト理由は出ない。
+  it("LTX ではプロンプト空欄でも空プロンプト理由は出ず Generate を押せる（台帳 §3-280）", async () => {
+    seedBothSlots();
+    render(
+      <LanguageProvider>
+        <ToastProvider>
+          <EditScreen
+            initialIntent={intentFor("inpaint-mask")}
+            prompt=""
+            nativeBridge={createBridge()}
+            onJobSubmitted={vi.fn()}
+            engineFamily="ltx"
+          />
+        </ToastProvider>
+      </LanguageProvider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: en.edit.inpainting.generateButton })).not.toBeDisabled(),
+    );
+    expect(screen.queryByText(en.single.generateReasons.promptEmpty)).toBeNull();
+  });
 });
 
 describe("EditScreen — Inpainting の Generate", () => {
@@ -594,7 +616,11 @@ describe("EditScreen — Inpainting（MiniMax H3・台帳 §1-124 弾 2）", () 
     },
   });
 
-  function renderH3(options: BridgeOptions = {}, acceleration?: AccelerationSettings) {
+  function renderH3(
+    options: BridgeOptions = {},
+    acceleration?: AccelerationSettings,
+    prompt = "a quiet street",
+  ) {
     const nativeBridge = createBridge(options);
     const onJobSubmitted = vi.fn();
     render(
@@ -602,7 +628,7 @@ describe("EditScreen — Inpainting（MiniMax H3・台帳 §1-124 弾 2）", () 
         <ToastProvider>
           <EditScreen
             initialIntent={intentFor("inpaint-mask")}
-            prompt="a quiet street"
+            prompt={prompt}
             nativeBridge={nativeBridge}
             onJobSubmitted={onJobSubmitted}
             engineLabel="MiniMax H3"
@@ -745,5 +771,21 @@ describe("EditScreen — Inpainting（MiniMax H3・台帳 §1-124 弾 2）", () 
     expect(note).toHaveClass("warning-banner", "warning-banner-mild");
     expect(document.querySelector(".error-code")).toBeNull();
     expect(screen.queryByText("INPAINT_VIDEO_NO_AUDIO")).toBeNull();
+  });
+
+  // 台帳 §3-280: H3 では空・空白のみプロンプトで Generate を押せず、
+  // `GenerateReasonsNote` に空プロンプト理由が表示される。
+  it.each([
+    ["空文字", ""],
+    ["空白のみ", "   "],
+  ] as const)("プロンプトが%sなら Generate を押せず空プロンプトの理由が出る（台帳 §3-280）", async (_label, badPrompt) => {
+    seedBothSlots();
+    renderH3({}, undefined, badPrompt);
+    await waitFor(() =>
+      expect(within(screen.getByRole("note")).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+        en.single.generateReasons.promptEmpty,
+      ]),
+    );
+    expect(screen.getByRole("button", { name: en.edit.inpainting.generateButton })).toBeDisabled();
   });
 });

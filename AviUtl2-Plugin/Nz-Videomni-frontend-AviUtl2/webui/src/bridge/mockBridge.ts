@@ -1982,14 +1982,21 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     }
 
     const req = (body ?? {}) as Record<string, unknown>;
-    const prompt = typeof req.prompt === "string" ? req.prompt : "";
-    if (prompt.length < 1) {
-      return validationError("prompt", "String should have at least 1 character");
-    }
     // The grid, the size multiple and the fps range are the ACTIVE base
     // model's (`MOCK_CONSTRAINTS_BY_FAMILY`), so the wording and limits below
     // follow whichever base model is loaded.
     const activeFamily = MOCK_BASE_MODELS.find((b) => b.id === activeBaseModel)?.engine_family ?? "ltx";
+    // 台帳 §3-280: H3 rejects empty/whitespace-only prompts across every mode
+    // (`/generate/alpha` already fails earlier with `FEATURE_UNSUPPORTED` on H3);
+    // LTX allows `""` on Inpainting and keeps `" "` passing for `/generate/alpha`.
+    const prompt = typeof req.prompt === "string" ? req.prompt : "";
+    if (activeFamily === "h3") {
+      if (prompt.trim().length < 1) {
+        return validationError("prompt", "prompt must not be empty on MiniMax H3");
+      }
+    } else if (req.inpaint == null && prompt.length < 1) {
+      return validationError("prompt", "String should have at least 1 character");
+    }
     const rules = MOCK_CONSTRAINTS_BY_FAMILY[activeFamily] ?? MOCK_LTX_CONSTRAINTS;
     const dim = rules.dimension_multiple;
     const width = req.width;
@@ -2458,8 +2465,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       return featureUnsupported(feature, field);
     }
 
+    const activeFamily = MOCK_BASE_MODELS.find((b) => b.id === activeBaseModel)?.engine_family ?? "ltx";
     const prompt = typeof req.prompt === "string" ? req.prompt : "";
-    if (prompt.length < 1) {
+    // 台帳 §3-280: on LTX, Retake allows an empty prompt (`""`); plain chains
+    // still require at least 1 raw character (`"   "` passes). H3 checks each
+    // clip's composed prompt below, mirroring `validate_chain`.
+    if (activeFamily !== "h3" && req.retake == null && prompt.length < 1) {
       return validationError("prompt", "String should have at least 1 character");
     }
     const clips = Array.isArray(req.clips) ? req.clips : [];
@@ -2489,6 +2500,27 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         "clips",
         "at least 2 clips are required when none of source_video/source_audio/retake/reference_video_id/end_source is set",
       );
+    }
+    // 台帳 §3-280: mirrors H3's `validate_chain` composed-prompt check.
+    if (activeFamily === "h3") {
+      const composePrompt = (rawClip: unknown): string => {
+        const clipPrompt =
+          rawClip && typeof rawClip === "object" && typeof (rawClip as { prompt?: unknown }).prompt === "string"
+            ? (rawClip as { prompt: string }).prompt
+            : "";
+        return [prompt.trim(), clipPrompt.trim()].filter(Boolean).join(" ");
+      };
+      if (req.retake != null) {
+        if (composePrompt(clips[0]).length < 1) {
+          return validationError("prompt", "prompt must not be empty on MiniMax H3");
+        }
+      } else {
+        for (const [i, clip] of clips.entries()) {
+          if (composePrompt(clip).length < 1) {
+            return validationError(`clips.${i}.prompt`, `clips[${i}]: prompt must not be empty on MiniMax H3`);
+          }
+        }
+      }
     }
     // Sol-H3-VAE (2026-11-24): H3 refuses `sol_vae` together with a pi-H3
     // choice — the real `validate_chain` -> `prefill_request` check, after

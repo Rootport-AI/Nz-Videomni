@@ -96,6 +96,9 @@ export type RetakeReasonCode =
    * 外れている（数値欄に手打ちした値）。Create/Chain と
    * 同じ理由コード名なので、文言も `single.generateReasons` のものを共有する。 */
   | "dimensionsOffGrid"
+  /** 台帳 §3-280: MiniMax H3 でプロンプトが空（LTX は空欄でも生成できる）。
+   * 文言は `single.generateReasons` のものを共有する。 */
+  | "promptEmpty"
   /** 台帳 §3-317: ネガティブプロンプトが有効なのに本文が空（Create/Chain と同じ
    * `isNagNegativeEmpty`。文言も `single.generateReasons` のものを共有する）。 */
   | "nagNegativeEmpty";
@@ -130,7 +133,8 @@ export interface RetakePlacement {
 
 export interface UseRetakeFormDeps {
   /** 共有プロンプト（`AppShell` の `PromptBar`）。Retake はプロンプト欄を
-   * 持たない —— Create/Chain/Outpainting と同じ 1 本のバーを読むだけ。 */
+   * 持たない —— Create/Chain/Outpainting と同じ 1 本のバーを読むだけ。
+   * LTX は空欄でも生成できるが、MiniMax H3 は必須（台帳 §3-280）。 */
   prompt?: string | undefined;
   /** `GET /config`。省略時は組み込みの既定（`FALLBACK_APP_CONFIG`）。窓長の
    * 上下限と、既定の解像度/fps/seed をここから読む。 */
@@ -698,6 +702,8 @@ export function useRetakeForm(deps: UseRetakeFormDeps = {}): UseRetakeFormResult
 
   // --- ゲート -------------------------------------------------------------
   const validityReasons: RetakeReasonCode[] = [];
+  // 台帳 §3-280: LTX は空プロンプト許容、H3 は必須。
+  if (h3 && prompt.trim().length === 0) validityReasons.push("promptEmpty");
   if (source.state.status === "uploading") validityReasons.push("sourceUploading");
   else if (source.state.status === "error") validityReasons.push("sourceUploadFailed");
   else if (!source.state.id) validityReasons.push("sourceMissing");

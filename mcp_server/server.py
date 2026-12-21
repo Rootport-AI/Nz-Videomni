@@ -191,6 +191,8 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   マスクの ID は inpaint_mask_video_id）。width/height は元動画の実寸を、LTX は
   128 の倍数、H3 は 32 の倍数に切り上げた値です。LTX のマスクはちょうど
   num_frames 枚が要ります（upload_video の max_frames で先頭を切り詰められます）。
+  LTX 2.3 / LTX 2.5 の Inpainting は prompt="" を許可しますが、MiniMax H3 では
+  空・空白のみ不可（422）です。
   詳細は submit_generate の説明の「部分の描き直し」の節を読んでください。
   Alpha Gen（動画から白黒のマット動画を作る。LTX 2.5 専用）は submit_alpha_gen、
   その出口（透過つき動画・塗りつぶし動画）は export_alpha_rgba /
@@ -274,6 +276,8 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   retake_audio_strength=1.0）。
   source_video_id / source_audio_id / reference_video_id / end_source_* /
   clips[0].conditioning_images とはすべて排他です。
+  プロンプトは LTX 2.3 / LTX 2.5 の Retake のみ prompt="" を許可し、
+  MiniMax H3 では空・空白のみ不可（422）です。
 
 ■ 画角拡張（Outpainting）— submit_generate の outpaint_* の 7 引数
   手元の動画の外側を描き足して画角を広げる機能です。
@@ -311,6 +315,8 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   **upload_video の応答は解像度を返しません。** キャンバス（LTX は128の倍数、
   H3 は32の倍数）を逆算するには、アップロード前にローカルで ffprobe 等により
   元動画の解像度を確認してください。
+  プロンプトは LTX 2.3 / LTX 2.5・MiniMax H3 とも必須で、空文字列不可
+  （MiniMax H3 では空白のみも 422）です。
 
 ■ Alpha Gen（アルファマット生成）— submit_alpha_gen
   手元の動画から、同じ寸法・同じフレーム数の白黒のマット動画（白＝不透明・

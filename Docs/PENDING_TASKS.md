@@ -1,6 +1,6 @@
 # 未着手タスク台帳
 
-- 作成: 2026-07-15／最終更新: 2026-12-20
+- 作成: 2026-07-15／最終更新: 2026-12-21
 - 位置づけ: **セッション開始時に「次に何をすべきか」を確認するための台帳であり、セッションの入口は本書ただ 1 つである**（引き継ぎ専用の文書＝`NEXT_SESSION_HANDOFF.md`・`NEXT_SESSION_WORKORDER.md`のような役割の重複する文書は、新設しない）。プロジェクト全体（バックエンド `Nz-Videomni` と、フロントエンド `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2`）の課題をここへ一本化している。優先度の高い順に次の4つへ分ける（**運用規則の正本は末尾「本台帳の位置づけ（運用規則）」節**）。
   1. **近日中の改修項目** — 実装・修正の内容が具体的で、まだ着手していないもの。**全項目が片づいて空になったら、本節は見出しごと削除する**（次に着手すべき項目が出た時点で節ごと立て直す）。
   2. **実装済み・ユーザーのテスト待ち** — 実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。書式は**チェックリスト形式**である——各項目を「何を操作して確認するか → どうなれば合格か」の1〜2行にし、`- [ ]`の箇条書きを画面・機能ごとの小見出しでまとめる。テストではなく仕様の是非をオーナーが判断する項目は「オーナー判断待ち」の小見出しへ分ける。**全項目が合格して空になったら、本節は見出しごと削除する**（次に確認待ちの項目が出た時点で節ごと立て直す）。
@@ -21,6 +21,32 @@
 - **状態**: 起票のみ。棚卸し（何を分けるかの洗い出し）には着手していない。
 - **留意**: 利用者は README の手順で `git clone` して取得するので、過去の履歴もまるごとダウンロードされる。いまの版から外すだけでは、履歴の分のダウンロード量は減らない。履歴をどう扱うかも、棚卸しの後に決める。
 - **出典**: オーナーの指示（2026-12-18）。
+
+## 2. 実装済み・ユーザーのテスト待ち
+
+実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。各項目は「何を操作して確認するか → どうなれば合格か」のチェックリストで書く。全項目が合格して空になったら、本節は見出しごと削除する。
+
+### 3-280. 軽微なデバッグ (r)・(s)・(t)・(u) の実機・目視確認（起票：2026-11-11）
+
+- **概要**: `(p)`〜`(v)` の 7 件を実装・自動ゲート確認済み（`(p)`・`(q)`・`(v)` は単体・モック・純リネーム完結のため §2 を経ず完了扱い）。残る 4 件の実機・目視確認項目。
+- **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §270。
+
+#### Edit（空プロンプト規約：操作パネル・Gradio）
+
+- [ ] (3-280 (r)) LTX 2.3 または LTX 2.5 で操作パネル（新 `NzVideomni.aux2`）および Gradio の Edit タブから Inpainting・Retake をプロンプト空欄のまま実行する → 422 にならず生成が完了し、周囲に馴染む結果が出る
+- [ ] (3-280 (r)) LTX の Outpainting、および MiniMax H3 の Edit 3 区画（Retake・Outpainting・Inpainting）でプロンプト空欄または空白のみを入力する → 送信前にブロックされ生成できない（API 直接送信も 422）
+
+#### Edit（LTX 復号進捗ログ：サーバーログ）
+
+- [ ] (3-280 (s)) LTX 2.3 または LTX 2.5 の Outpainting・Inpainting を 1 本実行し、サーバーログを確認する → Stage 1 中間復号は通常ログのみ、最終復号で `VAE decode started` / 進捗が 1 回だけ正しく表示され、`0.00 step/s` や負の速度が出ない
+
+#### Edit（LTX Outpainting の LoRA タグ：操作パネル）
+
+- [ ] (3-280 (t)) 操作パネル（新 `NzVideomni.aux2`）の Edit → Outpainting（LTX）でプロンプトに `<lora:...>` タグを添えて生成する → タグがプロンプトから取り出され、固定 `in-outpainting` LoRA に加えて指定 LoRA が適用された結果になる
+
+#### Batch A2V（快適上限の併記と超過警告：Gradio）
+
+- [ ] (3-280 (u)・生成 0 本) Gradio の Batch A2V タブで解像度・高速化設定・モデル系統（LTX / MiniMax H3）・UI 言語（日英）を切り替え、音声フォルダを読み込む → 最大尺行の快適上限併記と超過行の警告閾値が Generate タブの快適上限と一致して即追従し、H3 では非表示・無警告になる
 
 ## 3. 将来の研究課題
 
@@ -129,16 +155,10 @@
 #### 3-280. 軽微なデバッグ（受け皿）（起票：2026-11-11）
 
 - **概要**: 実害が小さい、または窓が狭いと分かっている既知の不整合を溜め、ある程度の数が溜まったところでまとめて直す受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
-  - (p) 読み込み（`services/pipeline_manager.py` の `load`・`reload`）に失敗したとき、`state = ERROR` を書いてから後片付け（`_cleanup_after_error`）をするので、そのあいだは読み込み中の守り（`_reject_while_loading`）が効かず、動いているジョブも無いので `has_active` の守りも効かない。別々の客（操作パネルと MCP など）が、失敗した読み込みの後片付けの数秒に重ねて読み込みを頼むと、2 つ目の読み込みが後片付けの書く UNLOADED で上書きされうる。直すと state の値 `error` の扱い（仕様書と操作パネルの型にもある）に及ぶ。
-  - (q) `tests/test_mcp_tools_generate.py` の payload_contract の 3 本（本文の鍵の集合を固定するもの）は、試験の handler が `GET /models` に一覧を返さず、省略の Latent anchor が送られないことに頼っていて、壊れやすい。同じ形の handler は同じファイルの 26 本が使っているが、ほかの 23 本は基準の本文と比べるか特定の鍵だけを見るので、偶然には頼っていない見込み。
-  - (r) 操作パネルの Edit の Retake と Inpainting は、プロンプトが空でも生成ボタンを押せて、空の文字列を送る（`webui/src/modes/edit/useRetakeForm.ts`・`useInpaintForm.ts`。`useInpaintForm.test.tsx` が「空文字で送る」を固定）。サーバーは `prompt` に `min_length=1` を置いているので 422 で断る（`api/models.py`。`tests/test_validation.py` が固定。開発用の模擬も同じく断る）。一方、[`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) は「空欄でも構いません」と書き、サーバーの展開後の空の検査は inpaint と retake を外している（`api/generate.py`・`api/generate_chain.py`）。Gradio の Edit（LTX）・Edit（MiniMax H3）タブはいずれも 3 区画とも空を止める。コードの読みで確かめただけで、実機では流していない。**直す向き（画面で止める／サーバーが空を受ける）は、オーナーの裁定が要る。**
-  - (s) LTX 2.3 の Outpainting と Inpainting は、復号（decode）の段の開始の合図を 2 回送るので（`engine/pipeline/outpaint_pipeline.py`・`engine/pipeline/inpaint_pipeline.py`）、サーバーのログで 2 回目の復号の開始の行が `VAE decode 1/1 steps` と出る。総数は超えず、ログの見た目だけ。直すなら送る側。
-  - (t) 操作パネルの LTX の Outpainting は、Dynamic Prompts がオフのとき、プロンプトの `<lora:…>` タグを取り出さずに文字のまま送る（`webui/src/modes/edit/useOutpaintForm.ts` の LTX の枝。Retake と Inpainting は取り出す）。Gradio は取り出して、固定の LoRA の後ろに足す。コードの読みで確かめただけで、実機では流していない。
-  - (u) Gradio のバッチ A2V の行の警告は、旧い表 `spill_free_frames` の解像度の完全一致のまま（`gradio_ui/manifest.py` の `compute_spill_warnings`）。Generate タブの快適上限の目安の 1 行とは基準が違う。
-  - (v) `H3Shared`・`h3_settings_fields`・`h3_nag_fields` と、それを置く `gradio_ui/h3_shared.py` の説明文は、LTX の区画（Edit（LTX）・Alpha Gen・バッチ i2v・バッチ i2v-long）からも使われていて、名前と実態が合わない。改名は H3 の区画の全部に及ぶ。
-- **前提**: (p) は本文なしの読み込みの守りを設計したとき、(q) は同じ形の Latent anchor の 2 本の試験を直したときに見つけました（2026-12-18。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §264）。(r)・(s) は 2026-12-19 に見つけました（同 §265・§267）。(t)〜(v) も 2026-12-19 に見つけました（同 §268.10）。どれも実害の観測はありません。
+  - (w) `services/video_io.py` の `extract_frame_at()` が FFmpeg 9.0 で廃止された `-vsync 0` オプションを渡しているため、同梱 FFmpeg 9.0.1 環境で `tests/test_video_io.py` の 6 件が `Unrecognized option 'vsync'` で失敗する（同ファイル他所では `-fps_mode passthrough` を使用済み）。
+- **前提**: (w) は 2026-12-21 の全件 pytest 実行時に見つけました（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §270.4）。
 - **留意**: 直すときは [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-279 の原則「終端の状態は後片付けの後に最後に書く」（記録簿 §206.4・§206.5）に揃える。新しい件が見つかったら本項に足し、別番号を立てません。
-- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§264・§265・§267・§268。
+- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§270.4。
 
 #### 3-281. 軽い症状の原因究明（受け皿）（起票：2026-11-11）
 

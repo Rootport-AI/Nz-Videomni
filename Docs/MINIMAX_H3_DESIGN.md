@@ -1268,10 +1268,11 @@ H3 の連結の帯は一段である（Stage 2 が無い。LTX の連結の 2 �
 - **`clips[0].references` との同時指定**: スキーマが全系統で断る（既存の排他の並びに 1 つ足した。Ref2VA の参照の条件が、固定したのりしろと競り合うため）。
 - **配信 `constraints.retake`**: H3 のときだけ鍵を出し、中身は `audio_strength` の範囲だけ。窓の下限・上限・のりしろは足さない（既存の `limits.retake_window_min_frames`・`constraints.num_frames.max`・`constraints.chain.overlap_frames` から読める）。`/config` の `limits.retake_window_min_frames`・`retake_window_max_frames` は LTX の値のまま変えていない。下限は H3 と同じ値なので両系統で読み、上限（LTX の既定の窓の値）は H3 では使わない。
 - **ワーカーへの本文**: `retake: {path, audio_strength}`。22 は幾何が持つ数なので送らない。窓の mp4 はアプリの既存の切り出し（`video_io.cut_window_mp4`。要求の fps へそろえる。LTX と同じ経路）。
+- **プロンプトは必須**: LTX の Retake と違い、MiniMax H3 の Retake は空・空白のみのプロンプト（`clip_prompt(0)` が空）を `validate_chain` が 422 `VALIDATION_ERROR` で拒否します（Dynamic Prompts の展開・`<lora:...>` 除去で空になった場合も免除せず 422 `DYNAMIC_PROMPT_EMPTY`）。
 
 ### 操作パネル
 
-Edit タブが開き、Retake のサブタブだけが生きる（裁定 34 の更新）。Retake 画面は `GET /models` の `constraints` に従う（窓の格子と上限・縦横の倍数・固定の fps・サンプリングの 3 本）。H3 では「撮り直す対象」のラジオの代わりに音声の Strength のスライダーを 1 本出し、Stage-2 のクリップ長の欄を隠す。閉じたサブタブ（Alpha Gen）への右クリックは、案内の一行だけで止める。判断の詳細はフロントエンド `Docs/DEVLOG.md` §163。
+Edit タブが開き、Retake のサブタブだけが生きる（裁定 34 の更新）。Retake 画面は `GET /models` の `constraints` に従う（窓の格子と上限・縦横の倍数・固定の fps・サンプリングの 3 本）。H3 では「撮り直す対象」のラジオの代わりに音声の Strength のスライダーを 1 本出し、Stage-2 のクリップ長の欄を隠す。閉じたサブタブ（Alpha Gen）への右クリックは、案内の一行だけで止める。また、LTX の Retake と違い H3 ではプロンプトが必須であり、空・空白のみのあいだは操作パネル（`promptEmpty`）・Gradio とも送信前でブロックする。判断の詳細はフロントエンド `Docs/DEVLOG.md` §163。
 
 ### MCP と Gradio
 
@@ -1421,10 +1422,13 @@ numpy だけの純関数で、torch を読まない（CPU で全境界値を試�
 - **併用の排他**: A2V（`source_audio`）・Ref2VA の参照（`references`）・キーフレーム（`conditioning_images`）との併用は 422。元動画が絵と音を決めるため。スキーマが止めるのは `conditioning_images` だけなので、残りは H3 のアダプタの `validate_request` で止める（`validate_for_family` から呼ぶ。系統の規則表 `REQUEST_RULES.extra` に既定値の書き戻しを混ぜると、連結の検査が通る経路で壊れるため）。
 - **配信 `constraints.outpaint`**: H3 のときだけ鍵を出し、中身は `audio_strength` と `blend_dilation_stage1` の範囲と既定だけ（Retake の `constraints.retake` と同じ型）。キャンバスの格子・フレームの格子・fps・サンプリングは既存の `constraints` から読む。鍵の有無が操作パネルと MCP の分岐を兼ねる。
 - **快適上限**: `outpaint_budget` は H3 では None のまま（規則 J1）。H3 の固定行は行の数を増やさないので、Single の線 `single_rows_budget` を共用する（裁定 99-⑤）。
+- **プロンプトは必須**: 空・空白のみのプロンプトを `validate_request` が 422 `VALIDATION_ERROR` で拒否します（Dynamic Prompts の展開・`<lora:...>` 除去で空になった場合は 422 `DYNAMIC_PROMPT_EMPTY`）。
 
 ### 操作パネル
 
 Edit タブの Outpainting のサブタブが H3 でも開く（裁定 34 の更新）。分岐は `constraints.outpaint` の有無の 1 か所で、LTX の画面と値は変えない。
+
+- **プロンプト必須**: 操作パネル・Gradio とも、空・空白のみのプロンプトは送信前でブロックする（LTX の Outpainting と同じ）。
 
 - **H3 で変えるもの**: キャンバスの格子は `constraints` の縦横の倍数（32）、フレームの格子は 17n+5、fps は固定の 24。サンプリングの 3 本を送る。音声の Strength のスライダー（Retake の部品）を出す。
 - **H3 で隠すもの**: LoRA のピン留めと「LoRA が無い」の判定（利用者の LoRA は Retake と同じくプロンプトの LoRA タグから取る）、`spill_free_frames` の目盛り、緑に関する助言。
@@ -1535,10 +1539,11 @@ Outpainting と同じ規則・同じ部品である（§3.6 の「音声の Stre
 - **マスクの枚数は 24fps 換算で `num_frames` 以上**: アプリが先頭から 24fps・ちょうど `num_frames` 枚に切るので、ちょうどである必要は無い。足りないと切り出しが失敗するので、受付で止める。LTX の「ちょうど `num_frames` 枚」は変えていない。
 - **受付の順**（`api/generate.py` の `_preflight_h3_inpaint`）: 仕様書 §6.2 の凍結制約 13 の補足が正本である。
 - **併用の排他**: A2V・Ref2VA の参照・キーフレーム・Outpainting との併用は 422。元動画が絵と音を決めるため（§3.6 と同じ）。スキーマが止めない分は、H3 のアダプタの `validate_request`（`_validate_inpaint`）で止める。
+- **プロンプトは必須**: LTX の Inpainting と違い、MiniMax H3 の Inpainting は空・空白のみのプロンプトを `validate_request` が 422 `VALIDATION_ERROR` で拒否します（Dynamic Prompts の展開・`<lora:...>` 除去で空になった場合も免除せず 422 `DYNAMIC_PROMPT_EMPTY`）。
 
 ### 操作パネル
 
-H3 の形の Inpainting は操作パネルで開放済みである（操作パネルの判断はフロントエンド `Docs/DEVLOG.md` §169）。H3 の形（32 の倍数のキャンバス・17n+5・24fps 固定・なじませ段数 1 本・音声の Strength・`inpaint.source_video_id` で送る）の分岐は、`constraints.inpaint` の有無の 1 か所である（Outpainting と同じ規約）。プラグイン側のマスク動画の作り方（`renderMaskVideo`）は変えない（[`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §6.4）。
+H3 の形の Inpainting は操作パネルで開放済みである（操作パネルの判断はフロントエンド `Docs/DEVLOG.md` §169）。H3 の形（32 の倍数のキャンバス・17n+5・24fps 固定・なじませ段数 1 本・音声の Strength・`inpaint.source_video_id` で送る）の分岐は、`constraints.inpaint` の有無の 1 か所である（Outpainting と同じ規約）。LTX の Inpainting と違い H3 ではプロンプトが必須であり、空・空白のみのあいだは操作パネル（`promptEmpty`）・Gradio とも送信前でブロックする。プラグイン側のマスク動画の作り方（`renderMaskVideo`）は変えない（[`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §6.4）。
 
 ### MCP と Gradio
 
@@ -3078,7 +3083,7 @@ x′    = μ + (x − μ)(1 + k·w_j·(g − 1)) + k·w_j·δ
 | `gradio_ui/feature_scope.py` | 機能名（`unsupported_features`）で閉じる部品の表 `FEATURE_UI` と、閉じたときに書く値 `RESET_VALUES` |
 | `gradio_ui/handlers.py` | 単発の本文の組み立て `build_generate_payload`（Generate タブの単発・A2V と、バッチ A2V の H3 の行が共有する純関数）と送り口 |
 | `gradio_ui/batch.py` | バッチ A2V の送り先の判定 `generate_route` と、H3 の行のフレーム数 `h3_row_judgment`・`scan_wav_folder_h3` |
-| `gradio_ui/h3_shared.py`（段 3 で新設） | H3 の区画が、区画の外の部品（共有のプロンプト・ネガティブプロンプトのアコーディオン・制約と重みの種類の State・Settings の部品）を受け取る入れ物 `H3Shared` と、本文の部品（サンプリングの 3 値 `h3_sampling_fields`・ネガティブプロンプトの 7 つの鍵 `h3_nag_fields`・Settings の鍵 `h3_settings_fields`・LoRA のタグの取り出し `strip_prompt_loras`）・サンプリングの 3 本のスライダーの行。配線の入力の後ろの部分は名前で読み戻す（`read_tail`）。段 4 の Edit のタブと段 5 のバッチChained も同じ形を使う。段 6 で、Settings の部品の並び（`H3_SETTINGS_FIELDS`）・Settings の鍵・LoRA のタグの取り出しに、Dynamic Prompts の分を足した（下の「Dynamic Prompts」） |
+| `gradio_ui/generation_shared.py`（段 3 で旧名 `h3_shared.py` として新設し、2026-12-21 に LTX 区画との共用に合わせて改名） | 生成区画（H3 の各区画および LTX の Edit・バッチ区画）が、区画の外の部品（共有のプロンプト・ネガティブプロンプトのアコーディオン・制約と重みの種類の State・Settings の部品）を受け取る入れ物 `GenerationShared` と、本文の部品（H3 専用サンプリングの 3 値 `h3_sampling_fields`・ネガティブプロンプトの 7 つの鍵 `negative_prompt_fields`・Settings の鍵 `generation_settings_fields`・LoRA のタグの取り出し `strip_prompt_loras`）・サンプリングの 3 本のスライダーの行。配線の入力の後ろの部分は名前で読み戻す（`read_tail`）。段 4 の Edit のタブと段 5 のバッチChained も同じ形を使う。段 6 で、Settings の部品の並び（`GENERATION_SETTINGS_FIELDS`）・Settings の鍵・LoRA のタグの取り出しに、Dynamic Prompts の分を足した（下の「Dynamic Prompts」） |
 | `gradio_ui/h3_chain.py`（段 3 で新設。`gradio` の部品を呼ばない純粋な関数とハンドラ） | H3 の連結の本文の組み立て（`plan_h3_chain`・`chain_uploads`・`latent_anchor_body`・`build_h3_chain_payload`）・画面の 5 行（`chain_summary`）・生成のハンドラ |
 | `gradio_ui/h3_chain_ui.py`（段 3 で新設） | H3 の連結のタブの部品（`build_h3_chain_tab`）と配線（`wire_h3_chain`）。タブの 2 列の下で、バッチChained の部品を置く関数を呼ぶ（段 5） |
 | `gradio_ui/h3_edit.py`（段 4 で新設。`gradio` の部品を呼ばない純粋な関数とハンドラ） | Edit の 3 つの本文の組み立て（`build_h3_retake_payload`・`build_h3_outpaint_payload`・`build_h3_inpaint_payload`）・キャンバスの計算（`outpaint_canvas`・`inpaint_canvas`）・快適上限の目安の 1 行（`outpaint_guide`・`inpaint_guide`）・生成のハンドラ（`make_h3_edit_handler`） |
@@ -3086,7 +3091,7 @@ x′    = μ + (x − μ)(1 + k·w_j·(g − 1)) + k·w_j·δ
 | `gradio_ui/h3_batch_chain.py`（段 5 で新設。`gradio` を読み込まない） | バッチChained の走査（`list_folder`・`scan_batch`・名前の並べ方 `natural_key`）・参照素材フォルダの表の読み取り（`parse_ref_table`）・基準の欄と行の計画（`base_field`・`plan_rows`）・出力の名前と出力フォルダ（`out_name_of`・`resolve_out_dir`）・行の本文の計画（`row_plan`）・行を流すスレッド（`batch.py` の `BatchRunner` を継ぐ `H3BatchChainRunner`）・走査と開始のハンドラ |
 | `gradio_ui/h3_batch_chain_ui.py`（段 5 で新設） | バッチChained のアコーディオンの部品（`build_h3_batch_chain`。H3 の連結のタブの中から呼ぶ）と配線（`wire_h3_batch_chain`） |
 | `gradio_ui/dynamic_prompts.py`（段 6 で新設。`gradio` を読み込まない純粋な関数だけ） | Dynamic Prompts の送る鍵の組み立て（`dynamic_prompts_fields`。操作パネルの `webui/src/shell/dynamicPromptsSettings.ts` の `dynamicPromptsRequestFields` の写し）と、LoRA のタグの読み方の規則（`find_dynamic_variant_spans`・`has_dynamic_prompt_syntax`・`is_dynamic_lora_occurrence`。`webui/src/lora/loraTags.ts` の写し）・3 つのチェックの既定（API の既定の写し） |
-| `gradio_ui/ui.py`・`gradio_ui/i18n.py` | 部品と配線・文言（H3 の連結のタブ・その中のバッチChained・Edit のタブについては、`ui.py` は部品と配線の関数の呼び出しと `H3Shared` の受け渡しだけを持つ） |
+| `gradio_ui/ui.py`・`gradio_ui/i18n.py` | 部品と配線・文言（H3 の連結のタブ・その中のバッチChained・Edit のタブについては、`ui.py` は部品と配線の関数の呼び出しと `GenerationShared` の受け渡しだけを持つ） |
 
 ### 出し分け
 
@@ -3159,7 +3164,7 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
 操作パネルの Chained で作れる H3 の連結の要求（テキストからの連結・入力動画からの続き〔V2V〕・クリップ 1 の冒頭画像・クリップごとの参照・クリップごとの A2V・Latent anchor）を、Gradio で作るタブです（英語の画面では「Clip Chain (MiniMax H3)」）。仕組みの正本は §3.3 と §6.13 で、ここには Gradio の作りだけを書きます。
 
 - **出す条件**: 鍵 `chain` があるときだけ出します。タブは LTX の Clip Chain タブのすぐ後ろに、隠した状態で作ってあり、LTX の Clip Chain タブは同じ鍵で隠れるので、2 つが同時に出ることはありません。どちらのタブも、相手の部品に触れません。タブ専用の `demo.load` は持たず、モデル一覧の読み直しが書く制約の State（`gen_scope_state`）だけに従います。制約が変わると、幅と高さの刻み（`dimension_multiple`）、スロットの強さのスライダー（範囲と既定は `constraints.chain.source_audio.strength`）、Latent anchor のアコーディオン（`constraints.chain.latent_anchor` があるときだけ出す。強さと 2 つの上限のスライダーの範囲と既定もそこから）を書き直します。
-- **タブの外と共有するもの**: 共有のプロンプト（タブの上の欄。空なら送らない）・ネガティブプロンプトのアコーディオン・Settings タブの値は、Generate タブと同じ部品を読みます（`H3Shared`）。
+- **タブの外と共有するもの**: 共有のプロンプト（タブの上の欄。空なら送らない）・ネガティブプロンプトのアコーディオン・Settings タブの値は、Generate タブと同じ部品を読みます（`GenerationShared`）。
 - **タブの中の部品**: 左の列に、規則の 1 行・幅と高さ・出力のクロップ・seed・サンプリングの 3 本のスライダー（pi-H3 のときは Generate タブと同じく固定し、理由の 1 行を出す）・素材（冒頭）の動画の欄と画像の欄・長い音声の欄・Latent anchor のアコーディオン・クリップの一覧を置き、右の列に、生成ボタン・目安の行・注意文・進み具合・ジョブの ID・結果の動画・Join の欄を置きます。2 列の下には、全幅のアコーディオン「バッチChained: MiniMax H3」を置きます（段 5 で足した。下の「バッチChained」）。
 - **スロット**: クリップは 24 の固定のスロットで、LTX の Clip Chain タブと同じく、最初は 2 つを出して使い、「＋」「−」で、出すスロットを 2〜24 個のあいだで増減します（新しく出したスロットは「使う」がオン、隠したスロットはオフ）。各スロットは、見出しのチェック（「クリップ N」。使うかどうか）・個別のプロンプト・フレーム数（既定 124）・参照の 3 つの欄（Pictures・Videos・Audios。種類ごとに複数のファイル）・クリップ自身の A2V の音声の欄・その強さを持ちます。送るのは「使う」がオンのスロットだけで、スロットの順に `clips` へ並べます。
 - **本文**: 操作パネルの本文（`webui/src/modes/chained/chainUtils.ts` の `buildChainRequest` の固定重なりのモードに、`ChainedScreen.tsx` の `buildSubmission` がクリップごとに足すもの）と、鍵の並びと下の「操作パネルとの既知の差」のほかは一致します。
@@ -3187,7 +3192,7 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
 操作パネルの Edit タブで作れる H3 の要求（Retake・Outpainting・Inpainting）を、Gradio で作るタブです（英語の画面では「Edit (MiniMax H3)」）。仕組みの正本は §3.4（Retake）・§3.6（Outpainting）・§3.7（Inpainting）で、ここには Gradio の作りだけを書きます。
 
 - **出す条件**: タブは H3 の連結のタブのすぐ後ろ（Style LoRA タブの前）に、隠した状態で作ってあり、`constraints` に `retake`・`outpaint`・`inpaint` のどれかがあるとき（H3）だけ出します。中は 3 つのアコーディオン（Retake・Outpainting・Inpainting）で、それぞれ自分の鍵があるときだけ出します。タブ専用の `demo.load` は持たず、モデル一覧の読み直しが書く制約の State（`gen_scope_state`）だけに従います。制約が変わると、Retake の幅と高さの刻み（`dimension_multiple`）と、配信のスライダー（3 区画の音声の Strength〔範囲と既定は `constraints.<区画>.audio_strength`〕と、Outpainting と Inpainting のマスクブラー〔`constraints.<区画>.blend_dilation_stage1`〕）を書き直します。
-- **タブの外と共有するもの**: 共有のプロンプト（タブの上の欄）・ネガティブプロンプトのアコーディオン・Settings タブの値は、Generate タブと同じ部品を読みます（`H3Shared`。H3 の連結のタブと同じ形）。
+- **タブの外と共有するもの**: 共有のプロンプト（タブの上の欄）・ネガティブプロンプトのアコーディオン・Settings タブの値は、Generate タブと同じ部品を読みます（`GenerationShared`。H3 の連結のタブと同じ形）。
 - **タブに 1 組のもの**: 左の列の上に、seed とサンプリングの 3 本のスライダー（pi-H3 のときは Generate タブと同じく固定し、理由の 1 行を出す）を、右の列に、出力（進み具合・ジョブの ID・結果の動画）を、タブで 1 組だけ置きます。生成ボタンは区画ごとにあり（文言は Retake が「Retake」、Outpainting が「生成」、Inpainting が「Inpaintingを実行」）、どのボタンも同じ出力に書きます。押すと灰色になり、終わると戻ります（H3 の連結のタブと同じ 3 段の配線）。
 - **Retake**（`POST /generate/chain` の `retake`）: 部品は、撮り直す動画・生成サイズ（幅と高さ。既定 1280×704。刻みは配信の倍数）・撮り直す区間の開始（秒）・撮り直す区間のフレーム数（既定 124）・音声の Strength です。
   - 本文は、窓を 1 つのクリップ（`clips[0].num_frames`）にした連結に、`retake{video_id, window_start_sec, audio_strength}` を付けたものです（操作パネルの `webui/src/modes/edit/useRetakeForm.ts` の `buildRequest` の H3 の枝の写し）。のりしろ（`head_px`・`tail_px`）・`regenerate_audio`・`overlap_*`・`stage2_window` は送りません。
@@ -3200,7 +3205,7 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
   - キャンバスは、元動画の幅と高さを 32 の倍数へ切り上げた大きさです（`inpaintWindow.ts` の `roundUpTo32` の写し。§3.7 の幾何）。
   - 本文は `inpaint{mask_video_id, source_video_id, window_start_sec, audio_strength, blend_dilation_stage1}` です（`useInpaintForm.ts` の H3 の枝の写し）。アップロードは元動画、マスク動画の順で、マスクのあいだは進み具合の欄に「マスクを送信しています…」を出します。
   - マスク動画は、利用者が作って付けます（操作パネルは、プラグインが部分フィルタから描く。[`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §5。H3 での扱いは同 §6.4）。
-- **3 区画に共通の本文**: プロンプト（LoRA のタグを取り出した残り。Dynamic Prompts が有効なあいだは、動的なタグを残す。下の「Dynamic Prompts」）・`loras`（タグがあるときだけ）・大きさ・`frame_rate`（配信の値）・`seed`・サンプリングの 3 値（pi-H3 で固定されるときは送らず、`pi_h3` を送る）・ネガティブプロンプトの 7 欄（オンのときだけ。入れ子の後。`h3_shared.h3_nag_fields`）・Settings の鍵（Generate タブの単発の本文と同じ条件。`h3_shared.h3_settings_fields`）です。鍵の並びまで、操作パネルの H3 の枝の本文と一致します（違いは下の「操作パネルとの既知の差」の LoRA のタグの 3 つ目の数値と `keep_resident` の 2 点）。
+- **3 区画に共通の本文**: プロンプト（LoRA のタグを取り出した残り。Dynamic Prompts が有効なあいだは、動的なタグを残す。下の「Dynamic Prompts」）・`loras`（タグがあるときだけ）・大きさ・`frame_rate`（配信の値）・`seed`・サンプリングの 3 値（pi-H3 で固定されるときは送らず、`pi_h3` を送る）・ネガティブプロンプトの 7 欄（オンのときだけ。入れ子の後。`generation_shared.negative_prompt_fields`）・Settings の鍵（Generate タブの単発の本文と同じ条件。`generation_shared.generation_settings_fields`）です。鍵の並びまで、操作パネルの H3 の枝の本文と一致します（違いは下の「操作パネルとの既知の差」の LoRA のタグの 3 つ目の数値と `keep_resident` の 2 点）。
 - **ネガティブプロンプト**: 3 区画とも、連結のタブと同じ条件で 7 欄を送ります（上の「3 区画に共通の本文」）。オンで文が空なら、送る前に断ります（下の「送る前の検査」）。操作パネルの Edit も同じく送ります（裁定 122）。
   > **更新（2026-12-19）**: → 2026-12-19 裁定 122 で更新。裁定 121 ③では 3 区画とも送らず（操作パネルの Edit に揃えた）、Edit で使えるようにする件を台帳 3-317 に起票していた。
 - **寸法の手入力**（裁定 121 ⑥）: Outpainting と Inpainting の元動画の幅・高さ・フレーム数は、利用者が打ち込みます（既定は、幅と高さが 0〔または空欄。どちらも未入力として扱う〕、フレーム数が 124）。Gradio には動画の寸法を知る手段が無く、アップロードの応答にも幅と高さは含まれません。サーバーは「キャンバス − 4 辺 ＝ 元動画の実寸」（Inpainting は、実寸を 32 の倍数へ切り上げた大きさ）を厳密に照合するので、打ち間違いはサーバーの 422 で断られます（§3.6・§3.7 の「API とフィーチャースコープ」）。
@@ -3211,7 +3216,7 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
   - 区画ごとに 1 つの配線（`gr.on`。`trigger_mode="always_last"`・進み具合の表示は隠す）が、生成ボタンと同じ値から作ります。引き金は、元動画の幅・高さ・フレーム数（Outpainting は 4 辺も）・制約と重みの種類の State・`GET /config` の State・言語です。Settings の 3 行は引き金にしません。
   - Retake には、目安の行を出しません。
 - **送る前の検査**: プロンプトが空（空白だけを含む）・ネガティブプロンプトのチェックがオンで文が空（2026-12-19 から。裁定 122）・元動画が無い・マスク動画が無い（Inpainting）・LoRA のタグが知らない名前を指す（LoRA の一覧が読めないときも）、の 5 つだけです。そのときは何も送らず、アップロードもしません。大きさ・フレーム数・開始の秒・寸法の食い違いは画面では判定せず、サーバーの 422 の文をそのまま進み具合の欄に出します。
-- **ほかのタブ**: Generate タブ・LTX の Clip Chain タブ・H3 の連結のタブの部品・配線・本文と、`handlers.py`・`h3_chain.py`・`h3_chain_ui.py`・`h3_shared.py`・`h3_requests.py` は、このタブのために変えていません（Clip Chain と H3 の連結の生成の配線の入力の数と、Edit のタブの配線が Edit のタブの部品にしか書かないことを試験で固定。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §258）。
+- **ほかのタブ**: 段 4 の実装時点では、Generate タブ・LTX の Clip Chain タブ・H3 の連結のタブの部品・配線・本文と、`handlers.py`・`h3_chain.py`・`h3_chain_ui.py`・`generation_shared.py`（当時 `h3_shared.py`）・`h3_requests.py` は、このタブのために変えていません（Clip Chain と H3 の連結の生成の配線の入力の数と、Edit のタブの配線が Edit のタブの部品にしか書かないことを試験で固定。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §258）。
 
 ### バッチChained（H3 の連結のタブの中のアコーディオン「バッチChained: MiniMax H3」。段 5）
 
@@ -3251,7 +3256,7 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
   - 「バッチを停止」は、次の行を送らず、実行中のジョブに取り消し（`DELETE /jobs/{id}`）を送ります（既存のバッチ A2V と同じ）。その行は保存されず、「待機」に戻ります（下の「操作パネルとの既知の差」）。
   - 実行中の二重の開始は断ります（このバッチの中だけ。下の「既知の限界」）。
 - **作らないもの**（オーナーが承認した計画）: 行ごとのプロンプトの手直し（共通のプロンプトへの追加と置き換え）・行ごとの参照の手直し・素材の長さの計測とそれに依る判定・大きさの上限の判定・再開用の保存・確認ダイアログ。
-- **ほかの区画**: `batch.py`・`handlers.py`・`manifest.py`・`h3_chain.py`・`h3_shared.py`・`h3_requests.py` は、このバッチのために変えていません。`h3_chain_ui.py` と `ui.py` は、部品と配線を呼ぶ最小限の変更だけです（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §259）。
+- **ほかの区画**: 段 5 の実装時点では、`batch.py`・`handlers.py`・`manifest.py`・`h3_chain.py`・`generation_shared.py`（当時 `h3_shared.py`）・`h3_requests.py` は、このバッチのために変えていません。`h3_chain_ui.py` と `ui.py` は、部品と配線を呼ぶ最小限の変更だけです（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §259）。
 
 ### Dynamic Prompts（Settings タブの区画「Dynamic prompts」。段 6）
 
@@ -3262,12 +3267,12 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
   - 既定は API と同じオフ・オフ・オンです（`dynamic_prompts.py` の 3 つの定数。API の `api/models.py` の既定の写し）。
   - 名前と説明の文は、操作パネルの `Toolbox > Prompts` の同じ意味の文に合わせました。有効にするチェックの説明は、操作パネルと同じ 2 文（基本の記法と、ワイルドカードの置き場）です。
   - ベースモデルでは出し分けません（`unsupported_features` で隠さない）。選択は保存しません（ほかの Settings と同じ。保存機能は追加実装しないオーナー裁定でクローズ。台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 4-6）。
-- **載せる送り口**: 全部です。Generate タブの単発（LTX・H3）・A2V（LTX の連結の道・H3 の単発）・バッチ A2V（両方の道。開始の時点の値で凍結）・LTX の Clip Chain タブ・H3 の連結のタブ・その中のバッチChained（開始の時点の値で凍結）・Edit のタブの 3 区画です。H3 の区画は、`h3_shared.py` の 3 つの口（Settings の部品の並び `H3_SETTINGS_FIELDS`・Settings の鍵 `h3_settings_fields`・LoRA のタグの取り出し `strip_prompt_loras`）を通ります。区画のファイル（`h3_chain.py`・`h3_edit.py`・`h3_batch_chain.py`）の変更は、`strip_prompt_loras` に Settings の値を渡す 1 行ずつだけです。
+- **載せる送り口**: 全部です。Generate タブの単発（LTX・H3）・A2V（LTX の連結の道・H3 の単発）・バッチ A2V（両方の道。開始の時点の値で凍結）・LTX の Clip Chain タブ・H3 の連結のタブ・その中のバッチChained（開始の時点の値で凍結）・Edit のタブの 3 区画です。H3 の区画（および後続の LTX の Edit・バッチ区画）は、`generation_shared.py` の 3 つの口（Settings の部品の並び `GENERATION_SETTINGS_FIELDS`・Settings の鍵 `generation_settings_fields`・LoRA のタグの取り出し `strip_prompt_loras`）を通ります。区画のファイル（`h3_chain.py`・`h3_edit.py`・`h3_batch_chain.py`）の変更は、`strip_prompt_loras` に Settings の値を渡す 1 行ずつだけです。
 - **送る鍵**: 操作パネルの `dynamicPromptsRequestFields` と同じです。無効なら、ほかの 2 つの値によらず 3 つとも送りません。有効なら `dynamic_prompts_enabled: true` と、サーバーの既定と違う残りの 2 つ（シード連動がオンのときの `dynamic_prompts_link_seed: true`・記録がオフのときの `dynamic_prompts_write_template: false`）だけを送ります。
   - 鍵は、各送り口の Settings の鍵のすぐ後ろに置きます。操作パネルと鍵の位置が違う送り口があります（LTX の A2V・バッチ A2V・Clip Chain タブでは本文の最後）が、サーバーは鍵の名前で読むので、要求としては同じです。
   - **オフのときの本文は、どの送り口も、Dynamic Prompts を足す前とバイト単位で同じです**（試験で固定。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §260）。
 - **LoRA のタグ**: 有効なあいだ、選択の中括弧（`{…|…}`・`{n$$…}`）の中にある `<lora:...>` と、自身に動的な書き方（`__名前__` など）を含む `<lora:...>` は、画面の側で取り出さず、プロンプトに残してサーバーへ送ります。サーバーが展開してから LoRA のタグを読みます（操作パネルの `webui/src/lora/loraTags.ts` の `skipDynamicVariants` と同じ規則）。そのほかのタグは、今までどおり画面で取り出して `loras` で送ります。バッチ A2V の行のプロンプト（共有のプロンプトと合成したもの）も同じ規則です。オフのときの動きは変えていません。
-- **ほかの区画**: 送り口の本文の組み立て（`handlers.py`・`batch.py`・`h3_shared.py`）は、Dynamic Prompts の鍵とタグの規則を足しただけです（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §260）。
+- **ほかの区画**: 段 6 の実装時点では、送り口の本文の組み立て（`handlers.py`・`batch.py`・`generation_shared.py`〔当時 `h3_shared.py`〕）は、Dynamic Prompts の鍵とタグの規則を足しただけです（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §260）。
 
 ### 操作パネルとの既知の差
 
@@ -3290,7 +3295,6 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
 
 **Edit のタブの差**:
 
-- **空白だけのプロンプト**: 送る前に断ります。操作パネルは Retake と Inpainting でプロンプトの空欄を止めませんが、サーバーが空の文字列を 422 で断るので、違いが出るのは空白だけのプロンプトのときだけです。
 - **seed**: タブに 1 つです（操作パネルは区画ごと）。
 - **Retake の生成サイズの既定**: 1280×704 です（操作パネルは元動画の実寸）。
 - **寸法**: Outpainting と Inpainting の元動画の幅・高さ・フレーム数は手入力で、自動では導きません（裁定 121 ⑥）。
@@ -3337,7 +3341,7 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
 - 裁定 121 の範囲で、Gradio にまだ無いものはありません。操作感のうち写さないものは、上の「操作パネルとの既知の差」です。
   > **更新（2026-12-19）**: 裁定 121 の棚卸しに入っていなかった H3 のバッチ i2v（操作パネルのバッチの i2v モード。H3 でも動く）は、台帳 1-316 で、Generate タブのアコーディオン「バッチi2v（画像1枚につき1本）」として LTX と共通に入れた（H3 ではキーフレームの強さを送らない。正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2）。
 - LTX の側の Gradio のキャッチアップは、範囲の外です（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 1-316。裁定 121 ③）。
-  > **更新（2026-12-19）**: LTX の側は台帳 1-316 で行った（Gradio の LTX の区画の正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2、記録は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §268）。これで、本節の LTX についての次の記述は今の姿と違う: 「快適上限の目安」の「LTX の溢れの警告は今までどおり」（LTX も目安の 1 行になった）・「H3 の連結のタブ」の「LTX の Clip Chain タブ」の部品の数を固定する試験（1-316 で部品を足し、数を書き直した）・「Edit のタブ」の「H3 の連結のタブのすぐ後ろ」（あいだにタブ「Edit（LTX）」が入った。H3 を読み込んでいるあいだは隠れるので、見え方は変わらない）・「Dynamic Prompts」の「載せる送り口」（Edit（LTX）・バッチ i2v・バッチ i2v-long にも載せる）。`h3_shared.py` の部品（`H3Shared`・`h3_nag_fields`・`h3_settings_fields`）は LTX の区画からも使うようになり、名前と実態が合わない（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 3-280）。
+  > **更新（2026-12-19）**: LTX の側は台帳 1-316 で行った（Gradio の LTX の区画の正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2、記録は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §268）。これで、本節の LTX についての次の記述は今の姿と違う: 「快適上限の目安」の「LTX の溢れの警告は今までどおり」（LTX も目安の 1 行になった）・「H3 の連結のタブ」の「LTX の Clip Chain タブ」の部品の数を固定する試験（1-316 で部品を足し、数を書き直した）・「Edit のタブ」の「H3 の連結のタブのすぐ後ろ」（あいだにタブ「Edit（LTX）」が入った。H3 を読み込んでいるあいだは隠れるので、見え方は変わらない）・「Dynamic Prompts」の「載せる送り口」（Edit（LTX）・バッチ i2v・バッチ i2v-long にも載せる）。なお、LTX の区画からも共用するようになった旧 `h3_shared.py` の部品は、2026-12-21 に実態に合わせて `generation_shared.py`（`GenerationShared`・`GENERATION_SETTINGS_FIELDS`・`generation_settings_fields`・`negative_prompt_fields`。H3 専用の `h3_sampling_fields` は維持）へ改名済みである。
 
 ### 採らなかった案
 

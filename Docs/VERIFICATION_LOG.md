@@ -30743,3 +30743,43 @@ A のすべての段（`3d24a889` まで）を入れた dev で 1 回流しま�
 - **Spark-H3 と Outpainting**: 手順 1 の 1 本目は、準備で切るはずの Spark-H3 がオンのまま流れましたが、広げた周りは自然につながっていました。§268.9 は、この組み合わせにうまく動いた記録がまだ無いことを、手順 1 で Spark-H3 を切る理由にしていました。この 1 本が、その組み合わせでの初めての良い記録です（検証機での 1 本だけ）。
 - **残るもの**: §268.9 の「落とすと失う確認」の 4 点は、今回も確かめていないので、そのまま残ります。
 - **前の記録の読み方**: §265.1・§266.1・§267.1 が「結果をここに追記します」と書いた実機の確認の結果は、本節にあります。§265〜§268 が台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) の 3-317・1-316（§2 を含む）として指している項は、閉じたあとは [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-317・1-316 です（3-281 の 2 件は、本節が合格の記録）。追記専用の記録なので、書き換えていません。
+
+## 270. 台帳 3-280「軽微なデバッグ」の 7 件（(p)〜(v)）をまとめて直す: 直しの要点・機械の試験・.aux2 ビルド（2026-12-21）
+
+### 270.1 結論と実機確認の切り分け
+
+- **結論を先に**: 台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 3-280 に溜まっていた (p)〜(v) の 7 件を `dev` 作業ツリーへ一括実装・検証しました（コミットはオーナー承認待ち）。
+- **直接完了扱い（3 件）**: 単体・モック・純リネームに閉じる (p)・(q)・(v) の 3 件は、自動ゲート全緑（270.3）を根拠に台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 を経ず直接完了扱いとします。
+- **実機・目視確認待ち（4 件）**: 実機・目視確認を要する (r)・(s)・(t)・(u) の 4 件は、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) に `## 2. 実装済み・ユーザーのテスト待ち` を立て直してチェックリストを掲載しました。
+- 本節を、7 件の直しの記録および自動検証・ビルドの一次正本とします。直した後の作りの正本は、仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) v0.5.156・[`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md)・[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md)・操作パネル [`API_REFERENCE.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/API_REFERENCE.md) です。
+
+### 270.2 7 件の直しの要点
+
+- **(p)** `services/pipeline_manager.py`: `load()` / `reload()` で過渡的な `STATE_ERROR` 遷移を廃止し（`STATE_ERROR` 定数は後方互換で維持）、`reload()` 冒頭の `runner.unload()` もロック外の第 1 `try` 先頭へ移動。ローカル変数（`loaded`, `cleaned`）と `_rollback_and_cleanup()` で失敗後片付け・`BaseException` 中断・成功後処理の完了まで `STATE_LOADING` を維持し、最後にロック下で終端状態を書き込む（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-279 の原則〔§206.4・§206.5〕）。`tests/test_pipeline_unload_guard.py` に決定論的競合・リカバリテスト 13 ケースを追加。
+- **(q)** `tests/test_mcp_tools_generate.py`: `GET /models` 未対応だった 2 クリップ以上 `submit_chain` テスト全 26 本（厳密キー集合 7 本・baseline 比較 2 本・その他 17 本）および `pi_h3="v15_4steps"` 1 本を `_chain_models_handler(..., _ltx_listing())` へ統一し、`_chain_capture_handler` 削除・`_fps_capture_handler` 整理・`"num_clips"` 動的化を実施（本番コード無変更、`JSONDecodeError` 警告 0 件）。
+- **(r)** `api/models.py`・`api/generate.py`・`api/generate_chain.py`・`services/engines/h3/adapter.py`・`gradio_ui/ltx_edit.py`・`mcp_server/tools/generate.py`・`mcp_server/server.py`・操作パネル `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/modes/edit/`（`useInpaintForm.ts` / `useRetakeForm.ts` / `editReasonMessages.ts` / `InpaintingPanel.tsx`）・`AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/bridge/mockBridge.ts`: LTX 2.3 / 2.5 は Inpainting・Retake のみ空プロンプト `""` を正式許可（Outpainting・通常生成・NAG 必須条件は維持）、MiniMax H3 は全機能で空・空白のみを 422 拒否かつ Dynamic Prompts 展開後空検査を非免除（多クリップ一部空も `DYNAMIC_PROMPT_EMPTY`）へ統一。生きた文書 4 冊（[`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) `v0.5.156`・[`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md)・[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md)・[`API_REFERENCE.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/API_REFERENCE.md)）を同期。
+- **(s)** `engine/pipeline/outpaint_pipeline.py`・`engine/pipeline/inpaint_pipeline.py`・`engine25/outpaint25.py`・`engine25/inpaint25.py`・`engine25/chain25.py`: Stage 1 中間復号および `chain25` 事前通知の重複 `progress("decode", ...)` を通常 `logger.info` に置換し、最終復号のみ既存の `decode` 進捗を送出。`tests/test_step_progress.py`（イベント列＋5 ファイル AST 回帰）と `tests/test_ltx25_outpaint.py`（`_decoded_to_u8` 単体テスト）を追加。
+- **(t)** 操作パネル `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/modes/edit/useOutpaintForm.ts`: `parseLoraPrompt` を `if (h3)` の前へ移動し、LTX Outpainting でもタグ由来 LoRA を固定 `in-outpainting` の後ろへ並べて音声強度を維持（H3 枝無変更）。`OutpaintingPanel.test.tsx` に 2/3 引数タグおよび Dynamic Prompts ON 時の動的タグ保持テストを追加。
+- **(u)** `gradio_ui/comfort.py`・`gradio_ui/manifest.py`・`gradio_ui/ui.py`・`gradio_ui/constraints.py`: `single_ltx_comfort_frames` に `bool`・非正サイズガードを追加し、`compute_spill_warnings` を `threshold: int | None` へ刷新。バッチ A2V の最大尺併記と各行超過警告を Generate タブ共通の `_ltx_comfort_frames_for`（`single_ltx_comfort_frames` + `effective_acceleration_fields`）へ統一し、`on_batch_maxdur` を 13 トリガ `gr.on`（`config_state`・`lang_dd`・`chain_engine_state`・高速化 6 部品を含む）へ整理（H3 は従来どおり非表示・無警告）。
+- **(v)** `gradio_ui/h3_shared.py` → `gradio_ui/generation_shared.py` へ完全改名（`H3Shared` → `GenerationShared`、`H3_SETTINGS_FIELDS` → `GENERATION_SETTINGS_FIELDS`、`h3_settings_fields` → `generation_settings_fields`、`h3_nag_fields` → `negative_prompt_fields`、`h3_sampling_fields`・`NAG_FIELDS`・`.nag` は維持）。`gradio_ui/` 14 ファイル・`tests/` 11 ファイル・[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14 を更新し、コード・テスト全域の旧識別子残存 0 件を確認。
+
+### 270.3 機械の試験と配布バイナリビルド（物差し明記）
+
+| 物差し（コマンド・条件） | 結果 |
+|---|---|
+| アプリ `.venv` 全件 pytest（`.\.venv\Scripts\python.exe -m pytest -q`、`PATH` 先頭に `tools\ffmpeg\bin`、約 16 分 7 秒） | 総 5,673 件中 **合格 5,637・失敗 6・飛ばし 30**（警告 255）。今回の変更に起因する失敗は **0 件**（失敗 6 件は後述） |
+| LTX 2.5 エンジン `.venv-engine-ltx25`（`.\.venv-engine-ltx25\Scripts\python.exe scripts\run_ltx25_pytest.py tests/test_ltx25_outpaint.py tests/test_ltx25_inpaint.py`、`--noconftest` 適用、`PATH` 先頭に `tools\ffmpeg\bin`、7.61 秒） | **合格 65・失敗 0・飛ばし 0** |
+| 操作パネル型検査（`AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui` で `npm.cmd run typecheck`〔`tsc -b --noEmit`〕） | 合格 |
+| 操作パネル lint（`npm.cmd run lint`〔`oxlint`、427 ファイル〕） | エラー 0・警告 40（すべて既存ファイル由来、今回の変更 13 ファイルによる新規警告 **0 件**） |
+| 操作パネル vitest（`npx.cmd vitest run --exclude "**/backend.integration.test.ts"`、実バックエンド統合テスト除外、84.79 秒） | **222 ファイル・合格 4,446・失敗 0・飛ばし 0** |
+| 配布用 `AviUtl2-Plugin/NzVideomni.aux2` Release ビルド（`scripts\build.ps1 -Config Release -RunTests`、14 秒） | 成功。C++ `doctest`（`'integration'` スイート除外）：**合格 402・失敗 0・飛ばし 7**（assertions 2,090） |
+| 旧識別子残存スキャン（コード・テスト 8 ディレクトリ 454 ファイル、対象 5 識別子：`h3_shared`・`H3Shared`・`H3_SETTINGS_FIELDS`・`h3_settings_fields`・`h3_nag_fields`） | **0 件** |
+
+- **アプリ全件 pytest の失敗 6 件の内訳**: 6 件すべてが `tests/test_video_io.py`（`extract_frame_at` が同梱 FFmpeg 9.0.1 で廃止済みの `-vsync 0` を渡している既存不整合。今回の変更とは無関係。270.4 で台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 3-280 (w) として起票）。
+- **配布用 `AviUtl2-Plugin/NzVideomni.aux2` の更新前後**:
+  - ビルド前：`2026-12-19 18:06:30 +09:00` / `1,699,328 bytes` / SHA-256 `A500556D9F9DF0CACC1C67115B84C639F62D9467E1024719A54CEEDD1BED4585`
+  - ビルド後：`2026-12-21 13:36:24 +09:00` / `1,705,984 bytes` / SHA-256 `B17ED0786E5D7B843CDE2182EEEA30A8B8C0194700B243345302D63A29A1AF44`
+
+### 270.4 今回直さず台帳に足した件
+
+1. `services/video_io.py` の `extract_frame_at()` が FFmpeg 9.0 で廃止された `-vsync 0` を渡しており、同梱 FFmpeg 9.0.1 環境で `tests/test_video_io.py` の 6 件（`test_extract_frame_at_is_exact` 等）が `Unrecognized option 'vsync'` で失敗する（同ファイル他所では `-fps_mode passthrough` を使用済み）。→ 台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 3-280 (w)。

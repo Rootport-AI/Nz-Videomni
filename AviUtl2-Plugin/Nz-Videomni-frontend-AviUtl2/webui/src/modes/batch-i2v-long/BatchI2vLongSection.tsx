@@ -3,10 +3,10 @@ import type { AppConfig } from "../../api/types";
 import type { NativeBridge } from "../../bridge";
 import { useStrings } from "../../i18n/LanguageContext";
 import { GenerateReasonsNote } from "../single/GenerateReasonsNote";
-import { buildChainReasonMessages } from "../chained/generateReasonMessages";
+import { buildChainReasonMessages, type ChainScreenReasonCode } from "../chained/generateReasonMessages";
 import { BatchI2vLongTable } from "./BatchI2vLongTable";
 import type { ChainSnapshotSource } from "./chainSnapshot";
-import { useBatchI2vLongForm } from "./useBatchI2vLongForm";
+import { useBatchI2vLongForm, type I2vLongBlockReason } from "./useBatchI2vLongForm";
 // The whole visual language (the `<details>` shell, the folder rows, the queue
 // table) is Batch A2V's, reused verbatim — this stylesheet is the ONLY thing
 // this feature takes from `modes/batch/`.
@@ -65,7 +65,7 @@ export function BatchI2vLongSection({ config, chain, serverBusy, nativeBridge, l
   // identically in both places. Exceptions (see `chainBlockReasons`' doc): the
   // material codes are dropped while the matching `*Attached` reason shows,
   // and `promptEmpty` always (replaced by the hook's own per-row check).
-  const reasonMessages: Record<string, string> = {
+  const reasonMessages: Record<ChainScreenReasonCode | I2vLongBlockReason, string> = {
     ...buildChainReasonMessages(strings, {
       minFramesForOverlap: chain.minFramesForOverlap,
       minClips: chain.minClips,

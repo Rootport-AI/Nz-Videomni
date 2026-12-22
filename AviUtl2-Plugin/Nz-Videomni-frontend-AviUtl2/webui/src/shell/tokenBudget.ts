@@ -301,39 +301,14 @@ export function chainWindowBudgetMarkers(
 /** The video VAE's temporal compression factor (`chain_math.VIDEO_TIME_FACTOR`). */
 const VIDEO_TIME_FACTOR = 8;
 
-/** Pixel frames one stage-2 window ADVANCES on `window` — the span the UI
- * renders as a duration ("how far the finishing pass moves each step"). Divide
- * by the frame rate for seconds; that is why the API field is named for the
- * geometry, not for a duration (the same preset is 6.0s at 24fps and 4.8s at
- * 30fps).
- *
- * ⚠ An ADVANCE converts as `vAdv * 8`, NOT via `px_from_v_latent` (`(n-1)*8+1`).
- * The `+1` in that formula is the causal keyframe at the START of a span, so it
- * belongs to a window's LENGTH (22 latents = 169 pixel frames) — an advance is a
- * pure delta between two window starts and carries no keyframe of its own.
- * `chain_math.compute_chain_layout` makes the same distinction: it derives
- * `audio_adv` from `v_adv * VIDEO_TIME_FACTOR` while sizing tiles with
- * `px_from_v_latent`. Getting this wrong shifts every label by ~0.3s. */
-export function stage2AdvancePixelFrames(window: Stage2Window): number {
-  return STAGE2_WINDOW_PRESETS[window].vAdv * VIDEO_TIME_FACTOR;
-}
-
-/** Seconds one stage-2 window advances at `frameRate`. Returns 0 for a
- * non-positive frame rate rather than dividing by zero (this feeds a live
- * readout while the user may still be mid-edit). */
-export function stage2AdvanceSeconds(window: Stage2Window, frameRate: number): number {
-  if (!(frameRate > 0)) return 0;
-  return stage2AdvancePixelFrames(window) / frameRate;
-}
-
 /** Largest 8n+1 V2V `context_frames` that leaves stage-2 tile 0 something to
  * generate on `window`. Mirror of `chain_math.stage2_max_context_px`:
  * `px_from_v_latent(vTile - 1)` — 161 for `standard` (above the server's
  * published `v2v_context_frames_max` of 145, so it never binds) and 137 for
  * `high_resolution` (below 145, so it DOES bind and the server 422s past it). */
 export function stage2MaxContextFrames(window: Stage2Window): number {
-  // A LENGTH, so this one really is `px_from_v_latent` — see
-  // `stage2AdvancePixelFrames` for why an advance is not.
+  // A LENGTH, so the conversion is `px_from_v_latent` (`(n-1)*8+1`): the `+1` is
+  // the causal keyframe at the start of a span.
   return (STAGE2_WINDOW_PRESETS[window].vTile - 1 - 1) * VIDEO_TIME_FACTOR + 1;
 }
 

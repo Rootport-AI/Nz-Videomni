@@ -427,11 +427,15 @@ describe("useBatchI2vLongForm", () => {
     expect(second.result.current.runnerState).toBe("running");
     expect(second.result.current.imgDir).toBe(IMG_DIR);
     expect(second.result.current.outDir).toBe(AUTO_OUT_DIR);
-    expect(second.result.current.outDirIsAuto).toBe(false);
+    expect(second.result.current.outDirIsAuto).toBe(true);
     expect(second.result.current.rows).toHaveLength(2);
 
     await waitFor(() => {
       expect(second.result.current.runnerState).toBe("idle");
     }, { timeout: 8_000 });
+
+    // 復元した出力先は自動のままなので、画像フォルダを替えると追随する。
+    await act(() => second.result.current.setImgDir("D:\\other"));
+    expect(second.result.current.outDir).toBe("D:\\other_i2vlong_out");
   }, 15_000);
 });

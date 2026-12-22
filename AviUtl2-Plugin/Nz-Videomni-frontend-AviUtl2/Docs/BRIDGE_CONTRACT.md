@@ -673,7 +673,7 @@ Inpainting(マスクによる部分再生成。部分フィルタの枠の内側
 - result: `{ orphans: Array<{ jobId: string, layer: number, frame: number }> }`。
 - エラー: **無し**。このメソッドには失敗する経路が実装に1つも無い(パースも外部呼び出しの失敗判定も持たない)。走査そのものができなければ空配列が返る。
 - **返るのは孤児の「候補」である。** ネイティブは**空の稼働中ジョブ集合**で孤児判定を行うので、NzVideomniの仮オブジェクトが全件返る。まだ台帳が把握しているジョブの分を落とすのは**WebUIの責任**である——契約に稼働中ジョブを渡す引数を置かなかったことの帰結で、実装コメントに設計判断として明記されている。NzVideomni以外のオブジェクトは常に無視される。
-- **配線状況: 本番配線済み**(`webui/src/timeline/provisionalReservation.ts`)。`webui/src/shell/AppShell.tsx`がイベント`timeline.projectLoaded`(§4.25.10)を購読して呼ぶ。`webui/src/timeline/useProjectOrphans.ts`にも同じ購読と呼び出しがあるが、このフックはどこからも使われていない。
+- **配線状況: 本番配線済み**(`webui/src/timeline/provisionalReservation.ts`)。`webui/src/shell/AppShell.tsx`がイベント`timeline.projectLoaded`(§4.25.10)を購読して呼ぶ。
 
 #### 4.25.7 `timeline.insertMediaForJob`(contract v8、同期)
 
@@ -738,7 +738,7 @@ Inpainting(マスクによる部分再生成。部分フィルタの枠の内側
 - 送出はブリッジではなく**プラグイン本体**(`native/src/plugin.cpp`の`OnProjectLoad`)である。ホストの`register_project_load_handler`へ登録したコールバックの中から、上のJSON文字列を**そのまま**ページへ投稿する(例外はここで握り潰し、ホストへ投げ返さない)。
 - **payloadは意図的に空の`{}`**。ホストから渡される`PROJECT_FILE`の中身は一切載せない——このイベントは引き金でしかなく、WebUIは受け取ったら自分で`timeline.scanProvisionals`(§4.25.6)を呼んで孤児を探すからである。`types.ts`の`TimelineProjectLoadedData`も`Record<string, never>`、イベント名の定数は`TIMELINE_PROJECT_LOADED_EVENT`。
 - 発火は「プロジェクトを読み込んだ後」で、SDKによればプロジェクトの初期化時にも呼ばれる。ホストが`register_project_load_handler`を持たない場合は登録自体を行わず、**このイベントは一度も飛ばない**(孤児の検出は利用者の操作起点になる)。
-- **配線状況: 本番配線済み**——`webui/src/shell/AppShell.tsx`が購読し、§4.25.6の`timeline.scanProvisionals`を呼ぶ(`useProjectOrphans.ts`の購読は本番未マウント。§4.25.6)。
+- **配線状況: 本番配線済み**——`webui/src/shell/AppShell.tsx`が購読し、§4.25.6の`timeline.scanProvisionals`を呼ぶ。
 - イベント機構そのものは§1.4のとおりである。
 
 ## 5. エラーコード一覧

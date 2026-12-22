@@ -14,12 +14,18 @@
  * screens must show the same sentence for the same code, so the map has to be
  * reachable from outside `ChainedScreen`'s render body.
  *
- * Kept dependency-light on purpose: the i18n dictionary type plus one pure
- * constant from `chainUtils`. No React, no hooks — the caller passes the
- * `useStrings()` result in.
+ * Kept dependency-light on purpose: types plus one pure constant from
+ * `chainUtils`. No React, no hooks — the caller passes the `useStrings()`
+ * result in.
  */
 import type { Strings } from "../../i18n/strings";
 import { MAX_CHAIN_TOTAL_FRAMES } from "./chainUtils";
+import type { H3ChainA2vReasonCode } from "./h3ChainAudio";
+import type { ChainValidityReason } from "./useChainForm";
+
+/** Every reason the Chain screen can show under Generate: the form's own, plus
+ * the ones `ChainedScreen` composes itself (§1-109, §1-120). */
+export type ChainScreenReasonCode = ChainValidityReason | H3ChainA2vReasonCode | "referenceCardUploading";
 
 /** The two form-derived numbers two of the lines interpolate. Taken as a
  * parameter object rather than read off a `UseChainFormResult` so this module
@@ -70,10 +76,8 @@ export interface ChainReasonMessageParams {
  * appears only in this note. The rest have
  * Chain-specific `generateReasons` copy of their own.
  *
- * The return type is the loose `Record<string, string>` `GenerateReasonsNote`
- * expects (it skips codes it has no entry for), not a `Record<
- * ChainValidityReason, string>` — Batch i2v-long merges this map with its own
- * block-reason codes before handing it over.
+ * Keyed by the reason type, not `string`: `GenerateReasonsNote` silently skips a
+ * code without a line, so a missing one has to fail the type check here.
  */
 export function buildChainReasonMessages(
   strings: Strings,
@@ -85,7 +89,7 @@ export function buildChainReasonMessages(
     clipA2vAudioTooShortClips = [],
     clipA2vAudioMissingClips = [],
   }: ChainReasonMessageParams,
-): Record<string, string> {
+): Record<ChainScreenReasonCode, string> {
   return {
     promptEmpty: strings.single.generateReasons.promptEmpty,
     dimensionsOffGrid: strings.single.generateReasons.dimensionsOffGrid,

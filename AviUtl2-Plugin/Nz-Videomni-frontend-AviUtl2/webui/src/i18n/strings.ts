@@ -1481,8 +1481,8 @@ export const en = {
     },
     /** Row-aware variant of the `promptEmpty` block reason above: once the
      * folder has been scanned the panel knows exactly WHICH rows are at fault,
-     * so it names them. Kept out of `blockReasons` (a `Record<string, string>`
-     * consumed by `GenerateReasonsNote`) because it is a function. */
+     * so it names them. Kept out of `blockReasons` (plain sentences consumed
+     * by `GenerateReasonsNote`) because it is a function. */
     promptRowIssues: {
       empty: (queues: string): string =>
         `These rows would be sent with an empty prompt: ${queues}. Write a prompt on the Clip Chain form, or in each row's Additional prompt column.`,
@@ -1877,13 +1877,9 @@ export const en = {
        * languages. */
       count: (count: number, max: number): string => `${count} / ${max}`,
       captureButton: "Capture current frame",
-      capturingButton: "Capturing…",
       chooseFileButton: "Choose image file…",
-      choosingButton: "Choosing…",
       maxReached: (max: number): string => `Maximum ${max} keyframes reached.`,
       frameIdxLabel: "Frame",
-      willSnapTo: (frame: number): string => `will snap to ${frame}`,
-      outOfRangeWarning: "Out of range for the current duration.",
       strengthLabel: "Strength",
       removeButton: "Remove",
       uploading: "Uploading…",
@@ -3954,13 +3950,9 @@ export const ja: Strings = {
       label: "キーフレーム（I2V）",
       count: (count: number, max: number): string => `${count} / ${max}`,
       captureButton: "現在のフレームを取り込む",
-      capturingButton: "取り込み中…",
       chooseFileButton: "画像ファイルを選択…",
-      choosingButton: "選択中…",
       maxReached: (max: number): string => `キーフレームは最大 ${max} 枚までです。`,
       frameIdxLabel: "フレーム",
-      willSnapTo: (frame: number): string => `${frame} に補正されます`,
-      outOfRangeWarning: "現在の尺の範囲外です。",
       strengthLabel: "強さ",
       removeButton: "削除",
       uploading: "アップロード中…",

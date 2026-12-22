@@ -11,12 +11,9 @@ import {
   PrefillPolicyProvider,
 } from "../../shell/PrefillPolicyContext";
 import { ShowNoteProvider } from "../../shell/NoteArea";
-import { dispatchCreateCommand, resetCreateLiveCommands, subscribeCreateCommands } from "../../timeline/createLiveCommands";
+import { dispatchCreateCommand, resetCreateLiveCommands } from "../../timeline/createLiveCommands";
 import type { TimelineSelection } from "../../timeline/menuSelection";
 import { SingleScreen } from "./SingleScreen";
-
-// The real module, spied on so `waitForCreate` can see the subscription.
-vi.mock("../../timeline/createLiveCommands", { spy: true });
 
 // §1-6 拡張 (2026-08-01): 右クリック#2「IC-LoRA参照動画」も、V2V(#1)と同じように
 // リボンの範囲だけを切り出してアップロードする。実機症状は「321フレーム素材の
@@ -101,20 +98,16 @@ function selectionRibbon31to120(filePath: string): TimelineSelection {
 
 afterEach(() => {
   resetCreateLiveCommands();
-  vi.mocked(subscribeCreateCommands).mockClear();
   window.localStorage.clear();
 });
 
 /** Waits until Create's body is mounted (`SingleScreen` shows a loading hint
- * until `/config` resolves) and has subscribed to the live commands. The
- * subscription is a passive effect: it can run after the button is on screen,
- * and a command sent before it reaches nobody. */
+ * until `/config` resolves). */
 async function waitForCreate() {
   await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-  await waitFor(() => expect(subscribeCreateCommands).toHaveBeenCalled());
 }
 
-async function renderCreate() {
+function mountCreate(options: { reactStrictMode?: boolean } = {}) {
   const nativeBridge = createMockBridge({ delayMs: 0 });
   const requestSpy = vi.spyOn(nativeBridge, "request");
   const rendered = render(
@@ -130,9 +123,15 @@ async function renderCreate() {
         controlLoraNames={new Set()}
       />
     </Providers>,
+    options,
   );
-  await waitForCreate();
   return { ...rendered, nativeBridge, requestSpy };
+}
+
+async function renderCreate() {
+  const rendered = mountCreate();
+  await waitForCreate();
+  return rendered;
 }
 
 function prefillReferenceVideo(selection: TimelineSelection) {
@@ -158,6 +157,19 @@ describe("SingleScreen — #2 reference-video ribbon trim (§1-6 拡張)", () =>
       filePath: "C:\\v\\ref.mp4",
       query: { trim_start_sec: "1.000", trim_duration_sec: "3.000" },
     });
+  });
+});
+
+describe("SingleScreen — a command sent while /config is still loading", () => {
+  it("is kept and applied exactly once when Create mounts", async () => {
+    // Strict Mode subscribes twice; the kept command must reach only the first.
+    const { requestSpy } = mountCreate({ reactStrictMode: true });
+    expect(screen.queryByRole("button", { name: /^generate$/i })).not.toBeInTheDocument();
+    prefillReferenceVideo(selectionWholeFile("C:\\v\\early.mp4"));
+
+    await waitForCreate();
+    await waitFor(() => expect(uploadCalls(requestSpy)).toHaveLength(1), { timeout: 5_000 });
+    expect(uploadCalls(requestSpy)[0]![1]).toMatchObject({ kind: "video", filePath: "C:\\v\\early.mp4" });
   });
 });
 
@@ -243,6 +255,7 @@ describe("SingleScreen — prefillMaterial `project` overwrite (台帳 §1-114)"
     act(() => {
       dispatchCreateCommand({ type: "prefillMaterial", intent: "image-to-video", selection });
     });
+    await waitFor(() => expect(pending).toHaveLength(1));
     act(() => {
       dispatchCreateCommand({ type: "prefillMaterial", intent: "image-to-video", selection });
     });

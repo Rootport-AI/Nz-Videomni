@@ -10,10 +10,13 @@
 //     handler's JSON response back to the page.
 //   * Track the parent's client rect (WM_SIZE) so the control fills the window.
 //   * On an initialization failure (missing webui/index.html, environment or
-//     controller creation error) or a failed first page load, show an error
-//     string in a fallback STATIC label and keep the plugin alive. Navigation
-//     completions after the first successful load are only logged (a
-//     navigation that turned into a download reports as a failure).
+//     controller creation error) or a failed page load, show an error string in
+//     a fallback STATIC label and keep the plugin alive.
+//   * Once the page has loaded, block every navigation that would replace it,
+//     except to the backend API, whose response is a download. Navigation
+//     completions are then only logged (blocked navigations and downloads
+//     report as failures). If the render process exits, all of this is lifted
+//     until the page has loaded again.
 //
 // All methods must be called on the UI thread that owns the parent window.
 // ASCII-only source.
@@ -44,10 +47,11 @@ public:
     // "undefined key" behaviour of translate() itself).
     using Translator = std::function<std::wstring(const std::wstring&)>;
 
-    // Invoked (on the UI thread) on every navigation completion until the
-    // first page load succeeds (normally exactly once), and never after that
-    // success: true on success (fallback_label has been hidden), false on
-    // failure (fallback_label is showing the error). Optional; set via
+    // Invoked (on the UI thread) on every navigation completion until the page
+    // load succeeds (normally exactly once), and not after that success unless
+    // the render process exits, which starts the wait over: true on success
+    // (fallback_label has been hidden), false on failure (fallback_label is
+    // showing the error). Optional; set via
     // SetReadyHandler before Initialize() so the callback is armed in time
     // for the async NavigationCompleted event.
     using ReadyHandler = std::function<void(bool success)>;
@@ -66,8 +70,8 @@ public:
     bool Initialize(HWND parent, HWND fallback_label, MessageHandler handler,
                     Translator translate = Translator());
 
-    // Set the handler invoked on navigation completions until the first page
-    // load succeeds (see ReadyHandler above). Call before Initialize().
+    // Set the handler invoked on navigation completions until the page load
+    // succeeds (see ReadyHandler above). Call before Initialize().
     void SetReadyHandler(ReadyHandler handler);
 
     // Resize the WebView2 controller to the given client rectangle.

@@ -62,8 +62,8 @@ import { useConfig } from "./useConfig";
 import { useDurationShrinkGuard } from "./useDurationShrinkGuard";
 import { useGenerationSubmit } from "./useGeneration";
 import { useGenerationForm } from "./useGenerationForm";
-import type { UseGenerationFormResult } from "./useGenerationForm";
-import { useKeyframes } from "./useKeyframes";
+import type { GenerationValidityReason, UseGenerationFormResult } from "./useGenerationForm";
+import { useKeyframes, type KeyframeOutcome } from "./useKeyframes";
 import {
   appendReferenceTag,
   buildReferenceBody,
@@ -233,6 +233,18 @@ async function applyProjectOverwrite(a: ProjectOverwriteArgs): Promise<void> {
     // Fall back to the seed already in the form (③ behavior).
   }
 }
+
+/** Every reason shown under Generate: the form's own, plus the screen-level
+ * gates (`generateReasonCodes`). */
+type SingleReasonCode =
+  | GenerationValidityReason
+  | "keyframeUploading"
+  | "audioUploading"
+  | "referenceUploading"
+  | "referenceNotReady"
+  | "referenceCardUploading"
+  | "referenceA2vAudioMissing"
+  | "overflowKeyframes";
 
 /** What the `prefillMaterial` handler is waiting on to report the §6-2
  * missing-material note: the reference-video / source-audio slot's status, the
@@ -681,25 +693,17 @@ function SingleScreenBody({
   //
   //   • a frame-0 card already exists → REPLACE its image in place via
   //     `keyframes.captureIntoCard(existing.id)` (card count unchanged,
-  //     frameIdx/strength preserved). This is the fix: the old code always
-  //     called `addFromCapture(0)`, which APPENDED a second frame-0 card on
-  //     top of the existing one whenever one was already there — a visible
-  //     0-position collision that nothing auto-resolved.
+  //     frameIdx/strength preserved) — appending would stack a second card on
+  //     frame 0.
   //   • no frame-0 card, under the cap → append a new one via
-  //     `addFromCapture(0)`, exactly as before.
+  //     `addFromCapture(0)`.
   //   • no frame-0 card, at the cap → `addFromCapture` would no-op, so the
   //     cap is checked up front and reported as a failure inline. The cap
   //     check only applies to this append path — the replace path above never
   //     grows the item count, so it proceeds even when the panel is full.
   //
-  // Both `addFromCapture` and `captureIntoCard` swallow their own errors into
-  // the target card's `"error"` status (neither throws), so the outcome can't
-  // be read right after the await — the error setState hasn't committed yet.
-  // Instead the handler records what to watch for in `capturePendingRef`
-  // (the pre-capture card ids for the append path, or the target card's own
-  // id for the replace path) and a status-watch effect (below) reports the
-  // receipt/failure note once the relevant card reaches a terminal status
-  // (`ready`/`error`) — the same watch pattern `prefillMaterial` uses. Refs
+  // The keyframe operations never throw: they resolve to how they ended
+  // (`KeyframeOutcome`), and the receipt/failure note is shown from that. Refs
   // keep the subscription itself stable (subscribe once on mount) while
   // reading the latest keyframes/showNote/strings at dispatch time.
   const keyframesRef = useRef(keyframes);
@@ -760,15 +764,6 @@ function SingleScreenBody({
     onDurationChange: (value: number, snap: boolean) => void;
     onDurationCommit: (value: number, snap: boolean, origin?: "prefill") => void;
   } | null>(null);
-  // W6: the append path (new frame-0 card, or #11's tail card) is watched by
-  // `beforeIds` diff (the card that wasn't there before); the replace path
-  // (an existing frame-0 card whose image gets swapped via `captureIntoCard`)
-  // never changes the id set, so it's watched by `cardId` — the target
-  // card's own status transition — instead.
-  const capturePendingRef = useRef<{ beforeIds: Set<string> } | { cardId: string } | null>(null);
-  // I11 §3-4 #5: the #5 append's own pending card, watched below for its
-  // receipt/missing-material note (same pattern as capturePendingRef for #10).
-  const appendPendingRef = useRef<{ beforeIds: Set<string>; fileName: string } | null>(null);
   useEffect(() => {
     // 台帳 §1-114: a Single-bound material right-click (#2 reference video, #4
     // image-to-video, #7 audio-to-video) arrives LIVE — Create is never
@@ -940,6 +935,14 @@ function SingleScreenBody({
       void kf.addFromPath(filePath, fileName, 0);
     };
 
+    // #10/#11: a `null` outcome (superseded by a newer operation on the card,
+    // or the card removed) says nothing.
+    const reportCapture = (outcome: KeyframeOutcome) => {
+      const notes = stringsRef.current.notes;
+      if (outcome === "ready") showNoteRef.current("info", notes.capturedFrameToKeyframe);
+      else if (outcome === "error") showNoteRef.current("warning", notes.captureFrameFailed);
+    };
+
     return subscribeCreateCommands((command) => {
       if (command.type === "prefillMaterial") {
         runPrefillMaterial(command);
@@ -949,12 +952,8 @@ function SingleScreenBody({
         const kf = keyframesRef.current;
         const existingAtZero = kf.items.find((item) => item.frameIdx === 0);
         if (existingAtZero) {
-          // W6 bugfix: a frame-0 card is already there — replace its image in
-          // place instead of appending a second frame-0 card on top of it (the
-          // collision the old always-append code produced). Card count is
-          // unchanged, so the cap below doesn't apply to this path.
-          capturePendingRef.current = { cardId: existingAtZero.id };
-          void kf.captureIntoCard(existingAtZero.id);
+          // W6: card count is unchanged, so the cap below doesn't apply here.
+          void kf.captureIntoCard(existingAtZero.id).then(reportCapture);
           return;
         }
         if (!kf.canAdd) {
@@ -963,8 +962,7 @@ function SingleScreenBody({
           showNoteRef.current("warning", stringsRef.current.notes.captureFrameFailed);
           return;
         }
-        capturePendingRef.current = { beforeIds: new Set(kf.items.map((item) => item.id)) };
-        void kf.addFromCapture(0);
+        void kf.addFromCapture(0).then(reportCapture);
         return;
       }
       if (command.type === "addCaptureAsKeyframe") {
@@ -972,9 +970,7 @@ function SingleScreenBody({
         // TAIL grid slot (the "Add keyframe" button's landing) instead of frame
         // 0. Same landing + cap semantics as #5's `addImageKeyframe` branch
         // below (nextAddPosition / effectiveMax), just fed by a capture rather
-        // than a resolved file path. Reuses `capturePendingRef` so the #10
-        // capture status-watch reports its receipt/failure note (capture-based:
-        // the fileName is only known once the round trip completes).
+        // than a resolved file path.
         const kf = keyframesRef.current;
         const { numFrames, multiple, offset } = keyframeAddCtxRef.current;
         const occupied = new Set(kf.items.map((item) => item.frameIdx));
@@ -984,8 +980,7 @@ function SingleScreenBody({
           showNoteRef.current("warning", stringsRef.current.notes.keyframeLimitReached);
           return;
         }
-        capturePendingRef.current = { beforeIds: new Set(kf.items.map((item) => item.id)) };
-        void kf.addFromCapture(nextPos);
+        void kf.addFromCapture(nextPos).then(reportCapture);
         return;
       }
       if (command.type === "addImageKeyframe") {
@@ -1012,11 +1007,11 @@ function SingleScreenBody({
           showNoteRef.current("warning", stringsRef.current.notes.keyframeLimitReached);
           return;
         }
-        appendPendingRef.current = {
-          beforeIds: new Set(kf.items.map((item) => item.id)),
-          fileName: command.fileName,
-        };
-        void kf.addFromPath(command.filePath, command.fileName, nextPos);
+        void kf.addFromPath(command.filePath, command.fileName, nextPos).then((outcome) => {
+          const notes = stringsRef.current.notes;
+          if (outcome === "ready") showNoteRef.current("info", notes.appendedImageToKeyframe(command.fileName));
+          else if (outcome === "error") showNoteRef.current("warning", notes.sourceFileMissing);
+        });
         return;
       }
       if (command.type === "addReferenceVideo" || command.type === "addReferenceAudio") {
@@ -1060,46 +1055,6 @@ function SingleScreenBody({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- subscribe once; refs carry live values
   }, []);
-
-  // I11 §3-4 #5: report the append's outcome once the newly-added card settles
-  // (receipt on "ready", §6-2 missing-material on "error") — the #10 watch's
-  // twin for the live keyframe append.
-  useEffect(() => {
-    const pending = appendPendingRef.current;
-    if (!pending) return;
-    const added = keyframes.items.find((item) => !pending.beforeIds.has(item.id));
-    if (!added) return; // card not appended yet
-    if (added.status === "ready") {
-      appendPendingRef.current = null;
-      showNote("info", strings.notes.appendedImageToKeyframe(pending.fileName));
-    } else if (added.status === "error") {
-      appendPendingRef.current = null;
-      showNote("warning", strings.notes.sourceFileMissing);
-    }
-    // "uploading"/"empty": keep waiting for the terminal status.
-  }, [keyframes.items, showNote, strings]);
-
-  // Report the #10 capture's outcome once the relevant card settles — either
-  // the newly-appended card (`beforeIds` diff) or, for a W6 replace, the
-  // existing frame-0 card itself (`cardId`, watched for its own status
-  // transition since no id is added/removed in that path).
-  useEffect(() => {
-    const pending = capturePendingRef.current;
-    if (!pending) return;
-    const target =
-      "cardId" in pending
-        ? keyframes.items.find((item) => item.id === pending.cardId)
-        : keyframes.items.find((item) => !pending.beforeIds.has(item.id));
-    if (!target) return; // card not appended (or replace target gone) yet
-    if (target.status === "ready") {
-      capturePendingRef.current = null;
-      showNote("info", strings.notes.capturedFrameToKeyframe);
-    } else if (target.status === "error") {
-      capturePendingRef.current = null;
-      showNote("warning", strings.notes.captureFrameFailed);
-    }
-    // "uploading"/"empty": keep waiting for the terminal status.
-  }, [keyframes.items, showNote, strings]);
 
   // I4: keep the bind-time snapshot current for `onSubmitted` above. `frameRate`
   // is the generation fps native uses to convert the placeholder length; the
@@ -1305,18 +1260,18 @@ function SingleScreenBody({
   // `submitting`/`serverBusy` are deliberately NOT reasons — the button's own
   // label already changes for those. `overflowKeyframes` reuses the keyframe
   // out-of-range copy (its old standalone banner below is removed, folded here).
-  const generateReasonCodes: string[] = [
+  const generateReasonCodes: SingleReasonCode[] = [
     ...form.validityReasons,
-    ...(keyframes.isUploading ? ["keyframeUploading"] : []),
-    ...(form.sourceAudio.state.status === "uploading" ? ["audioUploading"] : []),
+    ...(keyframes.isUploading ? ["keyframeUploading" as const] : []),
+    ...(form.sourceAudio.state.status === "uploading" ? ["audioUploading" as const] : []),
     // Y1: reference-video upload in flight (see the matching `generateDisabled`
     // gate) — the note tells the user to wait rather than leaving Generate
     // disabled with no reason line.
-    ...(referenceUploading && !referenceClosed ? ["referenceUploading"] : []),
-    ...(form.isICLora && form.referenceVideo.state.status !== "ready" ? ["referenceNotReady"] : []),
-    ...(referenceCardUploading ? ["referenceCardUploading"] : []),
-    ...(referenceA2vAudioMissing ? ["referenceA2vAudioMissing"] : []),
-    ...(hasOverflowKeyframes ? ["overflowKeyframes"] : []),
+    ...(referenceUploading && !referenceClosed ? ["referenceUploading" as const] : []),
+    ...(form.isICLora && form.referenceVideo.state.status !== "ready" ? ["referenceNotReady" as const] : []),
+    ...(referenceCardUploading ? ["referenceCardUploading" as const] : []),
+    ...(referenceA2vAudioMissing ? ["referenceA2vAudioMissing" as const] : []),
+    ...(hasOverflowKeyframes ? ["overflowKeyframes" as const] : []),
   ];
 
   // §1-80 Repeat count driver: once the awaited job completes, send the next
@@ -1335,7 +1290,7 @@ function SingleScreenBody({
     onSettingsChanged: onRepeatSettingsChanged,
   });
   const repeating = repeat.remaining > 0;
-  const generateReasonMessages: Record<string, string> = {
+  const generateReasonMessages: Record<SingleReasonCode, string> = {
     promptEmpty: strings.single.generateReasons.promptEmpty,
     dimensionsOffGrid: strings.single.generateReasons.dimensionsOffGrid,
     numFramesOffGrid: strings.single.generateReasons.numFramesOffGrid,

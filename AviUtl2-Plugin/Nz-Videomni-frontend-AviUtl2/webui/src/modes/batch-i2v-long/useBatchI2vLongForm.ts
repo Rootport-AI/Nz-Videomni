@@ -29,9 +29,10 @@
  * (`modes/batch/useBatchForm.ts`): 📁 picker + hand-typed path committed on
  * blur, an `fs.listFiles` existence probe for the INPUT folder only (the output
  * folder may legitimately not exist yet), and an auto-derived output folder that
- * stops following once the user picks their own. That file is not imported —
- * A2V is outside this sprint's edit scope and the two panels are expected to
- * diverge — but the behaviour is intentionally identical.
+ * follows the image folder unless the user picked their own. That file is not
+ * imported — A2V is outside this sprint's edit scope and the two panels are
+ * expected to diverge. One difference: whether the output folder is still the
+ * automatic one is read off its value here, not remembered in a state.
  */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ApiClient } from "../../api/client";
@@ -150,9 +151,10 @@ export interface UseBatchI2vLongFormResult {
   // --- Folders ---
   imgDir: string | null;
   outDir: string | null;
-  /** True while `outDir` is still the auto-derived `{imgDir's own name}
-   * _i2vlong_out` sibling — flips to false the moment the user picks or types
-   * their own, and never flips back (same rule as Batch A2V's `outDirIsAuto`). */
+  /** True while `outDir` is empty or equals the `{imgDir's own name}
+   * _i2vlong_out` sibling derived from the current `imgDir` — the output folder
+   * then follows the image folder. Any other folder is the user's own choice
+   * and is never overwritten. */
   outDirIsAuto: boolean;
   pickImgDir: (title?: string) => Promise<void>;
   pickOutDir: (title?: string) => Promise<void>;
@@ -239,8 +241,10 @@ export function useBatchI2vLongForm(
   const runner = useBatchI2vLongRunner({ nativeBridge });
   const [imgDir, setImgDirState] = useState<string | null>(() => runner.imgDir);
   const [outDir, setOutDirState] = useState<string | null>(() => runner.outDir);
-  const [outDirIsAuto, setOutDirIsAuto] = useState<boolean>(() => runner.outDir === null);
   const [rows, setRows] = useState<I2vLongRow[]>(() => runner.rows);
+  // Derived, not stored: a remount restores only the folders, and a stored flag
+  // could not tell a restored automatic folder from a hand-picked one.
+  const outDirIsAuto = outDir === null || (imgDir !== null && outDir === deriveI2vLongOutDir(imgDir));
 
   const [promptMode, setPromptMode] = useState<PromptMode>("add");
   const [isScanning, setIsScanning] = useState(false);
@@ -305,7 +309,6 @@ export function useBatchI2vLongForm(
         const folderPath = await pickFolder(title);
         if (!folderPath) return;
         setOutDirState(folderPath);
-        setOutDirIsAuto(false);
       } catch (err) {
         setScanError(err instanceof BridgeError ? `${err.code}: ${err.message}` : String(err));
       }
@@ -333,7 +336,6 @@ export function useBatchI2vLongForm(
       const next = trimmed === "" ? null : trimmed;
       if (next === outDir) return;
       setOutDirState(next);
-      setOutDirIsAuto(false);
     },
     [outDir],
   );

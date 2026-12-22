@@ -1606,8 +1606,8 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
   // single seat — the mount-once effect above cannot catch a load that happens
   // LATER (nor a second/third open). Kept separate from that effect (which stays
   // as a harmless first-paint attempt): this one only re-subscribes when the
-  // bridge identity changes, mirroring `useMenuRouter`/`useProjectOrphans`'
-  // subscribe->unsubscribe pattern.
+  // bridge identity changes, mirroring `useMenuRouter`'s subscribe->unsubscribe
+  // pattern.
   useEffect(() => {
     const b = nativeBridge ?? defaultBridge;
     const unsubscribe = b.on(TIMELINE_PROJECT_LOADED_EVENT, () => {

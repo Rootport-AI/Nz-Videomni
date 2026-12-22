@@ -24,13 +24,16 @@ export interface UseKeyframesOptions {
   maxItemsOverride?: number;
 }
 
+/** How an operation that puts an image on a card ended. `null` = it left no
+ * result of its own: a newer operation on the card took over, the card was
+ * removed, or nothing was started. */
+export type KeyframeOutcome = "ready" | "error" | null;
+
 export interface UseKeyframesResult {
   /** Sorted by ascending `frame_idx` (display order only). */
   items: KeyframeItem[];
   maxItems: number;
   canAdd: boolean;
-  /** Non-null (and disables both add actions) once `items.length >= maxItems`. */
-  addDisabledReason: string | null;
   /** True while a "Capture current frame" round trip is in flight (the source
    * pick itself, before a card even exists). */
   isCapturing: boolean;
@@ -42,23 +45,19 @@ export interface UseKeyframesResult {
   /** `initialFrameIdx` seeds the new card's `frameIdx` (default `0`, matching
    * pre-rework behavior exactly — Chain's `maxItemsOverride:1` single-slot
    * usage never passes it and must see zero change here). */
-  addFromCapture: (initialFrameIdx?: number) => Promise<void>;
-  /** See `addFromCapture`'s `initialFrameIdx` note. */
-  addFromFile: (initialFrameIdx?: number) => Promise<void>;
+  addFromCapture: (initialFrameIdx?: number) => Promise<KeyframeOutcome>;
   /** Adds a card from an already-resolved local file path, skipping
-   * `ui.pickFile` — the shared "create card, then finalizeUpload" half of
-   * `addFromFile`, reused directly by Chain's unified source-input picker
+   * `ui.pickFile` — also used by Chain's unified source-input picker
    * (`useChainForm.pickSource`), which resolves the file itself via a single
    * `ui.pickFile({kind:"imageOrVideo"})` call before routing here. Always
    * adds a new card with no capacity check — callers own their own
-   * capacity/replace policy (mirroring how `addFromFile` checks `canAdd`
-   * itself before ever calling this). `initialFrameIdx` see `addFromCapture`. */
-  addFromPath: (filePath: string, fileName: string, initialFrameIdx?: number) => Promise<void>;
+   * capacity/replace policy. `initialFrameIdx` see `addFromCapture`. */
+  addFromPath: (filePath: string, fileName: string, initialFrameIdx?: number) => Promise<KeyframeOutcome>;
   /** Keyframe timeline rework (2026-07-18): adds an image-less card (`status:
    * "empty"`) at `initialFrameIdx` — the timeline bar's "add keyframe"
    * button creates a placeholder pin this way before the user attaches an
    * image via `replaceFile`/drag-and-drop. A no-op once `items.length >=
-   * maxItems`, mirroring `addFromCapture`/`addFromFile`'s own cap check. */
+   * maxItems`, mirroring `addFromCapture`'s own cap check. */
   addEmpty: (initialFrameIdx: number) => void;
   /** Keyframe timeline rework (2026-07-18): replaces an existing card's
    * source file in place — used both for a plain image-swap on a `"ready"`
@@ -68,32 +67,24 @@ export interface UseKeyframesResult {
    * upload+thumbnail round trip `finalizeUpload` uses elsewhere, so a failed
    * replace leaves `"error"` with no stale `imageId` left over from the
    * previous file. */
-  replaceFile: (id: string, filePath: string, fileName: string) => Promise<void>;
+  replaceFile: (id: string, filePath: string, fileName: string) => Promise<KeyframeOutcome>;
   /** Keyframe timeline rework (2026-07-18): opens `ui.pickFile` and, on a
    * successful pick, swaps the chosen image onto the EXISTING card `id` via
    * `replaceFile` (never adds a new card). A `CANCELLED` dialog leaves the
    * card exactly as it was; any other pick failure marks the card `"error"`
-   * with the bridge's code (mirroring `addFromFile`'s own DIALOG_FAILED
-   * visibility, adapted to an in-place replace). Shares the `isPicking` flag
-   * with `addFromFile`. Additive — Chain's single-slot `useKeyframes` usage
-   * never calls it, so existing callers are unaffected. */
+   * with the bridge's code. Additive — Chain's single-slot `useKeyframes`
+   * usage never calls it, so existing callers are unaffected. */
   pickReplaceFile: (id: string) => Promise<void>;
   /** Keyframe timeline rework: captures the current timeline frame straight
    * into an EXISTING card `id` — the KEYFRAMES panel's per-card 📸 button
    * (as opposed to `addFromCapture`, which always creates a brand-new card).
    * Marks the card `"uploading"` synchronously, before the
    * `timeline.captureFrame` round trip even starts (mirroring how
-   * `addFromCapture` creates its new card already `"uploading"`), which
-   * doubles as a busy indicator AND a re-entrancy guard: calling this again
-   * on a card that's already `"uploading"` (its own in-flight capture, or
-   * any other in-flight replace) is a silent no-op. A `CANCELLED` capture
-   * restores the card's pre-call status (nothing visibly changes, no
-   * confirmation needed); any other capture failure marks it `"error"` with
-   * the bridge's code. A successful capture hands off to `replaceFile` (the
-   * same `finalizeUpload` upload+thumbnail round trip `pickReplaceFile`
-   * uses), so `frameIdx`/`strength` survive untouched. Shares the
-   * `isCapturing` flag with `addFromCapture`. */
-  captureIntoCard: (id: string) => Promise<void>;
+   * `addFromCapture` creates its new card already `"uploading"`). A capture
+   * failure marks it `"error"` with the bridge's code. A successful capture
+   * hands off to `replaceFile`, so `frameIdx`/`strength` survive untouched.
+   * Shares the `isCapturing` flag with `addFromCapture`. */
+  captureIntoCard: (id: string) => Promise<KeyframeOutcome>;
   remove: (id: string) => void;
   setFrameIdx: (id: string, value: number) => void;
   setStrength: (id: string, value: number) => void;
@@ -109,24 +100,19 @@ function errorCodeOf(err: unknown): string {
 }
 
 /**
- * Owns the M4 I2V keyframe (conditioning image) panel's state: adding a
- * keyframe from either `timeline.captureFrame` or `ui.pickFile`, uploading it
+ * Owns the M4 I2V keyframe (conditioning image) panel's state: putting an image
+ * on a card from either `timeline.captureFrame` or `ui.pickFile`, uploading it
  * via `backend.uploadFile` to get an `image_id`, best-effort rendering a
  * thumbnail via `ui.makeThumbnail`, and per-card frame_idx/strength editing.
  *
- * Once a card exists it's always created in `"uploading"` state, so the
- * spinner shows for the rest of the round trip through `finalizeUpload` — but
- * WHEN the card gets created differs by entry point: `addFromCapture` creates
- * it immediately, before the `timeline.captureFrame` call itself even starts,
- * so its spinner covers the capture round trip too. `addFromFile`/
- * `addFromPath` only create a card once a file path is already known —
- * `addFromFile` awaits `ui.pickFile` first and creates nothing while the
- * dialog is still open; a `CANCELLED` dismissal never creates a card at all
- * (nothing to roll back), while any other pick failure (e.g. `DIALOG_FAILED`)
- * synthesizes its own one-off `"error"` card so the failure is still visible.
- * Every other failure (the upload itself) leaves the card in `"error"` with
- * the bridge's error code, per the task brief: "追加中はスピナー、失敗はエラー
- * コード表示（CANCELLEDは無表示で無視）".
+ * `addFromCapture` creates its card before the `timeline.captureFrame` call
+ * even starts, so the `"uploading"` spinner covers the capture round trip too.
+ * A failure leaves the card in `"error"` with the bridge's error code, per the
+ * task brief: "追加中はスピナー、失敗はエラーコード表示（CANCELLEDは無表示で無視）".
+ *
+ * Several operations can overlap on one card (a right-click arrives while an
+ * upload is in flight). One rule settles them: the last operation wins — see
+ * `bump` below.
  */
 export function useKeyframes(
   config: AppConfig,
@@ -145,13 +131,23 @@ export function useKeyframes(
   const nextId = useRef(0);
 
   const canAdd = items.length < maxItems;
-  const addDisabledReason = canAdd ? null : `Maximum ${maxItems} keyframes reached.`;
 
   const updateItem = useCallback((id: string, patch: Partial<KeyframeItem>) => {
     setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   }, []);
 
+  // Per-card generation (the same idea as `useReferenceSlots`): every operation
+  // that puts an image on a card bumps it, and an async result whose generation
+  // is no longer current is dropped.
+  const generationRef = useRef(new Map<string, number>());
+  const bump = useCallback((id: string): (() => boolean) => {
+    const generation = (generationRef.current.get(id) ?? 0) + 1;
+    generationRef.current.set(id, generation);
+    return () => generationRef.current.get(id) === generation;
+  }, []);
+
   const removeItem = useCallback((id: string) => {
+    generationRef.current.delete(id);
     setItems((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
@@ -161,11 +157,13 @@ export function useKeyframes(
    * fileName-only fallback) while the upload result is what actually decides
    * the card's terminal status. */
   const finalizeUpload = useCallback(
-    async (id: string, filePath: string) => {
+    async (id: string, filePath: string): Promise<KeyframeOutcome> => {
+      const isCurrent = bump(id);
       const [uploadOutcome, thumbnailOutcome] = await Promise.allSettled([
         nativeBridge.request("backend.uploadFile", { kind: "image", filePath }),
         nativeBridge.request("ui.makeThumbnail", { filePath }),
       ]);
+      if (!isCurrent()) return null;
 
       if (thumbnailOutcome.status === "fulfilled") {
         updateItem(id, { thumbnailDataUrl: thumbnailOutcome.value.dataUrl });
@@ -175,7 +173,7 @@ export function useKeyframes(
 
       if (uploadOutcome.status === "rejected") {
         updateItem(id, { status: "error", errorCode: errorCodeOf(uploadOutcome.reason) });
-        return;
+        return "error";
       }
 
       const { status, body } = uploadOutcome.value;
@@ -185,19 +183,21 @@ export function useKeyframes(
           : null;
       if (imageId) {
         updateItem(id, { imageId, status: "ready", errorCode: null });
-      } else {
-        const errorEnvelope = body as { error?: { code?: string } } | null;
-        updateItem(id, { status: "error", errorCode: errorEnvelope?.error?.code ?? `HTTP_${status}` });
+        return "ready";
       }
+      const errorEnvelope = body as { error?: { code?: string } } | null;
+      updateItem(id, { status: "error", errorCode: errorEnvelope?.error?.code ?? `HTTP_${status}` });
+      return "error";
     },
-    [nativeBridge, updateItem],
+    [nativeBridge, bump, updateItem],
   );
 
   const addFromCapture = useCallback(
-    async (initialFrameIdx = 0) => {
-      if (items.length >= maxItems) return;
+    async (initialFrameIdx = 0): Promise<KeyframeOutcome> => {
+      if (items.length >= maxItems) return null;
       nextId.current += 1;
       const id = `kf-${nextId.current}`;
+      const isCurrent = bump(id);
       setItems((prev) => [
         ...prev,
         {
@@ -216,15 +216,18 @@ export function useKeyframes(
       setIsCapturing(true);
       try {
         const captured = await nativeBridge.request("timeline.captureFrame", {});
+        if (!isCurrent()) return null;
         updateItem(id, { filePath: captured.filePath, fileName: fileNameFromPath(captured.filePath) });
-        await finalizeUpload(id, captured.filePath);
+        return await finalizeUpload(id, captured.filePath);
       } catch (err) {
+        if (!isCurrent()) return null;
         updateItem(id, { status: "error", errorCode: errorCodeOf(err) });
+        return "error";
       } finally {
         setIsCapturing(false);
       }
     },
-    [items.length, maxItems, nativeBridge, updateItem, finalizeUpload],
+    [items.length, maxItems, nativeBridge, bump, updateItem, finalizeUpload],
   );
 
   const addFromPath = useCallback(
@@ -245,49 +248,9 @@ export function useKeyframes(
           errorCode: null,
         },
       ]);
-      await finalizeUpload(id, filePath);
+      return finalizeUpload(id, filePath);
     },
     [finalizeUpload],
-  );
-
-  const addFromFile = useCallback(
-    async (initialFrameIdx = 0) => {
-      if (items.length >= maxItems) return;
-      setIsPicking(true);
-      try {
-        const picked = await nativeBridge.request("ui.pickFile", { kind: "image" });
-        await addFromPath(picked.filePath, picked.fileName, initialFrameIdx);
-      } catch (err) {
-        const code = errorCodeOf(err);
-        // A CANCELLED dialog never created a card in the first place (unlike
-        // the old pre-pick placeholder), so there's nothing to roll back here —
-        // net-visible behavior is unchanged (no card either way). Any other
-        // failure (e.g. DIALOG_FAILED) gets its own error card, mirroring what
-        // `addFromPath`/`finalizeUpload` would have left behind had the pick
-        // itself succeeded.
-        if (code !== "CANCELLED") {
-          nextId.current += 1;
-          const id = `kf-${nextId.current}`;
-          setItems((prev) => [
-            ...prev,
-            {
-              id,
-              filePath: "",
-              fileName: "",
-              imageId: null,
-              thumbnailDataUrl: null,
-              frameIdx: initialFrameIdx,
-              strength: DEFAULT_STRENGTH,
-              status: "error",
-              errorCode: code,
-            },
-          ]);
-        }
-      } finally {
-        setIsPicking(false);
-      }
-    },
-    [items.length, maxItems, nativeBridge, addFromPath],
   );
 
   const addEmpty = useCallback(
@@ -326,7 +289,7 @@ export function useKeyframes(
         status: "uploading",
         errorCode: null,
       });
-      await finalizeUpload(id, filePath);
+      return finalizeUpload(id, filePath);
     },
     [updateItem, finalizeUpload],
   );
@@ -339,11 +302,8 @@ export function useKeyframes(
         await replaceFile(id, picked.filePath, picked.fileName);
       } catch (err) {
         const code = errorCodeOf(err);
-        // A CANCELLED dialog leaves the card untouched (no image change) —
-        // the in-place analog of `addFromFile`'s "no card either way". Any
-        // other pick failure (e.g. DIALOG_FAILED) surfaces on the card
-        // itself, since — unlike a fresh add — there's already a card here to
-        // carry the error.
+        // A CANCELLED dialog leaves the card untouched (no image change). Any
+        // other pick failure (e.g. DIALOG_FAILED) surfaces on the card itself.
         if (code !== "CANCELLED") {
           updateItem(id, { status: "error", errorCode: code });
         }
@@ -355,36 +315,25 @@ export function useKeyframes(
   );
 
   const captureIntoCard = useCallback(
-    async (id: string) => {
-      const target = items.find((item) => item.id === id);
-      // Also covers "no such card" (target undefined) — nothing to capture into.
-      if (!target || target.status === "uploading") return;
-      const previousStatus = target.status;
-
-      // Flip to "uploading" immediately, before the captureFrame round trip
-      // even starts — this is both the busy indicator and the re-entrancy
-      // guard the check above relies on for any second call that lands while
-      // this one is still in flight.
+    async (id: string): Promise<KeyframeOutcome> => {
+      if (!items.some((item) => item.id === id)) return null;
+      const isCurrent = bump(id);
       updateItem(id, { status: "uploading" });
 
       setIsCapturing(true);
       try {
         const captured = await nativeBridge.request("timeline.captureFrame", {});
-        await replaceFile(id, captured.filePath, fileNameFromPath(captured.filePath));
+        if (!isCurrent()) return null;
+        return await replaceFile(id, captured.filePath, fileNameFromPath(captured.filePath));
       } catch (err) {
-        const code = errorCodeOf(err);
-        if (code === "CANCELLED") {
-          // No capture happened — put the card back exactly as it was
-          // before this call, same as pickReplaceFile's CANCELLED handling.
-          updateItem(id, { status: previousStatus });
-        } else {
-          updateItem(id, { status: "error", errorCode: code });
-        }
+        if (!isCurrent()) return null;
+        updateItem(id, { status: "error", errorCode: errorCodeOf(err) });
+        return "error";
       } finally {
         setIsCapturing(false);
       }
     },
-    [items, nativeBridge, replaceFile, updateItem],
+    [items, nativeBridge, bump, replaceFile, updateItem],
   );
 
   const setFrameIdx = useCallback(
@@ -410,12 +359,10 @@ export function useKeyframes(
     items: sortedItems,
     maxItems,
     canAdd,
-    addDisabledReason,
     isCapturing,
     isPicking,
     isUploading,
     addFromCapture,
-    addFromFile,
     addFromPath,
     addEmpty,
     replaceFile,

@@ -325,6 +325,25 @@ export interface OutpaintReasonsInput {
   requireLora?: boolean | undefined;
 }
 
+/** Generate が押せない理由コード。`nagNegativeEmpty` だけは幾何の外の検査なので
+ * `useOutpaintForm` が足す。 */
+export type OutpaintReasonCode =
+  | "promptEmpty"
+  | "numFramesOffGrid"
+  | "sourceMissing"
+  | "sourceUploading"
+  | "sourceUploadFailed"
+  | "sourceTrimFailed"
+  | "mediaInfoUnknown"
+  | "padsZero"
+  | "canvasWidthOffGrid"
+  | "canvasHeightOffGrid"
+  | "canvasWidthTooLarge"
+  | "canvasHeightTooLarge"
+  | "innerTooSmall"
+  | "loraMissing"
+  | "nagNegativeEmpty";
+
 /**
  * 生成可否の理由コード配列。空配列 = 生成可。
  *
@@ -340,8 +359,8 @@ export interface OutpaintReasonsInput {
  * de-dup するため、共通文言にすると幅だけ直した段階でも行が残り、次にどちらを
  * 動かせばよいのか分からなくなる。文言が別であること自体が仕様である。
  */
-export function outpaintReasons(input: OutpaintReasonsInput): string[] {
-  const reasons: string[] = [];
+export function outpaintReasons(input: OutpaintReasonsInput): OutpaintReasonCode[] {
+  const reasons: OutpaintReasonCode[] = [];
   const canvasMultiple = input.canvasMultiple ?? CANVAS_MULTIPLE;
   const grid = input.frameGrid ?? LTX_OUTPAINT_FRAME_GRID;
   const minFrames = input.minNumFrames ?? MIN_NUM_FRAMES;

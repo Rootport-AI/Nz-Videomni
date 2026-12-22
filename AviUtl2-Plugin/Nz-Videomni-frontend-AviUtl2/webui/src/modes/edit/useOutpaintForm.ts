@@ -66,7 +66,7 @@ import {
   stage2FromStage1,
   ZERO_PADS,
 } from "./outpaintGeometry";
-import type { Pads } from "./outpaintGeometry";
+import type { OutpaintReasonCode, Pads } from "./outpaintGeometry";
 
 // `OUTPAINT_LORA_NAME` (the control LoRA this panel pins) now lives in
 // `lora/controlLoras.ts` — imported above, not redeclared here — so that
@@ -264,7 +264,7 @@ export interface UseOutpaintFormResult {
    * — an unknown adapter list is not a reason to let a doomed request through. */
   hasOutpaintLora: boolean;
   /** One code per failing gate; empty exactly when Generate is pressable. */
-  validityReasons: string[];
+  validityReasons: OutpaintReasonCode[];
   isValid: boolean;
   /** 快適上限: a WARNING, never part of `isValid`. The budget it is measured
    * against is the SERVED line for {@link UseOutpaintFormDeps.engineFamily}
@@ -617,7 +617,9 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
     minNumFrames: minFrames,
     requireLora: !h3,
   });
-  const validityReasons = isNagNegativeEmpty(nag) ? [...geometryReasons, "nagNegativeEmpty"] : geometryReasons;
+  const validityReasons: OutpaintReasonCode[] = isNagNegativeEmpty(nag)
+    ? [...geometryReasons, "nagNegativeEmpty"]
+    : geometryReasons;
   const isValid = validityReasons.length === 0;
 
   // 警告の閾値と、警告文が引用する概算トークン数。式は `comfortTokenEstimate`

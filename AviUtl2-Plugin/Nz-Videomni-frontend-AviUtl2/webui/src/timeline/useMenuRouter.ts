@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { bridge as defaultBridge, TIMELINE_MENU_INVOKED_EVENT } from "../bridge";
 import type { NativeBridge, TimelineMenuInvokedData } from "../bridge";
 import { routeMenuAction } from "./menuRouting";
@@ -41,8 +41,6 @@ export interface UseMenuRouterResult {
   lastAction: string | null;
   /** Message of the last selection-resolution failure, else null. */
   error: string | null;
-  /** Clears `command` (e.g. after the consuming mode has picked it up). */
-  clear: () => void;
 }
 
 /**
@@ -75,10 +73,6 @@ export function useMenuRouter(deps: UseMenuRouterDeps = {}): UseMenuRouterResult
     return () => {
       mountedRef.current = false;
     };
-  }, []);
-
-  const clear = useCallback(() => {
-    setCommand(null);
   }, []);
 
   useEffect(() => {
@@ -115,5 +109,5 @@ export function useMenuRouter(deps: UseMenuRouterDeps = {}): UseMenuRouterResult
     return unsubscribe;
   }, [nativeBridge]);
 
-  return { command, lastAction, error, clear };
+  return { command, lastAction, error };
 }

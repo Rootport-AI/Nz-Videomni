@@ -708,7 +708,7 @@ EXTERN_C __declspec(dllexport) void RegisterPlugin(HOST_APP_TABLE* host) {
         }
     });
 
-    // Log the first page load's outcome (success/failure). Visibility of the
+    // Log the page load's outcome (success/failure). Visibility of the
     // fallback label vs. the WebView2 control is handled entirely inside
     // WebViewHost; this callback only logs, per the plan.
     g_webview_host.SetReadyHandler([](bool success) {

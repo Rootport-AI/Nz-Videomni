@@ -1,9 +1,10 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { MockBridge } from "../../bridge";
 import { createMockBridge } from "../../bridge/mockBridge";
 import { FALLBACK_APP_CONFIG } from "./defaultConfig";
 import type { KeyframeItem } from "./keyframeUtils";
-import { useKeyframes, type UseKeyframesResult } from "./useKeyframes";
+import { useKeyframes, type KeyframeOutcome, type UseKeyframesResult } from "./useKeyframes";
 
 // Real timers throughout, mirroring useGeneration.test.ts: the mock bridge's
 // simulated delay is 0ms so `waitFor`'s default timeout is more than enough.
@@ -15,6 +16,21 @@ function firstItem(keyframes: UseKeyframesResult): KeyframeItem {
   const item = keyframes.items[0];
   if (!item) throw new Error("expected at least one keyframe item");
   return item;
+}
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+/** Answers `method` with `handler`; every other method goes to the mock. */
+function interceptRequest(bridge: MockBridge, method: string, handler: (params: unknown) => Promise<unknown>) {
+  const original = bridge.request.bind(bridge) as (m: string, p: unknown) => Promise<unknown>;
+  vi.spyOn(bridge, "request").mockImplementation(((m: string, p: unknown) =>
+    m === method ? handler(p) : original(m, p)) as typeof bridge.request);
 }
 
 describe("useKeyframes", () => {
@@ -72,27 +88,58 @@ describe("useKeyframes", () => {
     expect(item.strength).toBe(0.3);
   });
 
-  it("captureIntoCard: ignores a card that is already 'uploading' (no-op, no re-entrant capture)", async () => {
-    const mockBridge = createMockBridge({ delayMs: 0, holdUploads: true });
-    const { result } = renderHook(() => useKeyframes(FALLBACK_APP_CONFIG, { nativeBridge: mockBridge }));
+  // --- the last operation on a card wins --------------------------------------
 
-    act(() => {
-      void result.current.addFromCapture(0);
+  it("replaceFile: the older upload finishing last does not overwrite the newer one", async () => {
+    const older = deferred();
+    const bridge = createMockBridge({ delayMs: 0 });
+    interceptRequest(bridge, "backend.uploadFile", async (params) => {
+      const isOlder = (params as { filePath: string }).filePath === "C:\\a.png";
+      if (isOlder) await older.promise;
+      return { status: 200, body: { image_id: isOlder ? "image-a" : "image-b" } };
     });
-    await waitFor(() => expect(result.current.items).toHaveLength(1));
+    const { result } = renderHook(() => useKeyframes(FALLBACK_APP_CONFIG, { nativeBridge: bridge }));
+    act(() => result.current.addEmpty(0));
     const id = firstItem(result.current).id;
-    expect(firstItem(result.current).status).toBe("uploading");
 
-    // A second call while the first is still in flight (held open via
-    // holdUploads) must be a complete no-op: no second captureFrame/upload
-    // round trip, card untouched.
-    await act(async () => {
-      await result.current.captureIntoCard(id);
+    let pendingA!: Promise<KeyframeOutcome>;
+    act(() => {
+      pendingA = result.current.replaceFile(id, "C:\\a.png", "a.png");
     });
-    expect(result.current.items).toHaveLength(1);
-    expect(firstItem(result.current).status).toBe("uploading");
+    await act(async () => {
+      expect(await result.current.replaceFile(id, "C:\\b.png", "b.png")).toBe("ready");
+    });
+    await act(async () => {
+      older.resolve();
+      expect(await pendingA).toBeNull();
+    });
 
-    mockBridge.releaseUploads();
-    await waitFor(() => expect(firstItem(result.current).status).toBe("ready"));
+    expect(firstItem(result.current)).toMatchObject({ fileName: "b.png", imageId: "image-b", status: "ready" });
+  });
+
+  it("captureIntoCard: a file dropped during the capture stays, and the capture resolves to null", async () => {
+    const capture = deferred();
+    const bridge = createMockBridge({ delayMs: 0 });
+    interceptRequest(bridge, "timeline.captureFrame", async () => {
+      await capture.promise;
+      return { filePath: "C:\\frame.png", width: 64, height: 64 };
+    });
+    const { result } = renderHook(() => useKeyframes(FALLBACK_APP_CONFIG, { nativeBridge: bridge }));
+    act(() => result.current.addEmpty(0));
+    const id = firstItem(result.current).id;
+
+    let pendingCapture!: Promise<KeyframeOutcome>;
+    act(() => {
+      pendingCapture = result.current.captureIntoCard(id);
+    });
+    await act(async () => {
+      expect(await result.current.replaceFile(id, "C:\\b.png", "b.png")).toBe("ready");
+    });
+    await act(async () => {
+      capture.resolve();
+      expect(await pendingCapture).toBeNull();
+    });
+
+    expect(firstItem(result.current)).toMatchObject({ fileName: "b.png", status: "ready" });
   });
 });

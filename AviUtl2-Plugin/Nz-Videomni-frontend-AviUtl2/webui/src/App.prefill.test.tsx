@@ -233,6 +233,7 @@ describe("App / right-click routing -> prefill", () => {
   // into the next. Cleared state = the product defaults (size material, fps project).
   beforeEach(() => {
     window.localStorage.clear();
+    resetCreateLiveCommands();
     resetExtractObjectAudioChain();
   });
   afterEach(() => {
@@ -619,7 +620,6 @@ describe("App / right-click routing -> prefill", () => {
     "#5 (count 0) appends the image as the 1st keyframe, switches to Create, reserves placement A, and keeps the form",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({ delayMs: 0 });
       const spy = vi.spyOn(bridge, "request");
       render(<AppShell nativeBridge={bridge} />);
@@ -675,7 +675,6 @@ describe("App / right-click routing -> prefill", () => {
     "#5 (count>0) appends another keyframe but touches no reservation",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({ delayMs: 0 });
       render(<AppShell nativeBridge={bridge} />);
       await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
@@ -719,7 +718,6 @@ describe("App / right-click routing -> prefill", () => {
     "#5 (count 0) is refused entirely while ⏳生成中 (no append, no reservation)",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({
         delayMs: 0,
         provisionalOrphans: [{ jobId: "job-busy", layer: 0, frame: 0 }],
@@ -756,7 +754,6 @@ describe("App / right-click routing -> prefill", () => {
     "addCurrentFrameAsKeyframe (count 0) captures the frame as the 1st keyframe, reserves placement C at the cursor, and keeps the form (#11)",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({ delayMs: 0 });
       const spy = vi.spyOn(bridge, "request");
       render(<AppShell nativeBridge={bridge} />);
@@ -809,7 +806,6 @@ describe("App / right-click routing -> prefill", () => {
     "addCurrentFrameAsKeyframe (count>0) appends another captured keyframe but touches no reservation (#11)",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({ delayMs: 0 });
       render(<AppShell nativeBridge={bridge} />);
       await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
@@ -843,7 +839,6 @@ describe("App / right-click routing -> prefill", () => {
     "addCurrentFrameAsKeyframe (count 0) is refused entirely while ⏳生成中 (no capture, no reservation) (#11)",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({
         delayMs: 0,
         provisionalOrphans: [{ jobId: "job-busy", layer: 0, frame: 0 }],
@@ -883,7 +878,6 @@ describe("App / right-click routing -> prefill", () => {
     "currentFrameToClipChain shows the discard confirm on a dirty Chain, then captures the frame into clip 0's opening keyframe (#12)",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({ delayMs: 0 });
       render(<AppShell nativeBridge={bridge} />);
       await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
@@ -1099,7 +1093,6 @@ describe("App / right-click routing -> prefill", () => {
     "imageFromCurrentFrame replaces an existing frame-0 card in place instead of appending a duplicate (#10 W6 bugfix)",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({ delayMs: 0 });
       render(<AppShell nativeBridge={bridge} />);
 
@@ -1499,7 +1492,6 @@ describe("App / right-click routing -> prefill", () => {
     "#9 ✨ live-sets DURATION to the published resolution's comfort ceiling and reserves the same length (no remount)",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({ delayMs: 0 });
       const requestSpy = vi.spyOn(bridge, "request");
       render(<AppShell nativeBridge={bridge} />);

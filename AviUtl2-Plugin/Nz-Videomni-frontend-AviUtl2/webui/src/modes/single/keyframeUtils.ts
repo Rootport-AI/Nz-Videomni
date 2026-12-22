@@ -62,12 +62,6 @@ export function snapFrameIdx(frameIdx: number, multiple: number, gridOffset: num
   return Math.max(first, Math.floor((frameIdx - gridOffset) / multiple) * multiple + gridOffset);
 }
 
-/** True when `frameIdx` falls outside the valid `[0, numFrames-1]` range for
- * the form's current `num_frames` — the card should show a warning border. */
-export function isFrameIdxOutOfRange(frameIdx: number, numFrames: number): boolean {
-  return frameIdx < 0 || frameIdx > numFrames - 1;
-}
-
 /** Clamps a strength value into `[STRENGTH_MIN, STRENGTH_MAX]`. */
 export function clampStrength(value: number): number {
   return Math.min(STRENGTH_MAX, Math.max(STRENGTH_MIN, value));

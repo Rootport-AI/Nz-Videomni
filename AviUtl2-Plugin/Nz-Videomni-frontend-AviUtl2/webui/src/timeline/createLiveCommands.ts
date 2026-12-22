@@ -83,24 +83,39 @@ type CreateCommandListener = (command: CreateLiveCommand) => void;
 
 const listeners = new Set<CreateCommandListener>();
 
-/** Deliver a command to every current subscriber (synchronously). No-op when
- * nothing is subscribed — e.g. a dispatch that races Create's mount. */
+/** The last command sent while nothing was subscribed (Create has no body until
+ * `/config` arrives), kept for the next subscriber. One is enough: the only pair
+ * sent together (#10's capture, then `setDuration`) needs the values a mounted
+ * Create publishes, so `setDuration` never overwrites a kept capture. */
+let pendingCommand: CreateLiveCommand | null = null;
+
+/** Deliver a command to every current subscriber (synchronously), or keep it
+ * for the next one when nothing is subscribed. */
 export function dispatchCreateCommand(command: CreateLiveCommand): void {
+  if (listeners.size === 0) {
+    pendingCommand = command;
+    return;
+  }
   for (const listener of listeners) {
     listener(command);
   }
 }
 
 /** Subscribe to live Create commands; returns an unsubscribe function (the
- * usual effect-cleanup shape). */
+ * usual effect-cleanup shape). A kept command is handed over synchronously. */
 export function subscribeCreateCommands(listener: CreateCommandListener): () => void {
   listeners.add(listener);
+  const command = pendingCommand;
+  pendingCommand = null;
+  if (command !== null) listener(command);
   return () => {
     listeners.delete(listener);
   };
 }
 
-/** Test-only: drop every subscriber so each test starts from a clean channel. */
+/** Test-only: drop every subscriber and the kept command so each test starts
+ * from a clean channel. */
 export function resetCreateLiveCommands(): void {
   listeners.clear();
+  pendingCommand = null;
 }

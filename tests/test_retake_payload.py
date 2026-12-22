@@ -3,10 +3,10 @@
 Two things are pinned here that nothing else pins:
 
 1. A chain WITHOUT retake must keep its exact payload key set. That set is
-   already asserted twice in ``tests/test_ltx_runner_payload.py``; this file
-   re-pins it INDEPENDENTLY (own literal, own fixture) so a future edit that
-   "fixes" those two by adding the new key has to defeat a third, unrelated
-   assertion as well.
+   already asserted in ``tests/test_ltx_runner_payload.py``; this file re-pins
+   it INDEPENDENTLY (own literal, own fixture) so a future edit that "fixes"
+   that one by adding the new key has to defeat a second, unrelated assertion
+   as well.
 2. The mock's ``chain.retake`` metadata must carry the SAME key set as the real
    engine's — minus ``freeze_proof``, which only exists where real latents do.
    A mock that invented a 0.0 freeze proof would forge a pass of the single

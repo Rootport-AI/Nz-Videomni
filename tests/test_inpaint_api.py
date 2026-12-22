@@ -455,7 +455,7 @@ def test_the_guards_run_in_the_order_a_user_can_act_on(inpaint_client):
 
 
 def _capturing_backend(captured: list[dict]) -> _RealBackend:
-    """The ``__new__`` harness from tests/test_ltx_runner_payload.py: no
+    """The ``__new__`` harness from tests/test_ltx25_adapter.py: no
     subprocess, ``_send`` captured, the terminal event faked."""
     be = _RealBackend.__new__(_RealBackend)
     be._proc = types.SimpleNamespace(poll=lambda: None)  # type: ignore[attr-defined]

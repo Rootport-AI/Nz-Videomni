@@ -193,8 +193,8 @@ H3_ONLY_CHAIN_REFUSALS: dict[str, str] = {
 #: publishes ``constraints.chain.<feature>`` (MiniMax H3 alone does), so on LTX
 #: the control is never drawn and the published lists stay as they were. The
 #: invariant "every chain refusal is published" holds for the chain table minus
-#: this set (tests/test_ltx25_adapter.py, tests/test_ltx25_api_guard.py,
-#: tests/test_h3_chain_a2v_api.py). Shared with the 2.5 adapter.
+#: this set (tests/test_ltx25_adapter.py, tests/test_h3_chain_a2v_api.py).
+#: Shared with the 2.5 adapter.
 CHAIN_ONLY_CONSTRAINT_GATED: frozenset[str] = frozenset({"latent_anchor"})
 
 #: The ignore half of the four-way classification: fields 2.3's
@@ -2557,7 +2557,7 @@ class _RealBackend:
         # default follows ``KEEP_RESIDENT_DEFAULT`` (api/models.py). An omitted
         # key on the worker side means off (which is additionally the explicit
         # trigger that FREES the cache). The key set of a default job is pinned
-        # by test_default_payload_key_set_is_unchanged_by_keep_resident in
+        # by test_default_payload_key_set_is_unchanged_by_acceleration in
         # tests/test_ltx_runner_payload.py.
         if request.keep_resident:
             payload["keep_resident"] = True
@@ -2830,8 +2830,7 @@ class _RealBackend:
         # Retake (additive): the app-cut window plus the glue geometry. The
         # ``is not None`` guard on BOTH the path and the request block is what
         # keeps a non-retake chain's payload free of a ``retake`` key
-        # (tests/test_ltx_runner_payload.py pins the default chain key set in two
-        # places).
+        # (tests/test_ltx_runner_payload.py pins the default chain key set).
         if retake_window_path is not None and getattr(chain, "retake", None) is not None:
             payload["retake"] = {
                 "path": str(retake_window_path),
@@ -2843,8 +2842,7 @@ class _RealBackend:
         # looped still — the engine sees only a video) plus the band length. The
         # ``is not None`` guard on BOTH values is what keeps a chain without an
         # end source free of an ``end_source`` key
-        # (tests/test_ltx_runner_payload.py pins the default chain key set in two
-        # places).
+        # (tests/test_ltx_runner_payload.py pins the default chain key set).
         if end_source_path is not None and end_source_context_frames is not None:
             payload["end_source"] = {
                 "path": str(end_source_path),

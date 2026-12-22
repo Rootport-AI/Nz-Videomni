@@ -2819,7 +2819,7 @@ Sage と同じ扱いです（裁定 113 ⑥）。Sage の判定の流れの正�
 | `engine_h3/chain_h3.py` の `_combined_text_items`・`run_chain_h3` | 連結の 1 本目の番の前に、後ろのクリップの入力を用意する。作っておいた条件付けを、各クリップの番で渡して手放す |
 | `engine_h3/worker.py` | ワーカーの `te_combined_read` の鍵の読み取りとログ |
 | `api/models.py`・`services/engines/h3/adapter.py`・`services/engines/ltx/adapter.py`・`services/engines/ltx25/adapter.py` | 要求の欄、H3 の送り物、LTX の拒否 |
-| `tests/test_h3_te_combined.py`・`tests/test_h3_te_combined_api.py`・`tests/test_h3_worker_te_combined.py`（ほかに `tests/test_h3_chain.py`・`tests/test_h3_te_cache.py` に足した試験） | 小さな模型での出力の一致・共有の判定の境目・注意の `offset`・失敗したときの後片付け／API と LTX の拒否／ワーカー／連結の流れとキャッシュとの組み合わせ（どれも GPU を使わない。共有の条件の数そのものは、GPU の確認〔記録簿 §244〕で確かめる） |
+| `tests/test_h3_te_combined.py`・`tests/test_h3_switches_api.py`・`tests/test_h3_worker_te_combined.py`（ほかに `tests/test_h3_chain.py`・`tests/test_h3_te_cache.py` に足した試験） | 小さな模型での出力の一致・共有の判定の境目・注意の `offset`・失敗したときの後片付け／H3 の送り物と LTX の拒否／ワーカー／連結の流れとキャッシュとの組み合わせ（どれも GPU を使わない。共有の条件の数そのものは、GPU の確認〔記録簿 §244〕で確かめる） |
 
 ### 1 回の読み込みの流れ（`encode_many`）
 

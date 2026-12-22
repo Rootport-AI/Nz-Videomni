@@ -4,8 +4,8 @@
 Only the ACTIVE base model gets a value; every other base model, a file that
 cannot be classified, and a selection that does not resolve are ``null``.
 ``entries[]`` and the top-level ``categories`` block are not touched (their
-key sets are pinned by tests/test_model_registry.py,
-tests/test_models_endpoint_compat.py and tests/test_ltx25_api_guard.py).
+key sets are pinned by tests/test_model_registry.py and
+tests/test_models_endpoint_compat.py).
 """
 
 from __future__ import annotations

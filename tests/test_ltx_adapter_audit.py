@@ -3,7 +3,7 @@
 The 2.3 adapter's ``REJECT_TABLE`` grew its SECOND row with LTX AlphaGen
 第 1 弾 (``alpha_gen``), and its own comment promised that a second row brings
 the 2.5 adapter's exhaustive classification audit over in the same change
-(tests/test_ltx25_adapter.py §3b). This file is that audit for 2.3:
+(tests/test_ltx25_adapter.py). This file is that audit for 2.3:
 
 1. every ``GenerateRequest`` field has exactly one home in ``REJECT_TABLE``,
    ``IGNORED_FIELDS``, ``HONOURED_FIELDS`` or ``GOVERNED_FIELDS`` — so a new

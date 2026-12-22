@@ -201,12 +201,20 @@ def test_style_lora_without_reference_completes(lora_client):
     registers REGISTERED_LORA against a metadata-less dummy file, so it classifies
     as a STYLE adapter -> a loras-only request (no reference video) now completes,
     where it used to be rejected 422."""
-    payload = _base_payload(loras=[{"name": REGISTERED_LORA, "strength": 1.0}])
+    payload = _base_payload(loras=[{"name": REGISTERED_LORA, "strength": 0.9}])
     r = lora_client.post("/api/v1/generate", json=payload)
     assert r.status_code == 202, r.text
     job_id = r.json()["job_id"]
     job = lora_client.get(f"/api/v1/jobs/{job_id}").json()
     assert job["status"] == "completed", job
+
+    ctx = lora_client.app_context
+    meta = json.loads((ctx.config.output_dir / job_id / "metadata.json").read_text(encoding="utf-8"))
+    # The ic_lora block is written without a reference video too.
+    assert meta["ic_lora"]["loras"] == [
+        {"name": REGISTERED_LORA, "strength": 0.9, "preprocess": "none"}
+    ]
+    assert meta["ic_lora"]["reference_video_id"] is None
 
 
 def test_control_lora_without_reference_422(mixed_registry_client):
@@ -565,6 +573,7 @@ def test_generate_with_dict_valued_adapter_completes(mixed_registry_client):
     ctx = mixed_registry_client.app_context
     meta = json.loads((ctx.config.output_dir / job_id / "metadata.json").read_text(encoding="utf-8"))
     assert meta["ic_lora"]["loras"][0]["name"] == CANNY_LORA
+    assert meta["ic_lora"]["loras"][0]["preprocess"] == "canny"
 
 
 def test_generate_with_string_and_dict_adapters_mixed_completes(mixed_registry_client):

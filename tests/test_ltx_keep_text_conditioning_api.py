@@ -2,7 +2,7 @@
 
 The field is an honoured field on both LTX adapters now (it was refused with 422
 FEATURE_UNSUPPORTED while only MiniMax H3 knew it — see
-tests/test_h3_keep_text_conditioning_api.py for H3's half). What the app side
+tests/test_h3_switches_api.py for H3's half). What the app side
 owes the engines, and what is pinned here without a GPU or a worker:
 
 * the field is classified as honoured, on the single and the chain path, and is

@@ -317,9 +317,9 @@ def test_2_the_strength_is_the_leading_keyframes_else_0_8():
     """BATCH_A2V_I2V_MODE §2.5 (useBatchForm.ts: the lowest frame position's
     card; batch.row_image_strength)."""
     assert row_image_strength_for(_form()) == 0.8
-    keyframes = [(True, "k9.png", 9, 0.5), (True, "k3.png", 3, 0.3),
+    keyframes = [(True, "a9.png", 9, 0.5), (True, "k3.png", 3, 0.3),
                  (False, "off.png", 0, 0.1), (True, None, 0, 0.2)]
-    assert shared_keyframes(keyframes) == [("k9.png", 9, 0.5), ("k3.png", 3, 0.3)]
+    assert shared_keyframes(keyframes) == [("a9.png", 9, 0.5), ("k3.png", 3, 0.3)]
     assert row_image_strength_for(_form(keyframes=keyframes)) == 0.3
     # MiniMax H3 takes no keyframe strength.
     assert row_image_strength_for(_form(keyframes=keyframes, scope=H3_SCOPE)) is None

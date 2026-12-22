@@ -10,7 +10,7 @@
     for the 24-slot expansion + collapsible keyframe grid.
 
 These never touch the server (no HTTP, no live backend) -- pure-function
-tests only, matching tests/test_gradio_handlers.py's S2 preset test style.
+tests only, matching the preset tests in tests/test_gradio_handlers.py.
 """
 
 from __future__ import annotations

@@ -487,9 +487,7 @@ def test_6_the_progress_lines_and_a_refusal_are_the_servers(tmp_path):
 def ltx_edit_client(tmp_path):
     """LTX 2.3 and LTX 2.5 on the mock backend with the in-outpainting control
     adapter registered (the shared fixtures register none; the pattern is
-    tests/test_inpaint_api.py's ``inpaint_client`` and
-    tests/test_mcp_tools_generate.py's ``ltx_inpaint_client``). Starts on
-    LTX 2.3."""
+    tests/test_inpaint_api.py's ``inpaint_client``). Starts on LTX 2.3."""
     import main
     import yaml
     from conftest import (
@@ -559,6 +557,8 @@ def _accepted(client, scope, kind, **kw):
     return job_id, _metadata(client, job_id)
 
 
+#: The LTX25 rows are the suite's representatives of the whole app taking a
+#: Retake, an Outpainting and an Inpainting on LTX 2.5: keep them.
 _BASE_MODELS = ("LTX23", "LTX25")
 
 

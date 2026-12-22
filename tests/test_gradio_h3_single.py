@@ -229,6 +229,8 @@ def test_the_a2v_wiring_hands_the_scope_to_the_suggestion():
     assert isinstance(ins[-1], gr.State) and ins[-1].value == {
         "engine_family": "", "constraints": LTX_CONSTRAINTS}   # gen_scope_state
     assert isinstance(ins[0], gr.File) and ins[0].file_types == ["audio"]
+    assert [tuple(target) for target in dep.targets] == [(ins[0]._id, "change")]
+    assert [out.elem_id for out in dep.outputs] == ["gen_num_frames"]
 
 
 # ---------------------------------------------------------- Ref2VA rules ---

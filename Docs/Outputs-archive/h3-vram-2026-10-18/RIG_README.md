@@ -83,7 +83,7 @@ F0 のために足した引数（既定では従来の振る舞いのまま）: 
 | `run.json` | 引数・実際に効いた値（`effective`）・食い違い（`effective_mismatch`）・sdpa の経路・全イベント（`events`）・progress の時刻（単調時計と壁時計）・index 1／2 の採取（`samples.step1`／`step2`）・`done`・`timing`・torch 以外の持ち分の見積もり 2 通り・WDDM の要約と待機中の中央値・`error`（OOM など） |
 | `memory_stats_step1.json`／`_step2.json` | `memory_stats()`（allocated／reserved／inactive_split の current と peak・再試行・OOM・確保と解放の回数）と `mem_get_info()`。step1 には受け皿の本数とプロセスごとの GPU メモリの要約、履歴ありならスナップショットの書き出し秒数 |
 | `snapshot_step1.pickle` | 履歴ありの腕。index 1 の時点の履歴とセグメント（`snapshot_report.py` で集計） |
-| `snapshot_error.pickle` | 履歴ありの腕で例外が出たとき。OOM の瞬間の状態を復元する唯一の手段 |
+| `snapshot_error.pickle` | 履歴ありの腕で例外が出たとき。後片付け（`empty_cache` など）の後に書くので、OOM の瞬間の状態ではない。OOM の瞬間の状態をそのまま書き出すには、OOM の observer（割り当て器が OOM を投げる直前に呼ばれる仕組み）が要る（`h3-vram16-2026-10-18` の台本に足したときの差分は [`harness_copy.diff`](../comfort-calib-h3-ref-2026-11-03/mem_history/harness_copy.diff)） |
 | `wddm.csv` | 専用／共有メモリ（MB）。約 1 秒刻み |
 | `dmon.txt` | `nvidia-smi dmon -s ut -o DT -d 1`（使用率と PCIe の受信・送信 MB/s） |
 | `gpu_process_memory_preload.csv`／`_step1.csv` | プロセスごとの専用／共有（`\GPU Process Memory(*)`）。`is_self`＝この台本 |

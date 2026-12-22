@@ -16,7 +16,7 @@ MiniMax H3 の VRAM 溢れの計測台（台帳 §1-101 第 1 段・計画 PLAN_
   memory_stats_step1.json     ノイズ除去の 1 ステップ目の終わり（progress index 1）の memory_stats ほか
   memory_stats_step2.json     2 ステップ目の終わり（index 2）
   snapshot_step1.pickle       --record-history のとき。index 1 のメモリの確保と解放の履歴
-  snapshot_error.pickle       --record-history で例外（OOM など）が起きたとき
+  snapshot_error.pickle       --record-history で例外（OOM など）が起きたとき。後片付け（empty_cache など）の後に書くので、OOM の瞬間の状態ではない（記録簿 §194.14 の 3）
   wddm.csv                    WDDM（Windows の GPU メモリ管理）の専用／共有メモリ（vram_sampler2.ps1）
   dmon.txt                    nvidia-smi dmon -s ut -o DT -d 1（PCIe の受信・送信と使用率）
   gpu_process_memory_preload.csv / _step1.csv  プロセスごとの GPU メモリ（読み込み前・index 1）

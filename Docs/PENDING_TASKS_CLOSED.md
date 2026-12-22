@@ -4344,3 +4344,12 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **未実装の明記・将来方針**: LTX 側では上記 3 点とも**未実装**のまま追加実装しない。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
 - **状態**: 完結（2026-12-20。LTX 固有 3 点のみ未実装・不採用クローズ、親項目「A2V と V2V の同時指定」は [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-9 に存置）。
 - **正本・出典**: [`A2V_DESIGN.md`](A2V_DESIGN.md) §0・§1.3〜§1.4・§2.1〜§2.5・§4、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.1・§3.3、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §25.5、`api/models.py`、本書 `3-4-02`・3-257・1-120・`4-9（①のみ）`、[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-9。オーナー裁定 2026-12-20。
+
+### 3-273. アーカイブの H3 の VRAM の計測台の `snapshot_error.pickle` が OOM の瞬間の状態ではない件（起票：2026-11-03、クローズ：2026-12-22）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-273 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-273（2026-11-03 起票。同書「3. 将来の研究課題」の改修項目。出典は本書 1-122 の仕組みの考察）。**同書側は欠番**。
+- **到達条件**: 保管庫の計測台の `snapshot_error.pickle` が、OOM の瞬間ではなく後片付けの後の状態であることについて、説明に注記するか、台本に OOM の observer を足すかを決める。**注記だけにすると決め、入れました**（オーナーの裁定 2026-12-22）。
+- **何をしたか**（2026-12-22）: 同じ作りの台本 3 本（[`h3-vram-2026-10-18/measure_h3_vram.py`](Outputs-archive/h3-vram-2026-10-18/measure_h3_vram.py)・[`h3-vram16-2026-10-18/measure_h3_vram.py`](Outputs-archive/h3-vram16-2026-10-18/measure_h3_vram.py)・[`h3-speedup-2026-10-24/measure_h3_speedup.py`](Outputs-archive/h3-speedup-2026-10-24/measure_h3_speedup.py)）の冒頭の説明に注記を足し、[`h3-vram-2026-10-18/RIG_README.md`](Outputs-archive/h3-vram-2026-10-18/RIG_README.md) の採取物の表の説明を直しました。台本の動きは変えていません。
+- **合格の根拠**: 3 本とも、当時のエンジンでは例外が台本に届く前に後片付けが走ることをコードで確かめ、冒頭の説明を除いた構文木が編集の前後で同じことを確かめました。実機で確かめる要素が無いので、同書 §2 を経ずに閉じました。
+- **状態**: 完結（2026-12-22）。コミットのハッシュは git の履歴を正とします。
+- **正本・出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §194.14 の 3。observer を足した写しとの差分は [`harness_copy.diff`](Outputs-archive/comfort-calib-h3-ref-2026-11-03/mem_history/harness_copy.diff)。

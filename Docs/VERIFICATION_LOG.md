@@ -20928,7 +20928,7 @@ GPU の使用はオーナーの了承を得た。台本・自己検査の結果�
 - **申し送り**:
   1. **較正台の読み取りの競合を直しました。** サーバーは `status=failed` を先に立て、`error` を後で書くので、失敗を見た直後の `error` が空のことがあります（r1080_277 で発生。§192.7 の 1 と同じ事象）。今回は較正台の `poll_job` に取り直し（`failed` で `error` が空なら 2 秒おきに最長 60 秒）を足し、r1080_277 を取り直して判定を直しました。
   2. **順の取り違え**: 指示の順では v1080_226_3s が先だったのに、担当が i1080_243_p9 を先に始めました。各点は独立なので、順が入れ替わっただけです。
-  3. **アーカイブの計測台の `snapshot_error.pickle` は OOM の瞬間の状態ではありません。** [`Outputs-archive/h3-vram16-2026-10-18/measure_h3_vram.py`](Outputs-archive/h3-vram16-2026-10-18/measure_h3_vram.py) は例外を受けた後に書きますが、その前にノイズ除去の `finally`（上限を外す・受け皿を返す・`empty_cache`）が走るので、後片付けの後の状態になります（割り当て 5.38GiB・予約 10.23GiB で、OOM の文言の 7.43／12.16GiB と合わない）。履歴の測定では、写しに OOM の observer（`torch._C._cuda_attach_out_of_memory_observer`）を足して OOM の瞬間を書きました（差分は複写の `mem_history/harness_copy.diff`）。原本の扱いは台帳 §3-273。
+  3. **アーカイブの計測台の `snapshot_error.pickle` は OOM の瞬間の状態ではありません。** [`Outputs-archive/h3-vram16-2026-10-18/measure_h3_vram.py`](Outputs-archive/h3-vram16-2026-10-18/measure_h3_vram.py) は例外を受けた後に書きますが、その前にノイズ除去の `finally`（上限を外す・受け皿を返す・`empty_cache`）が走るので、後片付けの後の状態になります（割り当て 5.38GiB・予約 10.23GiB で、OOM の文言の 7.43／12.16GiB と合わない）。履歴の測定では、写しに OOM の observer（`torch._C._cuda_attach_out_of_memory_observer`）を足して OOM の瞬間を書きました（差分は複写の `mem_history/harness_copy.diff`）。原本の扱いは [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-273。
   4. **上限が数十 MiB 動くと並びが変わります。** OOM を再現するときは、上限の値を記録し、予約が上限の近くを通った時点が無いかを履歴で確かめる必要があります（`mem_history/MEM_HISTORY_REPORT.md` §1.4 のやり方）。
   5. **OOM の場所の誤記**: 計測の時系列（`progress.md`）と計画の途中の記録は、out_proj の場所を `torch/cuda/__init__.py:2190` と書いていますが誤記で、comfy-kitchen の `comfy_kitchen/backends/cuda/__init__.py:2190` が正しい場所です（一次記録なので直さず、RESULTS §5 に注記があります）。
 

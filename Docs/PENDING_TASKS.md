@@ -15,10 +15,10 @@
 
 実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。各項目は「何を操作して確認するか → どうなれば合格か」のチェックリストで書く。全項目が合格して空になったら、本節は見出しごと削除する。
 
-### 3-280. 軽微なデバッグ (r)・(s)・(t)・(u) の実機・目視確認（起票：2026-11-11）
+### 3-280. 軽微なデバッグ (r)・(s)・(t)・(u)・(y) の実機・目視確認（起票：2026-11-11）
 
-- **概要**: `(p)`〜`(v)` の 7 件を実装・自動ゲート確認済み（`(p)`・`(q)`・`(v)` は単体・モック・純リネーム完結のため §2 を経ず完了扱い）。残る 4 件の実機・目視確認項目。
-- **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §270。
+- **概要**: 実装と自動の確認が済んだ 5 件の、実機と目視での確認項目。
+- **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §270（(r)〜(u)）・§275（(y)）。
 
 #### Edit（空プロンプト規約：操作パネル・Gradio）
 
@@ -36,6 +36,24 @@
 #### Batch A2V（快適上限の併記と超過警告：Gradio）
 
 - [ ] (3-280 (u)・生成 0 本) Gradio の Batch A2V タブで解像度・高速化設定・モデル系統（LTX / MiniMax H3）・UI 言語（日英）を切り替え、音声フォルダを読み込む → 最大尺行の快適上限併記と超過行の警告閾値が Generate タブの快適上限と一致して即追従し、H3 では非表示・無警告になる
+
+#### Create（キーフレームへの取り込み：操作パネル）
+
+- [ ] (3-280 (y)・生成 0 本) AviUtl2 のタイムラインの空いた所を右クリックし、「📷 現在フレームから動画を生成 (i2v)」を選ぶ → Create のキーフレームに画像が入り、「現在フレームをキーフレームに取り込みました。」の通知が 1 回だけ出る
+
+### 3-230. 操作パネルの読み直しで入力が消えないようにする（起票：2026-10-15）
+
+- **概要**: 操作パネルが、F5 などの読み直しを取り消すようにした。その実機での確認項目（生成 0 本）。操作パネルの表示がおかしくなったときは、AviUtl2 を起動し直す（F5 では直せない）。
+- **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §275（起票の元は同 §157.7）。
+
+#### 操作パネルの全体（読み直しの防止と、いままでの操作）
+
+- [ ] (3-230) Create でプロンプトを入れ、F5・Ctrl+R・右クリックの「更新」・Alt+← を順に試す → 入力が残っている
+- [ ] (3-230) プロンプト欄で、右クリックの貼り付けと Ctrl+C・Ctrl+V・Ctrl+Z を試す → いままでどおり効く
+
+#### Edit（Alpha Gen のダウンロード）
+
+- [ ] (3-230) 完了済みの Alpha Gen のジョブカードで 💾 を押す → 動画が保存され、操作パネルもそのまま残っている
 
 ## 3. 将来の研究課題
 
@@ -108,16 +126,11 @@
 #### 3-280. 軽微なデバッグ（受け皿）（起票：2026-11-11）
 
 - **概要**: 実害が小さい、または窓が狭いと分かっている既知の不整合を溜め、ある程度の数が溜まったところでまとめて直す受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
-  - (x) 操作パネルの LTX の Chained のバッチ（バッチ i2v-long）は、一度走らせた後に、Chained 行きの右クリックか、MiniMax H3 への切り替えと戻しで画面が作り直されると、画像フォルダを替えても出力先が前のフォルダのまま残る。別のバッチの結果が混ざるが、上書きはしない。`webui/src/modes/batch-i2v-long/useBatchI2vLongForm.ts` が、控えに出力先があるだけで `outDirIsAuto`（出力先を自動で決める印）を false にするため。直しの案: 控えの出力先が画像フォルダからの自動導出と同じなら true にする（1 行）。`useBatchI2vLongForm.test.ts` の「リマウントしても走行中バッチの…」が false を固定しているので、一緒に直す。
-  - (y) 操作パネルのキーフレームの画像の差し替えに、追い越しの防止が無い（`webui/src/modes/single/useKeyframes.ts` の `replaceFile`・`finalizeUpload`）。大きな画像の処理中に別の画像を右クリックで入れると、前の画像の結果が届いた時点でカードがその画像で使える状態になり、そこで生成を押すと前の画像で生成される。📸 の撮影中の差し替えでも、最後の操作が負けることがある。カードの絵と送る画像は一致する。直しの案: `useReferenceSlots.ts` と同じ世代番号を入れる。優先度は低い。
-  - (z) 操作パネルの起動直後、Single が `GET /config` の応答を待つ間に Single 向けの右クリックをすると、命令が黙って捨てられ、仮オブジェクトだけが置かれて素材が入らないことがありうる。`SingleScreen.tsx` は応答が来るまで本体を描かず、命令の受け口（`webui/src/timeline/createLiveCommands.ts`）もまだ登録していないため。
-  - (aa) 操作パネルで、生成を止める理由を足して文を書き忘れると、押せないのに理由が出ない。型検査で見つけられるようにする。直しの案: `webui/src/modes/chained/generateReasonMessages.ts` の返すオブジェクトに `satisfies Record<ChainValidityReason, string> & Record<string, string>` を足す（この表は、ほかの画面が作る理由の行も持つので、前半だけだと余分な行が誤りになる）。`webui/src/modes/edit/editReasonMessages.ts` の Retake・Inpainting・Alpha Gen の表も同じ形にできる（Outpainting には理由の型がまだ無い）。
-  - (ab) 操作パネルの、どこからも使われていない製品コード（`webui/src/`）。丸ごと: `timeline/useProjectOrphans.ts`（`shell/AppShell.tsx` のコメントにも名前がある）。関数: `modes/single/useKeyframes.ts` の `addFromFile`・`modes/single/useGeneration.ts` の `reset`・`modes/single/keyframeGrid.ts` の `canAddKeyframe`・`modes/single/keyframeUtils.ts` の `isFrameIdxOutOfRange`・`modes/single/paramUtils.ts` の `isValidDimension`・`shell/tokenBudget.ts` の `stage2AdvancePixelFrames` と `stage2AdvanceSeconds`・`timeline/menuRouting.ts` の `knownMenuActions`・`timeline/useMenuRouter.ts` の `clear`・`jobs/fpsConvert.ts` の `secondsToFrames`。
-  - (ac) `tests/test_ltx25_outpaint.py` と `tests/test_ltx25_reference_encode.py` の冒頭の説明にある実行の手順が、書いてあるとおりには動かない（`.venv-engine-ltx25` に pytest が無いため。後者はそう断ったうえで、古い台本〔記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §76.4〕を案内している）。ほかの LTX 2.5 の試験と同じ、`scripts/run_ltx25_pytest.py` を使う手順に直す。
-  - (ad) Outpainting のブレンドの計算を本物の kornia の結果と比べる試験（`tests/test_outpaint_pyramid_blend.py` の `test_matches_kornia_golden`）が、取得したばかりの環境では、失敗にならずに飛ばされる。比べる相手の `tests/fixtures/outpaint_pyramid_golden.npz`（約 2.5 MB）が、`.gitignore` の `*.npz` で git の管理外になっているため。直しの案: `.gitignore` に例外を足して入れる（大きければ、小さいデータに作り直す）。
-- **前提**: (x)〜(ab) は、操作パネルのテストの棚卸しで見つけました（2026-12-22。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §272.7）。どれもコードを読んだだけで、実機では未確認です。(ac)・(ad) は、リポジトリを分ける作業で見つけました（同 §273.6）。
+  - (ae) 操作パネルの LTX の Chained のバッチ（バッチ i2v-long）は、「追加プロンプトの扱い」で「プロンプトを置き換える」を選んでいても、Chained 行きの右クリックなどで画面が作り直されると、「プロンプトに追加する」に戻る。`webui/src/modes/batch-i2v-long/useBatchI2vLongForm.ts` の `promptMode` が画面の側の state で、作り直しの後に復元する走行の控え（同じフォルダの `runtime.ts`）に無いため。
+  - (af) 未導入のベースモデルを選んだときの操作パネルの案内（`webui/src/i18n/strings.ts` の `toolVersion.notInstalled`）が、「この画面を開き直してから選び直してください」と言う。操作パネルは読み直しを止めるので、実際に要るのは AviUtl2 の起動し直し（一覧を取り直すのは、操作パネルの読み込みのときと、重みの読み込みや切り替えの後だけ）。直すときは、同じ文を引く [`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §6.2 と、AviUtl2 の再起動に触れていない `README.md` の LTX 2.5 の導入の節も合わせる。
+- **前提**: (ae)・(af) はコードを読んだだけで、実機では未確認です（2026-12-22。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §275.7）。
 - **留意**: 直すときは [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-279 の原則「終端の状態は後片付けの後に最後に書く」（記録簿 §206.4・§206.5）に揃える。新しい件が見つかったら本項に足し、別番号を立てません。
-- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§272・§273。
+- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§275.7。
 
 #### 3-281. 軽い症状の原因究明（受け皿）（起票：2026-11-11）
 
@@ -252,12 +265,6 @@
 - **判断材料**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §151（負荷は生成側＋参照側の合計トークンで効くという見立て）、[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §9.5。
 - **出典**: [`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §6・§16。
 - **状態**: 将来の研究課題（着手時期未定）。
-
-#### 3-230. 操作パネルの WebView2 で、初回より後のトップレベル遷移の防御と失敗時の再読み込み（起票：2026-10-15）
-
-- **概要**: ホスト（`webview_host.cpp`）には `NavigationStarting` が無く、初回の読み込みより後にトップレベルの遷移が起きると、成功すればページ自体が置き換わり（操作パネルが消える）、ダウンロード以外の理由で失敗すれば Chromium のエラーページで止まる（どちらも再読み込みの経路が無い）。いまこの遷移を起こすのは `💾`（透過つき動画のダウンロード。遷移がダウンロードに化けるのでページは残る）だけで、実害は無い。直すなら「初回以外の遷移は取り消す、ただしバックエンドの origin へのダウンロードは通す」と「失敗したら `index.html` へ戻す」の 2 点。
-- **出典**: 第 3 弾の目視 G5 の手直し（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §157.7）。
-- **状態**: 将来の改修項目。
 
 #### 3-248. MiniMax H3 の Cross-step Cache（ステップ間の再利用）の研究（低優先度）（起票：2026-10-21）
 

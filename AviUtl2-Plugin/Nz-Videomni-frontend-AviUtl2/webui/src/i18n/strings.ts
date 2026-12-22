@@ -53,7 +53,7 @@ export const en = {
      * "follow the setup guide" wording would only make the user hunt for a
      * name this screen already knows. */
     notInstalled: (displayName: string, installer: string): string =>
-      `${displayName} is not installed. Double-click ${installer} in the backend folder to download its weight files, then reopen this screen and pick it again.`,
+      `${displayName} is not installed. Double-click ${installer} in the backend folder to download its weight files, then restart AviUtl2 and pick it again.`,
     /** Guard 1: 409 JOB_BUSY. */
     switchFailedBusy: "Cannot switch the base model while a job is running.",
     /** Guard 3: 409 PIPELINE_LOADING. */
@@ -1293,11 +1293,11 @@ export const en = {
      * `KeyframesPanel`. */
     sharedKeyframes: {
       /** Batch A2V Shared spec change (2026-07-18): rows whose Image column
-       * is "Shared" now always use the first image from the Create screen's
+       * is "Shared" now always use the first image from the Single screen's
        * KEYFRAMES panel as frame 0; any further keyframes there are ignored. */
-      note: "Rows whose Image column is \"Shared\" use the first image in the Create screen's KEYFRAMES panel as frame 0. Any images after the first are not used.",
+      note: "Rows whose Image column is \"Shared\" use the first image in the Single screen's KEYFRAMES panel as frame 0. Any images after the first are not used.",
       missingWarning:
-        "At least one row uses the Shared image, but the Create screen's KEYFRAMES panel has no image yet. Add at least one image there to use Shared.",
+        "At least one row uses the Shared image, but the Single screen's KEYFRAMES panel has no image yet. Add at least one image there to use Shared.",
     },
     scanButton: "Scan folder",
     scanningButton: "Scanning…",
@@ -1337,17 +1337,17 @@ export const en = {
     runningButton: "Running…",
     stoppingButton: "Stopping…",
     stopButton: "Stop",
-    /** U4 guard 1: the shared width/height (owned by the Create form now) must
+    /** U4 guard 1: the shared width/height (owned by the Single form now) must
      * be multiples of 64, or every row 422s. Blocks Start. */
     resolutionOffGrid: (multiple: number): string =>
-      `Width and height must be multiples of ${multiple}. Fix the size on the Create form above before starting.`,
+      `Width and height must be multiples of ${multiple}. Fix the size on the Single form above before starting.`,
     /** U4 guard 2: the FPS and DURATION in effect at scan time were baked into
      * each row's frame count — if either changed since, the rows are stale.
      * Blocks Start. */
     fpsMismatch: "The FPS or DURATION differs from when the folder was scanned. Frame counts will be recalculated automatically with the current values when the batch starts.",
     /** U4 guard 3: a reference video (IC-LoRA, 128 grid) is active on the
-     * Create form. Warning only — does not block Start. */
-    icLoraActiveWarning: "A reference video (IC-LoRA) is active on the Create form, so the batch uses its 128-grid resolution.",
+     * Single form. Warning only — does not block Start. */
+    icLoraActiveWarning: "A reference video (IC-LoRA) is active on the Single form, so the batch uses its 128-grid resolution.",
     /** §1-7 相互ロック: the shared run lock (`shell/runLock.ts`) is held by
      * another batch panel. Blocks Start. */
     lockedByOther: BATCH_LOCKED_BY_OTHER_EN,
@@ -1356,10 +1356,10 @@ export const en = {
      * `blockReasons.jobActive` states. The KEY keeps its original name (it is
      * the block-reason code the form pushes); only the copy covers both. */
     jobActive: "The server is busy: another job is running, or a model is being loaded. Only one runs at a time — wait for it to finish before starting the batch.",
-    /** Runnable rows whose composed prompt (Create prompt + the row's
+    /** Runnable rows whose composed prompt (Single prompt + the row's
      * Additional prompt, `<lora:>` tags stripped) is empty. Blocks Start. */
     promptEmptyRows: (queues: string): string =>
-      `These rows would be sent with an empty prompt: ${queues}. Write a prompt on the Create form above, or in each row's Additional prompt column.`,
+      `These rows would be sent with an empty prompt: ${queues}. Write a prompt on the Single form above, or in each row's Additional prompt column.`,
     /** §3-98 P5: the loaded base model's engine declares a feature the panel
      * needs as unsupported. Disables the whole panel; engine-neutral wording,
      * since which feature is missing is not something the user can act on. */
@@ -2899,7 +2899,7 @@ export const ja: Strings = {
     optionPartial: (displayName: string): string => `${displayName}（一部未導入）`,
     switched: (displayName: string): string => `${displayName}へ切り替えました。`,
     notInstalled: (displayName: string, installer: string): string =>
-      `${displayName}はまだ導入されていません。バックエンドのフォルダにある${installer}をダブルクリックして重みファイルを取得したあと、この画面を開き直してから選び直してください。`,
+      `${displayName}はまだ導入されていません。バックエンドのフォルダにある${installer}をダブルクリックして重みファイルを取得したあと、AviUtl2を起動し直してから選び直してください。`,
     switchFailedBusy: "生成中はベースモデルを切り替えられません。",
     switchFailedLoading: "モデルの読み込み中です。完了してから切り替えてください。",
     switchFailedRejected: (reason: string): string => `ベースモデルを切り替えられませんでした: ${reason}`,
@@ -3547,11 +3547,11 @@ export const ja: Strings = {
     },
     sharedKeyframes: {
       /** バッチA2VのShared仕様変更（2026-07-18）：画像列が「Shared」の行は、
-       * Create画面のKEYFRAMES欄にある1枚目の画像を常に冒頭フレーム（frame 0）
+       * Single画面のKEYFRAMES欄にある1枚目の画像を常に冒頭フレーム（frame 0）
        * として使うようになった。2枚目以降の画像は使われない。 */
-      note: "画像列が「Shared」の行には、Create画面のKEYFRAMES欄にある1枚目の画像が冒頭フレーム（フレーム0）として使われます。2枚目以降の画像は使われません。",
+      note: "画像列が「Shared」の行には、Single画面のKEYFRAMES欄にある1枚目の画像が冒頭フレーム（フレーム0）として使われます。2枚目以降の画像は使われません。",
       missingWarning:
-        "画像列が「Shared」の行がありますが、Create画面のKEYFRAMES欄に画像がまだ設定されていません。Sharedを使うには、そちらに画像を1枚以上追加してください。",
+        "画像列が「Shared」の行がありますが、Single画面のKEYFRAMES欄に画像がまだ設定されていません。Sharedを使うには、そちらに画像を1枚以上追加してください。",
     },
     scanButton: "フォルダをスキャン",
     scanningButton: "スキャン中…",
@@ -3585,13 +3585,13 @@ export const ja: Strings = {
     stoppingButton: "停止処理中…",
     stopButton: "停止",
     resolutionOffGrid: (multiple: number): string =>
-      `幅と高さは${multiple}の倍数にしてください。開始する前に、上の「作る」フォームでサイズを修正してください。`,
+      `幅と高さは${multiple}の倍数にしてください。開始する前に、上の「Single」フォームでサイズを修正してください。`,
     fpsMismatch: "FPSまたはDURATIONがスキャン時と異なります。フレーム数はバッチ開始時に現在の値で自動的に再計算されます。",
-    icLoraActiveWarning: "「作る」フォームで参照動画（IC-LoRA）が有効なため、バッチはその128グリッドの解像度を使用します。",
+    icLoraActiveWarning: "「Single」フォームで参照動画（IC-LoRA）が有効なため、バッチはその128グリッドの解像度を使用します。",
     lockedByOther: BATCH_LOCKED_BY_OTHER_JA,
     jobActive: "サーバーが処理中です（ほかの生成が実行中か、モデルを読み込み中です）。同時に1つしか動かせないため、終わるまで待ってから開始してください。",
     promptEmptyRows: (queues: string): string =>
-      `プロンプトが空のまま送信される行があります: ${queues}。上の「作る」フォームのプロンプトか、その行の追加プロンプト欄に入力してください。`,
+      `プロンプトが空のまま送信される行があります: ${queues}。上の「Single」フォームのプロンプトか、その行の追加プロンプト欄に入力してください。`,
     unavailableOnBaseModel: "このベースモデルではバッチパネルを使えません。使うには、上のベースモデルを切り替えてください。",
     skipReasons: {
       "wav-only-alpha": "wav形式でないか、長さを読み取れませんでした",

@@ -6,7 +6,7 @@
 
 **注記（後日追記）**：本書は2026/7/7時点の要件です。実機対象はその後 **v2.0.54ポータブル**（`D:\For_Videos\AviUtl2\aviutl2_v2.0.54\`）へ移行しました（Cドライブ容量都合のポータブル固定運用）。本書中の「beta52」を前提とした可否判定ルール（第0節A・第3節・第6節）や実機確認リストは、その移行前に書かれたものであり、右クリック生成系SDK APIの実機再検証はv2.0.54では未実施です。調査内容（API追加日の裏取り等）自体は史料として保持します。
 
-読み物としての概要・背景・オーナー向けの説明は、姉妹資料 `TIMELINE_FEATURE_CANDIDATES.md`（第2版）を参照してください。本文書は実装の拠り所に徹し、なぜそれが嬉しいかといった説明は最小限にとどめます。
+読み物としての概要・背景・オーナー向けの説明は、姉妹資料 [`TIMELINE_FEATURE_CANDIDATES.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/TIMELINE_FEATURE_CANDIDATES.md)（第2版）を参照してください。本文書は実装の拠り所に徹し、なぜそれが嬉しいかといった説明は最小限にとどめます。
 
 生成の種類を表す言葉は、姉妹資料と同じく「略語＋短い解説」で表記します。
 
@@ -497,5 +497,5 @@ timeline.menuInvoked 受領
 
 ## 相互リンク
 
-- 読み物としての概要は `TIMELINE_FEATURE_CANDIDATES.md`（第2版）を参照。
+- 読み物としての概要は [`TIMELINE_FEATURE_CANDIDATES.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/TIMELINE_FEATURE_CANDIDATES.md)（第2版）を参照。
 - 技術的な実機確認リストと詳細仕様は本文書（`TIMELINE_ALPHA_REQUIREMENTS.md`）にのみ集約。他の資料には重複させない（オーナーの明確な要望）。

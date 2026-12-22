@@ -304,7 +304,7 @@ MiniMax H3 ────→ h3         （engine_h3/ + .venv-engine-h3）
 - **対応表はアダプタのクラスではなく、モジュールパスを文字列で持つ**（`FAMILY_BY_ID`）。呼ばれた系統だけを `importlib` で解決するので、ベースモデルを列挙したいだけのプロセス（インストーラ・MCPサーバー・起動時の記述子検査）が、全アダプタを芋づるに読み込む代金を払わずに済む。
 - **`ltx25` アダプタと `h3` アダプタは `ltx` アダプタを継承している。** 共有しているのは `@@LTX@@` プロトコル・サブプロセスの起動と後始末・進捗の受け取り・mock バックエンドで、**エンジン世代で本当に違う事実だけ**を上書きする（どの仮想環境とワーカーか、どのワーカーログへ書くか、どのカテゴリがどのペイロード項目になるか、子プロセスに渡す環境変数、扱える機能の範囲）。
 - **数値の規約はアダプタが規則表 `REQUEST_RULES`（型は `RequestRules`）として宣言する。** フレーム数・解像度の倍数・fps・ステップ数と shift に加え、キーフレームを置ける位置と、省略された強度の既定もここにある（§7）。
-- **プロンプトのトークンの数え方もアダプタが持つ**（関数 `count_prompt_tokens`。宣言の無い系統は数えない）。トークナイザーの種類・資産の在りか・前処理はエンジンの知識なので、記述子には置かない。振り分けは `services/engines/__init__.py` の `count_prompt_tokens`、トークナイザーの読み込みと保持は `services/prompt_tokens.py`、窓口は `POST /utils/prompt-tokens`（仕様書 §6.1 の補足）。各系統の数え方は各アダプタの docstring が正本で、決めた経緯は [`TOKEN_COUNTER_RESEARCH_NOTES.md`](TOKEN_COUNTER_RESEARCH_NOTES.md)。
+- **プロンプトのトークンの数え方もアダプタが持つ**（関数 `count_prompt_tokens`。宣言の無い系統は数えない）。トークナイザーの種類・資産の在りか・前処理はエンジンの知識なので、記述子には置かない。振り分けは `services/engines/__init__.py` の `count_prompt_tokens`、トークナイザーの読み込みと保持は `services/prompt_tokens.py`、窓口は `POST /utils/prompt-tokens`（仕様書 §6.1 の補足）。各系統の数え方は各アダプタの docstring が正本で、決めた経緯は [`TOKEN_COUNTER_RESEARCH_NOTES.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/TOKEN_COUNTER_RESEARCH_NOTES.md)。
 - **「汎用の EngineRunner」と「エンジン別アダプタ」への分割は行っていない。** 共有できたのはすでに1ファイルに固まっていた部分で、別ファイルへ切り出す実利が無かった。**3例目の MiniMax H3 でも分割は要らなかった**（`H3Runner` も `LTXRunner` を継ぐ。§8.1）。次の系統で改めて判断する。
 
 **現行コードは書き直さない。** `_build_load_payload` は「ペイロードのキー集合と挿入順まで契約であり、`tests/test_model_swap_load.py` のゴールデンスナップショットで固定されている」と自身のドキュメント文字列に書いている。系統を足すときも、既存系統の振る舞いを変えないこと——変えていないことは、このゴールデンスナップショットが通り続けることで確認できる。

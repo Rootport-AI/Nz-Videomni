@@ -60,4 +60,4 @@
 
 - **実験は`outputs/`で行い、文書の根拠にするときに、Researchの`Docs/Outputs-archive/<回の名前>/`へ写す。** 何をどう写すかの正本は、Researchの[`Docs/Outputs-archive/README.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/README.md)。
 - **プッシュはResearchが先、このリポジトリが後。** 文書のリンク先を先に公開しておくためである。どちらも、毎回プッシュの前に個人情報が無いことを確かめる。
-- **文書やコードのコメントにある`Docs/Outputs-archive/…`（`Outputs-archive/…`とも書く）という文字は、Researchの同じパスを指す。**
+- **文書やコードのコメントにある`Docs/Outputs-archive/…`（`Outputs-archive/…`とも書く）という文字は、Researchの同じパスを指す。** 移した文書の名前も同じである。

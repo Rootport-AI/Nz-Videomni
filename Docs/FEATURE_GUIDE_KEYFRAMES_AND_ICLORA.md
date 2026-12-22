@@ -108,6 +108,6 @@ In-Outpainting（画面外の描き足し）は実装済みです（Editタブ�
 
 <small>
 
-**出典**：LTX 公式ドキュメント（IC-LoRA の使い方・各アダプタ）／Lightricks の Hugging Face モデルカード（Pixel-Spatial-Upscaler・Pose・Motion-Track・Deblur）／ComfyUI ワークフロー（RunComfy・ltxworkflow・公式 `LTX-2.3_ICLoRA_Union_Control_Distilled.json`）／当プロジェクト `VERIFICATION_LOG.md` §17・§21・§22・§28.1・§49／[`IC_LORA_PHASE_C_STATUS.md`](IC_LORA_PHASE_C_STATUS.md)（制御系の完成物）／[`ICLORA_DEPTH_DEBLUR_WORKORDER.md`](ICLORA_DEPTH_DEBLUR_WORKORDER.md)（depth-control・deblur の正本）。
+**出典**：LTX 公式ドキュメント（IC-LoRA の使い方・各アダプタ）／Lightricks の Hugging Face モデルカード（Pixel-Spatial-Upscaler・Pose・Motion-Track・Deblur）／ComfyUI ワークフロー（RunComfy・ltxworkflow・公式 `LTX-2.3_ICLoRA_Union_Control_Distilled.json`）／当プロジェクト `VERIFICATION_LOG.md` §17・§21・§22・§28.1・§49／[`IC_LORA_PHASE_C_STATUS.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/IC_LORA_PHASE_C_STATUS.md)（制御系の完成物）／[`ICLORA_DEPTH_DEBLUR_WORKORDER.md`](ICLORA_DEPTH_DEBLUR_WORKORDER.md)（depth-control・deblur の正本）。
 
 </small>

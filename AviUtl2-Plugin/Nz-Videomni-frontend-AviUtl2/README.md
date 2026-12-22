@@ -436,6 +436,10 @@ Elsewhere in the monorepo:
   the backend's own specification.
 - `..\..\Docs\PENDING_TASKS.md` — the project-wide task ledger (backend and
   frontend alike); it is the single entry point for a session.
-- `..\..\Docs\HANDOFF_ARCHIVE.md` — append-only archive of past handoff
-  entries (the `NEXT_SESSION_HANDOFF.md` note it archived was retired on
-  2026-09-01).
+
+In the separate [Nz-Videomni-Research](https://github.com/Rootport-AI/Nz-Videomni-Research)
+repository:
+
+- [`Docs/HANDOFF_ARCHIVE.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/HANDOFF_ARCHIVE.md)
+  — archive of past handoff entries (the `NEXT_SESSION_HANDOFF.md` note it
+  archived was retired on 2026-09-01).

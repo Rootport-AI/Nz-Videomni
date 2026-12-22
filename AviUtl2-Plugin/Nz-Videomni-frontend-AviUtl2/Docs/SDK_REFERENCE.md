@@ -2,7 +2,7 @@
 
 最終更新: 2026-10-06(§16(c) に挿入経路の退避を追記) / その前は 2026-09-14(§16の(k)〜(m)をオーナーの実機採取と実機ゲートの結果で確定させた。(k)は採取した`.object`2本の原文を転記して白化効果の効果名・項目名を確定。(l)は実機で不要と確定。(m)は実行時のSDK読み出しの話なので手採取できないことを明記し、採取物は(k)の見本として使う扱いにした。あわせて`native/src/alias_util.cpp`の「PROVISIONAL」ブロックの見出しを「実機採取済み」へ書き換えた) / その前は 2026-09-14(§16に(k)〜(m)を追加。Inpainting〔台帳§3-55〕のマスク描画がプラグイン側で前提にしている3点を「実機採取待ち」として起票。採取後はここへ原文を転記し、`native/src/alias_util.cpp`の仮定数を差し替える) / その前は 2026-09-11(§16に(j)を追加。部分フィルタの中間点つきエイリアスの実機採取物2本〔`部分フィルタ_規定値.object`・`部分フィルタ_中間点2つ.object`〕を原文転記し、確定した規則を記載。(i)の一行を「採取済み」へ書き換え。バックエンド[`OBJECT_TRACKING_DESIGN.md`](../../../Docs/OBJECT_TRACKING_DESIGN.md) §5.7の該当箇所もあわせて更新) / その前は 2026-09-04(§16 (h)を全面的に書き換え、**同日いったん「`OBJECT_LAYER_FRAME.end`は排他」と書いた判断を撤回して「包含と確定」へ訂正**した〔エイリアス`frame=a,b`の`b`も同じく包含。一次証拠は実機が書き出した`data\Alias`の4ファイルと`plugin.log`の5行で、本項へ転記してある〕。§3-140追補) / 初版の出典: 調査エージェント報告(2026-07-07)。以降の追記はいずれも節ごとに日付を添えてある。
 
-関連ドキュメント: [API_REFERENCE.md](API_REFERENCE.md) ／ [WEB_RESEARCH.md](WEB_RESEARCH.md) ／ [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) ／ [BRIDGE_CONTRACT.md](BRIDGE_CONTRACT.md) ／ [DEVLOG.md](DEVLOG.md)
+関連ドキュメント: [API_REFERENCE.md](API_REFERENCE.md) ／ [WEB_RESEARCH.md](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/WEB_RESEARCH.md) ／ [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) ／ [BRIDGE_CONTRACT.md](BRIDGE_CONTRACT.md) ／ [DEVLOG.md](DEVLOG.md)
 
 対象: `aviutl2_sdk/`(本フロントエンド同梱のSDK、2026/7/5版＝beta53a世代)。開発対象の本体は **AviUtl ExEdit2 beta52固定**。両者にバージョン差があるため、本ドキュメント§10「本体バージョン整合表」を必ず確認すること。
 
@@ -144,7 +144,7 @@ void (*delete_object)(OBJECT_HANDLE);                                           
 
 `create_object_from_alias(alias, layer, frame, length)`(168行): UTF-8の**INI風**エイリアス文字列(`.object`ファイルと同フォーマット。`[Object]`／`[Object.N]`のセクション見出しの下に`key=value`行が並ぶ形式で、各セクションの先頭が`effect.name=<エフェクト名>`)からオブジェクトを生成する。2025/12/6更新で複数オブジェクトのエイリアスデータにも対応。
 
-> **訂正注記（2026-09-04追記・§3-140）**：上記の書式は初版で「XML形式」と書いていたが**誤りである**。根拠はSDK同梱サンプル`aviutl2_sdk\WindowClient.cpp`:69-82のエイリアスリテラル（`[Object]`→`[Object.0]`→`effect.name=テキスト`→`サイズ=150.00`…と続き、XMLタグは1つも現れない）で、実機で採取した`.object`ファイルも同じ書式である。同じ誤記が [`WEB_RESEARCH.md`](WEB_RESEARCH.md) §5にもあり、あわせて訂正した（[`TIMELINE_ALPHA_REQUIREMENTS.md`](TIMELINE_ALPHA_REQUIREMENTS.md) 第0節Bは当初からINI風と正しく書いていた）。
+> **訂正注記（2026-09-04追記・§3-140）**：上記の書式は初版で「XML形式」と書いていたが**誤りである**。根拠はSDK同梱サンプル`aviutl2_sdk\WindowClient.cpp`:69-82のエイリアスリテラル（`[Object]`→`[Object.0]`→`effect.name=テキスト`→`サイズ=150.00`…と続き、XMLタグは1つも現れない）で、実機で採取した`.object`ファイルも同じ書式である。同じ誤記が [`WEB_RESEARCH.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/WEB_RESEARCH.md) §5にもあり、あわせて訂正した（[`TIMELINE_ALPHA_REQUIREMENTS.md`](TIMELINE_ALPHA_REQUIREMENTS.md) 第0節Bは当初からINI風と正しく書いていた）。
 
 ### 5.2 プロジェクト・編集情報
 

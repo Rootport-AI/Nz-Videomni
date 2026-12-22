@@ -14,7 +14,7 @@
 
 | 文書 | 関係 |
 |------|------|
-| [`LTX_ALPHAGEN_RESEARCH_NOTES.md`](LTX_ALPHAGEN_RESEARCH_NOTES.md) | 事前調査ノート。公式の仕様・ライセンス・AviUtl2 側の受け皿の棚卸しはここにあり、本書には書き写さない |
+| [`LTX_ALPHAGEN_RESEARCH_NOTES.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/LTX_ALPHAGEN_RESEARCH_NOTES.md) | 事前調査ノート。公式の仕様・ライセンス・AviUtl2 側の受け皿の棚卸しはここにあり、本書には書き写さない |
 | [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §151〜§157・§161 | **§151 はゲート 0（go／no-go の簡易テスト）の記録。** 1 段原寸相当の負荷の実測・2 段経路でマットが出る条件・LoRA のヘッダの中身はここが正本。**§152 は第 1 弾の実装と検証の記録**（オーナーの目視は §152.7）。**§153 は第 2 弾（操作パネル）と第 1 弾の追補の実装と検証、§154 は第 2 弾の目視後の手直しとオーナーの再確認の記録。§156 は第 3 弾の設計の確定と関門、§157 は第 3 弾の実装・目視・手直しの記録。§161 は LoRA の配布の記録** |
 | [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6 | API 契約の正本。本書 §4 は設計の説明で、フィールドの型・既定・エラーコードは仕様書が正本 |
 | [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §9 | 快適上限の正本。Alpha Gen の 1 段原寸モードの暫定の線もここに置く（本書 §6） |
@@ -514,7 +514,7 @@ AviUtl2 に透過つきの動画をエンコードせずに直接渡すには、
 
 ## 参照
 
-- 事前調査: [`LTX_ALPHAGEN_RESEARCH_NOTES.md`](LTX_ALPHAGEN_RESEARCH_NOTES.md)
+- 事前調査: [`LTX_ALPHAGEN_RESEARCH_NOTES.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/LTX_ALPHAGEN_RESEARCH_NOTES.md)
 - ゲート 0: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §151
 - 第 1 弾の実装と検証: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §152（オーナーの目視は §152.7）
 - 第 2 弾・第 3 弾の実装と検証: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §153・§154（第 2 弾）、§156・§157（第 3 弾）

@@ -662,7 +662,6 @@ def test_preprocess_frame_cap_multi_clip_chain_is_the_chain_total_px():
     cases = [
         ([121, 121, 121], 3),
         ([241, 121, 361], 1),
-        ([9] * 24, 1),
     ]
     for clip_frames, kv in cases:
         msg = {

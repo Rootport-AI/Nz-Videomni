@@ -86,8 +86,7 @@
   - (ah) 操作パネルの文（`webui/src/i18n/strings.ts`）が、「Chained」のタブを、いまの画面に無い名前で呼んでいる。Chained の 2 つのバッチの案内は「クリップチェーン」（英語は `Clip Chain`）、編集内容を破棄する確認は「Chain画面」（英語は `Chain screen`）。直すときは、`webui/src/modes/batch-v2v-ref-long/V2vRefLongBody.test.tsx` の期待値も合わせる。
   - (ai) MCP の `submit_generate` の Outpainting は、4 辺の余白の合計だけで「使う・使わない」を決める（`mcp_server/tools/generate.py` の `submit_generate`）。負の値が混ざって合計が 0 以下になると（例: 左 −64・右 64）、知らせ無しに `outpaint` が要求から消える。元動画を付けた要求は、たいていサーバーが別の理由（LTX では制御系の LoRA が無い、MiniMax H3 では参照動画を使えない）で断るので、本当の原因が分からない。LTX で制御系の LoRA も付けていると、断られずに別の生成になる。`outpaint` を消さずに送れば、サーバーが負の余白を 422 で断る。
   - (aj) Gradio で表示言語を切り替えると、見出し 11 か所（`gradio_ui/ui.py` 10・`gradio_ui/h3_chain_ui.py` 1）が、ふつうの大きさの文字になる。組み立てのときは文の前に「### 」を付けるのに、言語の切り替え（`gradio_ui/ui.py` の `switch_language`）は文だけを書くため。
-  - (ak) `tests/test_stage2_window.py` の `test_preprocess_frame_cap_multi_clip_chain_is_the_chain_total_px` は、エンジン用の環境（`.venv-engine`）で流すと落ちる。3 つめの例（9 フレームのクリップ 24 本・重なり 1）を、`chain_math.compute_chain_layout` が「短すぎる」と断るため。アプリの `.venv` では torch が無くて飛ばされるので、全件の試験では見えない。
-- **前提**: (ae)・(ah)・(aj) はコードを読んだだけで、画面と実機では未確認です。(ai) は送る要求の中身まで確かめ、(ak) は実際に流して確かめました（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §275.7・§278・§279.7）。
+- **前提**: (ae)・(ah)・(aj) はコードを読んだだけで、画面と実機では未確認です。(ai) は送る要求の中身まで確かめました（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §275.7・§278・§279.7）。
 - **留意**: 直すときは [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-279 の原則「終端の状態は後片付けの後に最後に書く」（記録簿 §206.4・§206.5）に揃える。新しい件が見つかったら本項に足し、別番号を立てません。
 - **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§275.7・§278・§279.7。
 

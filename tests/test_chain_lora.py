@@ -258,7 +258,7 @@ def test_chain_without_loras_regression(chain_lora_client):
 def _capturing_backend(captured: list[dict]) -> _RealBackend:
     """A _RealBackend built via __new__ (no subprocess); _send captures the
     outgoing payload and drops a stub output file, _read_chain_events returns a
-    terminal done. Mirrors tests/test_ltx_runner_payload.py."""
+    terminal done. Mirrors tests/test_ltx25_adapter.py."""
     be = _RealBackend.__new__(_RealBackend)
     be._proc = types.SimpleNamespace(poll=lambda: None)  # type: ignore[attr-defined]
     be._lock = threading.Lock()

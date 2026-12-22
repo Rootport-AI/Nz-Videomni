@@ -325,8 +325,8 @@ HONOURED_FIELDS: frozenset[str] = frozenset(
 #: The table may be empty, and is KEPT rather than deleted when it is.
 #:
 #: Empty is a real state and a checkable one: the classification audit reads
-#: this table by name, ``test_every_governor_is_itself_refused`` iterates it (an
-#: empty loop passes, which is the honest answer when nothing is governed), and
+#: this table by name, ``test_every_governor_is_itself_refused`` checks it (an
+#: empty table passes, which is the honest answer when nothing is governed), and
 #: keeping the name means the day a NEW sub-parameter appears behind a NEW 422
 #: there is somewhere obvious to put it.
 #:

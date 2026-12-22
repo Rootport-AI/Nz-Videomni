@@ -122,7 +122,7 @@ VALIDATION_ERROR）・LTX の 422 FEATURE_UNSUPPORTED は送る前に検査せ�
 （同書 §2 の D24、記録は VERIFICATION_LOG §115）。
 
 送信ボディは「Noneまたは空は送らない」を徹底する（``tests/test_mcp_tools_generate.py``
-が固定するペイロード契約）。
+が、必須の引数だけを渡したときのボディと、引数ごとに足される鍵を固定する）。
 ``crop_width`` / ``crop_height`` は両方指定 or 両方省略のみを許す（片側だけの
 指定はサーバーへ投げる前にここで弾く）。NAG系フィールドは ``nag_enabled=False``
 のとき丸ごと省略する（サーバーの ``negative_prompt`` 必須チェックは

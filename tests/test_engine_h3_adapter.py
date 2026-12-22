@@ -1720,8 +1720,8 @@ def test_chain_nag_method_is_refused_as_nag(method):
 
 
 def test_every_chain_refusal_is_published():
-    """The ``tests/test_ltx25_api_guard.py`` rule: a name the 422 uses must be
-    in ``unsupported_features``, or a control stays open that always fails."""
+    """A name the 422 uses must be in ``unsupported_features``, or a control
+    stays open that always fails."""
     assert {feat for _f, feat, _p in h3.CHAIN_REJECT_TABLE} <= set(h3.UNSUPPORTED_FEATURES)
     assert {feat for _f, feat, _p in h3.REJECT_TABLE} <= set(h3.UNSUPPORTED_FEATURES)
 

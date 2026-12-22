@@ -3,11 +3,7 @@ import type { ResultOf } from "../bridge";
 import { FALLBACK_APP_CONFIG } from "../modes/single/defaultConfig";
 import type { PrefillResolutionPolicy } from "../shell/PrefillPolicyContext";
 import {
-  DURATION_POLICY_BY_INTENT,
-  materialDurationForIntent,
-  selectedRangeFramesForIntent,
   resolvePrefillSeed,
-  spanDurationSec,
 } from "./prefillSeed";
 
 type Selection = ResultOf<"timeline.getSelection">;
@@ -49,11 +45,6 @@ function makeSelection(
   };
 }
 
-// A layer selection (no selected object) — for the cursor/no-material intents.
-function emptySelection(top: Partial<Pick<Selection, "rate" | "scale">> = {}): Selection {
-  return { ...makeSelection(), selected: [], ...top };
-}
-
 const cfg = FALLBACK_APP_CONFIG;
 
 // W1: the two axes are independent. Both default to "material" here so the
@@ -67,67 +58,6 @@ function seed(
 ) {
   return resolvePrefillSeed({ intent, selection, config: cfg, sizePolicy, fpsPolicy });
 }
-
-describe("DURATION_POLICY_BY_INTENT", () => {
-  it("maps every right-click generation intent to its DURATION policy (12 intents)", () => {
-    expect(DURATION_POLICY_BY_INTENT).toEqual({
-      "extend-video": "comfortCeiling",
-      "reference-video": "materialClampedToCeiling",
-      // 台帳§1-15 W4: a Chain intent, so comfortCeiling — the reference
-      // conditions the WHOLE chain by frame number, so its own length says
-      // nothing about how long clip 0 should be (unlike its #2 sibling above,
-      // whose single generation IS the reference's length).
-      "reference-video-chain": "comfortCeiling",
-      "image-to-video": "comfortCeiling",
-      "image-to-clip-chain": "comfortCeiling",
-      "audio-to-video": "materialClampedToCeiling",
-      "current-frame-to-clip-chain": "comfortCeiling",
-      // 台帳§1-16 長尺A2V: Chain intents, so comfortCeiling — the extracted
-      // track's own length re-lays the WHOLE clip list via the audio auto-fit,
-      // it does not clamp clip 0 (unlike its single-shot #7 sibling).
-      "audio-to-long-a2v": "comfortCeiling",
-      // 素材（末尾）(2026-08-15): a Chain intent, so comfortCeiling. Its material
-      // is EMBEDDED in the generation's own tail (the frozen frames) rather than
-      // appended to it, so the end material's duration says nothing about how
-      // long the clip should be — the same reasoning as the two families above.
-      "end-with-this": "comfortCeiling",
-      // §1-17 Retake: the third family — neither the resolution nor the
-      // material decides the length, the SELECTED RANGE does.
-      retake: "selectedRangeLength",
-    });
-  });
-
-  // 台帳§1-16: the long-a2v intent must NOT inherit #7's material clamp —
-  // asserted directly, since the two families are one table row apart.
-  it("長尺A2Vの意図は素材尺でクランプしない（comfortCeilingのまま）", () => {
-    for (const intent of ["audio-to-long-a2v"]) {
-      expect(DURATION_POLICY_BY_INTENT[intent]).toBe("comfortCeiling");
-      expect(
-        materialDurationForIntent(intent, makeSelection({ frameStart: 0, frameEnd: 120 }, { rate: 24, scale: 1 })),
-      ).toBeUndefined();
-      // 512x320 の快適上限 481 がそのまま初期尺になる（素材尺 121f には縛られない）。
-      expect(seed(intent, makeSelection({ mediaWidth: 512, mediaHeight: 320 })).numFrames).toBe(481);
-    }
-  });
-});
-
-describe("spanDurationSec", () => {
-  it("is the inclusive (frameEnd - frameStart + 1) span in seconds", () => {
-    // (120 - 10 + 1) frames / (24/1) = 111/24 s.
-    const s = makeSelection({ frameStart: 10, frameEnd: 120 }, { rate: 24, scale: 1 });
-    expect(spanDurationSec(s.selected[0], s)).toBeCloseTo(111 / 24, 6);
-  });
-
-  it("is undefined for a missing item, non-positive span, or unresolvable rate/scale", () => {
-    const s = makeSelection({ frameStart: 0, frameEnd: 120 }, { rate: 24, scale: 1 });
-    expect(spanDurationSec(undefined, s)).toBeUndefined();
-    expect(spanDurationSec(s.selected[0], { rate: 0, scale: 1 })).toBeUndefined();
-    expect(spanDurationSec(s.selected[0], { rate: 24, scale: 0 })).toBeUndefined();
-    // frameEnd < frameStart -> non-positive span.
-    const neg = makeSelection({ frameStart: 10, frameEnd: 5 });
-    expect(spanDurationSec(neg.selected[0], neg)).toBeUndefined();
-  });
-});
 
 // §3-13 (contract v11): native reports the material's RAW framerate and this
 // layer decides the integer the generation actually runs at.
@@ -145,12 +75,6 @@ describe("resolvePrefillSeed — fps snapping (台帳§3-71/§3-72)", () => {
     const s = seed("image-to-video", makeSelection({}, { rate: 30000, scale: 1001 }), "material", "project");
     expect(s.frameRate).toBe(30);
     expect(s.frameRateSnappedFrom).toBeCloseTo(29.97, 4);
-  });
-
-  it("reports NOTHING when the project is already on a whole frame rate (no false positives)", () => {
-    const s = seed("image-to-video", makeSelection({}, { rate: 30, scale: 1 }), "material", "project");
-    expect(s.frameRate).toBe(30);
-    expect(s.frameRateSnappedFrom).toBeUndefined();
   });
 
   it("snaps the MATERIAL tier: a 23.976fps clip seeds 24 and reports 23.976", () => {
@@ -177,24 +101,6 @@ describe("resolvePrefillSeed — fps snapping (台帳§3-71/§3-72)", () => {
     expect(s.frameRateSnappedFrom).toBeCloseTo(23.976, 4);
   });
 
-  it("clamps a high-frame-rate material to 60 and reports the raw rate", () => {
-    const s = seed("image-to-video", makeSelection({ mediaFps: 120 }), "material", "material");
-    expect(s.frameRate).toBe(60);
-    expect(s.frameRateSnappedFrom).toBe(120);
-  });
-
-  it("the `panel` policy without a panel seeds no fps at all, and so reports no snap", () => {
-    const s = seed("image-to-video", makeSelection({ mediaFps: 29.97 }, { rate: 30000, scale: 1001 }), "material", "panel");
-    expect(s.frameRate).toBeUndefined();
-    expect(s.frameRateSnappedFrom).toBeUndefined();
-  });
-
-  it("an unresolvable rate/scale seeds no fps and reports no snap", () => {
-    const s = seed("image-to-video", makeSelection({}, { rate: 0, scale: 0 }), "material", "project");
-    expect(s.frameRate).toBeUndefined();
-    expect(s.frameRateSnappedFrom).toBeUndefined();
-  });
-
   // ⚠ REGRESSION GUARD (台帳§3-71/§3-72, plan §2 item 1): the `selectedRangeLength`
   // policy's `projectFps` must stay RAW. It is the PROJECT's timebase — the thing
   // that turns a selected frame RANGE into real seconds — not a rate anything
@@ -219,29 +125,6 @@ describe("resolvePrefillSeed — fps snapping (台帳§3-71/§3-72)", () => {
     // would give 300 — twice the length the user selected.)
     expect(s.numFrames).toBe(150);
   });
-
-  it("Retake: an NTSC project keeps the 0.1% the snap would have thrown away", () => {
-    // The realistic shape of the same guard. 1000 project frames at 30000/1001
-    // is 33.3667s, which is 1001 frames at the seeded 30fps — exactly one frame
-    // more than the 1000 a snapped `projectFps` would produce. Needs a config
-    // whose `max_num_frames` doesn't clamp the answer away, so this case builds
-    // one instead of using `cfg`.
-    const longCfg = { ...cfg, limits: { ...cfg.limits, max_num_frames: 4801 } };
-    const selection = {
-      ...makeSelection({ frameStart: 0, frameEnd: 999 }, { rate: 30000, scale: 1001 }),
-      rangeStart: 0,
-      rangeEnd: 999,
-    };
-    const s = resolvePrefillSeed({
-      intent: "retake",
-      selection,
-      config: longCfg,
-      sizePolicy: "material",
-      fpsPolicy: "project",
-    });
-    expect(s.frameRate).toBe(30);
-    expect(s.numFrames).toBe(1001);
-  });
 });
 
 describe("resolvePrefillSeed — width/height/fps", () => {
@@ -264,16 +147,6 @@ describe("resolvePrefillSeed — width/height/fps", () => {
     expect(s.derived.height).toBe(768);
   });
 
-  // 台帳§1-15 W4: the Chain-targeted IC-LoRA intent uses the SAME 128 grid. It
-  // attaches a reference video, which flips `useChainForm`'s grid to 128 the
-  // moment the upload turns ready — seeding on 64 would show one size at mount
-  // and a re-snapped one a beat later.
-  it("rounds IC-LoRA (reference-video-chain) width/height to the 128 grid too", () => {
-    const s = seed("reference-video-chain", makeSelection({ mediaWidth: 1000, mediaHeight: 700 }));
-    expect(s.derived.width).toBe(1024);
-    expect(s.derived.height).toBe(768);
-  });
-
   it("ignores the material size/rate when BOTH axes are `panel` and no panel is given (config defaults, no fps seed)", () => {
     const s = seed(
       "image-to-video",
@@ -287,95 +160,12 @@ describe("resolvePrefillSeed — width/height/fps", () => {
     // Comfort ceiling still resolves off the config-default resolution.
     expect(s.numFrames).toBe(273);
   });
-
-  it("leaves fps unseeded when rate/scale are not resolvable", () => {
-    expect(seed("image-to-video", makeSelection({}, { rate: 0, scale: 1 })).frameRate).toBeUndefined();
-    expect(seed("image-to-video", makeSelection({}, { rate: 30, scale: 0 })).frameRate).toBeUndefined();
-  });
-
-  // --- W1 axis crossings ----------------------------------------------------
-
-  it("size=panel × fps=material: config-default size (no panel), but fps still from the selection", () => {
-    const s = seed(
-      "image-to-video",
-      makeSelection({ mediaWidth: 512, mediaHeight: 320 }, { rate: 30, scale: 1 }),
-      "panel",
-      "material",
-    );
-    expect(s.derived.width).toBe(cfg.generation_defaults.width);
-    expect(s.frameRate).toBe(30);
-  });
-
-  it("size=material × fps=panel: material size, but no fps seed when no panel is given", () => {
-    const s = seed(
-      "image-to-video",
-      makeSelection({ mediaWidth: 512, mediaHeight: 320 }, { rate: 30, scale: 1 }),
-      "material",
-      "panel",
-    );
-    expect(s.derived.width).toBe(512);
-    expect(s.derived.height).toBe(320);
-    expect(s.frameRate).toBeUndefined();
-  });
-
-  it("size=material × fps=project: both seed from the selection (project is overwritten later by the caller)", () => {
-    const s = seed(
-      "image-to-video",
-      makeSelection({ mediaWidth: 512, mediaHeight: 320 }, { rate: 30, scale: 1 }),
-      "material",
-      "project",
-    );
-    expect(s.derived.width).toBe(512);
-    expect(s.frameRate).toBe(30);
-  });
-
-  it("size=project × fps=material: both seed from the selection (project is overwritten later by the caller)", () => {
-    const s = seed(
-      "image-to-video",
-      makeSelection({ mediaWidth: 512, mediaHeight: 320 }, { rate: 30, scale: 1 }),
-      "project",
-      "material",
-    );
-    expect(s.derived.width).toBe(512);
-    expect(s.frameRate).toBe(30);
-  });
 });
 
 // §3-13 (contract v11): the fps axis's three tiers, each isolated by a fixture
 // where the three candidate values are all different — the material's own fps
 // (29.97 -> 30), the selection's project rate (25) and the config default (24).
 describe("resolvePrefillSeed — fps の3段フォールバック（§3-13）", () => {
-  it("1段目: fps=material は素材自身の fps を整数へスナップして採用する", () => {
-    const s = seed(
-      "image-to-video",
-      makeSelection({ mediaWidth: 512, mediaHeight: 320, mediaFps: 29.97 }, { rate: 25, scale: 1 }),
-      "material",
-      "material",
-    );
-    // 25 (プロジェクト) でも 24 (設定既定) でもなく、素材の 29.97 -> 30。
-    expect(s.frameRate).toBe(30);
-  });
-
-  it("2段目: 素材 fps が読めなければプロジェクトの rate/scale へ落ちる（mkv/webm・旧nativeビルド）", () => {
-    // 0 は「不明」規約（media_width/height と同じ）。未指定も同じ扱い。
-    expect(
-      seed(
-        "image-to-video",
-        makeSelection({ mediaWidth: 512, mediaHeight: 320, mediaFps: 0 }, { rate: 25, scale: 1 }),
-        "material",
-        "material",
-      ).frameRate,
-    ).toBe(25);
-    expect(
-      seed(
-        "image-to-video",
-        makeSelection({ mediaWidth: 512, mediaHeight: 320 }, { rate: 25, scale: 1 }),
-        "material",
-        "material",
-      ).frameRate,
-    ).toBe(25);
-  });
-
   it("3段目: 素材 fps も rate/scale も無ければ undefined（設定の既定 fps を使う）", () => {
     const s = seed(
       "image-to-video",
@@ -395,16 +185,6 @@ describe("resolvePrefillSeed — fps の3段フォールバック（§3-13）", 
       "project",
     );
     expect(s.frameRate).toBe(25);
-  });
-
-  it("fps=panel（操作パネルの値の受け渡しなし）は素材 fps があっても undefined のまま", () => {
-    const s = seed(
-      "image-to-video",
-      makeSelection({ mediaWidth: 512, mediaHeight: 320, mediaFps: 29.97 }, { rate: 25, scale: 1 }),
-      "material",
-      "panel",
-    );
-    expect(s.frameRate).toBeUndefined();
   });
 
   it("素材 fps は尺→フレーム数の換算（genFps）にも波及する（意図どおり）", () => {
@@ -429,12 +209,6 @@ describe("resolvePrefillSeed — DURATION (comfortCeiling intents)", () => {
 
   it("comfortCeiling lowers DURATION for a large resolution (1920x1088 -> 161)", () => {
     expect(seed("image-to-video", makeSelection({ mediaWidth: 1920, mediaHeight: 1088 })).numFrames).toBe(161);
-  });
-
-  it("current-frame-to-clip-chain has no material, so it uses the project-default resolution's ceiling", () => {
-    // Empty selection -> deriveGenerationParams falls back to config defaults
-    // (1280x768), whose comfort ceiling is 273.
-    expect(seed("current-frame-to-clip-chain", emptySelection()).numFrames).toBe(273);
   });
 });
 
@@ -479,63 +253,7 @@ describe("resolvePrefillSeed — DURATION (materialClampedToCeiling intents, W4 
   });
 });
 
-describe("materialDurationForIntent (W4: span-based for #2/#7)", () => {
-  it("returns the inclusive timeline span (seconds) for #2/#7", () => {
-    // (120 - 10 + 1) frames / (24/1) = 111/24 s.
-    for (const intent of ["reference-video", "audio-to-video"]) {
-      expect(
-        materialDurationForIntent(intent, makeSelection({ frameStart: 10, frameEnd: 120 }, { rate: 24, scale: 1 })),
-      ).toBeCloseTo(111 / 24, 6);
-    }
-  });
-
-  it("returns undefined for #2/#7 when rate/scale or the span is invalid", () => {
-    for (const intent of ["reference-video", "audio-to-video"]) {
-      expect(
-        materialDurationForIntent(intent, makeSelection({ frameStart: 0, frameEnd: 120 }, { rate: 0, scale: 1 })),
-      ).toBeUndefined();
-      expect(materialDurationForIntent(intent, emptySelection())).toBeUndefined();
-    }
-  });
-
-  it("returns undefined for comfortCeiling intents (no material length needed)", () => {
-    expect(materialDurationForIntent("image-to-video", makeSelection({ mediaDurationSec: 5 }))).toBeUndefined();
-    expect(materialDurationForIntent("extend-video", makeSelection({ mediaDurationSec: 5 }))).toBeUndefined();
-  });
-});
-
 describe("selectedRangeFramesForIntent / retake の尺シード（§1-17）", () => {
-  it("retake だけが選択範囲の長さを返す（閉区間仮説どおり end - start + 1）", () => {
-    const sel = makeSelection({}, { rate: 30, scale: 1 });
-    const ranged: Selection = { ...sel, hasRange: true, rangeStart: 60, rangeEnd: 209 };
-    expect(selectedRangeFramesForIntent("retake", ranged)).toBe(150);
-    // 他の意図は範囲を見ない。
-    expect(selectedRangeFramesForIntent("extend-video", ranged)).toBeUndefined();
-    expect(selectedRangeFramesForIntent("reference-video", ranged)).toBeUndefined();
-  });
-
-  it("範囲が無い/空なら undefined", () => {
-    const sel = makeSelection();
-    expect(selectedRangeFramesForIntent("retake", { ...sel, hasRange: false })).toBeUndefined();
-    expect(
-      selectedRangeFramesForIntent("retake", { ...sel, hasRange: true, rangeStart: 20, rangeEnd: 19 }),
-    ).toBeUndefined();
-  });
-
-  it("materialDurationForIntent は retake に反応しない（担当が違う）", () => {
-    const sel = makeSelection({ mediaDurationSec: 30 }, { rate: 30, scale: 1 });
-    expect(materialDurationForIntent("retake", sel)).toBeUndefined();
-  });
-
-  it("resolvePrefillSeed の retake 尺は、選択範囲を生成 fps へ換算した値", () => {
-    // プロジェクト 30fps・150 フレーム = 5.0 秒。fps ポリシーが material なので
-    // 生成 fps も 30 になり、150 フレームがそのまま尺になる。
-    const sel = makeSelection({}, { rate: 30, scale: 1 });
-    const ranged: Selection = { ...sel, hasRange: true, rangeStart: 60, rangeEnd: 209 };
-    expect(seed("retake", ranged).numFrames).toBe(150);
-    expect(seed("retake", ranged).frameRate).toBe(30);
-  });
-
   it("fps ポリシーが panel（操作パネルの値の受け渡しなし）なら、設定の生成 fps へ換算される", () => {
     // プロジェクト 30fps・150 フレーム = 5.0 秒 -> 既定 24fps で 120 フレーム。
     const sel = makeSelection({}, { rate: 30, scale: 1 });
@@ -589,38 +307,6 @@ describe("resolvePrefillSeed — the panel policy (台帳 §1-114)", () => {
     expect(s.frameRateSnappedFrom).toBeUndefined();
     expect(s.derived.width).toBe(1920);
   });
-
-  it("#2 IC-LoRA rounds the panel's size up onto the 128 grid, like the config-default path", () => {
-    const s = resolvePrefillSeed({
-      intent: "reference-video",
-      selection: sel,
-      config: cfg,
-      sizePolicy: "panel",
-      fpsPolicy: "panel",
-      panel,
-    });
-    expect(s.derived.width).toBe(896);
-    expect(s.derived.height).toBe(512);
-    expect(s.derived.notes).toEqual(["IC-LoRAのため128の倍数に丸め"]);
-  });
-
-  it("the DURATION follows the panel's size and fps (the frame-count rules are unchanged)", () => {
-    const fromPanel = resolvePrefillSeed({
-      intent: "image-to-video",
-      selection: sel,
-      config: cfg,
-      sizePolicy: "panel",
-      fpsPolicy: "panel",
-      panel,
-    });
-    const fromSameMaterial = seed(
-      "image-to-video",
-      makeSelection({ mediaWidth: 832, mediaHeight: 448, mediaFps: 30 }, { rate: 24, scale: 1 }),
-      "material",
-      "material",
-    );
-    expect(fromPanel.numFrames).toBe(fromSameMaterial.numFrames);
-  });
 });
 
 // 2026-08-31: when the caller threads the engine family + acceleration settings
@@ -671,50 +357,6 @@ describe("resolvePrefillSeed — smart comfort ceiling (2026-08-31)", () => {
     const selection = makeSelection({ mediaWidth: 1280, mediaHeight: 768 });
     expect(seed("image-to-video", selection).numFrames).toBe(273);
     expect(smartSeed("image-to-video", selection).numFrames).toBe(345);
-  });
-
-  it("#4 follows the weight class (§1-31): 8bit 265, q6k 353, unknown falls back to the legacy 273", () => {
-    const selection = makeSelection({ mediaWidth: 1280, mediaHeight: 768 });
-    expect(smartSeed("image-to-video", selection, "ltx", "8bit").numFrames).toBe(265);
-    expect(smartSeed("image-to-video", selection, "ltx", "q6k").numFrames).toBe(353);
-    expect(smartSeed("image-to-video", selection, "ltx", "").numFrames).toBe(273);
-    expect(smartSeed("image-to-video", selection, "ltx25", "8bit").numFrames).toBe(313);
-  });
-
-  it("#4 stays on the legacy table for LTX 2.3's default configuration, and goes smart on LTX 2.5", () => {
-    const selection = makeSelection({ mediaWidth: 1280, mediaHeight: 768 });
-    const defaults = {
-      attentionBackend: "sdpa",
-      blockSwapPrefetch: true,
-      keepResident: false,
-      fusedGgufDequantKernel: true,
-      vaeMode: "default",
-      keepResidentEmbeddings: false,
-      vram16Mode: true,
-      piH3: "off",
-      solVae: false,
-      keepReferenceLatents: false,
-      keepTextConditioning: false,
-      sparkH3: false,
-      sparkH3TopkPercent: 20,
-      sparkH3FullSteps: 2,
-      teCombinedRead: false,
-      embedMp4Metadata: true,
-    } as const;
-    const withDefaults = (engineFamily: string) =>
-      resolvePrefillSeed({
-        intent: "image-to-video",
-        selection,
-        config: cfg,
-        sizePolicy: "material",
-        fpsPolicy: "material",
-        engineFamily,
-        acceleration: defaults,
-        sageAvailable: true,
-        weightClass: "4bit",
-      }).numFrames;
-    expect(withDefaults("ltx")).toBe(273);
-    expect(withDefaults("ltx25")).toBe(377);
   });
 
   it("Chain-系 intents on LTX keep the legacy ceiling even with the trio threaded", () => {

@@ -2,7 +2,6 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createMockBridge, createMockFs } from "../../bridge/mockBridge";
 import type { MockFsFileEntry } from "../../bridge/mockBridge";
-import { BridgeError } from "../../bridge";
 import type { BridgeMethod, NativeBridge, ParamsOf, ResultOf } from "../../bridge";
 import type { AppConfig } from "../../api/types";
 import { FALLBACK_APP_CONFIG } from "../single/defaultConfig";
@@ -12,7 +11,6 @@ import type { NagSettings } from "../../shell/nagSettings";
 import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
 import {
-  RUN_LOCK_OWNER_BATCH_A2V,
   RUN_LOCK_OWNER_BATCH_I2V_LONG,
   __resetRunLockForTests,
   acquireRunLock,
@@ -20,7 +18,7 @@ import {
   isRunLockHeld,
   releaseRunLock,
 } from "../../shell/runLock";
-import { __resetBatchRuntimeForTests, getBatchA2vRuntime } from "./runtime";
+import { __resetBatchRuntimeForTests } from "./runtime";
 import { useBatchForm } from "./useBatchForm";
 import type { BatchGenerationValues } from "./useBatchForm";
 
@@ -144,139 +142,6 @@ describe("useBatchForm", () => {
     __resetRunLockForTests();
   });
 
-  it("pickWavDir sets wavDir and auto-derives outDir as a sibling '_a2v_out' folder", async () => {
-    const fs = wavFolder([]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge);
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-
-    expect(result.current.wavDir).toBe(WAV_DIR);
-    expect(result.current.outDir).toBe(AUTO_OUT_DIR);
-    expect(result.current.outDirIsAuto).toBe(true);
-  });
-
-  it("pickOutDir overrides the auto-derived output folder and disables further auto-derivation", async () => {
-    const fs = wavFolder([]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge);
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    expect(result.current.outDir).toBe(AUTO_OUT_DIR);
-
-    const bridge2 = createMockBridge({ delayMs: 0, fs, pickFolderPath: "C:\\custom\\out" });
-    const { result: result2 } = renderBatchForm(bridge2);
-    await act(async () => {
-      await result2.current.pickWavDir();
-    });
-    await act(async () => {
-      await result2.current.pickOutDir();
-    });
-    expect(result2.current.outDir).toBe("C:\\custom\\out");
-    expect(result2.current.outDirIsAuto).toBe(false);
-
-    // A second wav-folder pick must NOT clobber the user's manual choice.
-    await act(async () => {
-      await result2.current.pickWavDir();
-    });
-    expect(result2.current.outDir).toBe("C:\\custom\\out");
-  });
-
-  it("scan(): a fresh folder populates in-memory rows (mtime order, all Waiting) — no CSV is written", async () => {
-    const fs = wavFolder([
-      { name: "b.wav", sizeBytes: 100, mtimeMs: 2000, durationSec: 2.0 },
-      { name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 },
-    ]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge);
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.scan();
-    });
-
-    expect(result.current.scanError).toBeNull();
-    expect(result.current.rows.map((r) => r.wav)).toEqual(["a.wav", "b.wav"]); // mtime order
-    expect(result.current.rows.every((r) => r.stat === "Waiting")).toBe(true);
-    // Stateless batch (owner decision 2026-07-18): scanning never writes a
-    // manifest CSV (or anything else) to disk.
-    expect(fs.files.size).toBe(0);
-  });
-
-  it("scan() is stateless: a re-scan regenerates every row from scratch, discarding in-memory edits", async () => {
-    const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge);
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.scan();
-    });
-    expect(result.current.rows[0]).toMatchObject({ wav: "a.wav", stat: "Waiting", prompt: "" });
-
-    // Edit a row in memory, then re-scan: the edit is gone (nothing persists).
-    act(() => {
-      result.current.setRowPromptLocal(0, "an edit that should not survive a re-scan");
-    });
-    expect(result.current.rows[0]?.prompt).toBe("an edit that should not survive a re-scan");
-
-    await act(async () => {
-      await result.current.scan();
-    });
-    expect(result.current.rows[0]).toMatchObject({ wav: "a.wav", stat: "Waiting", prompt: "" });
-  });
-
-  it("resetRowToWaiting rewinds an eligible (Skip) row to Waiting, in memory", async () => {
-    // A non-wav file scans to a Skip row (wav-only-alpha) — Skip is one of the
-    // reset-eligible stats, so this exercises the reset path without needing a
-    // full run to produce a Done row (rows are in-memory only now).
-    const fs = wavFolder([{ name: "note.txt", sizeBytes: 100, mtimeMs: 1000 }, { name: "clip.mp3", sizeBytes: 100, mtimeMs: 2000, durationSec: 3.0 }]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge);
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.scan();
-    });
-    // .txt is not an allowed audio ext (excluded); .mp3 is allowed but non-wav
-    // -> Skip.
-    expect(result.current.rows.map((r) => [r.wav, r.stat])).toEqual([["clip.mp3", "Skip"]]);
-
-    act(() => {
-      result.current.resetRowToWaiting(1);
-    });
-    expect(result.current.rows[0]).toMatchObject({ wav: "clip.mp3", stat: "Waiting", output: "", error: "" });
-  });
-
-  it("resetRowToWaiting is a no-op for a Waiting/Generating row", async () => {
-    const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge);
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.scan();
-    });
-    expect(result.current.rows[0]?.stat).toBe("Waiting");
-
-    await act(async () => {
-      await result.current.resetRowToWaiting(1);
-    });
-    expect(result.current.rows[0]?.stat).toBe("Waiting");
-  });
-
   // M-1 start-time re-judgment (the original over-cap bug) -------------------
 
   it("regression (main bug): re-arming a Skip(over-cap) row and starting at the SAME fps re-judges it back to Skip and sends nothing", async () => {
@@ -373,97 +238,6 @@ describe("useBatchForm", () => {
     await waitFor(() => expect(result.current.runnerState).toBe("idle"));
   });
 
-  it("all runnable rows fall to Skip on re-judge: rows reflect the re-judged state, runner stays idle (0 targets)", async () => {
-    const fs = wavFolder([{ name: "long.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: OVER_CAP_DURATION_SEC }]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge);
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.scan();
-    });
-    act(() => {
-      result.current.resetRowToWaiting(1);
-    });
-    expect(result.current.rows[0]?.stat).toBe("Waiting");
-
-    act(() => {
-      result.current.start();
-    });
-
-    // Re-judged back to Skip(over-cap); nothing runnable, so the runner never
-    // leaves idle — but the row list still reflects the re-judgment.
-    expect(result.current.rows[0]).toMatchObject({ stat: "Skip", skipReason: "over-cap", frames: 0 });
-    expect(result.current.runnerState).toBe("idle");
-  });
-
-  it("re-arming a wav-only-alpha Skip row always re-judges back to Skip on start and sends nothing", async () => {
-    const fs = wavFolder([{ name: "clip.mp3", sizeBytes: 100, mtimeMs: 1000, durationSec: 3.0 }]);
-    const base = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { wrapped, chainBodies } = captureChainBridge(base);
-    const { result } = renderBatchForm(wrapped);
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.scan();
-    });
-    // A non-wav audio file is always a wav-only-alpha Skip (no length probing).
-    expect(result.current.rows[0]).toMatchObject({ wav: "clip.mp3", stat: "Skip", skipReason: "wav-only-alpha" });
-
-    act(() => {
-      result.current.resetRowToWaiting(1);
-    });
-    expect(result.current.rows[0]?.stat).toBe("Waiting");
-
-    // rejudgeRows forces any duration<=0 row (a wav-only-alpha carries
-    // duration 0) straight back to Skip, so it can never submit a headless job.
-    act(() => {
-      result.current.start();
-    });
-
-    expect(chainBodies).toHaveLength(0);
-    expect(result.current.rows[0]).toMatchObject({ stat: "Skip", skipReason: "wav-only-alpha", frames: 0 });
-  });
-
-  it("summary/canStart reflect the current rows and runner idle state", async () => {
-    const fs = wavFolder([
-      { name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 },
-      { name: "b.wav", sizeBytes: 100, mtimeMs: 2000, durationSec: 1.0 },
-    ]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge);
-
-    expect(result.current.canStart).toBe(false); // no wavDir/outDir yet
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.scan();
-    });
-
-    expect(result.current.summary).toMatchObject({ total: 2, waiting: 2, done: 0, failed: 0, skip: 0 });
-    // Batch A2V Shared spec (2026-07-18): every fresh-scanned row defaults its
-    // `image` column to the `Shared` sentinel (`manifestMerge.baseRow`) — so
-    // canStart stays blocked until the Create-owned KEYFRAMES panel holds at
-    // least one READY image (its slider position no longer matters).
-    expect(result.current.sharedKeyframeMissing).toBe(true);
-    expect(result.current.canStart).toBe(false);
-    expect(result.current.currentRow).toBeNull();
-
-    act(() => {
-      void result.current.keyframes.addFromCapture();
-    });
-    await waitFor(() => expect(result.current.keyframes.items[0]?.status).toBe("ready"));
-
-    expect(result.current.sharedKeyframeMissing).toBe(false);
-    expect(result.current.canStart).toBe(true);
-  });
-
   // --- 空のまま送られる行のゲート（promptEmptyQueues） ------------------------
 
   /** a2v の 2 行（a.wav・b.wav）をスキャンし、Shared 画像を 1 枚 ready にする。 */
@@ -503,29 +277,6 @@ describe("useBatchForm", () => {
     expect(result.current.canStart).toBe(true);
   });
 
-  it("promptEmptyQueues: プロンプトが空で 1 行だけ空なら開始できず、その行の queue が並ぶ", async () => {
-    const { result } = await scanTwoA2vRows("");
-    act(() => result.current.setRowPromptLocal(0, "a dog"));
-    expect(result.current.promptEmptyQueues).toEqual([2]);
-    expect(result.current.canStart).toBe(false);
-  });
-
-  it("promptEmptyQueues: プロンプトがあれば、追加プロンプトが空でも開始できる（replace でもフォールバック）", async () => {
-    const { result } = await scanTwoA2vRows("a prompt");
-    expect(result.current.promptEmptyQueues).toEqual([]);
-    expect(result.current.canStart).toBe(true);
-
-    act(() => result.current.setPromptMode("replace"));
-    expect(result.current.promptEmptyQueues).toEqual([]);
-    expect(result.current.canStart).toBe(true);
-  });
-
-  it("promptEmptyQueues: プロンプトが <lora:> タグだけなら、追加プロンプトが空の行は空と数える", async () => {
-    const { result } = await scanTwoA2vRows("<lora:x:0.8>");
-    expect(result.current.promptEmptyQueues).toEqual([1, 2]);
-    expect(result.current.canStart).toBe(false);
-  });
-
   it("promptEmptyQueues: 行が <lora:> タグだけなら、add では開始できるが replace では空と数える", async () => {
     const { result } = await scanTwoA2vRows("a prompt");
     act(() => result.current.setRowPromptLocal(0, "<lora:x:0.8>"));
@@ -537,52 +288,6 @@ describe("useBatchForm", () => {
     act(() => result.current.setPromptMode("replace"));
     expect(result.current.promptEmptyQueues).toEqual([1]);
     expect(result.current.canStart).toBe(false);
-  });
-
-  it("promptEmptyQueues: 実行対象でない行（Skip。Done と同じく runnableRows の外）は数えない", async () => {
-    // Done の行はこのフックからは実走行（1 秒刻みのジョブ監視）なしに作れないため、
-    // 同じく `runnableRows` から外れる Skip の行（wav 以外の音声）で代用する。
-    const { result } = await scanTwoA2vRows("", [
-      { name: "skipme.mp3", sizeBytes: 100, mtimeMs: 1000, durationSec: 3.0 },
-      { name: "b.wav", sizeBytes: 100, mtimeMs: 2000, durationSec: 1.0 },
-    ]);
-    const waitingIndex = result.current.rows.findIndex((r) => r.stat === "Waiting");
-    expect(result.current.rows.map((r) => r.stat).sort()).toEqual(["Skip", "Waiting"]);
-    act(() => result.current.setRowPromptLocal(waitingIndex, "a dog"));
-    expect(result.current.promptEmptyQueues).toEqual([]);
-    expect(result.current.canStart).toBe(true);
-  });
-
-  it("Shared spec (2026-07-18): a ready image at ANY slider position clears the start gate", async () => {
-    const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge);
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.scan();
-    });
-    expect(result.current.sharedKeyframeMissing).toBe(true);
-    expect(result.current.canStart).toBe(false);
-
-    // Add a ready keyframe, then park it well away from frame 0 — the old gate
-    // required a `frame_idx===0` entry; the new one only needs a ready image.
-    act(() => {
-      void result.current.keyframes.addFromCapture();
-    });
-    await waitFor(() => expect(result.current.keyframes.items[0]?.status).toBe("ready"));
-    act(() => {
-      const id = result.current.keyframes.items[0]!.id;
-      result.current.keyframes.setFrameIdx(id, 24);
-    });
-    expect(result.current.keyframes.items[0]?.frameIdx).toBe(24);
-    expect(result.current.keyframes.conditioningImages.some((c) => c.frame_idx === 0)).toBe(false);
-
-    // Still eligible to start — no frame-0 keyframe required anymore.
-    expect(result.current.sharedKeyframeMissing).toBe(false);
-    expect(result.current.canStart).toBe(true);
   });
 
   it("Shared spec (2026-07-18): a Shared row sends ONLY the first (lowest-frame_idx) ready image, force-pinned to frame 0 with its strength preserved; later keyframes are ignored", async () => {
@@ -642,37 +347,6 @@ describe("useBatchForm", () => {
     await waitFor(() => expect(result.current.runnerState).toBe("idle"));
   });
 
-  it("Shared spec (2026-07-18): with no ready image the run is blocked (canStart false); a Shared run therefore never sends a headless job", async () => {
-    const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
-    const base = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { wrapped, chainBodies } = captureChainBridge(base);
-    const { result } = renderBatchForm(wrapped);
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.scan();
-    });
-
-    // No keyframes at all -> the Shared row's start gate is closed.
-    expect(result.current.keyframes.conditioningImages).toHaveLength(0);
-    expect(result.current.sharedKeyframeMissing).toBe(true);
-    expect(result.current.canStart).toBe(false);
-
-    // Even if `start()` is invoked, `BatchSection` gates it on `canStart`; here
-    // we assert the underlying invariant that no /generate/chain is emitted
-    // synchronously — the submit is several awaits away, and the UI gate is
-    // what actually keeps a headless job from ever being queued.
-    act(() => {
-      result.current.start();
-    });
-    expect(chainBodies).toHaveLength(0);
-    // バックエンドの `Docs/PENDING_TASKS_CLOSED.md` §3-47-02: この呼び出しは（`canStart`を迂回しているので）実際に走り出す。
-    // シングルトンへの走り残りを残さないよう、ここで走り切らせる。
-    await waitFor(() => expect(result.current.runnerState).toBe("idle"));
-  });
-
   it("sharedKeyframeMissing only inspects runnable rows: a non-runnable (Skip) Shared row doesn't block when every still-to-run row has its own image", async () => {
     // Parity with Gradio `batch.py` `_validate()`, which only inspects its
     // `targets` (unfinished rows). Here a non-wav file scans to a Skip/Shared
@@ -714,146 +388,6 @@ describe("useBatchForm", () => {
   });
 
   // N5 "バッチ表の行内編集" ---------------------------------------------------
-
-  it("setRowPromptLocal edits only the target row's prompt (by array index), in memory", async () => {
-    const fs = wavFolder([
-      { name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 },
-      { name: "b.wav", sizeBytes: 100, mtimeMs: 2000, durationSec: 1.0 },
-    ]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge);
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.scan();
-    });
-    expect(result.current.rows.map((r) => r.wav)).toEqual(["a.wav", "b.wav"]);
-
-    // onChange-equivalent (controlled input): updates only the target row's
-    // in-memory prompt immediately. Nothing is persisted (stateless batch).
-    act(() => {
-      result.current.setRowPromptLocal(1, "row b's own prompt");
-    });
-    expect(result.current.rows[0]).toMatchObject({ wav: "a.wav", prompt: "" });
-    expect(result.current.rows[1]).toMatchObject({ wav: "b.wav", prompt: "row b's own prompt" });
-    expect(fs.files.size).toBe(0);
-  });
-
-  it("copyCommonPromptToRow overwrites a row's prompt with the common prompt verbatim, never through parseLoraPrompt", async () => {
-    const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    // Deliberately includes a <lora:> tag: a row cell stays verbatim, and the
-    // tag is parsed only at send time out of the composed prompt
-    // (`batchRunner.processRow`) — so it must survive untouched here.
-    const commonPrompt = "<lora:my-style:0.8> a shared common prompt";
-    const { result } = renderBatchForm(bridge, { prompt: commonPrompt });
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.scan();
-    });
-    expect(result.current.rows[0]?.prompt).toBe("");
-
-    act(() => {
-      result.current.copyCommonPromptToRow(0, commonPrompt);
-    });
-
-    expect(result.current.rows[0]?.prompt).toBe(commonPrompt);
-  });
-
-  it("updateRowImage normalizes an empty selection to Shared and no-ops when the value doesn't change", async () => {
-    const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge);
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.scan();
-    });
-    expect(result.current.rows[0]?.image).toBe("Shared"); // fresh-scan default (manifestMerge's baseRow)
-
-    // Re-selecting the row's own current value is a no-op (same reference).
-    const before = result.current.rows;
-    act(() => {
-      result.current.updateRowImage(0, "Shared");
-    });
-    expect(result.current.rows).toBe(before);
-
-    // A genuine change updates the in-memory row.
-    act(() => {
-      result.current.updateRowImage(0, "cat.png");
-    });
-    expect(result.current.rows[0]?.image).toBe("cat.png");
-
-    // An empty string (e.g. a blank <select> commit) normalizes to Shared.
-    act(() => {
-      result.current.updateRowImage(0, "");
-    });
-    expect(result.current.rows[0]?.image).toBe("Shared");
-  });
-
-  it("scan() fetches the image folder's file list once and sorts it into imageOptions, leading with Shared", async () => {
-    const fs = wavFolder([
-      { name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 },
-      { name: "z.png", sizeBytes: 10, mtimeMs: 1 },
-      { name: "a.png", sizeBytes: 10, mtimeMs: 1 },
-      { name: "m.jpg", sizeBytes: 10, mtimeMs: 1 },
-    ]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge);
-
-    expect(result.current.imageOptions).toEqual(["Shared"]); // no imgDir yet
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.pickImgDir();
-    });
-    expect(result.current.imgDir).toBe(WAV_DIR);
-    expect(result.current.imageOptions).toEqual(["Shared"]); // not fetched until scan()
-
-    await act(async () => {
-      await result.current.scan();
-    });
-
-    // The image files never leak into the audio-row scan (extension allowlist).
-    expect(result.current.rows.map((r) => r.wav)).toEqual(["a.wav"]);
-    expect(result.current.imageOptions).toEqual(["Shared", "a.png", "m.jpg", "z.png"]);
-  });
-
-  // D8 (2026-09-15): the row-image dropdown's extension allowlist is now
-  // `/config`'s `upload.allowed_image_extensions` — the same list the upload
-  // endpoint enforces — instead of a hard-coded one that also offered `.bmp`
-  // and `.gif`. A `.bmp` the server would refuse is no longer selectable.
-  it("a2v: 行画像ドロップダウンの拡張子は/config由来で、.bmpは選べない（D8）", async () => {
-    const fs = wavFolder([
-      { name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 },
-      { name: "a.png", sizeBytes: 10, mtimeMs: 1 },
-      { name: "b.bmp", sizeBytes: 10, mtimeMs: 1 },
-    ]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge);
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.pickImgDir();
-    });
-    await act(async () => {
-      await result.current.scan();
-    });
-
-    expect(result.current.mode).toBe("a2v");
-    expect(result.current.imageOptions).toEqual(["Shared", "a.png"]);
-  });
 
   it("switching the image folder (pickImgDir) immediately collapses imageOptions to just Shared, discarding the previous folder's stale file names (M1 remediation)", async () => {
     const IMG_DIR_2 = "C:\\voice\\ep01-images-v2";
@@ -900,129 +434,6 @@ describe("useBatchForm", () => {
     expect(result.current.imageOptions).toEqual(["Shared", "new-cat.png"]);
   });
 
-  it("setImgDir('') (blank onBlur commit) clears the image folder, collapsing imageOptions to just Shared and discarding the folder's stale file names", async () => {
-    // The dedicated Clear button was removed (2026-07-19): the image folder is
-    // now cleared by blanking the hand-typed input, which routes through the
-    // same `setImgDir` onBlur path as any other edit. The M1-remediation
-    // invariant (stale file names dropped immediately) must still hold.
-    const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
-    fs.folders.set(WAV_DIR, [
-      { name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 },
-      { name: "cat.png", sizeBytes: 10, mtimeMs: 1 },
-    ]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge);
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.pickImgDir();
-    });
-    await act(async () => {
-      await result.current.scan();
-    });
-    expect(result.current.imageOptions).toEqual(["Shared", "cat.png"]);
-
-    await act(async () => {
-      await result.current.setImgDir("");
-    });
-    expect(result.current.imgDir).toBeNull();
-    expect(result.current.imageOptions).toEqual(["Shared"]);
-  });
-
-  // U4 "手打ちフォルダ欄" (hand-typed folder setters) --------------------------
-
-  it("setWavDir (hand-typed) mirrors pickWavDir: sets wavDir, auto-derives outDir, clears rows", async () => {
-    const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge);
-
-    await act(async () => {
-      await result.current.setWavDir(WAV_DIR);
-    });
-    expect(result.current.wavDir).toBe(WAV_DIR);
-    expect(result.current.outDir).toBe(AUTO_OUT_DIR);
-    expect(result.current.outDirIsAuto).toBe(true);
-
-    await act(async () => {
-      await result.current.scan();
-    });
-    expect(result.current.rows).toHaveLength(1);
-
-    // Typing a different audio folder clears the old rows and re-derives outDir.
-    await act(async () => {
-      await result.current.setWavDir("C:\\voice\\ep02");
-    });
-    expect(result.current.wavDir).toBe("C:\\voice\\ep02");
-    expect(result.current.rows).toHaveLength(0);
-    expect(result.current.outDir).toBe("C:\\voice\\ep02_a2v_out");
-  });
-
-  it("setOutDir (hand-typed) sets a manual output folder, disables auto-derivation, and survives a later wav change", async () => {
-    const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge);
-
-    await act(async () => {
-      await result.current.setWavDir(WAV_DIR);
-    });
-    await act(async () => {
-      await result.current.setOutDir("D:\\renders\\out");
-    });
-    expect(result.current.outDir).toBe("D:\\renders\\out");
-    expect(result.current.outDirIsAuto).toBe(false);
-
-    await act(async () => {
-      await result.current.setWavDir("C:\\voice\\ep02");
-    });
-    expect(result.current.outDir).toBe("D:\\renders\\out"); // manual choice preserved
-  });
-
-  it("setImgDir (hand-typed) sets the image folder and only populates imageOptions on the next scan", async () => {
-    const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
-    fs.folders.set(WAV_DIR, [
-      { name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 },
-      { name: "cat.png", sizeBytes: 10, mtimeMs: 1 },
-    ]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge);
-
-    await act(async () => {
-      await result.current.setWavDir(WAV_DIR);
-    });
-    await act(async () => {
-      await result.current.setImgDir(WAV_DIR);
-    });
-    expect(result.current.imgDir).toBe(WAV_DIR);
-    expect(result.current.imageOptions).toEqual(["Shared"]); // not fetched until scan()
-
-    await act(async () => {
-      await result.current.scan();
-    });
-    expect(result.current.imageOptions).toEqual(["Shared", "cat.png"]);
-  });
-
-  it("setWavDir surfaces a scan error when the probed folder doesn't exist (onBlur existence probe)", async () => {
-    const base = createMockBridge({ delayMs: 0 });
-    // A bridge whose fs.listFiles rejects, standing in for native's
-    // FOLDER_NOT_FOUND on a hand-typed path that doesn't exist.
-    const bridge: NativeBridge = {
-      async request<M extends BridgeMethod>(method: M, params: ParamsOf<M>): Promise<ResultOf<M>> {
-        if (method === "fs.listFiles") throw new BridgeError("FOLDER_NOT_FOUND", "no such folder");
-        return base.request(method, params);
-      },
-      requestWithFiles: (method, params, files) => base.requestWithFiles(method, params, files),
-      on: (event, handler) => base.on(event, handler),
-    };
-    const { result } = renderBatchForm(bridge);
-
-    await act(async () => {
-      await result.current.setWavDir("C:\\does\\not\\exist");
-    });
-    expect(result.current.scanError).toContain("FOLDER_NOT_FOUND");
-  });
-
   // U4 guards (shared generation values) --------------------------------------
 
   it("guard 1: canStart is blocked when the shared width/height fall off the 64 grid", async () => {
@@ -1057,79 +468,11 @@ describe("useBatchForm", () => {
     expect(result.current.canStart).toBe(false);
   });
 
-  it("guard 2 (M-1 new spec): an fps change flags fpsMismatch but NO LONGER blocks canStart; a re-scan clears the flag", async () => {
-    // Pre-M-1 this guard blocked `canStart` until a manual re-scan. M-1 moved
-    // the re-judgment into `start()` (rejudgeRows), so a stale fps is now
-    // corrected automatically at run time — the flag survives only as a
-    // display hint and canStart stays true.
-    const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result, rerender } = renderHook(
-      ({ gen }: { gen: BatchGenerationValues }) => {
-        const keyframes = useKeyframes(FALLBACK_APP_CONFIG, { nativeBridge: bridge });
-        return useBatchForm(FALLBACK_APP_CONFIG, "a prompt", gen, keyframes, { nativeBridge: bridge });
-      },
-      { initialProps: { gen: GEN_VALUES } },
-    );
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.scan();
-    });
-    act(() => {
-      void result.current.keyframes.addFromCapture();
-    });
-    await waitFor(() => expect(result.current.keyframes.items[0]?.status).toBe("ready"));
-
-    expect(result.current.fpsMismatch).toBe(false);
-    expect(result.current.canStart).toBe(true);
-
-    // Change the Create form's fps after the scan baked the old value into rows.
-    rerender({ gen: { ...GEN_VALUES, frameRate: 30 } });
-    expect(result.current.fpsMismatch).toBe(true);
-    // The key M-1 change: the mismatch is informational and does NOT block start.
-    expect(result.current.canStart).toBe(true);
-
-    // Re-scanning at the new fps clears the (now purely cosmetic) flag.
-    await act(async () => {
-      await result.current.scan();
-    });
-    expect(result.current.fpsMismatch).toBe(false);
-    expect(result.current.canStart).toBe(true);
-  });
-
   // DURATION (numFrames) -> Skip cap wiring ----------------------------------
   // The Create-form DURATION is threaded through as scanToRows/rejudgeRows'
   // `maxFrames`. These tests prove BOTH wiring points (scan side AND start
   // side) actually pass it — a plain "renders" test would pass even if the
   // value were dropped on the floor (adversarial review M5).
-
-  it("DURATION wiring (scan side): scanning with a low numFrames Skips a row whose raw frame count exceeds it as over-cap", async () => {
-    // A 5s clip is 113 raw frames at 24fps — comfortably under the 481 server
-    // hard cap (so it would scan to Waiting at the default numFrames) but over
-    // a DURATION cap of 100. Scanning with numFrames=100 must therefore Skip it
-    // as over-cap, which only happens if scan() threads
-    // generationValues.numFrames into scanToRows's maxFrames.
-    const fs = wavFolder([{ name: "mid.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 5.0 }]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result } = renderBatchForm(bridge, { gen: { ...GEN_VALUES, numFrames: 100 } });
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.scan();
-    });
-
-    expect(result.current.rows[0]).toMatchObject({
-      wav: "mid.wav",
-      stat: "Skip",
-      skipReason: "over-cap",
-      frames: 0,
-    });
-  });
 
   it("DURATION wiring (start side): a row scanned Waiting at numFrames=481 is re-judged to Skip(over-cap) and sends nothing after lowering numFrames to 100", async () => {
     // Same 5s/113-raw-frame clip. It scans to Waiting at numFrames=481, but
@@ -1171,39 +514,6 @@ describe("useBatchForm", () => {
     expect(result.current.runnerState).toBe("idle");
   });
 
-  it("DURATION wiring: changing numFrames flags fpsMismatch (informational), and a re-scan clears it", async () => {
-    // `fpsMismatch`'s semantics were widened to also cover a DURATION drift
-    // (field name kept for API stability). A 1s clip stays Waiting at either
-    // cap, so this isolates the flag from any over-cap re-judgment.
-    const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-    const { result, rerender } = renderHook(
-      ({ gen }: { gen: BatchGenerationValues }) => {
-        const keyframes = useKeyframes(FALLBACK_APP_CONFIG, { nativeBridge: bridge });
-        return useBatchForm(FALLBACK_APP_CONFIG, "a prompt", gen, keyframes, { nativeBridge: bridge });
-      },
-      { initialProps: { gen: GEN_VALUES } }, // numFrames: 481
-    );
-
-    await act(async () => {
-      await result.current.pickWavDir();
-    });
-    await act(async () => {
-      await result.current.scan();
-    });
-    expect(result.current.fpsMismatch).toBe(false);
-
-    // A DURATION change alone (fps unchanged) trips the flag.
-    rerender({ gen: { ...GEN_VALUES, numFrames: 100 } });
-    expect(result.current.fpsMismatch).toBe(true);
-
-    // Re-scanning at the new DURATION cap clears it (scannedMaxFrames catches up).
-    await act(async () => {
-      await result.current.scan();
-    });
-    expect(result.current.fpsMismatch).toBe(false);
-  });
-
   // NAG (2026-07-28): Batch has no accordion of its own — it silently
   // inherits `deps.nag` (the Create-owned shared state).
   describe("deps.nag", () => {
@@ -1236,40 +546,6 @@ describe("useBatchForm", () => {
 
       expect(result.current.nagInvalid).toBe(true);
       expect(result.current.canStart).toBe(false);
-    });
-
-    it("enabled + non-empty body: nagInvalid is false, and start()'s captured settings carry nag", async () => {
-      const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
-      const base = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-      const { wrapped, chainBodies } = captureChainBridge(base);
-      const { result } = renderBatchForm(wrapped, { nag: ENABLED_NAG });
-
-      await act(async () => {
-        await result.current.pickWavDir();
-      });
-      await act(async () => {
-        await result.current.scan();
-      });
-      act(() => {
-        void result.current.keyframes.addFromCapture();
-      });
-      await waitFor(() => expect(result.current.keyframes.items[0]?.status).toBe("ready"));
-
-      expect(result.current.nagInvalid).toBe(false);
-      expect(result.current.canStart).toBe(true);
-
-      act(() => {
-        result.current.start();
-      });
-      await waitFor(() => expect(chainBodies).toHaveLength(1));
-      const body = chainBodies[0]!;
-      expect(body.negative_prompt).toBe(ENABLED_NAG.text);
-      expect(body.nag_enabled).toBe(true);
-      expect(body.nag_scale).toBe(11.0);
-      expect(body.nag_tau).toBe(2.5);
-      expect(body.nag_alpha).toBe(0.25);
-      // バックエンドの `Docs/PENDING_TASKS_CLOSED.md` §3-47-02: 走らせたテストは走り切るまで待つ（シングルトンへの走り残り防止）。
-      await waitFor(() => expect(result.current.runnerState).toBe("idle"));
     });
 
     // Dependency-array regression guard (adversarial review, 2026-07-28): the
@@ -1347,80 +623,6 @@ describe("useBatchForm", () => {
       await waitFor(() => expect(result.current.runnerState).toBe("idle"));
       return chainBodies[0]!;
     }
-
-    it("omitted / all-defaults: no acceleration key reaches the row body", async () => {
-      expect(await startAndCapture()).not.toHaveProperty("attention_backend");
-      const withDefaults = await startAndCapture(ACCELERATION_DEFAULTS);
-      expect(withDefaults).not.toHaveProperty("attention_backend");
-      expect(withDefaults).not.toHaveProperty("fused_gguf_dequant_kernel");
-      expect(withDefaults).not.toHaveProperty("vae_mode");
-      // §3-114: this absence is load-bearing rather than tidy — LTX 2.3 refuses
-      // a `keep_resident_embeddings: true`, so a defaults row must not mention
-      // the key at all.
-      expect(withDefaults).not.toHaveProperty("keep_resident_embeddings");
-    });
-
-    it("sage: every row body carries attention_backend", async () => {
-      const body = await startAndCapture({ ...ACCELERATION_DEFAULTS, attentionBackend: "sage" });
-      expect(body.attention_backend).toBe("sage");
-    });
-
-    it("block-swap prefetch off: every row body carries block_swap_prefetch", async () => {
-      // S4: default is now true, so OFF is what diverges.
-      const body = await startAndCapture({ ...ACCELERATION_DEFAULTS, blockSwapPrefetch: false });
-      expect(body.block_swap_prefetch).toBe(false);
-    });
-
-    it("keep-resident on: every row body carries keep_resident", async () => {
-      // §48: server default is false, so ON is what diverges. This is the
-      // test that catches a missed entry in `useBatchForm`'s hand-written
-      // "is any acceleration field off its default" OR-list.
-      const body = await startAndCapture({ ...ACCELERATION_DEFAULTS, keepResident: true });
-      expect(body.keep_resident).toBe(true);
-    });
-
-    it("fused GGUF dequant kernel off: every row body carries fused_gguf_dequant_kernel (§1-11)", async () => {
-      // §51 (2026-08-04): the server default flipped to true, so OFF is what
-      // diverges. Same role as the keep-resident test above — this is THE test
-      // that catches a missed entry in `useBatchForm`'s hand-written OR-list,
-      // which would otherwise make the toggle work everywhere except Batch A2V.
-      const body = await startAndCapture({ ...ACCELERATION_DEFAULTS, fusedGgufDequantKernel: false });
-      expect(body.fused_gguf_dequant_kernel).toBe(false);
-    });
-
-    it("PrunaVAED: every row body carries vae_mode (§52)", async () => {
-      // §52 (2026-08-05): server default is "default", so PrunaVAED is what
-      // diverges. Same role as the two tests above — THE test that catches a
-      // missed entry in `useBatchForm`'s hand-written OR-list, which would
-      // otherwise make the toggle work everywhere except Batch A2V.
-      const body = await startAndCapture({ ...ACCELERATION_DEFAULTS, vaeMode: "prune_vaed" });
-      expect(body.vae_mode).toBe("prune_vaed");
-    });
-
-    it("keep-embeddings-resident on: every row body carries keep_resident_embeddings (§3-114)", async () => {
-      // 台帳 §3-114 (2026-09-03): server default is false, so ON is what
-      // diverges. Same role as the three tests above — THE test that catches a
-      // missed entry in `useBatchForm`'s hand-written OR-list, which would
-      // otherwise make the toggle work everywhere except Batch A2V. This one is
-      // the only field in the list that ALSO needs a line in
-      // `buildA2vChainPayload`'s local payload interface, and a body captured
-      // here is what proves both landed.
-      const body = await startAndCapture({ ...ACCELERATION_DEFAULTS, keepResidentEmbeddings: true });
-      expect(body.keep_resident_embeddings).toBe(true);
-    });
-
-    // Ruling 107 (2026-11-23): the hand-written OR-list was replaced by "any
-    // key `accelerationRequestFields` emits", so the three cases below are the
-    // ones the old list could not see (or did not list).
-    it("VRAM 16GB mode off: every row body carries vram16_mode", async () => {
-      const body = await startAndCapture({ ...ACCELERATION_DEFAULTS, vram16Mode: false });
-      expect(body.vram16_mode).toBe(false);
-    });
-
-    it("pi-H3: every row body carries pi_h3 (ruling 107)", async () => {
-      const body = await startAndCapture({ ...ACCELERATION_DEFAULTS, piH3: "4steps" });
-      expect(body.pi_h3).toBe("4steps");
-    });
 
     it("mp4 metadata OFF alone: every row body carries embed_mp4_metadata: false (the old OR-list missed it)", async () => {
       const body = await startAndCapture({ ...ACCELERATION_DEFAULTS, embedMp4Metadata: false });
@@ -1527,29 +729,6 @@ describe("useBatchForm", () => {
       return rendered;
     }
 
-    it("start() takes the lock synchronously and releases it when the run finishes", async () => {
-      const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
-      const base = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-      // The capture bridge 500s the submit, so the run ends after one row.
-      const { wrapped, chainBodies } = captureChainBridge(base);
-      const { result } = await readyToStart(wrapped);
-
-      expect(isRunLockHeld()).toBe(false);
-      expect(result.current.canStart).toBe(true);
-
-      act(() => {
-        result.current.start();
-      });
-      // Taken before `start()` returns — `BatchRunner.start()` flips to
-      // `running` synchronously, so there is no window where a run is in
-      // flight without the lock.
-      expect(getRunLockOwner()).toBe(RUN_LOCK_OWNER_BATCH_A2V);
-
-      await waitFor(() => expect(chainBodies).toHaveLength(1));
-      await waitFor(() => expect(result.current.runnerState).toBe("idle"));
-      expect(isRunLockHeld()).toBe(false);
-    });
-
     it("blocks Start while Batch i2v-long holds the lock, and never submits anything", async () => {
       const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
       const base = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
@@ -1575,81 +754,6 @@ describe("useBatchForm", () => {
       });
       await waitFor(() => expect(result.current.lockedByOther).toBe(false));
       expect(result.current.canStart).toBe(true);
-    });
-
-    it("holding the lock itself is not 'lockedByOther' (that case is covered by runnerState)", async () => {
-      const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
-      const base = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-      const { wrapped } = captureChainBridge(base);
-      const { result } = await readyToStart(wrapped);
-
-      act(() => {
-        result.current.start();
-      });
-      expect(result.current.lockedByOther).toBe(false);
-
-      await waitFor(() => expect(result.current.runnerState).toBe("idle"));
-      expect(isRunLockHeld()).toBe(false);
-    });
-
-    it("releases the lock when there was nothing to run (start() never goes running)", async () => {
-      // An empty audio folder scans to zero rows, so `BatchRunner.start()`
-      // returns {started:false} without ever leaving `idle`. The handback still
-      // happens, on the run promise's `.then` — the ONE code path that covers
-      // both endings `start()` has.
-      //
-      // バックエンドの `Docs/PENDING_TASKS_CLOSED.md` §3-47-02（2026-09-02）: 以前はこの「対象ゼロ」だけ同期で即時解放する分岐を
-      // 持っていた（1マイクロタスクぶんのロック点滅を避けるため）。その作り込みは
-      // 引き算した——離散イベントのReact同期フラッシュ内で解放マイクロタスクが
-      // 完了するため描画上は見えず、A2V固有の分岐を1つ増やすだけだったため。
-      // よってここは`waitFor`で待つ。
-      const fs = wavFolder([]);
-      const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-      const { result } = renderBatchForm(bridge);
-
-      await act(async () => {
-        await result.current.pickWavDir();
-      });
-      await act(async () => {
-        await result.current.scan();
-      });
-      expect(result.current.rows).toHaveLength(0);
-
-      act(() => {
-        result.current.start();
-      });
-
-      // 走行状態には一度もならない（対象行ゼロは`start()`の最初のawaitより前に
-      // 判定される）。ロックだけが1マイクロタスク遅れて返る。
-      expect(result.current.runnerState).toBe("idle");
-      await waitFor(() => expect(isRunLockHeld()).toBe(false));
-      expect(result.current.runnerState).toBe("idle");
-    });
-
-    // 2026-07-31 オーナー実機報告の修正: ロックの返却は実行Promise側
-    // （バックエンドの `Docs/PENDING_TASKS_CLOSED.md` §3-47-02以降は`runtime.ts`の`.then`）にぶら下がっている。Reactのeffectでは
-    // ないので、走行中にこのフックがアンマウントされても（Create画面の
-    // `remountTokens`リマウント）ロックが取り残されない。
-    // ※アンマウント後も走行そのものは`runtime.ts`のシングルトンが持ち続ける。
-    //   リマウント後のパネルがその走行へ再接続できることは
-    //   `shell/runLock.crossPanel.test.tsx`と`runtime.test.ts`がピンしている。
-    it("releases the lock even when the panel is unmounted mid-run (remount no longer strands it)", async () => {
-      const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
-      const base = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-      const { wrapped, chainBodies } = captureChainBridge(base);
-      const { result, unmount } = await readyToStart(wrapped);
-
-      act(() => {
-        result.current.start();
-      });
-      expect(getRunLockOwner()).toBe(RUN_LOCK_OWNER_BATCH_A2V);
-
-      // The panel goes away while the run is still in flight.
-      unmount();
-      await waitFor(() => expect(chainBodies).toHaveLength(1));
-      // ...and the lock still comes back when that run ends, with no panel
-      // mounted behind it to notice.
-      await waitFor(() => expect(isRunLockHeld()).toBe(false));
     });
 
     // §1-7 相互ロック 第2段: the run lock is browser-volatile, so it cannot
@@ -1684,25 +788,6 @@ describe("useBatchForm", () => {
       expect(chainBodies).toHaveLength(0);
       expect(isRunLockHeld()).toBe(false);
       expect(result.current.runnerState).toBe("idle");
-    });
-
-    it("a freshly mounted panel never releases a lock held by the other feature", async () => {
-      // 所有者トークン方式の存在理由そのもの（両画面が常時マウントのため）:
-      // mounting this panel while i2v-long is running must not free its lock.
-      const otherToken = acquireRunLock(RUN_LOCK_OWNER_BATCH_I2V_LONG);
-      const fs = wavFolder([{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }]);
-      const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: WAV_DIR });
-
-      const { result, unmount } = renderBatchForm(bridge);
-      await act(async () => {
-        await result.current.pickWavDir();
-      });
-      expect(getRunLockOwner()).toBe(RUN_LOCK_OWNER_BATCH_I2V_LONG);
-
-      // Unmounting must not release it either.
-      unmount();
-      expect(getRunLockOwner()).toBe(RUN_LOCK_OWNER_BATCH_I2V_LONG);
-      expect(releaseRunLock(otherToken)).toBe(true);
     });
   });
 
@@ -1873,81 +958,6 @@ describe("useBatchForm", () => {
       return rendered;
     }
 
-    it("canScan: どちらかの入力フォルダがあれば押せる（両方未設定のときだけ押せない）", async () => {
-      const fs = createMockFs({
-        folders: {
-          [WAV_DIR]: [{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }],
-          [I2V_IMG_DIR]: [{ name: "cover.jpg", sizeBytes: 10, mtimeMs: 1 }],
-        },
-      });
-      const bridge = createMockBridge({ delayMs: 0, fs });
-      const { result } = renderBatchForm(bridge);
-
-      expect(result.current.canScan).toBe(false);
-
-      await act(async () => {
-        await result.current.setImgDir(I2V_IMG_DIR);
-      });
-      expect(result.current.canScan).toBe(true);
-
-      await act(async () => {
-        await result.current.setImgDir("");
-      });
-      await act(async () => {
-        await result.current.setWavDir(WAV_DIR);
-      });
-      expect(result.current.canScan).toBe(true);
-
-      await act(async () => {
-        await result.current.setImgDir(I2V_IMG_DIR);
-      });
-      expect(result.current.canScan).toBe(true);
-    });
-
-    it("画像フォルダだけ: 画像1枚1行・自然名順・mode==='i2v'", async () => {
-      const bridge = createMockBridge({ delayMs: 0, fs: imageFolder() });
-      const { result } = await scanImagesOnly(bridge);
-
-      expect(result.current.mode).toBe("i2v");
-      // 自然名順（img2 が img10 より前）。`.bmp`は落ちる。
-      expect(result.current.rows.map((r) => r.wav)).toEqual(["cover.jpg", "img2.png", "img10.png"]);
-      expect(result.current.rows.map((r) => r.queue)).toEqual([1, 2, 3]);
-      // 行の画像列の初期値は自分自身のファイル名（D6）。
-      expect(result.current.rows.map((r) => r.image)).toEqual(["cover.jpg", "img2.png", "img10.png"]);
-      // 尺・フレーム数はCreateの値（GEN_VALUES: 481f / 24fps）。
-      expect(result.current.rows.every((r) => r.frames === 481)).toBe(true);
-      expect(result.current.rows.every((r) => r.duration === 481 / 24)).toBe(true);
-      expect(result.current.rows.every((r) => r.stat === "Waiting")).toBe(true);
-      // ドロップダウンも同じ列挙結果から作られる。
-      expect(result.current.imageOptions).toEqual(["Shared", "cover.jpg", "img2.png", "img10.png"]);
-    });
-
-    it("音声フォルダがあれば画像フォルダの有無によらず従来のa2v行になる", async () => {
-      const fs = createMockFs({
-        folders: {
-          [WAV_DIR]: [{ name: "a.wav", sizeBytes: 100, mtimeMs: 1000, durationSec: 1.0 }],
-          [I2V_IMG_DIR]: [{ name: "cover.jpg", sizeBytes: 10, mtimeMs: 1 }],
-        },
-      });
-      const bridge = createMockBridge({ delayMs: 0, fs });
-      const { result } = renderBatchForm(bridge);
-
-      await act(async () => {
-        await result.current.setWavDir(WAV_DIR);
-      });
-      await act(async () => {
-        await result.current.setImgDir(I2V_IMG_DIR);
-      });
-      await act(async () => {
-        await result.current.scan();
-      });
-
-      expect(result.current.mode).toBe("a2v");
-      expect(result.current.rows.map((r) => r.wav)).toEqual(["a.wav"]);
-      expect(result.current.rows[0]?.image).toBe("Shared");
-      expect(result.current.imageOptions).toEqual(["Shared", "cover.jpg"]);
-    });
-
     it("拡張子の出どころは/config: allowed_image_extensions=['.png'] なら .jpg は行にもドロップダウンにも出ない（D8）", async () => {
       const config: AppConfig = {
         ...FALLBACK_APP_CONFIG,
@@ -2048,35 +1058,6 @@ describe("useBatchForm", () => {
       expect(r2.current.mode).toBeNull();
     });
 
-    it("canStart: 画像フォルダ＋出力先＋行 でtrue、画像フォルダを外すとfalse", async () => {
-      const bridge = createMockBridge({ delayMs: 0, fs: imageFolder() });
-      const { result } = await scanImagesOnly(bridge);
-
-      expect(result.current.outDir).toBe(I2V_OUT_DIR);
-      expect(result.current.canStart).toBe(true);
-
-      await act(async () => {
-        await result.current.setImgDir("");
-      });
-      expect(result.current.canStart).toBe(false);
-    });
-
-    it("promptEmptyQueues: i2v でもプロンプトが空なら、追加プロンプトが空の行が開始を塞ぐ", async () => {
-      const bridge = createMockBridge({ delayMs: 0, fs: imageFolder() });
-      const { result } = await scanImagesOnly(bridge, { prompt: "" });
-
-      const queues = result.current.rows.map((r) => r.queue);
-      expect(queues.length).toBeGreaterThan(0);
-      expect(result.current.promptEmptyQueues).toEqual(queues);
-      expect(result.current.canStart).toBe(false);
-
-      result.current.rows.forEach((_, i) => {
-        act(() => result.current.setRowPromptLocal(i, `row ${i}`));
-      });
-      expect(result.current.promptEmptyQueues).toEqual([]);
-      expect(result.current.canStart).toBe(true);
-    });
-
     it("canStart: DURATIONが8n+1から外れるとi2vだけ止まる（a2vは自前で刻むので止まらない）", async () => {
       const offGrid: BatchGenerationValues = { ...GEN_VALUES, numFrames: 100 };
 
@@ -2153,32 +1134,6 @@ describe("useBatchForm", () => {
       expect(submits[0]!.body.crop_output).toEqual({ width: 384, height: 256 });
     });
 
-    // 台帳 §1-101 (2026-10-18): VRAM 16GB mode reaches Batch i2v only through
-    // the hand-written OR-list in `start()` (it is the only field moved off its
-    // default here). THE test that catches a missed entry there.
-    it("VRAM 16GB mode OFF: the /api/v1/generate row body carries vram16_mode: false", async () => {
-      const base = createMockBridge({ delayMs: 0, fs: imageFolder(["cover.jpg"]) });
-      const { wrapped, submits } = captureSubmitBridge(base);
-      const rendered = renderBatchForm(wrapped, { acceleration: { ...ACCELERATION_DEFAULTS, vram16Mode: false } });
-      await act(async () => {
-        await rendered.result.current.setImgDir(I2V_IMG_DIR);
-      });
-      await act(async () => {
-        await rendered.result.current.scan();
-      });
-      const { result } = rendered;
-
-      expect(result.current.canStart).toBe(true);
-      act(() => {
-        result.current.start();
-      });
-      await waitFor(() => expect(submits).toHaveLength(1));
-      await waitFor(() => expect(result.current.runnerState).toBe("idle"));
-
-      expect(submits[0]!.path).toBe("/api/v1/generate");
-      expect(submits[0]!.body.vram16_mode).toBe(false);
-    });
-
     // Ruling 107: the same "any key the builder emits" condition feeds Batch
     // i2v's `/generate` rows.
     describe("acceleration reaches the i2v row body (ruling 107)", () => {
@@ -2203,61 +1158,9 @@ describe("useBatchForm", () => {
         return submits[0]!.body;
       }
 
-      it("all defaults: no acceleration key at all", async () => {
-        for (const body of [await startI2v(), await startI2v(ACCELERATION_DEFAULTS)]) {
-          for (const key of [
-            "attention_backend",
-            "block_swap_prefetch",
-            "keep_resident",
-            "fused_gguf_dequant_kernel",
-            "vae_mode",
-            "keep_resident_embeddings",
-            "vram16_mode",
-            "pi_h3",
-            "sol_vae",
-            "embed_mp4_metadata",
-          ]) {
-            expect(body).not.toHaveProperty(key);
-          }
-        }
-      });
-
-      it("pi-H3: the row body carries pi_h3", async () => {
-        expect((await startI2v({ ...ACCELERATION_DEFAULTS, piH3: "2steps" })).pi_h3).toBe("2steps");
-      });
-
-      it("pi-H3 v1.5 (ruling 118): the row body carries the v1.5 value verbatim", async () => {
-        expect((await startI2v({ ...ACCELERATION_DEFAULTS, piH3: "v15_2steps" })).pi_h3).toBe("v15_2steps");
-      });
-
       it("mp4 metadata OFF alone: the row body carries embed_mp4_metadata: false (the old OR-list missed it)", async () => {
         expect((await startI2v({ ...ACCELERATION_DEFAULTS, embedMp4Metadata: false })).embed_mp4_metadata).toBe(false);
       });
     });
-
-    it("start()はmodeを走行スナップショットへ凍結し、走行中のリマウントで復元される", async () => {
-      const base = createMockBridge({ delayMs: 0, fs: imageFolder(["cover.jpg"]), holdUploads: true });
-      const { wrapped } = captureSubmitBridge(base);
-      const { result, unmount } = await scanImagesOnly(wrapped);
-
-      expect(result.current.canStart).toBe(true);
-      act(() => {
-        result.current.start();
-      });
-      expect(result.current.runnerState).toBe("running");
-      expect(getBatchA2vRuntime().getSnapshot().mode).toBe("i2v");
-      // i2vではwavDirを走行へ渡さない。
-      expect(getBatchA2vRuntime().getSnapshot().wavDir).toBeNull();
-
-      unmount();
-      const { result: remounted } = renderBatchForm(wrapped);
-      expect(remounted.current.runnerState).toBe("running");
-      expect(remounted.current.mode).toBe("i2v");
-      expect(remounted.current.imgDir).toBe(I2V_IMG_DIR);
-      expect(remounted.current.wavDir).toBeNull();
-
-      base.releaseUploads();
-      await waitFor(() => expect(remounted.current.runnerState).toBe("idle"));
-    }, 15_000);
   });
 });

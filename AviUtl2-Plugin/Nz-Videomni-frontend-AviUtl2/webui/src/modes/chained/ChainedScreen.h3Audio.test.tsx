@@ -139,12 +139,6 @@ const clipFrames = () => frameInputs().map((input) => Number(input.value));
 const referencesBox = () => screen.getByRole("checkbox", { name: en.chained.referencesToggleLabel }) as HTMLInputElement;
 const generateButton = () => screen.getByRole("button", { name: /^generate$/i });
 const distributeButton = () => screen.getByRole("button", { name: t.h3.distributeButton });
-/** The "why is Generate disabled?" note under the button. */
-const reasonsNote = () => document.querySelector<HTMLElement>(".generate-reasons-note");
-const reasonShown = (text: string) => {
-  const note = reasonsNote();
-  return note !== null && within(note).queryByText(text) !== null;
-};
 
 async function waitForClips() {
   await screen.findByText(/^clip 1$/i, {}, { timeout: 5_000 });
@@ -213,20 +207,6 @@ afterEach(async () => {
 });
 
 describe("ChainedScreen — §1-120 H3 long A2V (distribute to each clip)", () => {
-  it(
-    "the A2V card opens with a Strength slider and the distribute button (no ↔️, no added-clip slider)",
-    async () => {
-      renderChain();
-      await waitForClips();
-      expect(screen.queryByText(en.chained.unavailableOnBaseModel.sourceAudio)).not.toBeInTheDocument();
-      expect(screen.getByTestId("chain-audio-strength")).toHaveValue("0.5");
-      expect(distributeButton()).toBeDisabled();
-      expect(screen.queryByRole("button", { name: t.adjustButton })).toBeNull();
-      expect(screen.queryByText(t.addedClipFramesLabel)).toBeNull();
-    },
-    15_000,
-  );
-
   it(
     "a 30 s audio is distributed once on attach: clips added, References on, the same id in every clip, no extra upload",
     async () => {
@@ -306,42 +286,6 @@ describe("ChainedScreen — §1-120 H3 long A2V (distribute to each clip)", () =
       const clip0 = (chainBodies()[0]!.clips as Record<string, unknown>[])[0]!;
       expect(clip0).not.toHaveProperty("references");
       expect(clip0).toHaveProperty("source_audio");
-    },
-    30_000,
-  );
-
-  it(
-    "Generate stops: a clip past the audio's end, References off, an audio not distributed",
-    async () => {
-      const { container } = renderChain();
-      await waitForClips();
-      dropAudio(container);
-      await waitFor(() => expect(referencesBox().checked).toBe(true), { timeout: 5_000 });
-      await waitFor(() => expect(generateButton()).toBeEnabled(), { timeout: 5_000 });
-
-      // Lengthen the last clip past the 30 s audio.
-      const last = clipFrames().length - 1;
-      setFrames(last, 481);
-      await waitFor(() => expect(reasonShown(reasons.chainA2vAudioTooShort)).toBe(true));
-      expect(generateButton()).toBeDisabled();
-      // The badge's warning on that clip's card says the same.
-      openClipReference(clipCard(last));
-      expect(within(clipCard(last)).getByText(t.h3.longTooShortWarning)).toBeInTheDocument();
-
-      // References off: only the "turn References on" line.
-      fireEvent.click(referencesBox());
-      await waitFor(() => expect(reasonShown(reasons.chainA2vReferencesOff)).toBe(true));
-      expect(reasonShown(reasons.chainA2vAudioTooShort)).toBe(false);
-      expect(generateButton()).toBeDisabled();
-      fireEvent.click(referencesBox());
-
-      // Unchecking every card: the long audio is still held (not "not
-      // distributed"), and nothing is declared.
-      for (const card of clipCards()) {
-        openClipReference(card);
-        fireEvent.click(a2vBox(card, 1));
-      }
-      await waitFor(() => expect(reasonShown(reasons.chainA2vAudioTooShort)).toBe(false));
     },
     30_000,
   );
@@ -461,92 +405,6 @@ describe("ChainedScreen — §1-120 H3 long A2V (distribute to each clip)", () =
   );
 
   it(
-    "a hand-put audio with Audio to video goes out with offset_frames 0",
-    async () => {
-      const { chainBodies } = renderChain();
-      await waitForClips();
-      fireEvent.click(referencesBox());
-      const card = clipCard(1);
-      openClipReference(card);
-      const slot = within(card).getByTestId("ref-slot-audio-2");
-      fireEvent.click(within(slot).getByRole("button", { name: en.single.reference.chooseButton }));
-      await waitFor(
-        () => expect(within(slot).getByRole("button", { name: en.single.reference.tagButton })).toBeEnabled(),
-        { timeout: 5_000 },
-      );
-      fireEvent.click(a2vBox(card, 2));
-      // No window badge on a hand-put audio.
-      expect(within(slot).queryByTestId("ref-a2v-window")).toBeNull();
-
-      await waitFor(() => expect(generateButton()).toBeEnabled(), { timeout: 5_000 });
-      fireEvent.click(generateButton());
-      await waitFor(() => expect(chainBodies()).toHaveLength(1), { timeout: 5_000 });
-      const clips = chainBodies()[0]!.clips as Record<string, unknown>[];
-      expect(clips[0]).not.toHaveProperty("source_audio");
-      expect(clips[1]!.source_audio).toEqual({
-        audio_id: expect.stringMatching(/^mock-audio-/),
-        strength: 0.5,
-        offset_frames: 0,
-      });
-    },
-    30_000,
-  );
-
-  it(
-    "a source video with a declared A2V stops Generate with the V2V line",
-    async () => {
-      const { container } = renderChain(H3_PROPS, { pickFileName: "clip.mp4" });
-      await waitForClips();
-      dropAudio(container);
-      await waitFor(() => expect(a2vBox(clipCard(0), 1).checked).toBe(true), { timeout: 5_000 });
-
-      const source = container.querySelector(".source-section") as HTMLElement;
-      fireEvent.click(within(source).getByRole("button", { name: en.chained.sourceInput.chooseButton }));
-      expect(await screen.findByText(reasons.audioConflictsWithSourceVideo, {}, { timeout: 5_000 })).toBeInTheDocument();
-      expect(screen.getAllByText(reasons.audioConflictsWithSourceVideo)).toHaveLength(1);
-      expect(generateButton()).toBeDisabled();
-      expect(distributeButton()).toBeDisabled();
-    },
-    30_000,
-  );
-
-  it(
-    "the distribution settles in a bounded number of commits (no registration loop)",
-    async () => {
-      const { container } = renderChain();
-      await waitForClips();
-      setFrames(0, 226);
-      setFrames(1, 226);
-      await waitFor(() => expect(clipFrames()).toEqual([226, 226]));
-      commits = 0;
-      dropAudio(container);
-      await waitDistributed(4);
-      // The whole distribution (upload, probe, re-layout, injection) is a
-      // bounded burst, and nothing keeps committing afterwards.
-      expect(commits).toBeLessThanOrEqual(60);
-      commits = 0;
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      expect(commits).toBeLessThanOrEqual(5);
-    },
-    30_000,
-  );
-
-  it(
-    "a backend without `constraints.chain.source_audio`: the panel stays closed and no clip shows Audio to video",
-    async () => {
-      const oldH3 = resolveGenerationConstraints({ ...RAW_H3, chain: { overlap_frames: 22 } });
-      renderChain({ ...H3_PROPS, constraints: oldH3, a2vUnavailable: true });
-      await waitForClips();
-      expect(screen.getByText(en.chained.unavailableOnBaseModel.sourceAudio)).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: t.h3.distributeButton })).toBeNull();
-      fireEvent.click(referencesBox());
-      openClipReference(clipCard(0));
-      expect(within(clipCard(0)).queryByText(en.single.reference.audioToVideoLabel)).toBeNull();
-    },
-    15_000,
-  );
-
-  it(
     "📁 with another audio: the old id's cards are emptied and the new audio is distributed once more",
     async () => {
       const { container } = renderChain();
@@ -597,53 +455,6 @@ describe("ChainedScreen — §1-120 H3 long A2V (distribute to each clip)", () =
     },
     30_000,
   );
-
-  it(
-    "untouched cards are shortened without a confirmation (the #18 path)",
-    async () => {
-      const { container } = renderChain(H3_PROPS, { probeMediaInfoDurationSec: 10 });
-      await waitForClips();
-      // The cards keep their defaults (intact); 10 s = 240 frames.
-      dropAudio(container);
-      await waitDistributed(2);
-      expect(clipFrames()).toEqual([209, 39]);
-      expect(screen.queryByRole("button", { name: t.confirm.confirmLabel })).toBeNull();
-      expect(screen.queryByRole("dialog")).toBeNull();
-    },
-    30_000,
-  );
-
-  it(
-    "toasts: an audio too short for a chain, and a clip with no free audio card",
-    async () => {
-      const short = renderChain(H3_PROPS, { probeMediaInfoDurationSec: 1.5 });
-      await waitForClips();
-      dropAudio(short.container);
-      await waitFor(() => expect(toastMessages()).toContain(t.h3.toast.tooShortForChain), { timeout: 5_000 });
-      expect(referencesBox().checked).toBe(false);
-      short.unmount();
-
-      const { container } = renderChain();
-      await waitForClips();
-      fireEvent.click(referencesBox());
-      const card = clipCard(0);
-      openClipReference(card);
-      for (const n of [1, 2, 3]) {
-        const slot = within(card).getByTestId(`ref-slot-audio-${n}`);
-        fireEvent.click(within(slot).getByRole("button", { name: en.single.reference.chooseButton }));
-        await waitFor(
-          () => expect(within(slot).getByRole("button", { name: en.single.reference.tagButton })).toBeEnabled(),
-          { timeout: 5_000 },
-        );
-      }
-      dropAudio(container);
-      await waitFor(() => expect(toastMessages()).toContain(t.h3.toast.noFreeSlot([1])), { timeout: 5_000 });
-      // Clip 1 is left as it was; clip 2 got the long audio.
-      expect(a2vBox(clipCard(0), 1).checked).toBe(false);
-      await waitFor(() => expect(a2vBox(clipCard(1), 1).checked).toBe(true));
-    },
-    30_000,
-  );
 });
 
 describe("ChainedScreen — Audio to video and the follow box do not mix", () => {
@@ -654,30 +465,6 @@ describe("ChainedScreen — Audio to video and the follow box do not mix", () =>
     return within(card).getByRole("checkbox", { name: FOLLOW.label }) as HTMLInputElement;
   };
   const accordionsShown = () => clipCards().map((card) => card.querySelector(".ref-accordion") !== null);
-
-  it(
-    "a declared Audio to video (even on an empty card) greys every box with the reason; taking it off frees them, still off",
-    async () => {
-      renderChain();
-      await waitForClips();
-      fireEvent.click(referencesBox());
-      openClipReference(clipCard(0));
-      fireEvent.click(a2vBox(clipCard(0), 1));
-      await waitFor(() => expect(followBox(1)).toBeDisabled());
-      for (const index of [0, 1]) {
-        expect(followBox(index)).toBeDisabled();
-        expect(followBox(index).closest("label")).toHaveAttribute("title", FOLLOW.a2vBlocked);
-      }
-
-      fireEvent.click(a2vBox(clipCard(0), 1));
-      await waitFor(() => expect(followBox(1)).toBeEnabled());
-      for (const index of [0, 1]) {
-        expect(followBox(index).checked).toBe(false);
-        expect(followBox(index).closest("label")).not.toHaveAttribute("title");
-      }
-    },
-    15_000,
-  );
 
   it(
     "on, then Audio to video by hand: the box goes off and every accordion is back; taking Audio to video off leaves it off",

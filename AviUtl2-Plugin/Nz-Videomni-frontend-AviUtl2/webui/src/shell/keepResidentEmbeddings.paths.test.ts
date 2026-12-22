@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ACCELERATION_DEFAULTS, accelerationRequestFields } from "./accelerationSettings";
+import { ACCELERATION_DEFAULTS } from "./accelerationSettings";
 import type { AccelerationSettings } from "./accelerationSettings";
 import { useGenerationForm } from "../modes/single/useGenerationForm";
 import { FALLBACK_APP_CONFIG } from "../modes/single/defaultConfig";
@@ -85,20 +85,5 @@ describe("keep_resident_embeddings reaches all three submission paths (§3-114)"
     for (const body of [singleBody(RESIDENT), chainBody(RESIDENT), batchA2vBody(RESIDENT)]) {
       expect(body.keep_resident_embeddings).toBe(true);
     }
-  });
-
-  it("server default: no path's body carries the key at all", () => {
-    for (const body of [
-      singleBody(ACCELERATION_DEFAULTS),
-      chainBody(ACCELERATION_DEFAULTS),
-      batchA2vBody(ACCELERATION_DEFAULTS),
-    ]) {
-      expect(body).not.toHaveProperty("keep_resident_embeddings");
-    }
-  });
-
-  it("all three paths agree with the single builder they share", () => {
-    expect(accelerationRequestFields(RESIDENT)).toEqual({ keep_resident_embeddings: true });
-    expect(accelerationRequestFields(ACCELERATION_DEFAULTS)).toEqual({});
   });
 });

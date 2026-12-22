@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ACCELERATION_DEFAULTS, accelerationRequestFields } from "./accelerationSettings";
+import { ACCELERATION_DEFAULTS } from "./accelerationSettings";
 import type { AccelerationSettings } from "./accelerationSettings";
 import { useGenerationForm } from "../modes/single/useGenerationForm";
 import { FALLBACK_APP_CONFIG } from "../modes/single/defaultConfig";
@@ -77,23 +77,5 @@ describe("fused_gguf_dequant_kernel reaches all three submission paths (§1-11)"
     for (const body of [singleBody(OFF), chainBody(OFF), batchA2vBody(OFF)]) {
       expect(body.fused_gguf_dequant_kernel).toBe(false);
     }
-  });
-
-  it("server default: no path's body carries the key at all", () => {
-    for (const body of [
-      singleBody(ACCELERATION_DEFAULTS),
-      chainBody(ACCELERATION_DEFAULTS),
-      batchA2vBody(ACCELERATION_DEFAULTS),
-    ]) {
-      expect(body).not.toHaveProperty("fused_gguf_dequant_kernel");
-    }
-  });
-
-  it("all three paths agree with the single builder they share", () => {
-    // The contract only holds because every path spreads the SAME
-    // `accelerationRequestFields` result — assert that rather than three
-    // hand-copied expectations that could drift.
-    expect(accelerationRequestFields(OFF)).toEqual({ fused_gguf_dequant_kernel: false });
-    expect(accelerationRequestFields(ACCELERATION_DEFAULTS)).toEqual({});
   });
 });

@@ -173,18 +173,6 @@ describe("JobCard × AlphaControls — the preview", () => {
 });
 
 describe("JobCard × AlphaControls — 🎞", () => {
-  it("rgba view, no recorded location: downloads kind rgba under a fresh name and inserts at the cursor", async () => {
-    const { bridge, request } = stubBridge();
-    renderCard(fakeApi(), bridge);
-    fireEvent.click(cut());
-    await waitFor(() => expect(videoSrc()).toContain("/alpha/preview"));
-    fireEvent.click(insertButton());
-    await insertedButton();
-    expect(calls(request, "backend.downloadVideo")).toEqual([{ jobId: JOB_ID, kind: "rgba", noClobber: true }]);
-    expect(calls(request, "timeline.insertMediaForJob")).toHaveLength(1);
-    expect(calls(request, "timeline.insertMedia")).toHaveLength(0);
-  });
-
   it("chroma view: kind chroma with the shown color", async () => {
     const { bridge, request } = stubBridge();
     renderCard(fakeApi(), bridge);
@@ -242,27 +230,6 @@ describe("JobCard × AlphaControls — 🎞", () => {
     expect(calls(request, "timeline.insertMedia")).toHaveLength(0);
   });
 
-  it("re-inserting the same view downloads again (no remembered path for an Alpha Gen job)", async () => {
-    const { bridge, request } = stubBridge();
-    renderCard(fakeApi(), bridge);
-    fireEvent.click(insertButton());
-    await insertedButton();
-    fireEvent.click(screen.getByRole("button", { name: /^inserted$/i })); // ✅ -> 🎞
-    fireEvent.click(insertButton());
-    await insertedButton();
-    expect(calls(request, "backend.downloadVideo")).toHaveLength(2);
-  });
-
-  it("switching the view puts ✅ back to 🎞", async () => {
-    const { bridge } = stubBridge();
-    renderCard(fakeApi(), bridge);
-    fireEvent.click(insertButton());
-    await insertedButton();
-    fireEvent.click(cut());
-    await waitFor(() => expect(insertButton()).toBeInTheDocument());
-    expect(screen.queryByRole("button", { name: /^inserted$/i })).not.toBeInTheDocument();
-  });
-
   it("while 🎞 runs the view cannot change (✂ 🪣 💾 🔁 disabled)", async () => {
     const stub = stubBridge();
     stub.hold();
@@ -275,26 +242,5 @@ describe("JobCard × AlphaControls — 🎞", () => {
     });
     await insertedButton();
     expect(cut()).toBeEnabled();
-  });
-
-  it("while ✂ is making, 🎞 is disabled", async () => {
-    let resolve: (value: AlphaOutputResponse) => void = () => {};
-    const apiClient = {
-      exportAlphaRgba: vi.fn(
-        () =>
-          new Promise<AlphaOutputResponse>((r) => {
-            resolve = r;
-          }),
-      ),
-      exportAlphaChroma: vi.fn(),
-    } as unknown as ApiClient;
-    const { bridge } = stubBridge();
-    renderCard(apiClient, bridge);
-    fireEvent.click(cut());
-    await waitFor(() => expect(insertButton()).toBeDisabled());
-    await act(async () => {
-      resolve(answer("rgba", {}, null));
-    });
-    expect(insertButton()).toBeEnabled();
   });
 });

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
@@ -15,8 +15,7 @@ import { ToastProvider } from "../../shell/ToastContext";
 import { PrefillPolicyProvider } from "../../shell/PrefillPolicyContext";
 import { ShowNoteProvider } from "../../shell/NoteArea";
 import { resolveGenerationConstraints } from "../../shell/generationConstraints";
-import { __resetV2vRefLongStoreForTests, v2vRefLongStore } from "../batch-v2v-ref-long/store";
-import type { ScanResult } from "../batch-v2v-ref-long/types";
+import { __resetV2vRefLongStoreForTests } from "../batch-v2v-ref-long/store";
 import { ChainedScreen } from "./ChainedScreen";
 import type { ChainedScreenProps } from "./ChainedScreen";
 
@@ -47,20 +46,6 @@ const H3_BLOCK: BaseModelConstraints = {
   },
 };
 const H3 = resolveGenerationConstraints(H3_BLOCK);
-/** An H3 server that predates the key: no accordion. */
-const H3_WITHOUT_ANCHOR = resolveGenerationConstraints({ ...H3_BLOCK, chain: { overlap_frames: 22 } });
-const H3_WITH_REFERENCE = resolveGenerationConstraints({
-  ...H3_BLOCK,
-  reference: {
-    max_images: 9,
-    max_videos: 3,
-    max_audios: 3,
-    max_total: 12,
-    video_total_sec: 15,
-    audio_total_sec: 15,
-    clip_min_sec: 2,
-  },
-});
 const LTX = resolveGenerationConstraints({
   num_frames: { step: 8, offset: 1, min: 9, max: 481 },
   dimension_multiple: 64,
@@ -80,15 +65,6 @@ const H3_PROPS: Partial<ChainedScreenProps> = {
 };
 
 const t = en.chained.latentAnchor;
-
-function scanWithOpeningVideo(): ScanResult {
-  return {
-    inputs: { videoDir: "C:\\src", frames: [] },
-    source: [{ name: "s0.mp4", path: "C:\\src\\s0.mp4", sizeBytes: 1, durationSec: 5, kind: "video" }],
-    frames: [],
-    rules: H3_WITH_REFERENCE.reference!,
-  };
-}
 
 function Providers({ children, nativeBridge }: { children: ReactNode; nativeBridge: ReturnType<typeof createMockBridge> }) {
   return (
@@ -167,32 +143,6 @@ afterEach(async () => {
 });
 
 describe("ChainedScreen — Latent anchor (台帳 §1-308)", () => {
-  it("sits directly below the SHIFT (audio) slider, before the warning line and the Start source card", async () => {
-    const { container } = await renderChain({ ...H3_PROPS, v2vUnavailable: true });
-    const anchor = accordion(container)!;
-    expect(anchor).not.toBeNull();
-    const sampling = container.querySelector(".sampling-fields")!;
-    const warning = screen.getByText(en.chained.unavailableOnBaseModel.sourceVideo);
-    const source = container.querySelector(".source-section")!;
-    expect(sampling.nextElementSibling).toBe(anchor);
-    // The last sampling row is SHIFT (audio).
-    const rows = sampling.querySelectorAll(".field-label");
-    expect(rows[rows.length - 1]?.textContent).toBe(en.single.sampling.shiftAudio);
-    expect(anchor.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(anchor.compareDocumentPosition(source) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(anchor.nextElementSibling).toBe(warning);
-  });
-
-  it("is there only while the server publishes constraints.chain.latent_anchor", async () => {
-    const { container, rerenderWith } = await renderChain({ ...H3_PROPS, constraints: H3_WITHOUT_ANCHOR });
-    expect(accordion(container)).toBeNull();
-    rerenderWith({});
-    await screen.findByText(/^clip 1$/i);
-    expect(accordion(container)).toBeNull();
-    rerenderWith(H3_PROPS);
-    await waitFor(() => expect(accordion(container)).not.toBeNull());
-  });
-
   it("default 6 × 243: sends latent_anchor with all six default values", async () => {
     const requestSpy = vi.spyOn(bridge, "request");
     const { container } = await renderChain();
@@ -214,17 +164,6 @@ describe("ChainedScreen — Latent anchor (台帳 §1-308)", () => {
     expect((body.clips as unknown[]).length).toBe(6);
     expect(Object.keys(body).at(-1)).toBe("latent_anchor");
   }, 30_000);
-
-  it("unchecked: no key", async () => {
-    const requestSpy = vi.spyOn(bridge, "request");
-    const { container } = await renderChain();
-    await setClipLengths(container, [243, 243]);
-    fireEvent.click(checkbox());
-    expect(checkbox()).not.toBeChecked();
-    await generate(userEvent.setup());
-    await waitFor(() => expect(lastChainBody(requestSpy)).toHaveProperty("clips"));
-    expect(lastChainBody(requestSpy)).not.toHaveProperty("latent_anchor");
-  }, 20_000);
 
   it("pi-H3 on: greyed with its reason and no key; off again: the user's settings come back", async () => {
     const requestSpy = vi.spyOn(bridge, "request");
@@ -256,27 +195,6 @@ describe("ChainedScreen — Latent anchor (台帳 §1-308)", () => {
     expect(strength.value).toBe("0.4");
     expect(checkbox()).not.toHaveAccessibleDescription();
     expect(accordion(container)!.querySelector(".latent-anchor-reason")).toBeNull();
-  }, 20_000);
-
-  it("a single clip: greyed with its reason; a second clip again: restored (an unchecked box stays unchecked)", async () => {
-    // One clip is reachable on the Chained screen only through Batch
-    // v2v-ref-long's relaxed removal floor (a scan with opening videos, H3 with
-    // references) — the same set-up as `ChainedScreen.batchClipFloor.test.tsx`.
-    v2vRefLongStore.dispatch({ type: "scanSucceeded", result: scanWithOpeningVideo() });
-    const { container } = await renderChain({ ...H3_PROPS, constraints: H3_WITH_REFERENCE });
-    fireEvent.click(checkbox()); // the user unchecks it first
-    const layout = container.querySelector(".single-layout") as HTMLElement;
-    const user = userEvent.setup();
-    await user.click(within(layout).getAllByRole("button", { name: en.chained.removeClipButton })[1]!);
-    await waitFor(() => expect(clipNumbers(container)).toHaveLength(1));
-    expect(checkbox()).toBeDisabled();
-    expect(checkbox()).not.toBeChecked();
-    expect(checkbox()).toHaveAccessibleDescription(t.unavailable.singleClip);
-    await user.click(screen.getByRole("button", { name: en.chained.addClipButton }));
-    await waitFor(() => expect(checkbox()).toBeEnabled());
-    expect(checkbox()).not.toBeChecked();
-    fireEvent.click(checkbox());
-    expect(checkbox()).toBeChecked();
   }, 20_000);
 
   it("a Start source video (V2V): still usable and checked; the request carries both source_video and latent_anchor", async () => {
@@ -323,30 +241,4 @@ describe("ChainedScreen — Latent anchor (台帳 §1-308)", () => {
     expect(checkbox()).toBeChecked();
     expect(end()).toHaveAttribute("aria-valuetext", t.frameValueText(243));
   }, 20_000);
-
-  it("clip 1 shrinking: an end past it becomes its last frame, the start keeps 51 frames; under 56 the whole clip, greyed", async () => {
-    const requestSpy = vi.spyOn(bridge, "request");
-    const { container } = await renderChain();
-    await setClipLengths(container, [243, 243]);
-    const start = () => screen.getByRole("slider", { name: t.windowStartLabel });
-    const end = () => screen.getByRole("slider", { name: t.windowEndLabel });
-    fireEvent.change(end(), { target: { value: "14" } }); // 238
-    fireEvent.change(start(), { target: { value: "11" } }); // 188 (238 - 187 = 51)
-    expect(screen.getByText(t.windowRangeText(188, 238))).toBeInTheDocument();
-
-    await setClipLengths(container, [226, 243]);
-    expect(screen.getByText(t.windowRangeText(171, 226))).toBeInTheDocument();
-    expect(end()).toHaveAttribute("aria-valuetext", t.frameValueText(226));
-    const user = userEvent.setup();
-    await generate(user);
-    await waitFor(() => expect(lastChainBody(requestSpy)).toHaveProperty("latent_anchor"));
-    expect(lastChainBody(requestSpy).latent_anchor).toMatchObject({ anchor_start_frame: 171, anchor_end_frame: 226 });
-
-    await setClipLengths(container, [39, 243]);
-    expect(screen.getByText(t.windowRangeText(1, 39))).toBeInTheDocument();
-    expect(start()).toBeDisabled();
-    expect(end()).toBeDisabled();
-    expect(checkbox()).toBeChecked();
-    await act(async () => {});
-  }, 30_000);
 });

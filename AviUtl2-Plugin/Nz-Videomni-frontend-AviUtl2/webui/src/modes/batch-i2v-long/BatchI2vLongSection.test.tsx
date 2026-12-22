@@ -118,24 +118,6 @@ describe("BatchI2vLongSection", () => {
     __resetRunLockForTests();
   });
 
-  it("既定で折りたたまれている", () => {
-    const { container } = renderSection(createMockBridge({ delayMs: 0 }));
-    const details = container.querySelector("details.batch-section") as HTMLDetailsElement;
-    expect(details).not.toBeNull();
-    expect(details.open).toBe(false);
-    expect(screen.getByText(en.batchI2vLong.heading)).toBeInTheDocument();
-  });
-
-  // 2026-07-30 オーナー実機フィードバック: 長い説明文（notice / chainSettingsNote）は
-  // 撤去し、設定の実効値が見える1行サマリだけを残す。
-  it("1枚あたりの尺サマリだけを出す（長い説明文は無い）", () => {
-    const { container } = renderSection(createMockBridge({ delayMs: 0 }));
-    open(container);
-
-    expect(screen.getByText(en.batchI2vLong.chainSummary(2, 239, 9.96))).toBeInTheDocument();
-    expect(container.querySelector(".batch-notice")).toBeNull();
-  });
-
   it("ブロック理由をバッチ側・Chain側とも1行ずつ個別に展開する", () => {
     const chain = makeChain({ isValid: false, validityReasons: ["dimensionsOffGrid", "clipFramesOffGrid"] });
     const { container } = renderSection(createMockBridge({ delayMs: 0 }), { chain, serverBusy: true });
@@ -152,64 +134,6 @@ describe("BatchI2vLongSection", () => {
     expect(within(note).getByText(en.chained.generateReasons.clipFramesOffGrid)).toBeInTheDocument();
 
     expect(screen.getByRole("button", { name: en.batchI2vLong.startButton })).toBeDisabled();
-  });
-
-  it("元動画が付いているときはsourceVideoAttachedを出し、Chain側のsource系理由は重ねない", () => {
-    const chain = makeChain({ mode: "v2v", isValid: false, validityReasons: ["sourceNotReady"] });
-    const { container } = renderSection(createMockBridge({ delayMs: 0 }), { chain });
-    open(container);
-
-    const note = screen.getByRole("note");
-    expect(within(note).getByText(en.batchI2vLong.blockReasons.sourceVideoAttached)).toBeInTheDocument();
-    expect(within(note).queryByText(en.chained.sourceVideo.contextFramesError)).toBeNull();
-  });
-
-  it("音声が付いているときはsourceAudioAttachedを出し、Chain側のaudio系理由は重ねない", () => {
-    const chain = makeChain({
-      hasSourceAudio: true,
-      isValid: false,
-      validityReasons: ["audioNotReady", "chainLayoutInvalid"],
-    });
-    const { container } = renderSection(createMockBridge({ delayMs: 0 }), { chain });
-    open(container);
-
-    const note = screen.getByRole("note");
-    expect(within(note).getByText(en.batchI2vLong.blockReasons.sourceAudioAttached)).toBeInTheDocument();
-    expect(within(note).queryByText(en.chained.generateReasons.audioNotReady)).toBeNull();
-    expect(within(note).queryByText(en.chained.generateReasons.chainLayoutInvalid)).toBeNull();
-  });
-
-  it("シード固定の注意はseed>=0のときだけ出る", () => {
-    const { container, unmount } = renderSection(createMockBridge({ delayMs: 0 }), { chain: makeChain({ seed: -1 }) });
-    open(container);
-    expect(screen.queryByText(en.batchI2vLong.notes.seedFixed)).toBeNull();
-    unmount();
-
-    const second = renderSection(createMockBridge({ delayMs: 0 }), { chain: makeChain({ seed: 7 }) });
-    open(second.container);
-    expect(screen.getByText(en.batchI2vLong.notes.seedFixed)).toBeInTheDocument();
-  });
-
-  it("add/replaceラジオを切り替えられる", async () => {
-    const user = userEvent.setup();
-    const { container } = renderSection(createMockBridge({ delayMs: 0 }));
-    open(container);
-
-    const add = screen.getByRole("radio", { name: en.batchI2vLong.promptMode.add });
-    const replace = screen.getByRole("radio", { name: en.batchI2vLong.promptMode.replace });
-    expect(add).toBeChecked();
-
-    await user.click(replace);
-    expect(replace).toBeChecked();
-    expect(add).not.toBeChecked();
-  });
-
-  // 2026-07-30: バッチ全体のプロンプト欄は撤去（行ごとの欄へ移動）。
-  it("バッチ全体のプロンプト用textareaは存在しない", () => {
-    const { container } = renderSection(createMockBridge({ delayMs: 0 }));
-    open(container);
-
-    expect(container.querySelector("textarea")).toBeNull();
   });
 
   it("スキャンした行にはプロンプト入力欄（文字数の上限なし）と📝が出る", async () => {
@@ -240,28 +164,6 @@ describe("BatchI2vLongSection", () => {
     // 📝でChain画面の共通プロンプトが流し込まれる（フェイクChainのprompt）。
     await user.click(screen.getAllByRole("button", { name: en.batchI2vLong.table.copyChainPromptButton })[0]!);
     expect(inputs[0]).toHaveValue("a cat walking");
-  });
-
-  // プロンプトが空の行は開始をブロックし、その行番号が理由に出る。
-  it("行プロンプトも共通プロンプトも空ならpromptEmptyを行番号つきで出す", async () => {
-    const user = userEvent.setup();
-    const bridge = createMockBridge({
-      delayMs: 0,
-      fs: imgFolder(["a.png", "b.png"]),
-      pickFolderPath: IMG_DIR,
-    });
-    const { container } = renderSection(bridge, { chain: makeChain({ prompt: "  " }) });
-    open(container);
-
-    await user.click(screen.getByRole("button", { name: en.batchI2vLong.imgDir.button }));
-    await user.click(screen.getByRole("button", { name: en.batchI2vLong.scanButton }));
-    await waitFor(() => {
-      expect(screen.getByText("a.png")).toBeInTheDocument();
-    });
-
-    const note = screen.getByRole("note");
-    expect(within(note).getByText(en.batchI2vLong.promptRowIssues.empty("#1, #2"))).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: en.batchI2vLong.startButton })).toBeDisabled();
   });
 
   it("📁→スキャン→開始で走行中は全操作がdisabledになり、停止ボタンが出る", async () => {

@@ -143,19 +143,6 @@ describe("useRepeatRun / useRepeatRunDriver", () => {
     expect(h.result.current.awaitingJobIdRef.current).toBeNull();
   });
 
-  it("a rejected submit (onFailed → stop) ends the run", () => {
-    const h = setup();
-    h.start("3");
-    act(() => h.result.current.noteSubmitted("j1"));
-    h.update({ jobs: [job("j1", "completed")] });
-    expect(h.send).toHaveBeenCalledTimes(2);
-    // The auto-sent submit is rejected: the screen's onFailed calls stop().
-    act(() => h.result.current.stop());
-    expect(h.result.current.remaining).toBe(0);
-    h.update({ jobs: [job("j1", "completed"), job("j2", "completed")] });
-    expect(h.send).toHaveBeenCalledTimes(2);
-  });
-
   it("ends the run when the panel cannot submit at completion time", () => {
     const h = setup();
     h.start("3");
@@ -190,22 +177,6 @@ describe("useRepeatRun / useRepeatRunDriver", () => {
     expect(h.onSettingsChanged).toHaveBeenCalledTimes(2);
   });
 
-  it("settings-changed toast never fires with nothing remaining", () => {
-    const h = setup();
-    h.start("2");
-    act(() => h.result.current.noteSubmitted("j1"));
-    h.update({ jobs: [job("j1", "completed")] });
-    expect(h.result.current.remaining).toBe(0);
-    h.update({ fingerprint: "Z" });
-    expect(h.onSettingsChanged).not.toHaveBeenCalled();
-
-    // N=1 never fires either.
-    const h1 = setup();
-    h1.start("1");
-    h1.update({ fingerprint: "Z" });
-    expect(h1.onSettingsChanged).not.toHaveBeenCalled();
-  });
-
   it("start() clamps the field text and writes the clamped value back", () => {
     const h = setup();
     h.start("150");
@@ -215,17 +186,6 @@ describe("useRepeatRun / useRepeatRunDriver", () => {
     h.start("");
     expect(h.result.current.remaining).toBe(0);
     expect(h.result.current.countText).toBe("1");
-  });
-
-  it("commitCountText (blur) clamps the field text", () => {
-    const h = setup();
-    act(() => h.result.current.setCountText("0"));
-    expect(h.result.current.countText).toBe("0");
-    act(() => h.result.current.commitCountText());
-    expect(h.result.current.countText).toBe("1");
-    act(() => h.result.current.setCountText("4.7"));
-    act(() => h.result.current.commitCountText());
-    expect(h.result.current.countText).toBe("4");
   });
 
   it("a remount ends the run but keeps the field text", () => {

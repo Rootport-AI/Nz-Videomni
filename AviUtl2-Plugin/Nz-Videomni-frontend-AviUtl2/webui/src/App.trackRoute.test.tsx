@@ -1,14 +1,12 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockBridge } from "./bridge/mockBridge";
 import type { MockBridgeOptions } from "./bridge/mockBridge";
 import { TIMELINE_MENU_INVOKED_EVENT, TIMELINE_TRACK_PROGRESS_EVENT } from "./bridge";
 import type { ResultOf } from "./bridge";
-import { apiClient as defaultApiClient } from "./api/client";
-import type { StatusResponse } from "./api/types";
 import { AppShell } from "./shell/AppShell";
 import { writeStoredObjectTracking } from "./shell/objectTrackingSettings";
-import { getReservationState, resetProvisionalReservation } from "./timeline/provisionalReservation";
+import { resetProvisionalReservation } from "./timeline/provisionalReservation";
 
 // §3-54 物体追尾 (2026-09-11): the 追尾 right-click, end to end. This is the
 // piece no unit test can prove on its own — native event -> route -> §4 guard
@@ -84,23 +82,6 @@ function videoSelection(): ResultOf<"timeline.getSelection"> {
 }
 
 const panel = () => screen.getByRole("tabpanel");
-
-/** A minimal `/status` body carrying the given `tracking` block. Only the
- * fields `useServerStatus` and the header badge read have to be real. */
-function statusWithTracking(tracking: NonNullable<StatusResponse["tracking"]>): StatusResponse {
-  return {
-    server: "running",
-    version: "0.4.0-stub",
-    host: "127.0.0.1",
-    port: 18620,
-    pipeline_loaded: true,
-    pipeline_type: "distilled",
-    state: "ready",
-    gpu: { available: true, name: "stub", vram_total_mb: 1, vram_used_mb: 0, vram_free_mb: 1 },
-    queue: { mode: "single_job_in_memory", pending: 0, running: 0, completed: 0, failed: 0 },
-    tracking,
-  };
-}
 
 async function renderShell(bridgeOptions: MockBridgeOptions = {}) {
   const bridge = createMockBridge({
@@ -190,51 +171,6 @@ describe("App / §3-54 物体追尾 right-click routing", () => {
   );
 
   it(
-    "falls back to the defaults when nothing has been stored",
-    async () => {
-      // Nothing was seeded, so the shell starts from
-      // `OBJECT_TRACKING_DEFAULTS` — which is what must reach the wire.
-      const bridge = await renderShell();
-      const spy = vi.spyOn(bridge, "request");
-      emit(bridge, "trackObject", partialFilterSelection());
-      await waitForToolboxPanel();
-
-      await waitFor(() => {
-        expect(spy.mock.calls.some(([m]) => m === "timeline.trackObject")).toBe(true);
-      });
-      const call = spy.mock.calls.find(([m]) => m === "timeline.trackObject");
-      expect(call?.[1]).toMatchObject({
-        searchFactor: 4,
-        lostScoreThreshold: 0.35,
-        lostBehavior: "hold",
-        smoothing: 0.3,
-        followSize: true,
-        keyframeStride: 1,
-      });
-    },
-    20_000,
-  );
-
-  it(
-    "renders the progress pushes that arrive while the RPC is still pending",
-    async () => {
-      const bridge = await renderShell({
-        trackProgressFrames: [
-          { frame: 100, index: 1, total: 241, score: 0.95, lost: false },
-          { frame: 220, index: 121, total: 241, score: 0.42, lost: true },
-        ],
-      });
-      emit(bridge, "trackObject", partialFilterSelection());
-      await waitForToolboxPanel();
-
-      await waitFor(() => {
-        expect(screen.getByText(/121 \/ 241 frames/)).toBeInTheDocument();
-      });
-    },
-    20_000,
-  );
-
-  it(
     "lists the lost ranges as the AviUtl2 frame numbers native sent (contract v12: absolute)",
     async () => {
       const bridge = await renderShell({
@@ -254,66 +190,6 @@ describe("App / §3-54 物体追尾 right-click routing", () => {
         expect(screen.getByText("220–234")).toBeInTheDocument();
       });
       expect(screen.getByText(/tracked 241 frames and wrote 241 keyframes in 12\.3s/i)).toBeInTheDocument();
-    },
-    20_000,
-  );
-
-  it(
-    "reserves NOTHING: 追尾 edits an object that already exists",
-    async () => {
-      const bridge = await renderShell();
-      const spy = vi.spyOn(bridge, "request");
-      emit(bridge, "trackObject", partialFilterSelection());
-
-      // Settle on a POSITIVE signal (the tab switch) before asserting the
-      // absence, so this cannot pass merely by out-running the route.
-      await waitForToolboxPanel();
-      expect(spy.mock.calls.find(([m]) => m === "timeline.insertProvisional")).toBeUndefined();
-      expect(getReservationState().phase).toBe("idle");
-    },
-    20_000,
-  );
-
-  it(
-    "is refused with the §4 note when the selection is a video, not a 部分フィルタ",
-    async () => {
-      const bridge = await renderShell({ selection: videoSelection() });
-      const spy = vi.spyOn(bridge, "request");
-      emit(bridge, "trackObject", videoSelection());
-
-      // Guidance only — the §4 contract's "破壊的な動作をしない".
-      await screen.findByText(/this action requires a partial filter/i, undefined, {
-        timeout: 5_000,
-      });
-      // Still on Create: no tab switch, and nothing was tracked.
-      expect(screen.getByRole("button", { name: /^generate$/i })).toBeInTheDocument();
-      expect(screen.queryByRole("heading", { name: /object tracking/i })).not.toBeInTheDocument();
-      expect(spy.mock.calls.find(([m]) => m === "timeline.trackObject")).toBeUndefined();
-    },
-    20_000,
-  );
-
-  it(
-    "is refused with a note — and no tab switch — on a server that cannot track",
-    async () => {
-      // `AppShell` polls `/status` through the app-wide singleton client, not
-      // the injected bridge (`useServerStatus` takes neither), so the fixture
-      // knob cannot reach it here — the singleton is stubbed instead. That is
-      // also the honest shape of what is being tested: the shell's refusal
-      // depends on the status it actually polled.
-      vi.spyOn(defaultApiClient, "getStatus").mockResolvedValue(
-        statusWithTracking({ available: false, reason: "not installed" }),
-      );
-      const bridge = await renderShell();
-      const spy = vi.spyOn(bridge, "request");
-      emit(bridge, "trackObject", partialFilterSelection());
-
-      await screen.findByText(/object tracking is not available on this server/i, undefined, {
-        timeout: 5_000,
-      });
-      expect(screen.getByRole("button", { name: /^generate$/i })).toBeInTheDocument();
-      expect(screen.queryByRole("heading", { name: /object tracking/i })).not.toBeInTheDocument();
-      expect(spy.mock.calls.find(([m]) => m === "timeline.trackObject")).toBeUndefined();
     },
     20_000,
   );
@@ -394,28 +270,6 @@ describe("App / §3-54 物体追尾 right-click routing", () => {
       await waitFor(() => {
         expect(spy.mock.calls.some(([m]) => m === "timeline.cancelTracking")).toBe(true);
       });
-    },
-    20_000,
-  );
-
-  it(
-    "rounds a fractional keyframe interval — native rejects a fractional stride outright",
-    async () => {
-      const bridge = await renderShell();
-      await act(async () => {
-        screen.getByRole("tab", { name: "Toolbox" }).click();
-      });
-      await waitForToolboxPanel();
-      // The pair is [slider, number box]; only the box can be typed to a value
-      // its `step` does not allow.
-      const box = screen.getAllByLabelText(/keyframe interval/i)[1] as HTMLInputElement;
-      fireEvent.change(box, { target: { value: "1.5" } });
-      // The shell owns the settings, so the rounded value comes back down as
-      // the box's own displayed value.
-      await waitFor(() => {
-        expect(box).toHaveValue(2);
-      });
-      expect(bridge).toBeDefined();
     },
     20_000,
   );

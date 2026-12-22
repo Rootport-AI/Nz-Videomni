@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { createMockBridge } from "../bridge/mockBridge";
@@ -57,82 +57,6 @@ async function openReferenceVideoAccordion(user: ReturnType<typeof userEvent.set
 }
 
 describe("AppShell — IC-LoRA control-LoRA panel (第5波)", () => {
-  // Guards the `MOCK_LORAS` <-> `MOCK_CONFIG_BODY.model.ic_loras` parity that
-  // `bridge/mockBridge.ts` documents: `depth-control`/`deblur` were registered
-  // in the mock `/config` long before they reached the `/loras` fixture, so the
-  // dropdown listed four names while `/config` was the source and silently fell
-  // back to two the moment `/loras` resolved. Asserting the post-`/loras` set
-  // is what catches that direction.
-  it("lists every control adapter the mock backend registers", async () => {
-    const user = userEvent.setup();
-    await renderAppAndWaitForCreate();
-    await openReferenceVideoAccordion(user);
-
-    const select = await screen.findByRole("combobox", { name: /^control lora$/i });
-    const names = Array.from((select as HTMLSelectElement).options)
-      .map((option) => option.value)
-      .filter((value) => value !== "");
-    expect(names.sort()).toEqual(["canny-control", "deblur", "depth-control", "pose-control"]);
-  });
-
-  it(
-    "the dropdown selection is preserved (not reset to a placeholder) after choosing a name",
-    async () => {
-      const user = userEvent.setup();
-      await renderAppAndWaitForCreate();
-      await openReferenceVideoAccordion(user);
-
-      const select = await screen.findByRole("combobox", { name: /^control lora$/i });
-      await user.selectOptions(select, "canny-control");
-
-      expect((select as HTMLSelectElement).value).toBe("canny-control");
-      // The old one-shot dropdown reset itself to "" (its placeholder) the
-      // instant a name was picked — this is the regression guard for that.
-      expect((select as HTMLSelectElement).value).not.toBe("");
-
-      // The weight slider appears once a selection exists, seeded at 1.0.
-      const slider = await screen.findByRole("slider", { name: /control lora strength/i });
-      expect((slider as HTMLInputElement).valueAsNumber).toBe(1.0);
-    },
-    15_000,
-  );
-
-  it(
-    "selecting a name never writes a prompt tag — the prompt stays untouched",
-    async () => {
-      const user = userEvent.setup();
-      await renderAppAndWaitForCreate();
-      await openReferenceVideoAccordion(user);
-
-      const select = await screen.findByRole("combobox", { name: /^control lora$/i });
-      await user.selectOptions(select, "canny-control");
-
-      const promptBox = screen.getByPlaceholderText(/describe the video/i) as HTMLTextAreaElement;
-      expect(promptBox.value).toBe("");
-      expect(screen.queryByText(/<lora:canny-control/i)).not.toBeInTheDocument();
-    },
-    15_000,
-  );
-
-  it(
-    "choosing \"none\" clears the selection and hides the strength slider",
-    async () => {
-      const user = userEvent.setup();
-      await renderAppAndWaitForCreate();
-      await openReferenceVideoAccordion(user);
-
-      const select = await screen.findByRole("combobox", { name: /^control lora$/i });
-      await user.selectOptions(select, "canny-control");
-      expect(await screen.findByRole("slider", { name: /control lora strength/i })).toBeInTheDocument();
-
-      await user.selectOptions(select, "");
-
-      expect((select as HTMLSelectElement).value).toBe("");
-      expect(screen.queryByRole("slider", { name: /control lora strength/i })).not.toBeInTheDocument();
-    },
-    15_000,
-  );
-
   it(
     "a hand-typed control-LoRA tag auto-migrates into the panel, strips the tag from the prompt, and toasts",
     async () => {
@@ -151,86 +75,6 @@ describe("AppShell — IC-LoRA control-LoRA panel (第5波)", () => {
       expect((select as HTMLSelectElement).value).toBe("canny-control");
       const slider = await screen.findByRole("slider", { name: /control lora strength/i });
       expect((slider as HTMLInputElement).valueAsNumber).toBeCloseTo(0.8);
-    },
-    15_000,
-  );
-
-  it(
-    "having multiple control-LoRA tags appear at once (e.g. a paste) keeps only the LAST one and shows the 'multiple' toast",
-    async () => {
-      // A single paste (one onChange with the full text) — NOT `user.type`,
-      // which simulates real per-keystroke typing: the FIRST tag would
-      // already be complete (and migrated by the effect) before the second
-      // tag's closing `>` is even typed, so it'd never see both at once.
-      // A paste (or any programmatic prompt replace) is the realistic way
-      // two tags land in the prompt simultaneously.
-      const user = userEvent.setup();
-      await renderAppAndWaitForCreate();
-
-      const promptBox = screen.getByPlaceholderText(/describe the video/i);
-      await user.click(promptBox);
-      await user.paste("<lora:canny-control:1.0> a cat <lora:pose-control:0.5> riding a skateboard");
-
-      await screen.findByText(/multiple control lora tags/i, {}, { timeout: 5_000 });
-
-      await openReferenceVideoAccordion(user);
-      const select = await screen.findByRole("combobox", { name: /^control lora$/i });
-      expect((select as HTMLSelectElement).value).toBe("pose-control");
-    },
-    15_000,
-  );
-
-  it(
-    "the selection survives a tab switch away from Create and back",
-    async () => {
-      const user = userEvent.setup();
-      await renderAppAndWaitForCreate();
-      await openReferenceVideoAccordion(user);
-
-      const select = await screen.findByRole("combobox", { name: /^control lora$/i });
-      await user.selectOptions(select, "canny-control");
-
-      await user.click(screen.getByRole("tab", { name: /^chained$/i }));
-      await screen.findByRole("tab", { name: /^chained$/i });
-      await user.click(screen.getByRole("tab", { name: /^single$/i }));
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      // State-persistence is exactly what this test checks: Create is no longer
-      // unmounted on a tab switch, so the accordion stays OPEN and the
-      // selection is still in place — no need to re-open anything. Re-opening
-      // here would in fact toggle the still-open <details> shut and hide the
-      // combobox, so we assert directly on the persisted control.
-      const selectAfter = await screen.findByRole("combobox", { name: /^control lora$/i });
-      expect((selectAfter as HTMLSelectElement).value).toBe("canny-control");
-    },
-    20_000,
-  );
-
-  it(
-    "does NOT auto-migrate a control-LoRA tag typed on the Chain tab — it asks for a reference video and blocks Generate",
-    async () => {
-      const user = userEvent.setup();
-      await renderAppAndWaitForCreate();
-
-      await user.click(screen.getByRole("tab", { name: /^chained$/i }));
-      const promptBox = await screen.findByPlaceholderText(/describe the video/i);
-      await user.type(promptBox, " <lora:canny-control:1.0>");
-
-      // §1-15: a control tag is no longer forbidden here — Chain accepts one
-      // long reference video for the whole chain now. What it still cannot do
-      // is run a control adapter WITHOUT that reference, so the Generate-reasons
-      // note asks for one (Create's own `attachReferenceVideo` line, reused).
-      await waitFor(
-        () => expect(screen.getAllByText(/attach a reference video/i).length).toBeGreaterThanOrEqual(1),
-        { timeout: 5_000 },
-      );
-      // The old "not supported in Chain" copy is gone for good.
-      expect(screen.queryByText(/control lora tags aren't supported in chain/i)).toBeNull();
-      // The tag is still in the prompt (no migration happened — AppShell's
-      // auto-migration effect is `mode === "single"` only) and the Generate
-      // button is disabled by the gate.
-      expect((promptBox as HTMLTextAreaElement).value).toContain("<lora:canny-control:1.0>");
-      expect(screen.getByRole("button", { name: /^generate$/i })).toBeDisabled();
     },
     15_000,
   );

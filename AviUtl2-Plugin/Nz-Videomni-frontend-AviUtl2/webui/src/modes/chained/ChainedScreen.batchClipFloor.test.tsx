@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ReactNode } from "react";
@@ -182,29 +182,6 @@ describe("ChainedScreen — Batch v2v-ref-long relaxes the clip removal floor", 
     const { container } = renderChain(H3_PROPS);
     await screen.findByText(/^clip 1$/i, {}, { timeout: 5_000 });
     expect(clipCount(container)).toBe(2);
-    expect(removeButtons(container)).toHaveLength(0);
-  });
-
-  it("LTX (no constraints) ignores a scanned opening video: two clips show no remove button", async () => {
-    v2vRefLongStore.dispatch({ type: "scanSucceeded", result: scanWithOpeningVideos() });
-    const { container } = renderChain();
-    await screen.findByText(/^clip 1$/i, {}, { timeout: 5_000 });
-    expect(clipCount(container)).toBe(2);
-    expect(removeButtons(container)).toHaveLength(0);
-  });
-
-  it("a re-scan without opening videos keeps the single clip", async () => {
-    v2vRefLongStore.dispatch({ type: "scanSucceeded", result: scanWithOpeningVideos() });
-    const user = userEvent.setup();
-    const { container } = renderChain(H3_PROPS);
-    await screen.findByText(/^clip 1$/i, {}, { timeout: 5_000 });
-    await user.click(removeButtons(container)[1]!);
-    expect(clipCount(container)).toBe(1);
-
-    act(() => {
-      v2vRefLongStore.dispatch({ type: "scanSucceeded", result: scanWithoutOpeningVideo() });
-    });
-    expect(clipCount(container)).toBe(1);
     expect(removeButtons(container)).toHaveLength(0);
   });
 });

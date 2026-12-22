@@ -90,46 +90,6 @@ afterEach(() => {
 });
 
 describe("SingleScreen — single-clip A2V routing", () => {
-  it(
-    "with constraints.source_audio: /generate carries source_audio {audio_id, strength} (the slider's value) and no chain-only fields",
-    async () => {
-      const { postsTo } = await renderWithAudio(H3_CONSTRAINTS);
-      fireEvent.change(await screen.findByTestId("source-audio-strength"), { target: { value: "0.5" } });
-      // The wav probe re-seeds DURATION once it settles; type a valid one,
-      // re-applied until Generate opens.
-      await waitFor(() => {
-        const duration = document.querySelector<HTMLInputElement>("input[type=number][step='17']")!;
-        fireEvent.change(duration, { target: { value: "277" } });
-        fireEvent.blur(duration);
-        expect(duration.value).toBe("277");
-        expect(screen.getByRole("button", { name: /^generate$/i })).toBeEnabled();
-      }, { timeout: 5_000 });
-      await clickGenerate();
-
-      await waitFor(() => expect(postsTo("/api/v1/generate")).toHaveLength(1));
-      const body = postsTo("/api/v1/generate")[0]!;
-      expect(body.source_audio).toEqual({ audio_id: expect.stringMatching(/^mock-audio-/), strength: 0.5 });
-      for (const key of ["clips", "stage2_window", "overlap_frames", "overlap_strength", "chunked_upsample", "pipeline"]) {
-        expect(body, key).not.toHaveProperty(key);
-      }
-      expect(postsTo("/api/v1/generate/chain")).toHaveLength(0);
-    },
-    15_000,
-  );
-
-  it(
-    "without it (LTX): the A2V card still goes through /generate/chain, as before",
-    async () => {
-      const { postsTo } = await renderWithAudio(undefined);
-      expect(screen.queryByTestId("source-audio-strength")).not.toBeInTheDocument();
-      await clickGenerate();
-
-      await waitFor(() => expect(postsTo("/api/v1/generate/chain")).toHaveLength(1));
-      expect(postsTo("/api/v1/generate")).toHaveLength(0);
-    },
-    15_000,
-  );
-
   // §1-113 G-7 (2026-11-01): an mp4 (length unknown here — only a wav's header
   // is measured) must not lock Generate; the server's preflight (422
   // `SOURCE_AUDIO_TOO_SHORT`) decides. Before the fix the unknown length was

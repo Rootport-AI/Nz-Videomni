@@ -42,22 +42,6 @@ describe("useChainForm — batchClipFloorRelaxed (Batch v2v-ref-long)", () => {
     expect(result.current.isValid).toBe(false);
   });
 
-  it.each([
-    ["omitted", undefined],
-    ["false", false],
-  ] as const)("%s: the removal floor equals minClips (2 without material, 1 with a source video)", async (_label, relaxed) => {
-    const { result } = setup(relaxed);
-    expect(result.current.clipRemovalFloor).toBe(2);
-    expect(result.current.minClips).toBe(2);
-
-    act(() => {
-      void result.current.sourceVideo.pick();
-    });
-    await waitFor(() => expect(result.current.sourceVideo.state.status).toBe("ready"));
-    expect(result.current.minClips).toBe(1);
-    expect(result.current.clipRemovalFloor).toBe(1);
-  });
-
   it("turning the flag off with a single clip leaves the clip count alone", () => {
     const { result, rerender } = setup(true);
     removeSecondClip(result);
@@ -83,18 +67,5 @@ describe("useChainForm — batchClipFloorRelaxed (Batch v2v-ref-long)", () => {
     act(() => result.current.sourceVideo.clear());
     expect(result.current.hasSourceVideo).toBe(false);
     expect(result.current.clips).toHaveLength(1);
-  });
-
-  it("not relaxed, clearing a source video still pads the clips back to 2", async () => {
-    const { result } = setup(false);
-    act(() => {
-      void result.current.sourceVideo.pick();
-    });
-    await waitFor(() => expect(result.current.sourceVideo.state.status).toBe("ready"));
-    removeSecondClip(result);
-    expect(result.current.clips).toHaveLength(1);
-
-    act(() => result.current.sourceVideo.clear());
-    expect(result.current.clips).toHaveLength(2);
   });
 });

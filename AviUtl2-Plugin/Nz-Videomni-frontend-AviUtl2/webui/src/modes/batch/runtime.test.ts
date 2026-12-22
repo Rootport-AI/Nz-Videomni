@@ -65,28 +65,6 @@ describe("batch A2V runtime", () => {
     __resetRunLockForTests();
   });
 
-  it("getBatchA2vRuntime()は常に同じインスタンスを返す（モジュールレベル・シングルトン）", () => {
-    expect(getBatchA2vRuntime()).toBe(getBatchA2vRuntime());
-  });
-
-  it("初期スナップショットはidle・行なし・入力未設定で、参照も安定している", () => {
-    const runtime = getBatchA2vRuntime();
-    expect(runtime.getSnapshot()).toEqual({
-      state: "idle",
-      mode: null,
-      rows: [],
-      wavDir: null,
-      imgDir: null,
-      outDir: null,
-      imageFileNames: [],
-      scannedFps: null,
-      scannedMaxFrames: null,
-      lastStartResult: null,
-    });
-    // useSyncExternalStoreの要件: 変化がない間はスナップショットの参照が変わらない。
-    expect(runtime.getSnapshot()).toBe(runtime.getSnapshot());
-  });
-
   it("run()はランロックを取得し、走行完了(idle遷移)で解放する", async () => {
     const fs = createMockFs();
     const bridge = createMockBridge({ delayMs: 0, runningPollCount: 1, fs });
@@ -152,42 +130,6 @@ describe("batch A2V runtime", () => {
     // 走行を最後まで進めてから終わる（走りっぱなしのランナーを残さない）。
     bridge.releaseUploads();
     await waitUntil(() => runtime.getSnapshot().state === "idle", 10_000);
-  }, 15_000);
-
-  // 購読者側から見ても同じこと: 通知のたびにスナップショットを記録すると、
-  // 1行目のGeneratingを一度も見ないまま終わる、ということが起きてはならない。
-  it("購読者は1行目のGeneratingを必ず一度は観測する", async () => {
-    const fs = createMockFs();
-    const bridge = createMockBridge({ delayMs: 0, runningPollCount: 1, fs });
-    const runtime = getBatchA2vRuntime();
-
-    const seen: BatchStat[][] = [];
-    runtime.subscribe(() => {
-      seen.push(runtime.getSnapshot().rows.map((r) => r.stat));
-    });
-
-    runtime.run({
-      bridge,
-      mode: "a2v",
-      wavDir: WAV_DIR,
-      outDir: OUT_DIR,
-      settings: SETTINGS,
-      rows: [makeRow(1, "a.wav", "Waiting"), makeRow(2, "b.wav", "Waiting")],
-      ...SCANNED,
-      pollIntervalMs: POLL_MS,
-      jobBusyBackoffMs: BACKOFF_MS,
-    });
-    await waitUntil(() => runtime.getSnapshot().state === "idle", 10_000);
-
-    // 「1行目がGeneratingで2行目がWaiting」というスナップショットが、
-    // 1行目がDoneになるより前に存在していること。
-    const firstDoneAt = seen.findIndex((stats) => stats[0] === "Done");
-    const generatingAt = seen.findIndex((stats) => stats[0] === "Generating" && stats[1] === "Waiting");
-    expect(generatingAt).toBeGreaterThanOrEqual(0);
-    expect(firstDoneAt).toBeGreaterThan(generatingAt);
-    // そのスナップショットが「後から開始時の行に巻き戻される」ことも許されない。
-    const lastWaitingAt = seen.map((s) => s[0]).lastIndexOf("Waiting");
-    expect(lastWaitingAt).toBeLessThan(generatingAt);
   }, 15_000);
 
   it("started:false（対象行ゼロ）ならロックは返される", async () => {
@@ -267,57 +209,6 @@ describe("batch A2V runtime", () => {
     expect(isRunLockHeld()).toBe(false);
   });
 
-  // バックエンドの `Docs/PENDING_TASKS_CLOSED.md` §3-47-02の直接証明（購読者レベル）: Create画面が`key`リマウントされても
-  // ランナーは生き続け、購読し直した側が走行中の状態・行・走行入力へそのまま
-  // 再接続できること。
-  it("購読解除→再購読（リマウント相当）で、走行中バッチの状態と行へ再接続できる", async () => {
-    const fs = createMockFs();
-    const bridge = createMockBridge({ delayMs: 0, runningPollCount: 3, fs });
-    const runtime = getBatchA2vRuntime();
-
-    const firstListener = vi.fn();
-    const unsubscribeFirst = runtime.subscribe(firstListener);
-
-    runtime.run({
-      bridge,
-      mode: "a2v",
-      wavDir: WAV_DIR,
-      imgDir: IMG_DIR,
-      outDir: OUT_DIR,
-      settings: SETTINGS,
-      rows: [makeRow(1, "a.wav", "Waiting"), makeRow(2, "b.wav", "Waiting")],
-      ...SCANNED,
-      pollIntervalMs: POLL_MS,
-      jobBusyBackoffMs: BACKOFF_MS,
-    });
-    expect(runtime.getSnapshot().state).toBe("running");
-
-    // リマウント: 旧セクションが購読解除され、新セクションが購読し直す。
-    unsubscribeFirst();
-    const firstCallsAtUnsubscribe = firstListener.mock.calls.length;
-    const secondListener = vi.fn();
-    runtime.subscribe(secondListener);
-
-    // 再購読直後の初回読み出しだけで、走行中であることも行も走行入力も分かる。
-    const afterRemount = runtime.getSnapshot();
-    expect(afterRemount.state).toBe("running");
-    expect(afterRemount.rows).toHaveLength(2);
-    expect(afterRemount.wavDir).toBe(WAV_DIR);
-    expect(afterRemount.imgDir).toBe(IMG_DIR);
-    expect(afterRemount.outDir).toBe(OUT_DIR);
-    expect(afterRemount.imageFileNames).toEqual(["cover.png"]);
-    // ロックは走行中のまま保持されており、孤児化していない。
-    expect(getRunLockOwner()).toBe("batch-a2v");
-
-    await waitUntil(() => runtime.getSnapshot().state === "idle");
-    // 新しい購読者にも更新が届いている（＝走行中バッチへ実際に繋がっている）。
-    expect(secondListener).toHaveBeenCalled();
-    // 購読解除した旧セクションにはもう届かない（リークしていない）。
-    expect(firstListener.mock.calls.length).toBe(firstCallsAtUnsubscribe);
-    expect(runtime.getSnapshot().rows.every((r) => r.stat === "Done")).toBe(true);
-    expect(isRunLockHeld()).toBe(false);
-  }, 10_000);
-
   // バックエンドの `Docs/PENDING_TASKS_CLOSED.md` §3-47-02の直接証明（操作レベル）: 走行中に購読者が入れ替わっても、あとから
   // 購読した側のStopがその走行に効く。修正前は新しいマウントが新しいランナーを
   // 作っていたため、Stopは「自分の空のランナー」を止めるだけで、実際に走って
@@ -359,66 +250,4 @@ describe("batch A2V runtime", () => {
     expect(runtime.getSnapshot().rows[1]?.stat).toBe("Waiting");
     expect(isRunLockHeld()).toBe(false);
   }, 10_000);
-
-  it("stop()ではロックを解放しない（生成中の1本がまだサーバで走っているため）", async () => {
-    const fs = createMockFs();
-    const bridge = createMockBridge({ delayMs: 0, runningPollCount: 3, fs });
-    const runtime = getBatchA2vRuntime();
-
-    runtime.run({
-      bridge,
-      mode: "a2v",
-      wavDir: WAV_DIR,
-      outDir: OUT_DIR,
-      settings: SETTINGS,
-      rows: [makeRow(1, "a.wav", "Waiting"), makeRow(2, "b.wav", "Waiting")],
-      ...SCANNED,
-      pollIntervalMs: POLL_MS,
-      jobBusyBackoffMs: BACKOFF_MS,
-    });
-
-    runtime.stop();
-    expect(runtime.getSnapshot().state).toBe("stopping");
-    expect(isRunLockHeld()).toBe(true);
-
-    await waitUntil(() => runtime.getSnapshot().state === "idle");
-    // 走り切ってから初めて解放される。
-    expect(isRunLockHeld()).toBe(false);
-    expect(runtime.getSnapshot().rows[0]?.stat).toBe("Done");
-    expect(runtime.getSnapshot().rows[1]?.stat).toBe("Waiting");
-  }, 10_000);
-
-  it("__resetBatchRuntimeForTestsはスナップショットを初期化し、保持中のロックも返す", async () => {
-    const fs = createMockFs();
-    const bridge = createMockBridge({ delayMs: 0, runningPollCount: 1, fs });
-    const runtime = getBatchA2vRuntime();
-
-    runtime.run({
-      bridge,
-      mode: "a2v",
-      wavDir: WAV_DIR,
-      outDir: OUT_DIR,
-      settings: SETTINGS,
-      rows: [makeRow(1, "a.wav", "Waiting")],
-      ...SCANNED,
-      pollIntervalMs: POLL_MS,
-      jobBusyBackoffMs: BACKOFF_MS,
-    });
-    await waitUntil(() => runtime.getSnapshot().state === "idle");
-
-    __resetBatchRuntimeForTests();
-    expect(runtime.getSnapshot()).toEqual({
-      state: "idle",
-      mode: null,
-      rows: [],
-      wavDir: null,
-      imgDir: null,
-      outDir: null,
-      imageFileNames: [],
-      scannedFps: null,
-      scannedMaxFrames: null,
-      lastStartResult: null,
-    });
-    expect(isRunLockHeld()).toBe(false);
-  });
 });

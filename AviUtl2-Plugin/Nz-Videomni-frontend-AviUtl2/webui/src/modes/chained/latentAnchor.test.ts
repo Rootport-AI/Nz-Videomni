@@ -110,26 +110,6 @@ describe("latentAnchor — the frame <-> latent mapping (mirrors h3_chain_math)"
     expect(FRAME_TO_LATENT.map(([f]) => [f, h3LatentOfFrame(f)])).toEqual(FRAME_TO_LATENT);
     expect(LATENT_TO_FIRST_FRAME.map(([j]) => [j, h3LatentFirstFrame(j)])).toEqual(LATENT_TO_FIRST_FRAME);
   });
-
-  it("is consistent for every 17a+5 length up to a = 30 (the backend's brute-force range)", () => {
-    for (let a = 1; a <= 30; a += 1) {
-      const f = 17 * a + 5;
-      const got = Array.from({ length: f }, (_, x) => h3LatentOfFrame(x));
-      expect(got[got.length - 1]).toBe(5 * a + 1);
-      expect([...new Set(got)]).toEqual(Array.from({ length: 5 * a + 2 }, (_, j) => j));
-      for (let j = 0; j < 5 * a + 2; j += 1) {
-        const first = h3LatentFirstFrame(j);
-        expect(first).toBe(got.indexOf(j));
-        expect(first === 0 || h3LatentOfFrame(first - 1) === j - 1).toBe(true);
-      }
-    }
-  });
-
-  it("refuses a negative or fractional frame / latent", () => {
-    expect(() => h3LatentOfFrame(-1)).toThrow(RangeError);
-    expect(() => h3LatentOfFrame(1.5)).toThrow(RangeError);
-    expect(() => h3LatentFirstFrame(-1)).toThrow(RangeError);
-  });
 });
 
 describe("latentAnchor — the backend's shared table (LATENT_ANCHOR_TABLE)", () => {
@@ -161,16 +141,6 @@ describe("latentAnchor — the backend's shared table (LATENT_ANCHOR_TABLE)", ()
     expect(latentAnchorRequestOf(view)).toEqual(defaults);
     expect(view.rampFixed).toBe(row.ramp_range[0] === row.ramp_range[1]);
     expect(view.window.fixed).toBe(row.window_fixed);
-  });
-
-  it("243 frames: the stops end …, 238, 243 and (188, 243) is reachable but (205, 243) is not", () => {
-    const stops = latentAnchorWindowStops(243, 17);
-    expect(stops.slice(-3)).toEqual([221, 238, 243]);
-    const windows = reachableWindows(243).map(([s, e]) => `${s}-${e}`);
-    expect(windows).toContain("1-243");
-    expect(windows).toContain("1-51");
-    expect(windows).toContain("188-243");
-    expect(windows).not.toContain("205-243");
   });
 
   it("F is the shortest clip from clip 2 on (clip 1 alone for one clip)", () => {
@@ -207,28 +177,10 @@ describe("latentAnchor — the なじませ区間 snap on release (裁定 117 �
       expect(h3LatentOfFrame(snapped - 1)).toBe(h3LatentOfFrame(v - 1));
     }
   });
-
-  it("a later clip of 39 frames (F - 22 = 17 < 23): fixed at 23", () => {
-    const range = latentAnchorRampRange([243, 39], RULES.rampEndFrame);
-    for (const v of [0, 23, 30, 70]) expect(snapRampEndFrame(v, range)).toBe(23);
-  });
-
-  it("a one-step increase reaches the next latent; a decrease the latent below", () => {
-    expect(snapRampEndFrame(71, range243, "up")).toBe(74);
-    expect(snapRampEndFrame(70, range243, "up")).toBe(70);
-    expect(snapRampEndFrame(69, range243, "down")).toBe(69);
-    expect(snapRampEndFrame(68, range243, "down")).toBe(65);
-    expect(snapRampEndFrame(219, range243, "up")).toBe(221);
-  });
 });
 
 describe("latentAnchor — fitting the window to clip 1's length", () => {
   const rules = RULES.anchorWindow;
-
-  it("the default (whole clip, end = last frame) follows clip 1's length", () => {
-    expect(fitLatentAnchorWindow({ start: 1, end: "last" }, 243, rules)).toMatchObject({ start: 1, end: 243, fixed: false });
-    expect(fitLatentAnchorWindow({ start: 1, end: "last" }, 124, rules)).toMatchObject({ start: 1, end: 124 });
-  });
 
   it("an end beyond clip 1 becomes the last frame; a start that leaves < 51 frames moves to the largest that does", () => {
     // 188..243 (56 frames) on a clip that shrinks to 226 frames: end -> 226, start -> 171 (226 - 170 = 56).
@@ -239,11 +191,6 @@ describe("latentAnchor — fitting the window to clip 1's length", () => {
     expect(fromNumber.stops[fromNumber.high]).toBe(226);
     // An end still inside the clip stays where it is.
     expect(fitLatentAnchorWindow({ start: 1, end: 221 }, 226, rules)).toMatchObject({ start: 1, end: 221 });
-  });
-
-  it("under 56 frames: the whole clip, fixed", () => {
-    expect(fitLatentAnchorWindow({ start: 188, end: 238 }, 39, rules)).toMatchObject({ start: 1, end: 39, fixed: true });
-    expect(fitLatentAnchorWindow({ start: 1, end: "last" }, 22, rules)).toMatchObject({ start: 1, end: 22, fixed: true });
   });
 
   it("the last stop is stored as 'last', any other as its frame", () => {

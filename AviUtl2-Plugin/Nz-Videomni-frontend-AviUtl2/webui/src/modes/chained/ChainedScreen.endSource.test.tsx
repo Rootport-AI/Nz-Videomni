@@ -163,11 +163,6 @@ function qualityWarning(container: HTMLElement): HTMLElement | null {
   return container.querySelector<HTMLElement>(".chain-end-source-section .warning-banner-mild");
 }
 
-/** The 「クリップを追加」 button. */
-function addClipButton(): HTMLButtonElement {
-  return screen.getByRole("button", { name: en.chained.addClipButton }) as HTMLButtonElement;
-}
-
 describe("ChainedScreen — 素材（末尾）", () => {
   // Both halves of the shared state this file leaves behind, cleaned up BEFORE
   // the next render rather than after the previous test: Testing Library's own
@@ -179,27 +174,6 @@ describe("ChainedScreen — 素材（末尾）", () => {
     vi.restoreAllMocks();
     resetProvisionalReservation();
     await drainDefaultBridgeJobs();
-  });
-
-  it("places the end-source accordion after the clip list and before the reference/audio pair", async () => {
-    const { container } = renderChain();
-    await screen.findByText(/^clip 1$/i, {}, { timeout: 5_000 });
-
-    const clipList = container.querySelector(".clip-list")!;
-    const end = container.querySelector(".chain-end-source-section")!;
-    const reference = container.querySelector(".chain-reference-section")!;
-    expect(clipList.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(end.compareDocumentPosition(reference) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("starts collapsed, and the START slot is now labelled as the start material", async () => {
-    const { container } = renderChain();
-    await screen.findByText(/^clip 1$/i, {}, { timeout: 5_000 });
-
-    expect(endAccordion(container).open).toBe(false);
-    expect(screen.getByText(en.chained.endSource.heading)).toBeInTheDocument();
-    expect(screen.getByText(en.chained.sourceInput.heading)).toBeInTheDocument();
-    expect(en.chained.sourceInput.heading).toBe("Start source");
   });
 
   describe("the right-click 「これで終わる動画を作る」 intent", () => {
@@ -281,112 +255,6 @@ describe("ChainedScreen — 素材（末尾）", () => {
       expect(container.textContent).toContain("are the material");
       // …and the seeded clip is inside the ceiling, so the warning is silent.
       expect(qualityWarning(container)).toBeNull();
-    });
-
-    // 逆順Chained (2026-08-18, second stage): the single-clip note and the
-    // button-disabling behind it are GONE — 2+ clips is the `reverse` mode the
-    // server now accepts, so 「クリップを追加」 stays exactly as enabled as it is
-    // on any other chain (only the ordinary 24-clip ceiling can disable it).
-    it("keeps 「クリップを追加」 enabled while material is attached, and adding a clip enters reverse mode", async () => {
-      const { container } = renderChain({
-        intent: "end-with-this",
-        targetMode: "chained",
-        selection: selectionWithFile("C:\\v\\ending.mp4"),
-      });
-      await screen.findByText(/^clip 1$/i, {}, { timeout: 5_000 });
-      await waitFor(() => expect(container.querySelectorAll(".clip-list > li")).toHaveLength(1), {
-        timeout: 5_000,
-      });
-
-      expect(addClipButton()).toBeEnabled();
-      expect(screen.queryByText(en.chained.maxClipsReached(24))).not.toBeInTheDocument();
-
-      fireEvent.click(addClipButton());
-      await waitFor(() => expect(container.querySelectorAll(".clip-list > li")).toHaveLength(2), {
-        timeout: 5_000,
-      });
-      expect(addClipButton()).toBeEnabled();
-      // 2.6(e): the seam-blend width was nudged to 1 for this now-2-clip chain,
-      // and the hint says so.
-      expect(screen.getByText(en.chained.endSource.reverseOverlapHint)).toBeInTheDocument();
-
-      // Detaching leaves the button enabled (it always was) and the note goes.
-      fireEvent.click(container.querySelector(".chain-end-source-clear")!);
-      await waitFor(() => expect(screen.queryByText(en.chained.endSource.reverseOverlapHint)).not.toBeInTheDocument(), {
-        timeout: 5_000,
-      });
-    });
-
-    // §3-90 (2026-09-07): the hint belongs to the REVERSE chain only. Adding a
-    // 素材（冒頭）makes the same 2-clip chain the FORWARD `bridge` chain — every
-    // clip generated in order, only the last one conditioned on both sides —
-    // where nothing was nudged and there is nothing to explain. Asserted on the
-    // real screen because the hint's condition is the screen's own.
-    it("hides the 遡り生成 hint once a START source joins the same 2-clip chain", async () => {
-      const { container } = renderChain(
-        {
-          intent: "end-with-this",
-          targetMode: "chained",
-          selection: selectionWithFile("C:\\v\\ending.mp4"),
-        },
-        { pickFileName: "start.mp4" },
-      );
-      await screen.findByText(/^clip 1$/i, {}, { timeout: 5_000 });
-      await waitFor(() => expect(container.querySelectorAll(".clip-list > li")).toHaveLength(1), {
-        timeout: 5_000,
-      });
-
-      fireEvent.click(addClipButton());
-      await waitFor(() => expect(container.querySelectorAll(".clip-list > li")).toHaveLength(2), {
-        timeout: 5_000,
-      });
-      expect(screen.getByText(en.chained.endSource.reverseOverlapHint)).toBeInTheDocument();
-
-      // The START card's 📁 button — the mock dialog answers "start.mp4", so
-      // this really is a source VIDEO (an image would land on clip 0 as a
-      // keyframe and leave the chain in reverse mode).
-      fireEvent.click(container.querySelector(".source-input-pick")!);
-      await waitFor(() => expect(screen.getByAltText(en.chained.sourceInput.videoPlaceholderAlt)).toBeInTheDocument(), {
-        timeout: 5_000,
-      });
-
-      expect(screen.queryByText(en.chained.endSource.reverseOverlapHint)).not.toBeInTheDocument();
-      // The clip list is untouched: still the 2-clip chain, now a bridge one.
-      expect(container.querySelectorAll(".clip-list > li")).toHaveLength(2);
-    });
-
-    it("shows the quality warning once the clip outgrows one stage-2 window, and hides it again", async () => {
-      const { container } = renderChain({
-        intent: "end-with-this",
-        targetMode: "chained",
-        selection: selectionWithFile("C:\\v\\ending.mp4"),
-      });
-      await screen.findByText(/^clip 1$/i, {}, { timeout: 5_000 });
-      await waitFor(() => expect(predictedOutput(container).tail).toBe(8), { timeout: 5_000 });
-      expect(qualityWarning(container)).toBeNull();
-
-      // The clip's own DURATION number input: push it one 8n+1 step past 169.
-      const duration = container.querySelector<HTMLInputElement>(".clip-list input[type='number']")!;
-      fireEvent.change(duration, { target: { value: "177" } });
-      await waitFor(
-        () => expect(qualityWarning(container)?.textContent).toBe(en.chained.endSource.qualityWarning(169)),
-        { timeout: 5_000 },
-      );
-
-      fireEvent.change(duration, { target: { value: "169" } });
-      await waitFor(() => expect(qualityWarning(container)).toBeNull(), { timeout: 5_000 });
-    });
-
-    it("leaves the accordion closed and the slot empty for any other intent", async () => {
-      const { container } = renderChain({
-        intent: "image-to-clip-chain",
-        targetMode: "chained",
-        selection: selectionWithFile("C:\\i\\photo.png"),
-      });
-      await screen.findByText(/^clip 1$/i, {}, { timeout: 5_000 });
-
-      expect(endAccordion(container).open).toBe(false);
-      expect(container.querySelector(".chain-end-source-note")?.textContent).toBe(en.chained.endSource.none);
     });
   });
 

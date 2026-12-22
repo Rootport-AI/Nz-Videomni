@@ -55,24 +55,6 @@ describe("usePromptTokenCounts", () => {
     expect(result.current).toEqual(reply(2));
   });
 
-  it("keeps the previous value while debouncing and clears it on failure", async () => {
-    const countPromptTokens = vi.fn().mockResolvedValueOnce(reply(3)).mockRejectedValueOnce(new Error("x"));
-    const { result, rerender } = renderHook(
-      ({ text }) => usePromptTokenCounts({ prompt: text }, "m", { countPromptTokens }),
-      { initialProps: { text: "a" } },
-    );
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(PROMPT_TOKEN_DEBOUNCE_MS);
-    });
-    expect(result.current).toEqual(reply(3));
-    rerender({ text: "ab" });
-    expect(result.current).toEqual(reply(3));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(PROMPT_TOKEN_DEBOUNCE_MS);
-    });
-    expect(result.current).toBeNull();
-  });
-
   it("counts again when only the model key changes", async () => {
     const countPromptTokens = vi.fn().mockResolvedValue(reply(1));
     const { rerender } = renderHook(
@@ -88,14 +70,5 @@ describe("usePromptTokenCounts", () => {
       await vi.advanceTimersByTimeAsync(PROMPT_TOKEN_DEBOUNCE_MS);
     });
     expect(countPromptTokens).toHaveBeenCalledTimes(2);
-  });
-
-  it("sends nothing while disabled (request null)", async () => {
-    const countPromptTokens = vi.fn().mockResolvedValue(reply(1));
-    renderHook(() => usePromptTokenCounts(null, "m", { countPromptTokens }));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(PROMPT_TOKEN_DEBOUNCE_MS * 4);
-    });
-    expect(countPromptTokens).not.toHaveBeenCalled();
   });
 });

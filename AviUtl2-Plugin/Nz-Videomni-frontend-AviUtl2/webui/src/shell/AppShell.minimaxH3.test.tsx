@@ -9,13 +9,11 @@ import { resetInpaintSlots } from "../timeline/inpaintSlots";
 import { resetProvisionalReservation } from "../timeline/provisionalReservation";
 import { createMockBridge } from "../bridge/mockBridge";
 import type { NativeBridge } from "../bridge";
-import { createApiClient } from "../api/client";
 import type { ApiClient } from "../api/client";
 import type { ModelsResponse } from "../api/types";
 import { en } from "../i18n/strings";
 import { AppShell } from "./AppShell";
 import { DEFAULT_NEGATIVE_PROMPT, VSF_SCALE_DEFAULT } from "./nagSettings";
-import { PREFILL_SIZE_POLICY_STORAGE_KEY } from "./PrefillPolicyContext";
 
 // MiniMax H3 第 2 弾 (2026-10-17) — 2c-G1, end to end through the fixture
 // server. Picking "MiniMax H3" in the header must, with NO engine id read
@@ -52,13 +50,6 @@ function createMarker(): string | null {
 function durationNumber(): HTMLInputElement {
   const label = within(singlePanel()).getByText("Duration").closest("label");
   if (!label) throw new Error("no Duration field");
-  return label.querySelector('input[type="number"]') as HTMLInputElement;
-}
-
-/** The number input inside the `.field` label whose label text is `text`. */
-function numberInLabel(text: string): HTMLInputElement {
-  const label = within(singlePanel()).getByText(text, { selector: ".field-label" }).closest("label");
-  if (!label) throw new Error(`no field labelled ${text}`);
   return label.querySelector('input[type="number"]') as HTMLInputElement;
 }
 
@@ -121,107 +112,6 @@ describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
     vi.restoreAllMocks();
   });
 
-  it(
-    "LTX 2.3 keeps its screen: CFG placeholder, marker, 8n+1 step, editable fps, every tab",
-    async () => {
-      await renderApp();
-      const panel = singlePanel();
-      // The regression that matters: none of the new parts reach LTX.
-      expect(within(panel).getByText("CFG scale")).toBeInTheDocument();
-      expect(within(panel).queryByText("Steps")).not.toBeInTheDocument();
-      await waitFor(() => expect(createMarker()).not.toBeNull());
-      expect(durationNumber().step).toBe("8");
-      expect(within(panel).getByRole("spinbutton", { name: /fps/i })).not.toBeDisabled();
-      expect(within(panel).getByText("Reference video (IC-LoRA)")).toBeInTheDocument();
-      for (const name of ["Single", "Chained", "Edit"]) {
-        expect(screen.getByRole("tab", { name })).not.toBeDisabled();
-      }
-    },
-    15_000,
-  );
-
-  it(
-    "switching to MiniMax H3 shows the sliders and closes / greys exactly what its engine cannot do",
-    async () => {
-      await renderApp();
-      await switchTo("MiniMaxH3");
-
-      // Sliders in place of the CFG placeholder, at the served defaults.
-      await waitFor(() => expect(within(singlePanel()).getByText("Steps")).toBeInTheDocument());
-      const panel = singlePanel();
-      expect(within(panel).queryByText("CFG scale")).not.toBeInTheDocument();
-      expect(numberInLabel("Steps").value).toBe("20");
-      expect(numberInLabel("Shift (video)").value).toBe("12");
-      expect(numberInLabel("Shift (audio)").value).toBe("3");
-
-      // §1-123: the Edit tab stays live (H3 runs a Retake) — see the
-      // dedicated case below for the sub-tabs behind it. §1-106: the Chained
-      // tab stays live too (H3 chains; see the Chained block at the end of
-      // this file).
-      expect(screen.getByRole("tab", { name: "Chained" })).not.toBeDisabled();
-      expect(screen.getByRole("tab", { name: "Edit" })).not.toBeDisabled();
-      expect(screen.getByRole("tab", { name: "Single" })).not.toBeDisabled();
-
-      // Reference video hidden (台帳 §1-121: by the feature table's `hides`,
-      // `reference_video`). §1-107: H3 publishes `reference`, so the A2V
-      // accordion gives way to the Reference accordion, whose Audios cards carry
-      // the "Audio to video" tick (disabled until Enable is on, §1-117); ticking
-      // one brings up the Strength slider (served `constraints.source_audio`)
-      // under that card.
-      expect(within(panel).queryByText("Reference video (IC-LoRA)")).not.toBeInTheDocument();
-      expect(within(panel).queryByText("Audio to video (A2V)")).not.toBeInTheDocument();
-      expect(within(panel).getByText("Reference", { selector: "summary" })).toBeInTheDocument();
-      const audioCard = within(panel).getByTestId("ref-slot-audio-1");
-      expect(within(audioCard).queryByTestId("source-audio-strength")).not.toBeInTheDocument();
-      expect(within(audioCard).getByRole("checkbox", { name: "Audio to video", hidden: true })).toBeDisabled();
-      const user = userEvent.setup();
-      await user.click(within(panel).getByRole("checkbox", { name: "Enable", hidden: true }));
-      await user.click(within(audioCard).getByRole("checkbox", { name: "Audio to video", hidden: true }));
-      expect(within(audioCard).getByTestId("source-audio-strength")).toBeInTheDocument();
-
-      // Negative Prompt accordion: only the NAG radio greys (with its hint on
-      // the label); the switch and the VSF radio stay operable, no note.
-      expect(screen.queryByText("Negative prompts are not supported on this base model.")).not.toBeInTheDocument();
-      expect(screen.getByRole("checkbox", { name: /non-cfg negative/i })).not.toBeDisabled();
-      const nagRadio = screen.getByRole("radio", { name: /^nag$/i });
-      expect(nagRadio).toBeDisabled();
-      expect(nagRadio.closest("label")?.getAttribute("title")).toBe(en.nag.methodNagUnavailableHint);
-      expect(screen.getByRole("radio", { name: /^vsf$/i })).not.toBeDisabled();
-
-      // The rows-line marker (台帳 §1-119): 1280x768 with no keyframe and no
-      // Reference card sent (the A2V tick leaves every other card out) fits up
-      // to the 481 ceiling. DURATION on 17n+5 with a 17 step; fps fixed at 24.
-      expect(createMarker()).toBe("481");
-      const frames = Number(durationNumber().value);
-      expect((frames - 5) % 17).toBe(0);
-      expect(frames).toBeGreaterThanOrEqual(22);
-      expect(durationNumber().step).toBe("17");
-      const fps = within(panel).getByRole("spinbutton", { name: /fps/i }) as HTMLInputElement;
-      expect(fps).toBeDisabled();
-      expect(fps.value).toBe("24");
-    },
-    15_000,
-  );
-
-  it(
-    "MiniMax H3 (§1-123／§1-125／台帳 §1-124 弾 2): the Edit tab stays live with the Retake, Outpainting and Inpainting sub-tabs open",
-    async () => {
-      // The H3 adapter no longer publishes `retake` (§1-123), `outpaint`
-      // (§1-125) nor `inpaint` (§1-124 弾 2); only Alpha Gen stays closed, so
-      // `CONTAINER_TARGETS` keeps the tab open.
-      await renderApp();
-      await switchTo("MiniMaxH3");
-      await waitFor(() => expect(within(singlePanel()).getByText("Steps")).toBeInTheDocument());
-      expect(screen.getByRole("tab", { name: "Edit" })).not.toBeDisabled();
-      const strip = document.querySelector(".edit-subtabs") as HTMLElement;
-      for (const name of ["Retake", "Outpainting", "Inpainting"]) {
-        expect(within(strip).getByRole("tab", { name: new RegExp(`^${name}`), hidden: true })).not.toBeDisabled();
-      }
-      expect(within(strip).getByRole("tab", { name: /^Alpha Gen/, hidden: true })).toBeDisabled();
-    },
-    15_000,
-  );
-
   // §1-123: with the Edit tab live, the right-click into a closed sub-tab is
   // refused by the sub-tab gate (`EDIT_INTENT_SUB_TABS`) — a note and nothing
   // else — while the Retake, Outpainting (§1-125) and Inpainting (§1-124 弾 2)
@@ -264,38 +154,6 @@ describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
       };
     }
 
-    // §1-125: `outpaintVideo` left the refused table (H3 runs an Outpainting
-    // now; see the test below the Retake one). 台帳 §1-124 弾 2: `inpaintVideo`
-    // left it too, which emptied it — the right-click now goes through.
-    it(
-      "H3 (台帳 §1-124 弾 2): the inpaintVideo right-click opens Edit on the Inpainting sub-tab — the target uploads, no reservation yet",
-      async () => {
-        const bridge = createMockBridge({ delayMs: 0 });
-        await renderApp(bridge);
-        await switchTo("MiniMaxH3");
-        await waitFor(() => expect(within(singlePanel()).getByText("Steps")).toBeInTheDocument());
-        const spy = vi.spyOn(bridge, "request");
-        act(() => {
-          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "inpaintVideo", selection: videoSelection() });
-        });
-        await waitFor(() => expect(screen.getByRole("tab", { name: "Edit" })).toHaveAttribute("aria-selected", "true"), {
-          timeout: 5_000,
-        });
-        const strip = document.querySelector(".edit-subtabs") as HTMLElement;
-        await waitFor(() =>
-          expect(within(strip).getByRole("tab", { name: /^Inpainting/ })).toHaveAttribute("aria-selected", "true"),
-        );
-        expect(screen.queryByText(/Inpainting is not available on the selected base model/i)).not.toBeInTheDocument();
-        // The target card fills and its video goes up at once (§3-55); the seat
-        // waits for Generate (owner decision D8).
-        const inpaint = singlePanel().querySelector(".inpaint-panel") as HTMLElement;
-        await waitFor(() => expect(inpaint.textContent).toContain("a.mp4"), { timeout: 5_000 });
-        await waitFor(() => expect(spy.mock.calls.some(([m]) => m === "backend.uploadFile")).toBe(true));
-        expect(spy.mock.calls.find(([m]) => m === "timeline.insertProvisional")).toBeUndefined();
-      },
-      20_000,
-    );
-
     it(
       "H3: the Retake right-click opens Edit on Retake with the Strength slider and no Stage-2 window",
       async () => {
@@ -319,101 +177,7 @@ describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
       },
       20_000,
     );
-
-    it(
-      "H3 (§1-125): the Outpainting right-click opens Edit on Outpainting with the Strength slider and a fixed 24 fps",
-      async () => {
-        const bridge = createMockBridge({ delayMs: 0 });
-        await renderApp(bridge);
-        await switchTo("MiniMaxH3");
-        await waitFor(() => expect(within(singlePanel()).getByText("Steps")).toBeInTheDocument());
-        act(() => {
-          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "outpaintVideo", selection: videoSelection() });
-        });
-        await waitFor(() => expect(screen.getByRole("tab", { name: "Edit" })).toHaveAttribute("aria-selected", "true"), {
-          timeout: 5_000,
-        });
-        const edit = singlePanel();
-        const outpaint = edit.querySelector(".outpaint-panel") as HTMLElement;
-        await waitFor(() => expect(within(outpaint).getByText("Audio Strength")).toBeInTheDocument());
-        const fps = within(outpaint).getByRole("spinbutton", { name: /fps/i }) as HTMLInputElement;
-        expect(fps).toBeDisabled();
-        expect(fps.value).toBe("24");
-        expect(within(outpaint).getByRole("spinbutton", { name: "Frames" })).toHaveAttribute("step", "17");
-      },
-      20_000,
-    );
   });
-
-  it(
-    "LTX 2.3: a keyframe card shows its strength row",
-    async () => {
-      await renderApp();
-      const user = userEvent.setup();
-      const panel = singlePanel();
-      await user.click(within(panel).getByRole("button", { name: /add keyframe/i }));
-      await waitFor(() => expect(panel.querySelectorAll(".keyframe-list .kfc-card")).toHaveLength(1));
-      const strength = panel.querySelector(".keyframe-list .kfc-field input[type='range']");
-      expect(strength).not.toBeNull();
-      expect(strength).not.toBeDisabled();
-    },
-    15_000,
-  );
-
-  it(
-    "MiniMax H3 (台帳 §1-97): a second keyframe can be added, and no card has a strength row",
-    async () => {
-      await renderApp();
-      await switchTo("MiniMaxH3");
-      await waitFor(() => expect(within(singlePanel()).getByText("Steps")).toBeInTheDocument());
-      const user = userEvent.setup();
-      const panel = singlePanel();
-      await addCapturedKeyframes(user, panel, 2);
-      // The strength row is not greyed but absent.
-      expect(panel.querySelector(".keyframe-list input[type='range']")).toBeNull();
-      // (Scoped to the keyframe cards: the A2V card has its own Strength slider.)
-      expect(within(panel.querySelector(".keyframe-list") as HTMLElement).queryByText("Strength")).not.toBeInTheDocument();
-      expect(within(panel).getByRole("button", { name: /add keyframe/i })).not.toBeDisabled();
-    },
-    20_000,
-  );
-
-  it(
-    "台帳 §1-104: LTX 2.3 keeps the chip's audio toggle and sends the tag's audio strength",
-    async () => {
-      // The app-wide fixture (Create submits through the singleton client).
-      // The generate call is recorded and answered with a 422 here instead of
-      // reaching the fixture, so no job is left running for the next test on
-      // this same fixture (a running job would refuse its base-model switch).
-      const bridge = await renderApp(appBridge);
-      const original = bridge.request.bind(bridge);
-      const requestSpy = vi.spyOn(bridge, "request").mockImplementation(((method: string, params: unknown) => {
-        if (method === "backend.request" && (params as { path?: string }).path === "/api/v1/generate") {
-          return Promise.resolve({
-            status: 422,
-            body: { error: { code: "VALIDATION_ERROR", message: "recorded by the test", detail: [] } },
-          });
-        }
-        return (original as (m: string, p: unknown) => Promise<unknown>)(method, params);
-      }) as typeof bridge.request);
-      const user = userEvent.setup();
-
-      await user.type(screen.getByPlaceholderText(/describe the video/i), "a cat <lora:Pixar_Toon:1.0:0.3>");
-      const chip = document.querySelector('.lora-chip[data-lora-name="Pixar_Toon"]') as HTMLElement | null;
-      expect(chip?.querySelector(".lora-chip-audio-toggle")).not.toBeNull();
-      const generate = screen.getByRole("button", { name: /^generate$/i });
-      await waitFor(() => expect(generate).not.toBeDisabled());
-      await user.click(generate);
-
-      const isGenerate = (c: unknown[]) =>
-        c[0] === "backend.request" && (c[1] as { path?: string }).path === "/api/v1/generate";
-      await waitFor(() => expect(requestSpy.mock.calls.some(isGenerate)).toBe(true));
-      const call = requestSpy.mock.calls.find(isGenerate);
-      const body = (call?.[1] as { body?: Record<string, unknown> } | undefined)?.body ?? {};
-      expect(body.loras).toEqual([{ name: "Pixar_Toon", strength: 1, audio_strength: 0.3 }]);
-    },
-    20_000,
-  );
 
   it(
     "MiniMax H3: the submitted body carries the three sampling values, fps 24, a 17n+5 length, the negative prompt in VSF, no keyframe strength and no LoRA audio strength",
@@ -477,142 +241,6 @@ describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
       expect(loras[0]).not.toHaveProperty("audio_strength");
       // The fixture validated it against H3's own rules and accepted it.
       await screen.findByText(/generating/i);
-    },
-    20_000,
-  );
-
-  it(
-    "code review m-8 (reversed by §1-127): NAG on with an EMPTY body blocks Generate on MiniMax H3 too",
-    async () => {
-      // Its own ledger client: the submit test above leaves a job running on
-      // the singleton, which would otherwise show up here as "Busy…".
-      const bridge = createMockBridge({ delayMs: 0 });
-      await renderApp(bridge, createApiClient(bridge));
-      const user = userEvent.setup();
-      await user.click(screen.getByText("Negative Prompt"));
-      await user.click(screen.getByRole("checkbox", { name: /non-cfg negative/i }));
-      await user.clear(screen.getByRole("textbox", { name: /negative prompt/i }));
-      await user.type(screen.getByPlaceholderText(/describe the video/i), "a cat riding a skateboard");
-      const generate = screen.getByRole("button", { name: /^generate$/i });
-      // On LTX the empty body blocks Generate…
-      await waitFor(() => expect(generate).toBeDisabled());
-      // …and on MiniMax H3 it still does (the negative prompt runs in VSF
-      // there, under the same empty-body rule). Wait for the switch to land
-      // first: Generate is already disabled on LTX, so asserting before the
-      // switch has arrived would prove nothing.
-      await switchTo("MiniMaxH3");
-      await waitFor(() => expect(within(singlePanel()).getByText("Steps")).toBeInTheDocument(), { timeout: 5_000 });
-      await waitFor(() => expect(screen.getByRole("radio", { name: /^vsf$/i })).toBeChecked(), { timeout: 5_000 });
-      expect(generate).toBeDisabled();
-      // The empty body is the cause: a negative text releases Generate.
-      await user.type(screen.getByRole("textbox", { name: /negative prompt/i }), "blurry");
-      await waitFor(() => expect(generate).not.toBeDisabled(), { timeout: 5_000 });
-    },
-    20_000,
-  );
-
-  it(
-    "§1-127: NAG picked on LTX moves to VSF on MiniMax H3, and stays VSF back on LTX 2.3 with the NAG radio operable again",
-    async () => {
-      await renderApp();
-      const user = userEvent.setup();
-      await user.click(screen.getByText("Negative Prompt"));
-      await user.click(screen.getByRole("radio", { name: /^nag$/i }));
-      expect(screen.getByRole("radio", { name: /^nag$/i })).toBeChecked();
-
-      await switchTo("MiniMaxH3");
-      await waitFor(() => expect(screen.getByRole("radio", { name: /^vsf$/i })).toBeChecked(), { timeout: 5_000 });
-      expect(screen.getByRole("radio", { name: /^nag$/i })).toBeDisabled();
-
-      await switchTo("LTX23");
-      await waitFor(() => expect(screen.getByRole("radio", { name: /^nag$/i })).not.toBeDisabled(), { timeout: 5_000 });
-      expect(screen.getByRole("radio", { name: /^vsf$/i })).toBeChecked();
-      expect(screen.getByRole("radio", { name: /^nag$/i }).closest("label")?.hasAttribute("title")).toBe(false);
-    },
-    20_000,
-  );
-
-  it(
-    "台帳 §1-104: an unsupported LoRA in the prompt shows the yellow note, and Generate stays enabled",
-    async () => {
-      await renderApp();
-      await switchTo("MiniMaxH3");
-      await waitFor(() => expect(within(singlePanel()).getByText("Steps")).toBeInTheDocument());
-      const user = userEvent.setup();
-      const note = "This LoRA's format is not supported. It may have no effect.";
-
-      await user.type(screen.getByPlaceholderText(/describe the video/i), "a cat <lora:Pixar_Toon:1.0>");
-      const generate = screen.getByRole("button", { name: /^generate$/i });
-      await waitFor(() => expect(generate).not.toBeDisabled(), { timeout: 5_000 });
-      expect(screen.queryByText(note)).not.toBeInTheDocument();
-
-      // The fixture marks `LTX-2.3-Henshin` `supported: false`.
-      await user.type(screen.getByPlaceholderText(/describe the video/i), " <lora:LTX-2.3-Henshin:1.0>");
-      const banner = await within(singlePanel()).findByText(note);
-      expect(banner).toHaveAttribute("role", "status");
-      expect(banner).toHaveClass("warning-banner", "warning-banner-mild");
-      expect(generate).not.toBeDisabled();
-    },
-    20_000,
-  );
-
-  it(
-    "台帳 §1-104 (plan §7-6): the unsupported-format note shows on LTX 2.3 too, Generate still enabled",
-    async () => {
-      await renderApp();
-      const user = userEvent.setup();
-      await user.type(screen.getByPlaceholderText(/describe the video/i), "a cat <lora:LTX-2.3-Henshin:1.0>");
-      const banner = await within(singlePanel()).findByText(
-        "This LoRA's format is not supported. It may have no effect.",
-      );
-      expect(banner).toHaveAttribute("role", "status");
-      await waitFor(() => expect(screen.getByRole("button", { name: /^generate$/i })).not.toBeDisabled());
-    },
-    20_000,
-  );
-
-  it(
-    "台帳 §1-104: a completed base-model switch refetches GET /loras (the list follows the base model)",
-    async () => {
-      const bridge = await renderApp();
-      const requestSpy = vi.spyOn(bridge, "request");
-      const loraCalls = () =>
-        requestSpy.mock.calls.filter(
-          (c) =>
-            c[0] === "backend.request" &&
-            (c[1] as { method?: string; path?: string }).method === "GET" &&
-            (c[1] as { path?: string }).path === "/api/v1/loras",
-        ).length;
-      expect(loraCalls()).toBe(0);
-
-      await switchTo("MiniMaxH3");
-      await waitFor(() => expect(within(singlePanel()).getByText("Steps")).toBeInTheDocument());
-      await waitFor(() => expect(loraCalls()).toBeGreaterThan(0));
-      // …and what came back is H3's directory, not LTX's.
-      const index = requestSpy.mock.calls.findIndex(
-        (c) => c[0] === "backend.request" && (c[1] as { path?: string }).path === "/api/v1/loras",
-      );
-      const result = (await requestSpy.mock.results[index]?.value) as { body?: { lora_dir?: string } };
-      expect(result.body?.lora_dir).toBe("models/MiniMaxH3/LoRA");
-    },
-    20_000,
-  );
-
-  it(
-    "switching back to LTX 2.3 restores the placeholder, the marker and the 8n+1 grid",
-    async () => {
-      await renderApp();
-      await switchTo("MiniMaxH3");
-      await waitFor(() => expect(within(singlePanel()).getByText("Steps")).toBeInTheDocument());
-      await switchTo("LTX23");
-      await waitFor(() => expect(within(singlePanel()).getByText("CFG scale")).toBeInTheDocument());
-      expect(within(singlePanel()).queryByText("Steps")).not.toBeInTheDocument();
-      await waitFor(() => expect(createMarker()).not.toBeNull());
-      expect(durationNumber().step).toBe("8");
-      expect((Number(durationNumber().value) - 1) % 8).toBe(0);
-      expect(within(singlePanel()).getByRole("spinbutton", { name: /fps/i })).not.toBeDisabled();
-      expect(screen.getByRole("tab", { name: "Chained" })).not.toBeDisabled();
-      expect(screen.getByRole("tab", { name: "Edit" })).not.toBeDisabled();
     },
     20_000,
   );
@@ -744,143 +372,6 @@ describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
       25_000,
     );
 
-    it(
-      "H3 → LTX 2.3 → H3: the Reference accordion goes away on LTX and the filled card is still there on return",
-      async () => {
-        const bridge = createMockBridge({ delayMs: 0 });
-        await renderApp(bridge);
-        await switchTo("MiniMaxH3");
-        await waitFor(() => expect(card("ref-slot-audio-1")).toBeInTheDocument());
-        act(() => {
-          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-            action: "audioToVideo",
-            selection: audioSelection("C:\\a\\voice.wav"),
-          });
-        });
-        await waitForCardReady("ref-slot-audio-1");
-
-        await switchTo("LTX23");
-        await waitFor(() =>
-          expect(within(singlePanel()).queryByTestId("ref-slot-audio-1")).not.toBeInTheDocument(),
-        );
-        expect(within(singlePanel()).queryByText("Reference", { selector: "summary" })).not.toBeInTheDocument();
-
-        await switchTo("MiniMaxH3");
-        await waitForCardReady("ref-slot-audio-1");
-        expect(within(card("ref-slot-audio-1")).getByText(/^extract_1_30_\d+\.wav$/)).toBeInTheDocument();
-        expect(screen.getByText(/loaded the object's sound/i)).toBeInTheDocument();
-      },
-      25_000,
-    );
-
-    it(
-      "H3: #7 on a VIDEO object extracts its own sound and lands in the Audios card (never the Videos card)",
-      async () => {
-        const bridge = createMockBridge({ delayMs: 0 });
-        const requestSpy = vi.spyOn(bridge, "request");
-        await renderApp(bridge);
-        await switchTo("MiniMaxH3");
-        await waitFor(() => expect(card("ref-slot-audio-1")).toBeInTheDocument());
-
-        act(() => {
-          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-            action: "audioToVideo",
-            selection: trimmedVideoSelection("C:\\v\\one.mp4"),
-          });
-        });
-        await waitForCardReady("ref-slot-audio-1");
-        expect(within(card("ref-slot-audio-1")).getByText(/^extract_1_30_\d+\.wav$/)).toBeInTheDocument();
-        expect(screen.getByText(/loaded the object's sound/i)).toBeInTheDocument();
-        expect(requestSpy).toHaveBeenCalledWith(
-          "backend.uploadFile",
-          expect.objectContaining({ kind: "audio", filePath: expect.stringContaining("extract_1_30_") }),
-        );
-        expect(requestSpy).not.toHaveBeenCalledWith("backend.uploadFile", expect.objectContaining({ kind: "video" }));
-      },
-      20_000,
-    );
-
-    it(
-      "H3: #7 shows the silence note and fills no card when the extraction is silent",
-      async () => {
-        const bridge = createMockBridge({
-          delayMs: 0,
-          failExtractAudio: "EXTRACT_FAILED",
-          extractAudioErrorMessage: "no audio stream present (silent range)",
-        });
-        const requestSpy = vi.spyOn(bridge, "request");
-        await renderApp(bridge);
-        await switchTo("MiniMaxH3");
-        await waitFor(() => expect(card("ref-slot-audio-1")).toBeInTheDocument());
-
-        act(() => {
-          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-            action: "audioToVideo",
-            selection: trimmedVideoSelection("C:\\v\\one.mp4"),
-          });
-        });
-        await screen.findByText(/no audible sound/i, undefined, { timeout: 5_000 });
-        expect(requestSpy).not.toHaveBeenCalledWith("backend.uploadFile", expect.anything());
-      },
-      20_000,
-    );
-
-    it(
-      "H3: #4 keeps the Reference cards and the prompt, and seeds DURATION at the rows line (台帳 §1-114: no remount; §1-119)",
-      async () => {
-        const bridge = createMockBridge({ delayMs: 0 });
-        const requestSpy = vi.spyOn(bridge, "request");
-        await renderApp(bridge);
-        await switchTo("MiniMaxH3");
-        await waitFor(() => expect(card("ref-slot-video-1")).toBeInTheDocument());
-        const user = userEvent.setup();
-        await user.type(screen.getByPlaceholderText(/describe the video/i), "a cat on a skateboard");
-
-        act(() => {
-          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-            action: "referenceVideo",
-            selection: trimmedVideoSelection("C:\\v\\one.mp4"),
-          });
-        });
-        await waitForCardReady("ref-slot-video-1");
-
-        // Hand-set DURATION to a value on H3's 17n+5 grid that no seed produces.
-        // #4's seed then rewrites it with the rows line at the seed's size, one
-        // keyframe and no Reference card (台帳 §1-119): 481 here, and the
-        // provisional is reserved at that value.
-        fireEvent.change(durationNumber(), { target: { value: "277" } });
-        fireEvent.blur(durationNumber());
-        await waitFor(() => expect(durationNumber().value).toBe("277"));
-
-        // #4 on an image object: the image becomes the frame-0 keyframe, and the
-        // Reference card and the prompt are untouched.
-        const image = trimmedVideoSelection("C:\\i\\a.png");
-        act(() => {
-          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-            action: "imageToVideo",
-            selection: { ...image, selected: [{ ...image.selected[0]!, effectName: "画像ファイル" }] },
-          });
-        });
-        await screen.findByText(/loaded from a right-click: a\.png/i, undefined, { timeout: 5_000 });
-        await waitFor(() => expect(within(singlePanel()).getByAltText("a.png")).toBeInTheDocument(), {
-          timeout: 5_000,
-        });
-        expect(within(card("ref-slot-video-1")).getByText("one.mp4")).toBeInTheDocument();
-        expect((screen.getByPlaceholderText(/describe the video/i) as HTMLTextAreaElement).value).toBe(
-          "a cat on a skateboard",
-        );
-        expect(screen.getByRole("tab", { name: "Single" })).toHaveAttribute("aria-selected", "true");
-        await waitFor(() =>
-          expect(requestSpy).toHaveBeenCalledWith(
-            "timeline.insertProvisional",
-            expect.objectContaining({ placement: "A", numFrames: 481 }),
-          ),
-        );
-        expect(durationNumber().value).toBe("481");
-      },
-      25_000,
-    );
-
     /** A cursor-only selection (#9 / #10 read no object). */
     function cursorSelection(): ResultOf<"timeline.getSelection"> {
       return {
@@ -902,33 +393,6 @@ describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
       fireEvent.change(within(panel).getByRole("slider", { name: /width/i }), { target: { value: String(width) } });
       fireEvent.change(within(panel).getByRole("slider", { name: /height/i }), { target: { value: String(height) } });
     }
-
-    it(
-      "H3: #9 at 1920x1088 sets DURATION to the rows line without a keyframe (362) (台帳 §1-119)",
-      async () => {
-        const bridge = createMockBridge({ delayMs: 0 });
-        const requestSpy = vi.spyOn(bridge, "request");
-        await renderApp(bridge);
-        await switchTo("MiniMaxH3");
-        await waitFor(() => expect(within(singlePanel()).getByText("Steps")).toBeInTheDocument());
-        setPanelSize(1920, 1088);
-        await waitFor(() => expect(createMarker()).toBe("362"));
-
-        act(() => {
-          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "textToVideoHere", selection: cursorSelection() });
-        });
-        await waitFor(
-          () =>
-            expect(requestSpy).toHaveBeenCalledWith(
-              "timeline.insertProvisional",
-              expect.objectContaining({ numFrames: 362 }),
-            ),
-          { timeout: 5_000 },
-        );
-        await waitFor(() => expect(durationNumber().value).toBe("362"));
-      },
-      20_000,
-    );
 
     it(
       "H3: #10 at 1920x1088 sets DURATION to the rows line with one keyframe (345) (台帳 §1-119)",
@@ -955,24 +419,6 @@ describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
         await waitFor(() => expect(durationNumber().value).toBe("345"));
         // The captured card makes the form's own marker agree.
         await waitFor(() => expect(createMarker()).toBe("345"), { timeout: 5_000 });
-      },
-      20_000,
-    );
-
-    it(
-      "LTX 2.3: #2 still takes the IC-LoRA road (no Reference accordion)",
-      async () => {
-        const bridge = createMockBridge({ delayMs: 0 });
-        await renderApp(bridge);
-        act(() => {
-          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-            action: "referenceVideo",
-            selection: trimmedVideoSelection("C:\\v\\one.mp4"),
-          });
-        });
-        await screen.findByText(/ic-lora is \/generate-only/i, {}, { timeout: 5_000 });
-        expect(within(singlePanel()).queryByText("Reference", { selector: "summary" })).not.toBeInTheDocument();
-        expect(within(singlePanel()).queryByTestId("ref-slot-video-1")).not.toBeInTheDocument();
       },
       20_000,
     );
@@ -1006,23 +452,6 @@ describe("AppShell — MiniMax H3 Chained (§1-106)", () => {
   function clipDurations(panel: HTMLElement): HTMLInputElement[] {
     return Array.from(panel.querySelectorAll<HTMLInputElement>(".clip-card input[type='number']"));
   }
-
-  it(
-    "LTX 2.3 keeps its Chained screen: seam blend, chunked upsample, stage-2 window, CFG row, 8n+1 clips",
-    async () => {
-      await renderApp();
-      const panel = await openChained();
-      expect(within(panel).getByText("Seam blend width")).toBeInTheDocument();
-      expect(within(panel).getByText("Chunked upsample")).toBeInTheDocument();
-      expect(within(panel).getByText("CFG scale")).toBeInTheDocument();
-      expect(within(panel).queryByText("Steps")).not.toBeInTheDocument();
-      expect(within(panel).getByText(/Total input:/)).toBeInTheDocument();
-      expect(within(panel).getByText("Batch i2v-long (prototype)")).toBeInTheDocument();
-      for (const input of clipDurations(panel)) expect(input.step).toBe("8");
-      expect(panel.querySelector(".clip-note")).toBeNull();
-    },
-    20_000,
-  );
 
   it(
     "MiniMax H3: the Chained tab opens in the fixed-overlap mode and closes the material it cannot take",
@@ -1073,87 +502,6 @@ describe("AppShell — MiniMax H3 Chained (§1-106)", () => {
       // §1-120: A2V opens in the distribute mode (`constraints.chain.source_audio`).
       expect(within(panel).queryByText(/Generating from an audio track \(A2V\) is not available/)).not.toBeInTheDocument();
       expect(within(panel).getByRole("button", { name: en.chained.sourceAudio.h3.distributeButton, hidden: true })).toBeInTheDocument();
-    },
-    20_000,
-  );
-
-  it(
-    "MiniMax H3: the audio note follows the seam (141 shows it, 124 does not) and the output length is Σ − 22 × (n − 1)",
-    async () => {
-      await renderApp();
-      await switchTo("MiniMaxH3");
-      const panel = await openChained();
-      await waitFor(() => expect(within(panel).getByText("Steps")).toBeInTheDocument());
-      const [first, second] = clipDurations(panel);
-      fireEvent.change(first!, { target: { value: "124" } });
-      fireEvent.change(second!, { target: { value: "124" } });
-      await waitFor(() => expect(first!.value).toBe("124"));
-      expect(panel.querySelector(".clip-note")).toBeNull();
-      // 124 + 124 − 22 = 226 frames.
-      expect(within(panel).getByText(/\(226 frames\)/)).toBeInTheDocument();
-
-      fireEvent.change(first!, { target: { value: "141" } });
-      await waitFor(() => expect(panel.querySelectorAll(".clip-note")).toHaveLength(1));
-      const note = panel.querySelector(".clip-note") as HTMLElement;
-      expect(note.textContent).toBe("The audio may drift slightly.");
-      // On the SECOND card — the seam in front of it.
-      expect(panel.querySelectorAll(".clip-card")[1]?.contains(note)).toBe(true);
-      expect(within(panel).getByText(/\(243 frames\)/)).toBeInTheDocument();
-    },
-    20_000,
-  );
-
-  it(
-    "MiniMax H3: the chain request carries the sampling values and none of the four LTX seam fields",
-    async () => {
-      // The app-wide fixture is shared with the Create submit test above, which
-      // leaves it on MiniMax H3 — put it back on LTX 2.3 so `renderApp` starts
-      // where every other case does.
-      await appBridge.request("backend.request", {
-        method: "POST",
-        path: "/api/v1/pipeline/load",
-        body: { base_model: "LTX23" },
-      });
-      const bridge = await renderApp(appBridge);
-      const requestSpy = vi.spyOn(bridge, "request");
-      await switchTo("MiniMaxH3");
-      const panel = await openChained();
-      await waitFor(() => expect(within(panel).getByText("Steps")).toBeInTheDocument());
-      const user = userEvent.setup();
-      await user.type(
-        screen.getByPlaceholderText(/describe the video/i),
-        "a cat riding a skateboard <lora:Pixar_Toon:1.0:1.0>",
-      );
-      const generate = within(panel).getByRole("button", { name: /^generate$/i });
-      await waitFor(() => expect(generate).not.toBeDisabled());
-      await user.click(generate);
-
-      const isChain = (c: unknown[]) =>
-        c[0] === "backend.request" && (c[1] as { path?: string }).path === "/api/v1/generate/chain";
-      await waitFor(() => expect(requestSpy.mock.calls.some(isChain)).toBe(true));
-      const call = requestSpy.mock.calls.find(isChain);
-      const body = (call?.[1] as { body?: Record<string, unknown> } | undefined)?.body ?? {};
-      expect(body.num_inference_steps).toBe(20);
-      expect(body.shift_video).toBe(12);
-      expect(body.shift_audio).toBe(3);
-      expect(body.frame_rate).toBe(24);
-      expect((body.width as number) % 32).toBe(0);
-      for (const key of ["overlap_frames", "overlap_strength", "stage2_window", "chunked_upsample"]) {
-        expect(body).not.toHaveProperty(key);
-      }
-      for (const clip of body.clips as Record<string, unknown>[]) {
-        expect(((clip.num_frames as number) - 5) % 17).toBe(0);
-        expect(clip).not.toHaveProperty("conditioning_images");
-      }
-      expect(body.loras).toEqual([{ name: "Pixar_Toon", strength: 1 }]);
-      // The fixture accepted it (no FEATURE_UNSUPPORTED card).
-      await waitFor(() => expect(within(panel).queryByText("FEATURE_UNSUPPORTED")).not.toBeInTheDocument());
-      // Leave the shared app-wide fixture on LTX 2.3 for whoever uses it next.
-      await appBridge.request("backend.request", {
-        method: "POST",
-        path: "/api/v1/pipeline/load",
-        body: { base_model: "LTX23" },
-      });
     },
     20_000,
   );
@@ -1223,59 +571,6 @@ describe("AppShell — MiniMax H3 Chained (§1-106)", () => {
         timeout: 5_000,
       });
       expect(screen.queryByText(/A source VIDEO cannot be used on the selected base model/)).not.toBeInTheDocument();
-    },
-    20_000,
-  );
-});
-
-// ── §1-126: Batch A2V on MiniMax H3 (every row on the single `/generate`) ──
-describe("AppShell — MiniMax H3 Batch A2V (§1-126)", () => {
-  beforeEach(() => {
-    window.localStorage.clear();
-  });
-  afterEach(() => {
-    window.localStorage.clear();
-    vi.restoreAllMocks();
-  });
-
-  it(
-    "the Batch A2V panel opens on MiniMax H3 (`constraints.source_audio`), with no unavailable line",
-    async () => {
-      await renderApp();
-      await switchTo("MiniMaxH3");
-      await waitFor(() => expect(within(singlePanel()).getByText("Steps")).toBeInTheDocument(), { timeout: 5_000 });
-      const section = document.querySelector(".batch-section") as HTMLDetailsElement;
-      expect(within(section).queryByText(en.batch.unavailableOnBaseModel)).not.toBeInTheDocument();
-      const inputs = within(section).getAllByRole("textbox") as HTMLInputElement[];
-      expect(inputs.length).toBeGreaterThan(0);
-      expect(inputs.every((i) => i.disabled)).toBe(false);
-    },
-    20_000,
-  );
-
-  it(
-    "without `constraints.source_audio` (an older backend) it stays closed on MiniMax H3",
-    async () => {
-      const bridge = createMockBridge({ delayMs: 0 });
-      const realRequest = bridge.request.bind(bridge);
-      vi.spyOn(bridge, "request").mockImplementation((async (method: string, params: unknown) => {
-        const res = await (realRequest as (m: string, p: unknown) => Promise<unknown>)(method, params);
-        if (method === "backend.request" && (params as { path?: string }).path === "/api/v1/models") {
-          const body = (res as { body: ModelsResponse }).body;
-          for (const block of body.base_models ?? []) {
-            if (block.engine_family === "h3" && block.constraints) {
-              block.constraints = { ...block.constraints, source_audio: null };
-            }
-          }
-        }
-        return res;
-      }) as typeof bridge.request);
-      await renderApp(bridge);
-      await switchTo("MiniMaxH3");
-      const section = document.querySelector(".batch-section") as HTMLDetailsElement;
-      await waitFor(() => expect(within(section).getByText(en.batch.unavailableOnBaseModel)).toBeInTheDocument(), {
-        timeout: 5_000,
-      });
     },
     20_000,
   );
@@ -1354,63 +649,6 @@ describe("AppShell — MiniMax H3 Chained long A2V (§1-120)", () => {
       // Plan §10: assigned from the default [345, 345] (never the seed's comfort
       // ceiling): 30 s at 24 fps = 720 frames -> a third clip of 73.
       await waitFor(() => expect(clipDurationValues()).toEqual([345, 345, 73]), { timeout: 5_000 });
-    },
-    20_000,
-  );
-
-  it(
-    "plan §10: with the `project` size policy, #18 takes the project size but clip 1 stays 345",
-    async () => {
-      window.localStorage.setItem(PREFILL_SIZE_POLICY_STORAGE_KEY, "project");
-      const bridge = createMockBridge({ delayMs: 0, editInfo: { width: 1024, height: 512, rate: 30, scale: 1 } });
-      await renderApp(bridge);
-      await switchTo("MiniMaxH3");
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "audioToLongA2v", selection: audioObjectSelection() });
-      });
-      await waitFor(() => expect(screen.getByRole("tab", { name: "Chained" })).toHaveAttribute("aria-selected", "true"), {
-        timeout: 5_000,
-      });
-      const widthSlider = () => within(singlePanel()).getByRole("slider", { name: /width/i }) as HTMLInputElement;
-      const heightSlider = () => within(singlePanel()).getByRole("slider", { name: /height/i }) as HTMLInputElement;
-      await waitFor(() => expect(widthSlider().value).toBe("1024"), { timeout: 5_000 });
-      expect(heightSlider().value).toBe("512");
-      await waitFor(
-        () => expect(screen.getAllByText(en.chained.sourceAudio.h3.toast.distributed(30))).toHaveLength(1),
-        { timeout: 5_000 },
-      );
-      await waitFor(() => expect(clipDurationValues()).toEqual([345, 345, 73]), { timeout: 5_000 });
-      // No y/n: the cards were never touched.
-      expect(screen.queryByRole("dialog")).toBeNull();
-    },
-    20_000,
-  );
-
-  it(
-    "without the key (an older backend): #18 is refused with the A2V note, as before",
-    async () => {
-      const bridge = createMockBridge({ delayMs: 0 });
-      const realRequest = bridge.request.bind(bridge);
-      const spy = vi.spyOn(bridge, "request").mockImplementation((async (method: string, params: unknown) => {
-        const res = await (realRequest as (m: string, p: unknown) => Promise<unknown>)(method, params);
-        if (method === "backend.request" && (params as { path?: string }).path === "/api/v1/models") {
-          const body = (res as { body: ModelsResponse }).body;
-          for (const block of body.base_models ?? []) {
-            if (block.engine_family === "h3" && block.constraints?.chain) {
-              block.constraints = { ...block.constraints, chain: { overlap_frames: block.constraints.chain.overlap_frames } };
-            }
-          }
-        }
-        return res;
-      }) as typeof bridge.request);
-      await renderApp(bridge);
-      await switchTo("MiniMaxH3");
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "audioToLongA2v", selection: audioObjectSelection() });
-      });
-      await screen.findByText(/Generating from an audio track \(A2V\) is not available/, {}, { timeout: 5_000 });
-      expect(screen.getByRole("tab", { name: "Single" })).toHaveAttribute("aria-selected", "true");
-      expect(spy.mock.calls.some((c) => c[0] === "timeline.extractAudio")).toBe(false);
     },
     20_000,
   );

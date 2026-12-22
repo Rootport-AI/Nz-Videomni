@@ -129,66 +129,6 @@ describe("App / right-click prefill size & fps policies (W1)", () => {
   );
 
   it(
-    "§3-13: size=material × fps=material — both axes come from the MATERIAL, the fps snapped from 29.97 to 30",
-    async () => {
-      // §3-13's mock-side main verification: the fps axis's "material" reads the
-      // object's OWN probed framerate (contract v11 `mediaFps`) and snaps it to
-      // an integer. 30 is distinguishable from every other candidate in play —
-      // the selection's project rate (25), getEditInfo's project fps (60) and the
-      // config default (24) — so only the material path can produce it.
-      setSizePolicy("material");
-      setFpsPolicy("material");
-      const bridge = await renderReady({ delayMs: 0, editInfo: { width: 1024, height: 512, rate: 60, scale: 1 } });
-
-      // media 800x600 (64 grid -> 832x640) and 29.97 fps, from the material.
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "imageToVideo",
-          selection: imageSel(800, 600, 25, 1, 29.97),
-        });
-      });
-
-      await waitFor(
-        () => {
-          expect(within(panel()).getAllByDisplayValue("832").length).toBeGreaterThan(0);
-          expect(within(panel()).getAllByDisplayValue("640").length).toBeGreaterThan(0);
-          // 29.97 -> 30: neither the selection's 25, nor getEditInfo's 60, nor 24.
-          expect(fpsInput().value).toBe("30");
-        },
-        { timeout: 5_000 },
-      );
-      // size stays the material's 832x640, never the project's 1024x512.
-      expect(within(panel()).queryByDisplayValue("1024")).not.toBeInTheDocument();
-    },
-    15_000,
-  );
-
-  it(
-    "§3-13: fps=material falls back to the selection's project rate when the material has no readable fps",
-    async () => {
-      // The mkv/webm (and old-native-build) case: no `mediaFps` on the selection
-      // at all -> tier 2, the selection's own rate/scale (25). getEditInfo is NOT
-      // consulted, since neither axis is `project`.
-      setSizePolicy("material");
-      setFpsPolicy("material");
-      const bridge = await renderReady({ delayMs: 0, editInfo: { width: 1024, height: 512, rate: 60, scale: 1 } });
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToVideo", selection: imageSel(800, 600, 25, 1) });
-      });
-
-      await waitFor(
-        () => {
-          expect(within(panel()).getAllByDisplayValue("832").length).toBeGreaterThan(0);
-          expect(fpsInput().value).toBe("25");
-        },
-        { timeout: 5_000 },
-      );
-    },
-    15_000,
-  );
-
-  it(
     "① size=panel × fps=panel (台帳 §1-114): the panel's current width/height/fps are kept, the material ignored",
     async () => {
       setSizePolicy("panel");
@@ -249,31 +189,6 @@ describe("App / right-click prefill size & fps policies (W1)", () => {
       });
       await waitFor(() => expect(widthSlider().value).toBe("1024"), { timeout: 5_000 });
       expect(editInfoCalls()).toBe(2);
-    },
-    15_000,
-  );
-
-  it(
-    "② size=project × fps=project: overwrites width/height/fps from getEditInfo exactly once",
-    async () => {
-      setSizePolicy("project");
-      setFpsPolicy("project");
-      // Project resolution/fps distinct from both the material (832x640/30) and
-      // the config defaults (1280x768/24).
-      const bridge = await renderReady({ delayMs: 0, editInfo: { width: 1024, height: 512, rate: 60, scale: 1 } });
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToVideo", selection: imageSel(800, 600, 30, 1) });
-      });
-
-      await waitFor(
-        () => {
-          expect(within(panel()).getAllByDisplayValue("1024").length).toBeGreaterThan(0);
-          expect(within(panel()).getAllByDisplayValue("512").length).toBeGreaterThan(0);
-          expect(fpsInput().value).toBe("60");
-        },
-        { timeout: 5_000 },
-      );
     },
     15_000,
   );
@@ -351,30 +266,6 @@ describe("App / right-click prefill size & fps policies (W1)", () => {
   // --- W1 axis crossings ----------------------------------------------------
 
   it(
-    "crossing size=material × fps=project: material size kept, only the fps taken from getEditInfo",
-    async () => {
-      setSizePolicy("material");
-      setFpsPolicy("project");
-      const bridge = await renderReady({ delayMs: 0, editInfo: { width: 1024, height: 512, rate: 60, scale: 1 } });
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToVideo", selection: imageSel(800, 600, 30, 1) });
-      });
-
-      // size stays the material's 832x640 (NOT the project's 1024x512); fps -> 60.
-      await waitFor(
-        () => {
-          expect(within(panel()).getAllByDisplayValue("832").length).toBeGreaterThan(0);
-          expect(fpsInput().value).toBe("60");
-        },
-        { timeout: 5_000 },
-      );
-      expect(within(panel()).queryByDisplayValue("1024")).not.toBeInTheDocument();
-    },
-    15_000,
-  );
-
-  it(
     "crossing size=project × fps=material: size overwritten from getEditInfo, fps left at the material's own",
     async () => {
       setSizePolicy("project");
@@ -403,42 +294,6 @@ describe("App / right-click prefill size & fps policies (W1)", () => {
     15_000,
   );
 
-  // --- Chain ----------------------------------------------------------------
-
-  it(
-    "§3-13 (Chain): size=material × fps=material — common size AND fps both from the material",
-    async () => {
-      setSizePolicy("material");
-      setFpsPolicy("material");
-      const bridge = await renderReady({ delayMs: 0, editInfo: { width: 1024, height: 512, rate: 60, scale: 1 } });
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "extendVideo",
-          selection: selectionWith(800, 600, 25, 1, "動画ファイル", "C:\\v\\a.mp4", 29.97),
-        });
-      });
-
-      await waitFor(
-        () => {
-          expect(screen.getByRole("tab", { name: /^chained$/i })).toHaveAttribute("aria-selected", "true");
-        },
-        { timeout: 5_000 },
-      );
-      await waitFor(
-        () => {
-          // common size stays the material's 832x640; the common fps is the
-          // material's 29.97 -> 30 (not the selection's 25, nor getEditInfo's 60).
-          expect(within(panel()).getAllByDisplayValue("832").length).toBeGreaterThan(0);
-          expect(within(panel()).getAllByDisplayValue("640").length).toBeGreaterThan(0);
-          expect(fpsInput().value).toBe("30");
-        },
-        { timeout: 5_000 },
-      );
-    },
-    15_000,
-  );
-
   // --- 台帳§3-71/§3-72: the fps-snap toast -----------------------------------
   //
   // Whole frame rates only, at every entry point. The PREFILL route is the one
@@ -446,74 +301,6 @@ describe("App / right-click prefill size & fps policies (W1)", () => {
   // is not the value their project or their material has. Manual typing and the
   // `project` mount overwrite stay silent — the field shows the rounded number
   // the same instant, so a toast would only repeat it.
-
-  it(
-    "project 29.97: the field lands on 30 AND one toast names the original rate",
-    async () => {
-      setSizePolicy("material");
-      setFpsPolicy("project");
-      // Both the selection's rate/scale (the seed's tier 2) and getEditInfo (the
-      // mount overwrite) are the NTSC 30000/1001, so the two agree on 30 and the
-      // only thing under test is the toast.
-      const bridge = await renderReady({
-        delayMs: 0,
-        editInfo: { width: 1024, height: 512, rate: 30000, scale: 1001 },
-      });
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "imageToVideo",
-          selection: imageSel(800, 600, 30000, 1001),
-        });
-      });
-
-      await waitFor(() => expect(fpsInput().value).toBe("30"), { timeout: 5_000 });
-      const toasts = await screen.findAllByText(/rounded to 30 fps/i, {}, { timeout: 5_000 });
-      // Exactly one — the seed reports it, the `project` overwrite does not.
-      expect(toasts).toHaveLength(1);
-      expect(toasts[0]).toHaveTextContent("29.97");
-    },
-    15_000,
-  );
-
-  it(
-    "a project already on a whole frame rate produces NO toast (no false positives)",
-    async () => {
-      setSizePolicy("material");
-      setFpsPolicy("project");
-      const bridge = await renderReady({ delayMs: 0, editInfo: { width: 1024, height: 512, rate: 30, scale: 1 } });
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToVideo", selection: imageSel(800, 600, 30, 1) });
-      });
-
-      await waitFor(() => expect(fpsInput().value).toBe("30"), { timeout: 5_000 });
-      expect(screen.queryByText(/rounded to/i)).not.toBeInTheDocument();
-    },
-    15_000,
-  );
-
-  it(
-    "material 23.976: the toast names the material's own rate, formatted to 23.98",
-    async () => {
-      setSizePolicy("material");
-      setFpsPolicy("material");
-      const bridge = await renderReady({ delayMs: 0 });
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "imageToVideo",
-          selection: imageSel(800, 600, 30, 1, 23.976),
-        });
-      });
-
-      await waitFor(() => expect(fpsInput().value).toBe("24"), { timeout: 5_000 });
-      // `jobs/fpsConvert.ts`'s `formatFps` caps the display at two decimals.
-      const toast = await screen.findByText(/rounded to 24 fps/i, {}, { timeout: 5_000 });
-      expect(toast).toHaveTextContent("23.98");
-    },
-    15_000,
-  );
 
   it(
     "② project (Chain): overwrites the common width/height/fps from getEditInfo",

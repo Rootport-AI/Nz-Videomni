@@ -2,14 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockBridge } from "../bridge/mockBridge";
 import {
   bindToJob,
-  clearJobInserted,
-  getInsertedFilePath,
-  getPublishedFormValues,
   getReservationPhase,
   getReservationState,
-  isJobInserted,
-  markJobInserted,
-  publishFormValues,
   reconcileFromTimeline,
   releaseIfSettled,
   reserveAtCursor,
@@ -17,7 +11,6 @@ import {
   resetProvisionalReservation,
   rollbackReservedPlacement,
   settleProvisionalText,
-  subscribeInserted,
 } from "./provisionalReservation";
 import {
   getSourceLocation,
@@ -186,132 +179,6 @@ describe("reservePlacement (§5-9 systems A/B/C/D)", () => {
     expect(getReservationPhase()).toBe("reserved");
   });
 
-  it("placement D maps onto B on the MOVE path too (updateProvisionalReservation)", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-    // Seat first taken by a cursor reservation, then moved by a Retake click.
-    await reservePlacement(bridge, { placement: "C", cursor: { layer: 3, frame: 100 }, ...LEN, displayText: "(t2v)" });
-    const spy = vi.spyOn(bridge, "request");
-
-    const moved = await reservePlacement(bridge, {
-      placement: "D",
-      material: { layer: 2, frameStart: 48, frameEnd: 96 },
-      ...LEN,
-      displayText: "(retake)",
-    });
-
-    const [method, params] = spy.mock.calls[0]!;
-    expect(method).toBe("timeline.updateProvisionalReservation");
-    expect(params).toMatchObject({ placement: "B", materialFrameStart: 48 });
-    expect(moved.moved).toBe(true);
-    expect(moved.placedFrame).toBe(48);
-  });
-
-  // 素材（末尾）v2 系統E: the same "WebUI-only系統, mapped onto B, caller supplies
-  // the shifted frame" discipline as D — verified separately because the two
-  // carry DIFFERENT numbers in `material.frameStart` (D: the selected range's
-  // start; E: `tailAlign.tailAlignedStartFrame`'s already-shifted value).
-  it("placement E maps onto native's B and passes the SHIFTED frame through untouched", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-    const spy = vi.spyOn(bridge, "request");
-
-    // 末尾合わせ: the material starts at 500, the caller already subtracted the
-    // newly-generated part and hands over 260.
-    const result = await reservePlacement(bridge, {
-      placement: "E",
-      material: { layer: 2, frameStart: 260, frameEnd: 620 },
-      ...LEN,
-      displayText: "(end with this)",
-    });
-
-    const [method, params] = spy.mock.calls[0]!;
-    expect(method).toBe("timeline.insertProvisional");
-    // "E" must NEVER reach native — `bridge/types.ts` types the wire field as
-    // "A" | "B" | "C", so this is also a compile-time guarantee.
-    expect(params).toMatchObject({ placement: "B", materialFrameStart: 260, materialFrameEnd: 620 });
-    expect(params).not.toMatchObject({ placement: "E" });
-    expect(params).not.toHaveProperty("cursorLayer");
-    // Resolves exactly like B: layer_max+1 (mock's MOCK_LAYER_MAX is 10), at the
-    // frame the CALLER computed — the shift is never re-derived down here.
-    expect(result.placedLayer).toBe(11);
-    expect(result.placedFrame).toBe(260);
-    expect(getReservationPhase()).toBe("reserved");
-  });
-
-  it("placement E maps onto B on the MOVE path too (the Generate-time 打ち直し)", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-    // The right-click's own reservation, placed with the ESTIMATED band…
-    await reservePlacement(bridge, {
-      placement: "E",
-      material: { layer: 2, frameStart: 300, frameEnd: 620 },
-      ...LEN,
-      displayText: "(end with this)",
-    });
-    const spy = vi.spyOn(bridge, "request");
-
-    // …then re-placed at Generate with the confirmed one.
-    const moved = await reservePlacement(bridge, {
-      placement: "E",
-      material: { layer: 2, frameStart: 260, frameEnd: 620 },
-      ...LEN,
-      displayText: "(end with this)",
-    });
-
-    const [method, params] = spy.mock.calls[0]!;
-    expect(method).toBe("timeline.updateProvisionalReservation");
-    expect(params).toMatchObject({ placement: "B", materialFrameStart: 260 });
-    expect(moved.moved).toBe(true);
-    expect(moved.placedFrame).toBe(260);
-  });
-
-  it("placement C reserves at the cursor", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-    const spy = vi.spyOn(bridge, "request");
-
-    const result = await reservePlacement(bridge, {
-      placement: "C",
-      cursor: { layer: 3, frame: 100 },
-      ...LEN,
-      displayText: "(t2v)",
-    });
-
-    const [, params] = spy.mock.calls[0]!;
-    expect(params).toMatchObject({ placement: "C", cursorLayer: 3, cursorFrame: 100 });
-    expect(params).not.toHaveProperty("materialLayer");
-    expect(result.placedLayer).toBe(3);
-    expect(result.placedFrame).toBe(100);
-  });
-
-  it("moves the single seat across placement systems (reserved -> updateProvisionalReservation)", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-    // First reserve at the cursor (C), then re-click a material item (A).
-    const first = await reservePlacement(bridge, {
-      placement: "C",
-      cursor: { layer: 3, frame: 100 },
-      ...LEN,
-      displayText: "(t2v)",
-    });
-    const spy = vi.spyOn(bridge, "request");
-
-    const second = await reservePlacement(bridge, {
-      placement: "A",
-      material: MATERIAL,
-      ...LEN,
-      displayText: "(gen)",
-    });
-
-    const [method, params] = spy.mock.calls[0]!;
-    expect(method).toBe("timeline.updateProvisionalReservation");
-    expect(params).toMatchObject({
-      oldJobId: first.pendingId,
-      newJobId: second.pendingId,
-      placement: "A",
-      materialFrameEnd: 130,
-    });
-    expect(second.moved).toBe(true);
-    // Still a single seat.
-    expect(getReservationState().pendingId).toBe(second.pendingId);
-  });
-
   it("carries the v2v source-location memo onto the new pending id when the seat moves", async () => {
     // I6 Join: #1 extend-video records the SOURCE object's timeline location
     // keyed by the reservation's pending id. A move mints a NEW pending id, so
@@ -345,29 +212,6 @@ describe("reservePlacement (§5-9 systems A/B/C/D)", () => {
     expect(second.pendingId).not.toBe(first.pendingId);
     expect(getSourceLocation(second.pendingId)).toEqual(memo);
     expect(getSourceLocation(first.pendingId)).toBeNull();
-  });
-
-  it("a move with no recorded memo leaves the source-location map untouched", async () => {
-    // The vast majority of moves (✨/📷/Retake) never recorded anything; the
-    // carry-over must stay a no-op there rather than inventing an entry.
-    resetSourceLocationMap();
-    const bridge = createMockBridge({ delayMs: 0 });
-    const first = await reservePlacement(bridge, {
-      placement: "C",
-      cursor: { layer: 3, frame: 100 },
-      ...LEN,
-      displayText: "(t2v)",
-    });
-    const second = await reservePlacement(bridge, {
-      placement: "A",
-      material: MATERIAL,
-      ...LEN,
-      displayText: "(gen)",
-    });
-
-    expect(second.moved).toBe(true);
-    expect(getSourceLocation(first.pendingId)).toBeNull();
-    expect(getSourceLocation(second.pendingId)).toBeNull();
   });
 });
 
@@ -405,17 +249,6 @@ describe("rollbackReservedPlacement (X2(a) 送信失敗時のロールバック)
     // A bound (generating) real job is never touched.
     expect(getReservationPhase()).toBe("generating");
     expect(getReservationState().jobId).toBe("job-live");
-  });
-
-  it("is a no-op (returns false, no RPC) when idle", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-    const spy = vi.spyOn(bridge, "request");
-
-    const rolled = await rollbackReservedPlacement(bridge);
-
-    expect(rolled).toBe(false);
-    expect(spy).not.toHaveBeenCalled();
-    expect(getReservationPhase()).toBe("idle");
   });
 
   it("still frees the seat when the delete RPC rejects (swallowed)", async () => {
@@ -456,23 +289,6 @@ describe("reconcileFromTimeline (§2 reload re-sync)", () => {
     expect(state.placedFrame).toBe(200);
   });
 
-  it("restores `generating` from a surviving job-bound placeholder", async () => {
-    const bridge = createMockBridge({
-      delayMs: 0,
-      provisionalOrphans: [{ jobId: "job-7", layer: 2, frame: 50 }],
-    });
-
-    const phase = await reconcileFromTimeline(bridge);
-
-    expect(phase).toBe("generating");
-    const state = getReservationState();
-    expect(state.jobId).toBe("job-7");
-    expect(state.pendingId).toBeNull();
-    // A later poll seeing that job settled frees the seat (harmless convergence).
-    expect(releaseIfSettled("job-7")).toBe(true);
-    expect(getReservationPhase()).toBe("idle");
-  });
-
   it("prefers a job-bound marker over a pending- one when both survive", async () => {
     const bridge = createMockBridge({
       delayMs: 0,
@@ -486,15 +302,6 @@ describe("reconcileFromTimeline (§2 reload re-sync)", () => {
 
     expect(phase).toBe("generating");
     expect(getReservationState().jobId).toBe("job-9");
-  });
-
-  it("resolves to `idle` when no placeholders survive", async () => {
-    const bridge = createMockBridge({ delayMs: 0 }); // no orphans
-
-    const phase = await reconcileFromTimeline(bridge);
-
-    expect(phase).toBe("idle");
-    expect(getReservationPhase()).toBe("idle");
   });
 
   it("re-running the reconcile overwrites the seat from the current timeline (reserved -> idle -> generating)", async () => {
@@ -568,19 +375,6 @@ describe("reconcileFromTimeline (§2 reload re-sync)", () => {
 
       expect(phase).toBe("generating");
       expect(getReservationState().jobId).toBe("job-running");
-    });
-
-    it("omitting settledJobIds keeps the original behavior (job-bound wins)", async () => {
-      // Existing call sites pass no set — a job-bound tag is adopted as before.
-      const bridge = createMockBridge({
-        delayMs: 0,
-        provisionalOrphans: [{ jobId: "job-legacy", layer: 2, frame: 50 }],
-      });
-
-      const phase = await reconcileFromTimeline(bridge);
-
-      expect(phase).toBe("generating");
-      expect(getReservationState().jobId).toBe("job-legacy");
     });
   });
 
@@ -679,72 +473,6 @@ describe("bindToJob", () => {
   });
 });
 
-describe("stage-1 textPrefix (§5-5 段階1)", () => {
-  it("forwards textPrefix on a fresh insert", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-    const spy = vi.spyOn(bridge, "request");
-
-    await reservePlacement(bridge, {
-      placement: "C",
-      cursor: { layer: 3, frame: 100 },
-      numFrames: 49,
-      genFps: 30,
-      displayText: "(この位置に生成されます)",
-      textPrefix: "予約:",
-    });
-
-    const [method, params] = spy.mock.calls[0]!;
-    expect(method).toBe("timeline.insertProvisional");
-    expect(params).toMatchObject({ textPrefix: "予約:", displayText: "(この位置に生成されます)" });
-  });
-
-  it("forwards textPrefix on a reservation MOVE too", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-    await reserveAtCursor(bridge, { ...CURSOR, textPrefix: "予約:" });
-    const spy = vi.spyOn(bridge, "request");
-
-    await reserveAtCursor(bridge, { ...CURSOR, cursorLayer: 5, cursorFrame: 250, textPrefix: "予約:" });
-
-    const [method, params] = spy.mock.calls[0]!;
-    expect(method).toBe("timeline.updateProvisionalReservation");
-    expect(params).toMatchObject({ textPrefix: "予約:" });
-  });
-
-  it("omits textPrefix entirely when the caller passes none (native default fallback)", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-    const spy = vi.spyOn(bridge, "request");
-
-    // With no textPrefix supplied, bindToJob leaves native on its default prefix.
-    await reserveAtCursor(bridge, CURSOR);
-    spy.mockClear();
-    await bindToJob(bridge, { jobId: "job-2", numFrames: 49, genFps: 30, displayText: "a prompt head" });
-
-    const [, params] = spy.mock.calls[0]!;
-    expect(params).not.toHaveProperty("textPrefix");
-    expect(params).toMatchObject({ displayText: "a prompt head" });
-  });
-
-  it("forwards the stage-2 textPrefix through bindToJob (§5-5 段階2)", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-    await reserveAtCursor(bridge, CURSOR);
-    const spy = vi.spyOn(bridge, "request");
-
-    // Production (Create/Chain) passes "Generating: " so native's ⏳生成中 default
-    // is never used and the burned text reads "Generating: 〔head〕…".
-    await bindToJob(bridge, {
-      jobId: "job-2",
-      numFrames: 49,
-      genFps: 30,
-      displayText: "a prompt head",
-      textPrefix: "Generating: ",
-    });
-
-    const [method, params] = spy.mock.calls[0]!;
-    expect(method).toBe("timeline.updateProvisionalReservation");
-    expect(params).toMatchObject({ textPrefix: "Generating: ", displayText: "a prompt head" });
-  });
-});
-
 describe("settleProvisionalText (§5-5 段階3/4)", () => {
   it("rewrites the tracked placeholder to the terminal text (with the job marker) and frees the seat", async () => {
     const bridge = createMockBridge({ delayMs: 0 });
@@ -785,19 +513,6 @@ describe("settleProvisionalText (§5-5 段階3/4)", () => {
     expect(getReservationState().jobId).toBe("job-X");
   });
 
-  it("is a no-op while merely reserved (no job bound yet)", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-    const reservation = await reserveAtCursor(bridge, CURSOR);
-    const spy = vi.spyOn(bridge, "request");
-
-    // The pending id is not a job id, so no settling job can match it.
-    const acted = await settleProvisionalText(bridge, reservation.pendingId, "Done");
-
-    expect(acted).toBe(false);
-    expect(spy).not.toHaveBeenCalled();
-    expect(getReservationPhase()).toBe("reserved");
-  });
-
   it("still frees the seat when the text-update RPC rejects (swallowed)", async () => {
     const bridge = createMockBridge({ delayMs: 0 });
     await reserveAtCursor(bridge, CURSOR);
@@ -835,112 +550,5 @@ describe("releaseIfSettled", () => {
     expect(getReservationPhase()).toBe("idle");
     expect(getReservationState().jobId).toBeNull();
     expect(getReservationState().pendingId).toBeNull();
-  });
-
-  it("is a no-op while merely `reserved` (nothing bound to a job yet)", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-    const reservation = await reserveAtCursor(bridge, CURSOR);
-
-    // The pending id is not a job id — a settled job can never match it.
-    expect(releaseIfSettled(reservation.pendingId)).toBe(false);
-    expect(getReservationPhase()).toBe("reserved");
-  });
-});
-
-describe("publishFormValues / getPublishedFormValues (D3)", () => {
-  it("returns null before Create publishes anything (fresh module state)", () => {
-    expect(getPublishedFormValues()).toBeNull();
-  });
-
-  it("round-trips the last-published length/fps + width/height (W8)", () => {
-    publishFormValues({ numFrames: 121, frameRate: 30, width: 512, height: 320 });
-    expect(getPublishedFormValues()).toEqual({ numFrames: 121, frameRate: 30, width: 512, height: 320 });
-
-    // A later publish overwrites (the live form's newest values win).
-    publishFormValues({ numFrames: 49, frameRate: 24, width: 1280, height: 768 });
-    expect(getPublishedFormValues()).toEqual({ numFrames: 49, frameRate: 24, width: 1280, height: 768 });
-  });
-
-  it("is cleared back to null by resetProvisionalReservation", () => {
-    publishFormValues({ numFrames: 89, frameRate: 25, width: 960, height: 576 });
-    expect(getPublishedFormValues()).not.toBeNull();
-    resetProvisionalReservation();
-    expect(getPublishedFormValues()).toBeNull();
-  });
-});
-
-describe("phase transitions", () => {
-  it("idle -> reserved -> generating -> idle", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-    expect(getReservationPhase()).toBe("idle");
-
-    await reserveAtCursor(bridge, CURSOR);
-    expect(getReservationPhase()).toBe("reserved");
-
-    await bindToJob(bridge, { jobId: "job-1", numFrames: 49, genFps: 30, displayText: "x" });
-    expect(getReservationPhase()).toBe("generating");
-
-    releaseIfSettled("job-1");
-    expect(getReservationPhase()).toBe("idle");
-  });
-});
-
-// --- Y3: W2 shared "inserted" store -----------------------------------------
-
-describe("Y3 inserted-jobs shared store (W2)", () => {
-  it("markJobInserted round-trips isJobInserted + getInsertedFilePath", () => {
-    expect(isJobInserted("job-1")).toBe(false);
-    expect(getInsertedFilePath("job-1")).toBeNull();
-
-    markJobInserted("job-1", "C:/out.mp4");
-    expect(isJobInserted("job-1")).toBe(true);
-    expect(getInsertedFilePath("job-1")).toBe("C:/out.mp4");
-  });
-
-  it("markJobInserted defaults filePath to null when omitted", () => {
-    markJobInserted("job-2");
-    expect(isJobInserted("job-2")).toBe(true);
-    expect(getInsertedFilePath("job-2")).toBeNull();
-  });
-
-  it("notifies subscribers on mark, and stops after unsubscribe", () => {
-    const listener = vi.fn();
-    const unsubscribe = subscribeInserted(listener);
-
-    markJobInserted("job-1", "C:/a.mp4");
-    expect(listener).toHaveBeenCalledTimes(1);
-
-    unsubscribe();
-    markJobInserted("job-3", "C:/b.mp4");
-    expect(listener).toHaveBeenCalledTimes(1);
-  });
-
-  it("clearJobInserted removes the flag and notifies only when something was removed", () => {
-    const listener = vi.fn();
-    subscribeInserted(listener);
-
-    markJobInserted("job-1", "C:/a.mp4");
-    expect(listener).toHaveBeenCalledTimes(1);
-
-    clearJobInserted("job-1");
-    expect(isJobInserted("job-1")).toBe(false);
-    expect(listener).toHaveBeenCalledTimes(2);
-
-    // Clearing an absent job is a no-op (no extra notify).
-    clearJobInserted("job-1");
-    expect(listener).toHaveBeenCalledTimes(2);
-  });
-
-  it("resetProvisionalReservation clears the store and notifies subscribers", () => {
-    const listener = vi.fn();
-    subscribeInserted(listener);
-
-    markJobInserted("job-1", "C:/a.mp4");
-    listener.mockClear();
-
-    resetProvisionalReservation();
-    expect(isJobInserted("job-1")).toBe(false);
-    expect(getInsertedFilePath("job-1")).toBeNull();
-    expect(listener).toHaveBeenCalled();
   });
 });

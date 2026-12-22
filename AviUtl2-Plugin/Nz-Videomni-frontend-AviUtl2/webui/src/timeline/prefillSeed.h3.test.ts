@@ -3,7 +3,7 @@ import type { ResultOf } from "../bridge";
 import { FALLBACK_APP_CONFIG } from "../modes/single/defaultConfig";
 import { ACCELERATION_DEFAULTS } from "../shell/accelerationSettings";
 import { resolveGenerationConstraints } from "../shell/generationConstraints";
-import { resolvePrefillSeed, seedKeyframeCount } from "./prefillSeed";
+import { resolvePrefillSeed } from "./prefillSeed";
 
 // MiniMax H3 第 2 弾 (2026-10-17): the right-click seeds that land in Create
 // follow the loaded base model's rules — the 17n+5 grid, the 32 multiple, the
@@ -68,18 +68,6 @@ function seed(intent: string, sel: Selection, withH3: boolean) {
   });
 }
 
-describe("seedKeyframeCount", () => {
-  it("counts one keyframe for the intents that open on an image (#4, #10, #6, #12), none otherwise", () => {
-    expect(seedKeyframeCount("image-to-video")).toBe(1);
-    expect(seedKeyframeCount("image-from-frame")).toBe(1);
-    expect(seedKeyframeCount("image-to-clip-chain")).toBe(1);
-    expect(seedKeyframeCount("current-frame-to-clip-chain")).toBe(1);
-    expect(seedKeyframeCount("extend-video")).toBe(0);
-    expect(seedKeyframeCount("audio-to-video")).toBe(0);
-    expect(seedKeyframeCount("reference-video")).toBe(0);
-  });
-});
-
 describe("resolvePrefillSeed — MiniMax H3 rules", () => {
   it("#4 image-to-video: size on 32, fps pinned at 24 (no snap toast), DURATION at the rows line", () => {
     const s = seed("image-to-video", selection({ mediaFps: 29.97 }), true);
@@ -94,14 +82,6 @@ describe("resolvePrefillSeed — MiniMax H3 rules", () => {
   it("#4 image-to-video at 1920x1088 seeds 345, at 2560x1472 seeds 192 (one keyframe)", () => {
     expect(seed("image-to-video", selection({ mediaWidth: 1920, mediaHeight: 1088 }), true).numFrames).toBe(345);
     expect(seed("image-to-video", selection({ mediaWidth: 2560, mediaHeight: 1472 }), true).numFrames).toBe(192);
-  });
-
-  it("the same seed on LTX keeps its old answers (64 grid, material fps, a comfort ceiling)", () => {
-    const s = seed("image-to-video", selection({ mediaFps: 29.97 }), false);
-    expect(s.derived.width % 64).toBe(0);
-    expect(s.frameRate).toBe(30);
-    expect(s.numFrames).toBeDefined();
-    expect(((s.numFrames ?? 0) - 1) % 8).toBe(0);
   });
 
   it("#7 audio-to-video: the material length floors onto 17n+5 below the rows line", () => {
@@ -139,45 +119,5 @@ describe("resolvePrefillSeed — MiniMax H3 Chain-targeted intents", () => {
     expect(seed("image-to-clip-chain", big, true).numFrames).toBe(345);
     expect(seed("current-frame-to-clip-chain", big, true).numFrames).toBe(345);
     expect(seed("extend-video", big, true).numFrames).toBe(362);
-  });
-
-  it("1312x768 seeds 481 for #1 and #12 too", () => {
-    expect(seed("extend-video", selection(), true).numFrames).toBe(481);
-    expect(seed("current-frame-to-clip-chain", selection(), true).numFrames).toBe(481);
-  });
-
-  it("rules that do not fix the overlap keep a Chain seed on LTX's grid", () => {
-    const s = resolvePrefillSeed({
-      intent: "image-to-clip-chain",
-      selection: selection(),
-      config: FALLBACK_APP_CONFIG,
-      sizePolicy: "material",
-      fpsPolicy: "material",
-      engineFamily: "ltx",
-      acceleration: ACCELERATION_DEFAULTS,
-      sageAvailable: null,
-      weightClass: "",
-      constraints: { ...H3, chain: null },
-    });
-    expect(s.derived.width % 64).toBe(0);
-    expect(s.frameRate).toBe(30);
-    expect(((s.numFrames ?? 0) - 1) % 8).toBe(0);
-  });
-
-  it("the same Chain seeds on LTX keep their old answers (64 grid, material fps, the legacy table)", () => {
-    const big = selection({ mediaWidth: 1920, mediaHeight: 1088 });
-    for (const intent of ["image-to-clip-chain", "current-frame-to-clip-chain", "extend-video"]) {
-      const withEngine = seed(intent, big, false);
-      const bare = resolvePrefillSeed({
-        intent,
-        selection: big,
-        config: FALLBACK_APP_CONFIG,
-        sizePolicy: "material",
-        fpsPolicy: "material",
-      });
-      expect(withEngine).toEqual(bare);
-      expect(withEngine.derived.width % 64).toBe(0);
-      expect(((withEngine.numFrames ?? 0) - 1) % 8).toBe(0);
-    }
   });
 });

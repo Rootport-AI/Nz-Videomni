@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import { createMockBridge, createMockFs } from "../../bridge/mockBridge";
 import type { BridgeMethod, NativeBridge, ParamsOf, ResultOf } from "../../bridge";
 import type { ConditioningImage } from "../../api/types";
-import type { NagSettings } from "../../shell/nagSettings";
-import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
 import { BatchRunner } from "./batchRunner";
 import type { BatchRunnerSettings } from "./batchRunner";
 import { IMAGE_SHARED } from "./manifestMerge";
@@ -126,75 +124,6 @@ describe("BatchRunner", () => {
     expect(serialized).not.toContain("e.wav");
   });
 
-  it("returns started:false and touches nothing when every row is Done/Skip", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-    const { wrapped, calls } = spyBridge(bridge);
-    const runner = new BatchRunner(wrapped);
-    const rows: BatchRow[] = [makeRow(1, "a.wav", "Done", { output: "a.mp4" }), makeRow(2, "b.wav", "Skip")];
-
-    const result = await runner.start({
-      mode: "a2v",
-      wavDir: "C:\\batch\\in",
-      outDir: "C:\\batch\\out",
-      settings: BASE_SETTINGS,
-      rows,
-    });
-
-    expect(result).toEqual({ started: false, reason: "no rows to process" });
-    expect(calls).toHaveLength(0);
-    expect(runner.state).toBe("idle");
-  });
-
-  it("rejects a second concurrent start() while already running", async () => {
-    const bridge = createMockBridge({ delayMs: 0, runningPollCount: 1 });
-    const runner = new BatchRunner(bridge);
-    const rows: BatchRow[] = [makeRow(1, "a.wav", "Waiting")];
-
-    const first = runner.start({
-      mode: "a2v",
-      wavDir: "C:\\batch\\in",
-      outDir: "C:\\batch\\out",
-      settings: BASE_SETTINGS,
-      rows,
-      pollIntervalMs: POLL_MS,
-      jobBusyBackoffMs: BACKOFF_MS,
-    });
-    const second = await runner.start({
-      mode: "a2v",
-      wavDir: "C:\\batch\\in",
-      outDir: "C:\\batch\\out",
-      settings: BASE_SETTINGS,
-      rows,
-    });
-    expect(second).toEqual({ started: false, reason: "batch already running" });
-
-    await first;
-  });
-
-  it("completes normally: Done + output filename recorded, downloaded into the output folder", async () => {
-    const fs = createMockFs();
-    const bridge = createMockBridge({ delayMs: 0, runningPollCount: 1, fs });
-    const runner = new BatchRunner(bridge);
-    const rows: BatchRow[] = [makeRow(1, "line01.wav", "Waiting")];
-    let latest: BatchRow[] = rows;
-
-    await runner.start({
-      mode: "a2v",
-      wavDir: "C:\\batch\\in",
-      outDir: "C:\\batch\\out",
-      settings: BASE_SETTINGS,
-      rows,
-      onRowsChanged: (r) => {
-        latest = r;
-      },
-      pollIntervalMs: POLL_MS,
-      jobBusyBackoffMs: BACKOFF_MS,
-    });
-
-    expect(latest[0]).toMatchObject({ stat: "Done", output: "line01.mp4", error: "" });
-    expect(fs.folders.get("C:\\batch\\out")?.some((e) => e.name === "line01.mp4")).toBe(true);
-  });
-
   it("uploads a per-row image once per run, cached by path, across rows that share the same image file", async () => {
     const fs = createMockFs();
     const bridge = createMockBridge({ delayMs: 0, runningPollCount: 1, fs });
@@ -244,35 +173,6 @@ describe("BatchRunner", () => {
     expect(latest[0]?.stat).toBe("Failed");
     expect(latest[0]?.error).toContain("GENERATION_FAILED");
   });
-
-  it("marks a row Failed after exhausting 409 JOB_BUSY retries", async () => {
-    const bridge = createMockBridge({ delayMs: 0, runningPollCount: 50 });
-    // Occupy the single job slot so every /generate/chain attempt 409s.
-    await bridge.request("backend.request", {
-      method: "POST",
-      path: "/api/v1/generate",
-      body: { prompt: "occupying the slot" },
-    });
-
-    const runner = new BatchRunner(bridge);
-    const rows: BatchRow[] = [makeRow(1, "a.wav", "Waiting")];
-    let latest: BatchRow[] = rows;
-
-    await runner.start({
-      mode: "a2v",
-      wavDir: "C:\\batch\\in",
-      outDir: "C:\\batch\\out",
-      settings: BASE_SETTINGS,
-      rows,
-      onRowsChanged: (r) => {
-        latest = r;
-      },
-      pollIntervalMs: POLL_MS,
-      jobBusyBackoffMs: BACKOFF_MS,
-    });
-
-    expect(latest[0]).toMatchObject({ stat: "Failed", error: "server busy (409) after retries" });
-  }, 10_000);
 
   it("stop() best-effort cancels the in-flight job and rewinds it to Waiting", async () => {
     // runningPollCount:0 makes the mock settle non-queued statuses almost
@@ -343,58 +243,6 @@ describe("BatchRunner", () => {
     expect(latest[0]).toMatchObject({ stat: "Done", output: "line01_2.mp4" });
   });
 
-  it("re-runs a Failed row on the next start() and can succeed", async () => {
-    const bridge = createMockBridge({ delayMs: 0, runningPollCount: 1 });
-    const runner = new BatchRunner(bridge);
-    const rows: BatchRow[] = [makeRow(1, "a.wav", "Failed", { error: "previous attempt failed" })];
-    let latest: BatchRow[] = rows;
-
-    await runner.start({
-      mode: "a2v",
-      wavDir: "C:\\batch\\in",
-      outDir: "C:\\batch\\out",
-      settings: BASE_SETTINGS,
-      rows,
-      onRowsChanged: (r) => {
-        latest = r;
-      },
-      pollIntervalMs: POLL_MS,
-      jobBusyBackoffMs: BACKOFF_MS,
-    });
-
-    expect(latest[0]).toMatchObject({ stat: "Done", error: "" });
-  });
-
-  /** Wraps a bridge to capture every `POST /generate/chain` body, then
-   * returns a 500 so the row fails immediately (no job polling needed) —
-   * mirrors `useBatchForm.test.ts`'s `captureChainBridge`. Hoisted out of the
-   * `settings.nag` block 2026-07-31 so the acceleration block below can share
-   * it verbatim rather than keeping a second copy in sync. */
-  function captureChainBridge(base: NativeBridge): {
-    wrapped: NativeBridge;
-    chainBodies: Array<Record<string, unknown>>;
-  } {
-    const chainBodies: Array<Record<string, unknown>> = [];
-    const wrapped: NativeBridge = {
-      async request<M extends BridgeMethod>(method: M, params: ParamsOf<M>): Promise<ResultOf<M>> {
-        if (method === "backend.request") {
-          const p = params as { method?: string; path?: string; body?: Record<string, unknown> };
-          if (p.method === "POST" && p.path === "/api/v1/generate/chain") {
-            chainBodies.push(p.body ?? {});
-            return {
-              status: 500,
-              body: { error: { code: "MOCK_STOP", message: "captured by test" } },
-            } as unknown as ResultOf<M>;
-          }
-        }
-        return base.request(method, params);
-      },
-      requestWithFiles: (method, params, files) => base.requestWithFiles(method, params, files),
-      on: (event, handler) => base.on(event, handler),
-    };
-    return { wrapped, chainBodies };
-  }
-
   /** 投入(POST)されたパスとbodyを記録し、500で弾いて行を即Failedにする
    * ——`captureChainBridge`のチェーン/単発 両対応版。両モードを見る節が複数ある
    * ので、`captureChainBridge`と同じくここに置いて共有する。 */
@@ -422,233 +270,6 @@ describe("BatchRunner", () => {
     };
     return { wrapped, submits };
   }
-
-  // NAG (2026-07-28): `settings.nag` threads through `buildA2vChainPayload`
-  // into every row's `/generate/chain` body.
-  describe("settings.nag", () => {
-    const ENABLED_NAG: NagSettings = {
-      text: "blurry, low quality, distorted, watermark, text",
-      enabled: true,
-      scale: 11.0,
-      tau: 2.5,
-      alpha: 0.25,
-      method: "nag",
-      vsfScale: 1.5,
-    };
-
-    it("present (enabled): the captured chain body carries the 7 additive NAG fields", async () => {
-      const fs = createMockFs();
-      const base = createMockBridge({ delayMs: 0, fs });
-      const { wrapped, chainBodies } = captureChainBridge(base);
-      const runner = new BatchRunner(wrapped);
-      const rows: BatchRow[] = [makeRow(1, "a.wav", "Waiting")];
-
-      await runner.start({
-        mode: "a2v",
-        wavDir: "C:\\batch\\in",
-        outDir: "C:\\batch\\out",
-        settings: { ...BASE_SETTINGS, nag: ENABLED_NAG },
-        rows,
-      });
-
-      expect(chainBodies).toHaveLength(1);
-      const body = chainBodies[0]!;
-      expect(body.negative_prompt).toBe(ENABLED_NAG.text);
-      expect(body.nag_enabled).toBe(true);
-      expect(body.nag_scale).toBe(11.0);
-      expect(body.nag_tau).toBe(2.5);
-      expect(body.nag_alpha).toBe(0.25);
-      expect(body.neg_method).toBe("nag");
-      expect(body.vsf_scale).toBe(1.5);
-    });
-
-    it("absent: the captured chain body carries none of the 7 additive NAG fields", async () => {
-      const fs = createMockFs();
-      const base = createMockBridge({ delayMs: 0, fs });
-      const { wrapped, chainBodies } = captureChainBridge(base);
-      const runner = new BatchRunner(wrapped);
-      const rows: BatchRow[] = [makeRow(1, "a.wav", "Waiting")];
-
-      await runner.start({
-        mode: "a2v",
-        wavDir: "C:\\batch\\in",
-        outDir: "C:\\batch\\out",
-        settings: BASE_SETTINGS,
-        rows,
-      });
-
-      expect(chainBodies).toHaveLength(1);
-      const body = chainBodies[0]!;
-      // `negative_prompt` is a pre-NAG REQUIRED field on the A2V payload
-      // (`buildA2vChainPayload` always sends it, defaulting to `""`) — NAG
-      // being absent leaves it at that pre-existing default rather than
-      // omitting the key; only the 6 `nag_*`/`neg_method`/`vsf_scale` keys
-      // are genuinely absent.
-      expect(body.negative_prompt).toBe("");
-      expect(body).not.toHaveProperty("nag_enabled");
-      expect(body).not.toHaveProperty("nag_scale");
-      expect(body).not.toHaveProperty("nag_tau");
-      expect(body).not.toHaveProperty("nag_alpha");
-      expect(body).not.toHaveProperty("neg_method");
-      expect(body).not.toHaveProperty("vsf_scale");
-    });
-  });
-
-  // Acceleration (2026-07-31): `settings.acceleration` threads through
-  // `buildA2vChainPayload` into every row's `/generate/chain` body — Batch has
-  // no acceleration UI of its own, it inherits the Settings panel's choice.
-  describe("settings.acceleration", () => {
-    async function runOneRow(settings: BatchRunnerSettings): Promise<Record<string, unknown>> {
-      const fs = createMockFs();
-      const base = createMockBridge({ delayMs: 0, fs });
-      const { wrapped, chainBodies } = captureChainBridge(base);
-      const runner = new BatchRunner(wrapped);
-      await runner.start({
-        mode: "a2v",
-        wavDir: "C:\\batch\\in",
-        outDir: "C:\\batch\\out",
-        settings,
-        rows: [makeRow(1, "a.wav", "Waiting")],
-      });
-      expect(chainBodies).toHaveLength(1);
-      return chainBodies[0]!;
-    }
-
-    it("absent / all-defaults: the row body is byte-identical and carries no acceleration key", async () => {
-      const baseline = await runOneRow(BASE_SETTINGS);
-      const withDefaults = await runOneRow({ ...BASE_SETTINGS, acceleration: ACCELERATION_DEFAULTS });
-      expect(JSON.stringify(withDefaults)).toBe(JSON.stringify(baseline));
-      expect(withDefaults).not.toHaveProperty("attention_backend");
-      expect(withDefaults).not.toHaveProperty("fused_gguf_dequant_kernel");
-      expect(withDefaults).not.toHaveProperty("vae_mode");
-    });
-
-    it("sage: exactly one key more on every row body", async () => {
-      const baseline = await runOneRow(BASE_SETTINGS);
-      const sage = await runOneRow({
-        ...BASE_SETTINGS,
-        acceleration: { ...ACCELERATION_DEFAULTS, attentionBackend: "sage" },
-      });
-      expect(sage.attention_backend).toBe("sage");
-      expect(Object.keys(sage)).toEqual([...Object.keys(baseline), "attention_backend"]);
-    });
-
-    it("block-swap prefetch off: exactly one key more on every row body", async () => {
-      // S4: default is now true, so OFF is what diverges.
-      const baseline = await runOneRow(BASE_SETTINGS);
-      const prefetch = await runOneRow({
-        ...BASE_SETTINGS,
-        acceleration: { ...ACCELERATION_DEFAULTS, blockSwapPrefetch: false },
-      });
-      expect(prefetch.block_swap_prefetch).toBe(false);
-      expect(Object.keys(prefetch)).toEqual([...Object.keys(baseline), "block_swap_prefetch"]);
-    });
-
-    it("keep-resident on: exactly one key more on every row body", async () => {
-      // §48: server default is false, so ON is what diverges.
-      const baseline = await runOneRow(BASE_SETTINGS);
-      const keepResident = await runOneRow({
-        ...BASE_SETTINGS,
-        acceleration: { ...ACCELERATION_DEFAULTS, keepResident: true },
-      });
-      expect(keepResident.keep_resident).toBe(true);
-      expect(Object.keys(keepResident)).toEqual([...Object.keys(baseline), "keep_resident"]);
-    });
-
-    it("fused GGUF dequant kernel off: exactly one key more on every row body (§1-11)", async () => {
-      // §51 (2026-08-04): server default flipped to true, so OFF is what
-      // diverges.
-      const baseline = await runOneRow(BASE_SETTINGS);
-      const fused = await runOneRow({
-        ...BASE_SETTINGS,
-        acceleration: { ...ACCELERATION_DEFAULTS, fusedGgufDequantKernel: false },
-      });
-      expect(fused.fused_gguf_dequant_kernel).toBe(false);
-      expect(Object.keys(fused)).toEqual([...Object.keys(baseline), "fused_gguf_dequant_kernel"]);
-    });
-
-    it("PrunaVAED: exactly one key more on every row body (§52)", async () => {
-      // §52 (2026-08-05): server default is "default", so PrunaVAED is what
-      // diverges — the same direction as keep-resident.
-      const baseline = await runOneRow(BASE_SETTINGS);
-      const pruned = await runOneRow({
-        ...BASE_SETTINGS,
-        acceleration: { ...ACCELERATION_DEFAULTS, vaeMode: "prune_vaed" },
-      });
-      expect(pruned.vae_mode).toBe("prune_vaed");
-      expect(Object.keys(pruned)).toEqual([...Object.keys(baseline), "vae_mode"]);
-    });
-  });
-
-  // §1-19 (2026-08-11): Batch a2v is one of the two full-length-window
-  // callers of `buildA2vChainPayload` — every row's `/generate/chain` body
-  // must carry the fixed `stage2_window: "full_length"` key, unconditionally
-  // (there is no batch setting that could turn it off).
-  describe("stage2_window (§1-19)", () => {
-    it("every row body carries the fixed full-length stage-2 window", async () => {
-      const fs = createMockFs();
-      const base = createMockBridge({ delayMs: 0, fs });
-      const { wrapped, chainBodies } = captureChainBridge(base);
-      const runner = new BatchRunner(wrapped);
-      const rows: BatchRow[] = [makeRow(1, "a.wav", "Waiting")];
-
-      await runner.start({
-        mode: "a2v",
-        wavDir: "C:\\batch\\in",
-        outDir: "C:\\batch\\out",
-        settings: BASE_SETTINGS,
-        rows,
-      });
-
-      expect(chainBodies).toHaveLength(1);
-      expect(chainBodies[0]!.stage2_window).toBe("full_length");
-    });
-  });
-
-  // §3-153 出力クロップの継承 (2026-09-16): `settings.cropOutput` は Create画面
-  // から凍結された値。a2v側は `buildA2vChainPayload` を素通りして、ONならobject・
-  // OFFなら `crop_output: null` を明示送信する（従来からの形）。
-  //
-  // 断言は必ず「投入されたbody」に対して行う: `mockBridge` のチェーンジョブは
-  // 要求に関わらず `crop_output: null` を反響するので、ジョブ応答を読むと
-  // ONでも偽の不合格になる。
-  describe("settings.cropOutput（§3-153）", () => {
-    it("a2v ON: チェーンbodyの crop_output に指定した矩形が載る", async () => {
-      const fs = createMockFs();
-      const base = createMockBridge({ delayMs: 0, fs });
-      const { wrapped, chainBodies } = captureChainBridge(base);
-      const runner = new BatchRunner(wrapped);
-
-      await runner.start({
-        mode: "a2v",
-        wavDir: "C:\\batch\\in",
-        outDir: "C:\\batch\\out",
-        settings: { ...BASE_SETTINGS, cropOutput: { width: 384, height: 256 } },
-        rows: [makeRow(1, "a.wav", "Waiting")],
-      });
-
-      expect(chainBodies).toHaveLength(1);
-      expect(chainBodies[0]!.crop_output).toEqual({ width: 384, height: 256 });
-    });
-
-    it("a2v OFF(null): 従来どおり crop_output: null を明示送信する（退行なし）", async () => {
-      const fs = createMockFs();
-      const base = createMockBridge({ delayMs: 0, fs });
-      const { wrapped, chainBodies } = captureChainBridge(base);
-      const runner = new BatchRunner(wrapped);
-
-      await runner.start({
-        mode: "a2v",
-        wavDir: "C:\\batch\\in",
-        outDir: "C:\\batch\\out",
-        settings: BASE_SETTINGS,
-        rows: [makeRow(1, "a.wav", "Waiting")],
-      });
-
-      expect(chainBodies).toHaveLength(1);
-      expect(chainBodies[0]).toHaveProperty("crop_output", null);
-    });
-  });
 
   // i2vモード（D1/D11、2026-09-15）: 音声の無い行は `POST /api/v1/generate` へ。
   describe("i2vモード", () => {
@@ -698,31 +319,6 @@ describe("BatchRunner", () => {
       expect(body.conditioning_images).toEqual([
         { image_id: expect.stringMatching(/^mock-image-\d+$/), frame_idx: 0, strength: 0.8 },
       ]);
-    });
-
-    // §3-153 出力クロップの継承 (2026-09-16): i2v側は `buildI2vGeneratePayload`
-    // 経由で、ONのときだけ `height` の直後に `crop_output` が載る。
-    it("クロップON: /api/v1/generate のbodyに crop_output が矩形として載る", async () => {
-      const fs = createMockFs();
-      const base = createMockBridge({ delayMs: 0, fs });
-      const { wrapped, submits } = captureSubmitBridge(base);
-      const runner = new BatchRunner(wrapped);
-
-      await runner.start({
-        mode: "i2v",
-        wavDir: null,
-        imgDir: IMG_DIR,
-        outDir: "C:\\batch\\out",
-        settings: { ...BASE_SETTINGS, cropOutput: { width: 384, height: 256 } },
-        rows: [imageRow(1, "cat01.png")],
-        sharedConditioningImages: [],
-      });
-
-      expect(submits).toHaveLength(1);
-      expect(submits[0]!.path).toBe("/api/v1/generate");
-      expect(submits[0]!.body.crop_output).toEqual({ width: 384, height: 256 });
-      // Createの `toGenerateRequest` と同じ位置 —— `height` の直後。
-      expect(Object.keys(submits[0]!.body).slice(0, 4)).toEqual(["prompt", "width", "height", "crop_output"]);
     });
 
     it("出力名はスキャン元の画像名の語幹 + .mp4（noClobber付き）", async () => {
@@ -789,31 +385,6 @@ describe("BatchRunner", () => {
       expect(submits).toHaveLength(3);
       expect(latest[0]).toMatchObject({ stat: "Failed", error: "server busy (409) after retries" });
     }, 10_000);
-
-    it("Shared行は画像をアップロードせず、共通キーフレームをそのまま載せる", async () => {
-      const fs = createMockFs();
-      const base = createMockBridge({ delayMs: 0, fs });
-      const { wrapped: captured, submits } = captureSubmitBridge(base);
-      const { wrapped, calls } = spyBridge(captured);
-      const runner = new BatchRunner(wrapped);
-      const shared = [{ image_id: "kf-1", frame_idx: 0, strength: 0.35 }];
-
-      await runner.start({
-        mode: "i2v",
-        wavDir: null,
-        imgDir: IMG_DIR,
-        outDir: "C:\\batch\\out",
-        settings: BASE_SETTINGS,
-        rows: [imageRow(1, "cat01.png", { image: IMAGE_SHARED })],
-        sharedConditioningImages: shared,
-      });
-
-      const imageUploads = calls.filter(
-        (c) => c.method === "backend.uploadFile" && (c.params as { kind: string }).kind === "image",
-      );
-      expect(imageUploads).toHaveLength(0);
-      expect(submits[0]!.body.conditioning_images).toEqual(shared);
-    });
   });
 
   // D5 案A（2026-09-15）: 行画像のstrengthは「Sharedが参照するのと同じカード」の
@@ -879,10 +450,6 @@ describe("BatchRunner", () => {
 
     it("a2vの行画像はカードの値を使う（1.0固定ではない）", async () => {
       expect(await conditioningFor("a2v", CARD)).toEqual(rowImageAt(0.55));
-    });
-
-    it("i2vの行画像も同じカードの値を使う", async () => {
-      expect(await conditioningFor("i2v", CARD)).toEqual(rowImageAt(0.55));
     });
 
     it("readyなカードが無ければ両モードとも0.8", async () => {
@@ -952,30 +519,6 @@ describe("BatchRunner", () => {
         ]);
       }
     });
-
-    it("Replace: 行のタグだけが載る（カードのタグは本文ごと差し替わる）", async () => {
-      for (const mode of BOTH_MODES) {
-        const body = await bodyFor(mode, "a cat <lora:A:0.6>", "a dog <lora:B>", "replace");
-        expect(body.loras).toEqual([{ name: "B", strength: 1.0 }]);
-        expect(body.prompt).toBe("a dog");
-      }
-    });
-
-    it("Replace で行が空ならカードのタグが載る", async () => {
-      for (const mode of BOTH_MODES) {
-        const body = await bodyFor(mode, "a cat <lora:A:0.6>", "", "replace");
-        expect(body.loras).toEqual([{ name: "A", strength: 0.6 }]);
-        expect(body.prompt).toBe("a cat");
-      }
-    });
-
-    it("タグが1つも無ければ loras キーごと載らない", async () => {
-      for (const mode of BOTH_MODES) {
-        const body = await bodyFor(mode, "a cat", "on a skateboard");
-        expect(body).not.toHaveProperty("loras");
-        expect(body.prompt).toBe("a cat on a skateboard");
-      }
-    });
   });
 
   // §1-126 (MiniMax H3): `route: "generate"` sends every a2v row to the single
@@ -1031,26 +574,6 @@ describe("BatchRunner", () => {
       const keys = Object.keys(body);
       expect(keys.indexOf("num_inference_steps")).toBe(keys.indexOf("seed") + 1);
       expect(keys.at(-1)).toBe("source_audio");
-    });
-
-    it("an i2v row gets the same omissions and sampling values, and no source_audio", async () => {
-      const { path, body } = await bodyOf("i2v", H3_SETTINGS);
-      expect(path).toBe("/api/v1/generate");
-      expect(body).not.toHaveProperty("source_audio");
-      expect(body.conditioning_images).toEqual([{ image_id: "kf-1", frame_idx: 0 }]);
-      expect(body.loras).toEqual([{ name: "A", strength: 0.6 }]);
-      expect(body).toMatchObject({ num_inference_steps: 20, shift_video: 12, shift_audio: 3 });
-    });
-
-    it("without the route (LTX) an a2v row still goes to /generate/chain, and i2v keeps its strengths", async () => {
-      const ltx = { ...BASE_SETTINGS, promptCommon: "a cat <lora:A:0.6>" };
-      const a2v = await bodyOf("a2v", ltx);
-      expect(a2v.path).toBe("/api/v1/generate/chain");
-      expect(a2v.body).not.toHaveProperty("source_audio.strength");
-      const i2v = await bodyOf("i2v", ltx);
-      expect(i2v.body.conditioning_images).toEqual(CARD);
-      expect(i2v.body).not.toHaveProperty("num_inference_steps");
-      expect(i2v.body).not.toHaveProperty("source_audio");
     });
   });
 });

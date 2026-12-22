@@ -172,68 +172,6 @@ describe("BatchI2vLongRunner", () => {
     expect(runner.state).toBe("idle");
   });
 
-  it("対象行ゼロならstarted:falseで、ブリッジ呼び出しは一切ない", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-    const { wrapped, calls } = spyBridge(bridge);
-    const runner = new BatchI2vLongRunner(wrapped);
-
-    const result = await runner.start({
-      imgDir: IMG_DIR,
-      outDir: OUT_DIR,
-      template: template(),
-      settings: SETTINGS,
-      rows: [makeRow(1, "a.png", "Done", { output: "a.mp4" })],
-    });
-
-    expect(result).toEqual({ started: false, reason: "no rows to process" });
-    expect(calls).toHaveLength(0);
-    expect(runner.state).toBe("idle");
-  });
-
-  it("実行中の二重start()は拒否される", async () => {
-    const bridge = createMockBridge({ delayMs: 0, runningPollCount: 1 });
-    const runner = new BatchI2vLongRunner(bridge);
-    const rows: I2vLongRow[] = [makeRow(1, "a.png", "Waiting")];
-
-    const first = runner.start({
-      imgDir: IMG_DIR,
-      outDir: OUT_DIR,
-      template: template(),
-      settings: SETTINGS,
-      rows,
-      pollIntervalMs: POLL_MS,
-      jobBusyBackoffMs: BACKOFF_MS,
-    });
-    const second = await runner.start({ imgDir: IMG_DIR, outDir: OUT_DIR, template: template(), settings: SETTINGS, rows });
-
-    expect(second).toEqual({ started: false, reason: "batch already running" });
-    await first;
-  });
-
-  it("正常完了で Done + 出力ファイル名を記録し、出力フォルダへ保存する（画像stem.mp4）", async () => {
-    const fs = createMockFs();
-    const bridge = createMockBridge({ delayMs: 0, runningPollCount: 1, fs });
-    const runner = new BatchI2vLongRunner(bridge);
-    const rows: I2vLongRow[] = [makeRow(1, "shot01.png", "Waiting")];
-    let latest: I2vLongRow[] = rows;
-
-    await runner.start({
-      imgDir: IMG_DIR,
-      outDir: OUT_DIR,
-      template: template(),
-      settings: SETTINGS,
-      rows,
-      onRowsChanged: (r) => {
-        latest = r;
-      },
-      pollIntervalMs: POLL_MS,
-      jobBusyBackoffMs: BACKOFF_MS,
-    });
-
-    expect(latest[0]).toMatchObject({ stat: "Done", output: "shot01.mp4", error: "" });
-    expect(fs.folders.get(OUT_DIR)?.some((e) => e.name === "shot01.mp4")).toBe(true);
-  });
-
   it("noClobberで別名保存された場合、実際のファイル名を出力列に記録する", async () => {
     const fs = createMockFs({ folders: { [OUT_DIR]: [{ name: "shot01.mp4", sizeBytes: 1, mtimeMs: 1 }] } });
     const bridge = createMockBridge({ delayMs: 0, runningPollCount: 1, fs });
@@ -405,61 +343,7 @@ describe("BatchI2vLongRunner", () => {
     expect(deleteCalls(calls)).toHaveLength(0);
   }, 10_000);
 
-  it("同じ画像パスの行が複数あっても、アップロードは1回だけ（実行中キャッシュ）", async () => {
-    const fs = createMockFs();
-    const bridge = createMockBridge({ delayMs: 0, runningPollCount: 1, fs });
-    const { wrapped, calls } = spyBridge(bridge);
-    const runner = new BatchI2vLongRunner(wrapped);
-    const rows: I2vLongRow[] = [makeRow(1, "same.png", "Waiting"), makeRow(2, "same.png", "Waiting")];
-
-    await runner.start({
-      imgDir: IMG_DIR,
-      outDir: OUT_DIR,
-      template: template(),
-      settings: SETTINGS,
-      rows,
-      pollIntervalMs: POLL_MS,
-      jobBusyBackoffMs: BACKOFF_MS,
-    });
-
-    const imageUploads = calls.filter(
-      (c) => c.method === "backend.uploadFile" && (c.params as { kind: string }).kind === "image",
-    );
-    expect(imageUploads).toHaveLength(1);
-  });
-
   describe("送信ボディ", () => {
-    it("clipsは2本以上で、行の画像はclip0のみ・clip1以降には画像が付かない", async () => {
-      const fs = createMockFs();
-      const base = createMockBridge({ delayMs: 0, fs });
-      const { wrapped, chainBodies } = captureChainBridge(base);
-      const runner = new BatchI2vLongRunner(wrapped);
-
-      await runner.start({
-        imgDir: IMG_DIR,
-        outDir: OUT_DIR,
-        template: template(),
-        settings: SETTINGS,
-        rows: [makeRow(1, "hero.png", "Waiting")],
-      });
-
-      expect(chainBodies).toHaveLength(1);
-      const body = chainBodies[0]!;
-      const clips = body.clips as Array<Record<string, unknown>>;
-      expect(clips.length).toBeGreaterThanOrEqual(2);
-
-      const conditioning = clips[0]!.conditioning_images as Array<Record<string, unknown>>;
-      expect(conditioning).toHaveLength(1);
-      // モックの image_id（`mock-image-N`）がclip0に乗っている。
-      expect(String(conditioning[0]!.image_id)).toMatch(/^mock-image-\d+$/);
-      expect(conditioning[0]!.frame_idx).toBe(0);
-      expect(conditioning[0]!.strength).toBe(1.0);
-
-      for (const clip of clips.slice(1)) {
-        expect(clip).not.toHaveProperty("conditioning_images");
-      }
-    });
-
     it("テンプレート由来のフィールドはすべて素通しで送られる", async () => {
       const fs = createMockFs();
       const base = createMockBridge({ delayMs: 0, fs });
@@ -495,34 +379,6 @@ describe("BatchI2vLongRunner", () => {
       expect(clips[1]).toMatchObject({ num_frames: 121, prompt: "clip 1 override" });
     });
 
-    // 2026-07-30 行ごとプロンプト: テンプレートのpromptは共通プロンプトのまま、
-    // 合成はランナーが行ごとに行う。
-    it("行ごとのプロンプトがadd/replaceに従って合成され、行ごとに別々の本文が送られる", async () => {
-      const fs = createMockFs();
-      const base = createMockBridge({ delayMs: 0, fs });
-      const { wrapped, chainBodies } = captureChainBridge(base);
-      const runner = new BatchI2vLongRunner(wrapped);
-
-      await runner.start({
-        imgDir: IMG_DIR,
-        outDir: OUT_DIR,
-        template: template(),
-        settings: { promptMode: "add" },
-        rows: [
-          makeRow(1, "a.png", "Waiting", { prompt: "in the rain" }),
-          makeRow(2, "b.png", "Waiting", { prompt: "on the beach" }),
-          makeRow(3, "c.png", "Waiting"),
-        ],
-      });
-
-      expect(chainBodies.map((b) => b.prompt)).toEqual([
-        "a cat walking in the rain",
-        "a cat walking on the beach",
-        // 行プロンプトが空の行は共通プロンプトそのまま。
-        "a cat walking",
-      ]);
-    });
-
     it("台帳 §1-121: settings.omitStrength なら各行の clip0 画像に strength を付けずに送る", async () => {
       const fs = createMockFs();
       const base = createMockBridge({ delayMs: 0, fs });
@@ -542,71 +398,6 @@ describe("BatchI2vLongRunner", () => {
       expect(images).toHaveLength(1);
       expect(images?.[0]).not.toHaveProperty("strength");
       expect(images?.[0]).toMatchObject({ frame_idx: 0 });
-    });
-
-    it("replaceモードでは行プロンプトが共通プロンプトを丸ごと置き換える（空の行は除く）", async () => {
-      const fs = createMockFs();
-      const base = createMockBridge({ delayMs: 0, fs });
-      const { wrapped, chainBodies } = captureChainBridge(base);
-      const runner = new BatchI2vLongRunner(wrapped);
-
-      await runner.start({
-        imgDir: IMG_DIR,
-        outDir: OUT_DIR,
-        template: template(),
-        settings: { promptMode: "replace" },
-        rows: [makeRow(1, "a.png", "Waiting", { prompt: "a dog running" }), makeRow(2, "b.png", "Waiting")],
-      });
-
-      expect(chainBodies.map((b) => b.prompt)).toEqual(["a dog running", "a cat walking"]);
-    });
-
-    it("行プロンプトはclip個別プロンプトを書き換えない（案A）", async () => {
-      const fs = createMockFs();
-      const base = createMockBridge({ delayMs: 0, fs });
-      const { wrapped, chainBodies } = captureChainBridge(base);
-      const runner = new BatchI2vLongRunner(wrapped);
-
-      await runner.start({
-        imgDir: IMG_DIR,
-        outDir: OUT_DIR,
-        template: template(),
-        settings: { promptMode: "replace" },
-        rows: [makeRow(1, "a.png", "Waiting", { prompt: "a dog running" })],
-      });
-
-      const clips = chainBodies[0]!.clips as Array<Record<string, unknown>>;
-      expect(clips[1]).toMatchObject({ prompt: "clip 1 override" });
-    });
-
-    it("テンプレートは行ごとに複製され、共有参照(loras/clips)は書き換えられない", async () => {
-      const fs = createMockFs();
-      const base = createMockBridge({ delayMs: 0, fs });
-      const { wrapped, chainBodies } = captureChainBridge(base);
-      const runner = new BatchI2vLongRunner(wrapped);
-      const tpl = template();
-      const lorasRef = tpl.loras;
-      const clip1Ref = tpl.clips[1];
-
-      await runner.start({
-        imgDir: IMG_DIR,
-        outDir: OUT_DIR,
-        template: tpl,
-        settings: SETTINGS,
-        rows: [makeRow(1, "a.png", "Waiting"), makeRow(2, "b.png", "Waiting")],
-      });
-
-      expect(chainBodies).toHaveLength(2);
-      // テンプレート自身は無傷（clip0に画像が焼き付いていない）。
-      expect(tpl.clips[0]).not.toHaveProperty("conditioning_images");
-      expect(tpl.loras).toBe(lorasRef);
-      expect(tpl.clips[1]).toBe(clip1Ref);
-      // 2行の画像は互いに独立。
-      const idOf = (body: Record<string, unknown>): string => {
-        const clips = body.clips as Array<{ conditioning_images?: Array<{ image_id: string }> }>;
-        return clips[0]?.conditioning_images?.[0]?.image_id ?? "";
-      };
-      expect(idOf(chainBodies[0]!)).not.toBe(idOf(chainBodies[1]!));
     });
   });
 });

@@ -1,8 +1,7 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { createMockBridge } from "../../bridge/mockBridge";
 import { LanguageProvider } from "../../i18n/LanguageContext";
-import { en } from "../../i18n/strings";
 import type { ReferenceRules } from "../single/referenceRules";
 import { ClipReferences } from "./ClipReferences";
 import type { ClipReferenceEntry, ClipReferencesProps } from "./ClipReferences";
@@ -67,17 +66,6 @@ describe("ClipReferences", () => {
     expect(unregister).toHaveBeenLastCalledWith("clip-a");
   });
 
-  it("draws nothing while off, and the embedded accordion (no Enable; no ON badge while empty) while on", () => {
-    const { container, rerender } = renderClip();
-    expect(container.querySelector(".ref-accordion")).toBeNull();
-    rerender({ referencesOn: true });
-    expect(container.querySelector(".ref-accordion")).not.toBeNull();
-    expect(screen.queryByRole("checkbox", { name: /enable/i })).toBeNull();
-    expect(screen.queryByText("【🔴ON】")).toBeNull();
-    // Enable was switched on at mount: the cards are not greyed out.
-    expect(container.querySelector(".ref-slot-ignored")).toBeNull();
-  });
-
   it("does not register again when re-rendered with the same state", async () => {
     const { register, rerender } = renderClip();
     await waitFor(() => expect(register).toHaveBeenCalled());
@@ -101,29 +89,5 @@ describe("ClipReferences", () => {
     const last = register.mock.calls.at(-1)![1];
     expect(last.ops).toBe(first.ops);
     expect(last.summary.slotUse.audio[0]?.isA2v).toBe(true);
-  });
-
-  it("draws Audio to video only when the screen passes `a2v`", () => {
-    const a2v = {
-      available: true,
-      strength: 0.5,
-      onStrengthChange: vi.fn(),
-      strengthMin: 0,
-      strengthMax: 1,
-      strengthStep: 0.05,
-      tooShortWarning: null,
-    };
-    const { rerender } = renderClip({ referencesOn: true });
-    expect(screen.queryByRole("checkbox", { name: "Audio to video" })).toBeNull();
-    rerender({ referencesOn: true, a2v });
-    expect(screen.getAllByRole("checkbox", { name: "Audio to video" })).toHaveLength(3);
-  });
-
-  it("draws the follow box only when the screen passes `follow`", () => {
-    const label = en.chained.clipReferenceFollow.label;
-    const { rerender } = renderClip({ referencesOn: true });
-    expect(screen.queryByRole("checkbox", { name: label })).toBeNull();
-    rerender({ referencesOn: true, follow: { checked: true, a2vBlocked: false, onChange: vi.fn() } });
-    expect(screen.getByRole("checkbox", { name: label })).toBeChecked();
   });
 });

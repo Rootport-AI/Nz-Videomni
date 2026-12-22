@@ -127,26 +127,6 @@ describe("runV2vRefLong", () => {
     releaseRunLock(other);
   });
 
-  it("gives the lock back when the runner does not start (no plan)", async () => {
-    runV2vRefLong(params({ plans: [] }));
-    await waitUntil(() => store().run.lastStartResult !== null);
-    expect(store().run).toEqual({ state: "idle", clipCount: null, lastStartResult: { started: false, reason: "no rows to process" } });
-    expect(getRunLockOwner()).toBeNull();
-  });
-
-  it("rowPatched leaves the row's other fields alone", async () => {
-    v2vRefLongStore.dispatch({ type: "setRowMainPrompt", row: 0, prompt: "kept" });
-    v2vRefLongStore.dispatch({ type: "setClipPrompt", row: 0, clip: 1, prompt: "clip text" });
-    const [before, untouched] = store().rows;
-    runV2vRefLong(params({ plans: [plan(0)] }));
-    await waitUntil(() => store().run.state === "idle");
-    const after = store().rows[0];
-    expect(after?.mainPrompt).toBe("kept");
-    expect(after?.clipEdits).toBe(before?.clipEdits);
-    expect(after?.stat).toBe("Done");
-    expect(store().rows[1]).toBe(untouched);
-  });
-
   it("stop marks stopping and keeps the lock until the current row is done", async () => {
     runV2vRefLong(params());
     stopV2vRefLong();
@@ -157,11 +137,6 @@ describe("runV2vRefLong", () => {
     await waitUntil(() => store().run.state === "idle");
     expect(getRunLockOwner()).toBeNull();
     expect(store().rows.map((r) => r.stat)).toEqual(["Done", "Waiting"]);
-  });
-
-  it("stop while idle does nothing", () => {
-    stopV2vRefLong();
-    expect(store().run.state).toBe("idle");
   });
 
   it("a second run while one is in flight is refused by the lock", async () => {

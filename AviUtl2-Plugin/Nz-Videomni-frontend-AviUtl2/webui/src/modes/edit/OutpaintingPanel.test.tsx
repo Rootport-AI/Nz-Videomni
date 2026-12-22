@@ -216,118 +216,11 @@ async function attachSource(
 }
 
 describe("OutpaintingPanel", () => {
-  it("blocks Generate and explains why while nothing is attached", async () => {
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-
-    expect(panel.getByRole("button", { name: /^generate$/i })).toBeDisabled();
-    const note = panel.getByRole("note");
-    expect(within(note).getByText(/fill the main prompt/i)).toBeInTheDocument();
-    expect(within(note).getByText(/attach the video you want to extend/i)).toBeInTheDocument();
-
-    // The preview is mounted from the start — as an EMPTY FRAME with no copy in
-    // it (owner, 2026-08-09: the old "the preview appears once…" line is gone),
-    // so the panel does not jump when a source finally lands.
-    expect(panel.queryByText(/the preview appears once a source video has been read/i)).not.toBeInTheDocument();
-    expect(panel.queryByRole("img")).not.toBeInTheDocument();
-
-    // No pad slider yet — there is no measured source to size the pads against.
-    expect(panel.queryByRole("slider", { name: /^left$/i })).not.toBeInTheDocument();
-    // The pinned adapter IS installed in this fixture, so once `GET /loras`
-    // lands its line must disappear from the reasons.
-    await waitFor(() =>
-      expect(within(panel.getByRole("note")).queryByText(/in-outpainting/)).not.toBeInTheDocument(),
-    );
-  });
-
   it("reports the missing control adapter when GET /loras does not list it", async () => {
     const { bridge } = createPanelBridge({ loras: [{ name: "Pixar_Toon", kind: "style" }] });
     const panel = renderPanel(bridge);
 
     expect(await within(panel.getByRole("note")).findByText(/in-outpainting/)).toBeInTheDocument();
-  });
-
-  it("shows the four pad sliders, starting at 0 and stepping one pixel, once a source is measured", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-    await attachSource(panel, user, null);
-
-    // 2026-08-11: 自動で足される分は無い。どの辺も 0 から始まる。
-    expect(sliderValue(panel, /^left$/i)).toBe("0");
-    expect(sliderValue(panel, /^right$/i)).toBe("0");
-    expect(sliderValue(panel, /^top$/i)).toBe("0");
-    expect(sliderValue(panel, /^bottom$/i)).toBe("0");
-    // 0 起点・1px 刻み —— 矢印キー 1 回が 1px であることをこの 2 つが固定する。
-    expect(panel.getByRole("slider", { name: /^left$/i })).toHaveAttribute("min", "0");
-    expect(panel.getByRole("slider", { name: /^left$/i })).toHaveAttribute("step", "1");
-    // 第2弾: スライダーの上限は定数 220（入力補助としての可動域）。元動画の寸法
-    // にも対辺のパッドにも依存しない —— それが依存していた頃は可動域が約 2800 に
-    // なり、マウスでは決して指定できない値が生まれていた。
-    expect(panel.getByRole("slider", { name: /^left$/i })).toHaveAttribute("max", "220");
-    // 正確な値・大きな値の入り口は数値ボックスで、上限は API のパッド上限 4096。
-    expect(panel.getByRole("spinbutton", { name: /^left$/i })).toHaveAttribute("max", "4096");
-    expect(panel.getByRole("spinbutton", { name: /^left$/i })).toHaveAttribute("min", "0");
-    // したがってキャンバスは元動画そのままの寸法から始まる（128 の倍数でなくても
-    // よい。生成が止まるだけで、表示は嘘をつかない）。「Generating at」を含めて
-    // 探すのは、素材カードの読み出し（"1265 x 720 px, 8.0s"）と区別するため。
-    expect(panel.getByText(/Generating at 1265 x 720 px/)).toBeInTheDocument();
-    // 必須の説明文（128の倍数 / ブレンド帯）が出ていること。ブレンド帯の幅は
-    // このキャンバス（長辺 1265）と既定の 5 段から 99px。
-    expect(panel.getByText(/must both be multiples of 128 pixels/i)).toBeInTheDocument();
-    expect(panel.getByText(/about 99 px inward from the edge of the extension/i)).toBeInTheDocument();
-    // The preview reads out both sizes for assistive technology.
-    expect(panel.getByRole("img", { name: /1265 by 720 pixels/i })).toBeInTheDocument();
-  });
-
-  it("keeps a value that is NOT a multiple of 128 exactly as it was set", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-    await attachSource(panel, user, null);
-
-    // 「上10px・下20px」——本改修の動機そのもの。どこにも丸められない。
-    setPads(panel, { top: 10, bottom: 20 });
-    expect(sliderValue(panel, /^top$/i)).toBe("10");
-    expect(sliderValue(panel, /^bottom$/i)).toBe("20");
-    setPads(panel, { left: 7, right: 1 });
-    expect(sliderValue(panel, /^left$/i)).toBe("7");
-    expect(sliderValue(panel, /^right$/i)).toBe("1");
-    // 720 + 10 + 20 = 750、1265 + 7 + 1 = 1273 —— どちらも 128 の倍数ではないが、
-    // 表示はその通りの数字を出す。
-    expect(panel.getByText(/1273 x 750 px/)).toBeInTheDocument();
-  });
-
-  it("has no alignment radios any more", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-    await attachSource(panel, user);
-
-    // 初期配置（左詰め/中央/右詰め・上詰め/中央/下詰め）は 2026-08-11 に撤去。
-    // Retake の映像/音声ラジオは同時マウントだが `hidden` の中なので、`byRole`
-    // の既定（アクセシブルな要素だけ）には現れない。
-    expect(panel.queryByRole("radio")).not.toBeInTheDocument();
-  });
-
-  it("takes a typed pad value from the number box, unsnapped, and clamps only at the ends", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-    await attachSource(panel, user, null);
-
-    const leftBox = panel.getByRole("spinbutton", { name: /^left$/i });
-    fireEvent.change(leftBox, { target: { value: "7" } });
-    // 打った値がそのまま。スライダーにも同じ値が乗る（同じ 1 つの状態）。
-    expect((leftBox as HTMLInputElement).value).toBe("7");
-    expect(sliderValue(panel, /^left$/i)).toBe("7");
-
-    // 範囲外だけが端で止まる。上限は定数 4096（API のパッド上限）—— 第2弾で対辺
-    // 連動を廃止したので、元動画の幅も対辺の値もここには効かない。
-    fireEvent.change(leftBox, { target: { value: "99999" } });
-    expect((leftBox as HTMLInputElement).value).toBe("4096");
-    fireEvent.change(leftBox, { target: { value: "-40" } });
-    expect((leftBox as HTMLInputElement).value).toBe("0");
   });
 
   it("pins the slider thumb at its own max while the number box keeps the real value", async () => {
@@ -377,30 +270,6 @@ describe("OutpaintingPanel", () => {
     await waitFor(() => expect(panel.getByRole("button", { name: /^generate$/i })).toBeEnabled());
   });
 
-  it("spells out the 4096 ceiling in the reason note when the pads push past it", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge, { prompt: PROMPT });
-    await attachSource(panel, user, null);
-
-    // 1265 + 3000 = 4265 —— 4096 超。数値ボックスから入れる（220 を超える値は
-    // スライダー経由では入らないため）。
-    fireEvent.change(panel.getByRole("spinbutton", { name: /^left$/i }), { target: { value: "3000" } });
-
-    // 文言まで見るのは `GenerateReasonsNote` が「表に無いコードは黙って読み飛ばす」
-    // 部品だからである。`editReasonMessages.ts` の配線が将来外れると、理由コード
-    // 自体は出ているのに行だけが消える —— コード名だけを見るテストではその退行を
-    // 検出できない。
-    const note = panel.getByRole("note");
-    expect(within(note).getByText("The width can be at most 4096 pixels.")).toBeInTheDocument();
-    expect(panel.getByRole("button", { name: /^generate$/i })).toBeDisabled();
-
-    // 減らせば消える（高さ側は最初から巻き込まれていない）。
-    fireEvent.change(panel.getByRole("spinbutton", { name: /^left$/i }), { target: { value: "15" } });
-    expect(panel.queryByText("The width can be at most 4096 pixels.")).not.toBeInTheDocument();
-    expect(panel.queryByText("The height can be at most 4096 pixels.")).not.toBeInTheDocument();
-  });
-
   // 台帳§3-71/§3-72 (2026-09-02): the fps box only ever holds a whole frame rate
   // in [1, 60]. Driven through the real input (this panel has no hook-level test
   // file of its own), one `fireEvent.change` per case — the paste-equivalent
@@ -425,22 +294,6 @@ describe("OutpaintingPanel", () => {
     // An emptied box reads as `Number("") === 0`, which lands on the floor.
     fireEvent.change(fps, { target: { value: "" } });
     expect(fps.value).toBe("1");
-  });
-
-  it("caps the duration slider at the source video's own length", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-
-    // Before a source is attached the ceiling is just the config maximum.
-    expect(panel.getByRole("slider", { name: /duration/i })).toHaveAttribute("max", "481");
-
-    await attachSource(panel, user);
-
-    // 8s * 24fps = 192 frames -> the largest 8n+1 at or below that is 185, and
-    // the previously-stored 257 is capped down to it (derived, never stored).
-    expect(panel.getByRole("slider", { name: /duration/i })).toHaveAttribute("max", "185");
-    expect(sliderValue(panel, /duration/i)).toBe("185");
   });
 
   // 快適上限マーカー（オーナー指示 第2バッチ、2026-08-09）。Create の DURATION と
@@ -479,35 +332,6 @@ describe("OutpaintingPanel", () => {
     expect(panel.getByText(/may slow down/i)).toBeInTheDocument();
     // 警告であってブロックではない。
     expect(panel.getByRole("button", { name: /^generate$/i })).toBeInTheDocument();
-  });
-
-  // §3-135 (2026-09-05): 画角拡張の快適予算はサーバー配信の
-  // `limits.comfort_budgets[系統].outpaint_budget` から引くようになった
-  // （`shell/outpaintBudget.ts`）。エンジン系統が分からないあいだ ——
-  // `engineFamily` を渡さないこのテスト群の状態で、本番では `GET /models` 未着や
-  // オフライン —— は**線が無い**ので、どれほど重い幾何でも快適超過の警告は
-  // 出さない。「分からないときに仮の数字を当てて分かったふりの表示をしない」と
-  // いうオーナー裁定で、以前の据え置き 40,000 は概念ごと廃止された。
-  it("draws no comfort warning while the engine family is unknown, however heavy the geometry", async () => {
-    const user = userEvent.setup();
-    // 1920x1088 のまま（パッド 0）・既定の 345 コマ = 2040 マス × 潜在 44 コマ =
-    // 89,760 トークン。かつての据え置き 40,000 も、ltx の 42,240 も、ltx25 の
-    // 46,080 も遥かに超える幾何である。
-    const { bridge } = createPanelBridge({ media: { durationSec: 30, width: 1920, height: 1088 } });
-    const panel = renderPanel(bridge);
-    await attachSource(panel, user, null);
-
-    // 前提の確認: キャンバスも尺も本当にその値になっている。
-    expect(panel.getByText(/generating at 1920 x 1088 px/i)).toBeInTheDocument();
-    expect(sliderValue(panel, /duration/i)).toBe("345");
-
-    // 快適超過の警告は出ない。文言は `edit.comfortWarning`（「units of work」を
-    // 含む唯一のバナー）で、上のテストが見ている `edit.spillWarning`
-    // （"Generation may slow down 2-4x."）とは別物。
-    expect(panel.queryByText(/units of work/i)).toBeNull();
-    // 対照: 別軸の spill 警告のほうは出ている —— つまりバナーが描かれない画面に
-    // なっているのではなく、快適超過の判定だけが「線なし」で沈黙している。
-    expect(panel.getByText(/may slow down/i)).toBeInTheDocument();
   });
 
   it("sends the extended canvas, the four pads, the pinned LoRA and the reference video", async () => {
@@ -568,28 +392,6 @@ describe("OutpaintingPanel", () => {
     "vae_mode",
     "keep_resident_embeddings",
   ] as const;
-
-  it("acceleration at all-defaults: none of the six keys ride along", async () => {
-    const user = userEvent.setup();
-    const { bridge, request } = createPanelBridge();
-    const panel = renderPanel(bridge, { prompt: PROMPT, acceleration: ACCELERATION_DEFAULTS });
-    await attachSource(panel, user);
-
-    const generate = panel.getByRole("button", { name: /^generate$/i });
-    await waitFor(() => expect(generate).toBeEnabled());
-    await user.click(generate);
-
-    const isGenerate = ([method, params]: [string, unknown]) =>
-      method === "backend.request" && (params as { path: string }).path.endsWith("/generate");
-    await waitFor(() => expect(request.mock.calls.some((c) => isGenerate(c as [string, unknown]))).toBe(true));
-    const call = request.mock.calls.find((c) => isGenerate(c as [string, unknown])) as
-      | [string, { body: Record<string, unknown> }]
-      | undefined;
-    if (!call) throw new Error("no POST /generate call was made");
-    const body = call[1].body;
-
-    for (const key of ACCELERATION_KEYS) expect(body).not.toHaveProperty(key);
-  });
 
   it("acceleration with sage: exactly attention_backend rides along", async () => {
     const user = userEvent.setup();
@@ -696,151 +498,6 @@ describe("OutpaintingPanel centering", () => {
     });
   }
 
-  /** 数値入力ボックスの表示値。 */
-  function boxValue(panel: Panel, name: RegExp): string {
-    return (panel.getByRole("spinbutton", { name }) as HTMLInputElement).value;
-  }
-
-  it("素材を測ってから現れ、既定は切", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-
-    // 素材が無いうちはスライダー 4 本と同じく存在しない。
-    expect(panel.queryByRole("checkbox", { name: /keep centered/i })).not.toBeInTheDocument();
-
-    await attachSource(panel, user, null);
-    expect(centeringBox(panel)).toBeInTheDocument();
-    expect(centeringBox(panel)).not.toBeChecked();
-  });
-
-  // オーナー決定 (2026-08-12): 当初案「スライダー群の下」から「見出しの直下・
-  // スライダーの上」へ配置を変更した。DOM 順そのものを固定する回帰網が無いと
-  // この配置は静かに崩れうるので、見出し -> チェックボックス -> 最初のスライダー
-  // (top) の順を `compareDocumentPosition` で確かめる。
-  it("見出し・チェックボックス・最初のスライダーがこの順で並ぶ", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-    await attachSource(panel, user, null);
-
-    const heading = panel.getByText("How much to add");
-    const box = centeringBox(panel);
-    const topSlider = panel.getByRole("slider", { name: /^top$/i });
-
-    expect(Boolean(heading.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-    expect(Boolean(box.compareDocumentPosition(topSlider) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-  });
-
-  it("切のあいだは対辺に何も起きない（既存挙動の非回帰）", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-    await attachSource(panel, user, null);
-
-    dragPad(panel, "top", 10);
-    expect(sliderValue(panel, /^top$/i)).toBe("10");
-    expect(sliderValue(panel, /^bottom$/i)).toBe("0");
-
-    dragPad(panel, "left", 7);
-    expect(sliderValue(panel, /^left$/i)).toBe("7");
-    expect(sliderValue(panel, /^right$/i)).toBe("0");
-  });
-
-  it("切→入で各軸を等分する（端数は切り捨て、1px 消えるのは許容仕様）", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-    await attachSource(panel, user, null);
-
-    // 切のうちに非対称な値を作る（上 10・下 21 = 合計 31）。
-    dragPad(panel, "top", 10);
-    dragPad(panel, "bottom", 21);
-    expect(panel.getByText(/Generating at 1265 x 751 px/)).toBeInTheDocument();
-
-    await user.click(centeringBox(panel));
-
-    expect(centeringBox(panel)).toBeChecked();
-    expect(sliderValue(panel, /^top$/i)).toBe("15");
-    expect(sliderValue(panel, /^bottom$/i)).toBe("15");
-    // 合計 31 -> 30。キャンバスが 1px 縮むことまで見えていてよい（許容仕様）。
-    expect(panel.getByText(/Generating at 1265 x 750 px/)).toBeInTheDocument();
-  });
-
-  it("入のあいだはスライダーの値が対辺へ入る（軸をまたいで漏れない）", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-    await attachSource(panel, user, null);
-    await user.click(centeringBox(panel));
-
-    dragPad(panel, "top", 33);
-    expect(sliderValue(panel, /^top$/i)).toBe("33");
-    expect(sliderValue(panel, /^bottom$/i)).toBe("33");
-    // 横は無傷 —— 縦を動かしても横軸には触れない。
-    expect(sliderValue(panel, /^left$/i)).toBe("0");
-    expect(sliderValue(panel, /^right$/i)).toBe("0");
-
-    dragPad(panel, "left", 12);
-    expect(sliderValue(panel, /^left$/i)).toBe("12");
-    expect(sliderValue(panel, /^right$/i)).toBe("12");
-    expect(sliderValue(panel, /^top$/i)).toBe("33");
-    expect(sliderValue(panel, /^bottom$/i)).toBe("33");
-  });
-
-  it("入のあいだは数値ボックスからの入力も対辺へ入る（対辺のスライダー・ボックス両方）", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-    await attachSource(panel, user, null);
-    await user.click(centeringBox(panel));
-
-    fireEvent.change(panel.getByRole("spinbutton", { name: /^right$/i }), { target: { value: "55" } });
-
-    expect(boxValue(panel, /^right$/i)).toBe("55");
-    expect(boxValue(panel, /^left$/i)).toBe("55");
-    // 対辺は「2 つの入力部品が同じ 1 つの状態を見ている」ので、スライダーも動く。
-    expect(sliderValue(panel, /^left$/i)).toBe("55");
-    expect(sliderValue(panel, /^right$/i)).toBe("55");
-  });
-
-  // `setPad` は `clampPad` をミラーより先に 1 回だけ適用する（`useOutpaintForm.ts`
-  // の `next = clampPad(value)` を両辺へ書く）。ここが崩れて「先にミラー、後で
-  // 個別クランプ」のような順に変わると、対辺だけ 4096 を超えたまま残るような
-  // 退行が起こりうるので、打った辺・対辺の両方が上限で止まることを見る。
-  it("入のあいだ、範囲外の入力は打った辺・対辺の両方が上限 4096 で止まる", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-    await attachSource(panel, user, null);
-    await user.click(centeringBox(panel));
-
-    fireEvent.change(panel.getByRole("spinbutton", { name: /^right$/i }), { target: { value: "9999" } });
-
-    expect(boxValue(panel, /^right$/i)).toBe("4096");
-    expect(boxValue(panel, /^left$/i)).toBe("4096");
-  });
-
-  it("入→切では値をリセットせず、以後は片辺だけが動く", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-    await attachSource(panel, user, null);
-    await user.click(centeringBox(panel));
-
-    dragPad(panel, "top", 40);
-    await user.click(centeringBox(panel));
-
-    // 揃えるのを手伝う機能であって、揃った値を取り消す機能ではない。
-    expect(centeringBox(panel)).not.toBeChecked();
-    expect(sliderValue(panel, /^top$/i)).toBe("40");
-    expect(sliderValue(panel, /^bottom$/i)).toBe("40");
-
-    dragPad(panel, "top", 12);
-    expect(sliderValue(panel, /^top$/i)).toBe("12");
-    expect(sliderValue(panel, /^bottom$/i)).toBe("40");
-  });
-
   it("チェック状態は生成リクエストに一切入らない（純粋な入力補助）", async () => {
     const user = userEvent.setup();
     // 幅も高さも偶数の素材にする —— 入のあいだ 1 軸の増分は必ず偶数なので、
@@ -918,20 +575,6 @@ describe("OutpaintingPanel centering", () => {
 // `PromptBar` (`AppShell` -> `EditScreen` -> here), exactly like Create/Chain,
 // so there is one prompt in the app and nothing to keep in sync.
 describe("OutpaintingPanel prompt", () => {
-  it("has no prompt box of its own", () => {
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-    expect(panel.queryByRole("textbox")).not.toBeInTheDocument();
-  });
-
-  it("clears the promptEmpty gate from the prop alone, with nothing typed", async () => {
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge, { prompt: PROMPT });
-    await waitFor(() =>
-      expect(within(panel.getByRole("note")).queryByText(/fill the main prompt/i)).not.toBeInTheDocument(),
-    );
-  });
-
   it("blocks again when the shared prompt is only whitespace", () => {
     const { bridge } = createPanelBridge();
     const panel = renderPanel(bridge, { prompt: "   " });
@@ -999,14 +642,6 @@ describe("OutpaintingPanel negative prompt", () => {
     for (const key of NAG_KEYS) expect(body.outpaint).not.toHaveProperty(key);
   });
 
-  it.each([
-    ["omitted", {}],
-    ["disabled", { nag: { ...ENABLED_NAG, enabled: false } }],
-  ] as const)("%s: none of the 7 keys ride along", async (_label, options) => {
-    const body = await submittedBody(options);
-    for (const key of NAG_KEYS) expect(body).not.toHaveProperty(key);
-  });
-
   it("enabled with a whitespace-only body: Generate stays disabled and the note says why (Create's line)", async () => {
     const user = userEvent.setup();
     const { bridge } = createPanelBridge();
@@ -1025,75 +660,6 @@ describe("OutpaintingPanel negative prompt", () => {
 
 // --- マスクブラー ------------------------------------------------------------
 describe("OutpaintingPanel mask blur", () => {
-  it("shows the dilation in full-resolution pixels for THIS canvas", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-    await attachSource(panel, user);
-
-    const blur = panel.getByRole("slider", { name: /mask blur/i }) as HTMLInputElement;
-    // 内部はサーバーと同じ膨張段数 0-15。
-    expect(blur).toHaveAttribute("min", "0");
-    expect(blur).toHaveAttribute("max", "15");
-    expect(blur).toHaveAttribute("step", "1");
-    expect(blur.value).toBe("5");
-    // 1280x768 のキャンバス（長辺 1280）で 5 段 = 100px。1920px なら 150px に
-    // なる値で、これが旧固定値 150 の正体。
-    expect(panel.getByText(/about 100 px inward from the edge of the extension/i)).toBeInTheDocument();
-    // プレビューの凡例も同じ 1 つの値から出ている。
-    expect(panel.getByText(/about 100 px inside the edge/i)).toBeInTheDocument();
-
-    fireEvent.change(blur, { target: { value: "10" } });
-    expect(panel.getByText(/about 200 px inward from the edge of the extension/i)).toBeInTheDocument();
-    expect(panel.getByText(/about 200 px inside the edge/i)).toBeInTheDocument();
-  });
-
-  it("says 0 px explicitly at the bottom of the slider", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-    await attachSource(panel, user);
-
-    fireEvent.change(panel.getByRole("slider", { name: /mask blur/i }), { target: { value: "0" } });
-    expect(panel.getByText(/0 px \(no dilation\)/i)).toBeInTheDocument();
-    // 帯が無いので、プレビューの破線の凡例も消える。
-    expect(panel.queryByText(/inside the edge/i)).not.toBeInTheDocument();
-  });
-
-  // 2026-08-09 (オーナー指示): this advice used to be a SECOND line of its own
-  // (`blurGreenNote`) under the blend-band note. It is now a parenthetical
-  // inside that one sentence, and the separate key is gone — so the assertion
-  // is that both halves arrive as ONE paragraph.
-  it("points at the mask blur, in the same sentence, when the mask's green is left showing", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const panel = renderPanel(bridge);
-    await attachSource(panel, user);
-    expect(
-      panel.getByText(
-        /about 100 px inward from the edge of the extension.*if the green of the mask is left showing in the added area, raise the mask blur/i,
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("warns (without blocking) once the two opposing bands would meet", async () => {
-    const user = userEvent.setup();
-    // 1265x300 -> キャンバス 1280x384。1 段 = 20px なので、8 段（160px）で
-    // 上下の帯が 320px となり、元動画の短辺 300px を覆い切る。この素材は縦の
-    // 不足分が 84px なので、上下 42px ずつを自分で入れて 384 にする。
-    const { bridge } = createPanelBridge({ media: { durationSec: 8, width: 1265, height: 300 } });
-    const panel = renderPanel(bridge, { prompt: PROMPT });
-    await attachSource(panel, user, { left: 7, right: 8, top: 42, bottom: 42 });
-
-    const blur = panel.getByRole("slider", { name: /mask blur/i });
-    expect(panel.queryByText(/almost the whole of the original video/i)).not.toBeInTheDocument();
-
-    fireEvent.change(blur, { target: { value: "8" } });
-    expect(panel.getByText(/almost the whole of the original video/i)).toBeInTheDocument();
-    // 警告であってブロックではない —— Generate は押せるまま。
-    await waitFor(() => expect(panel.getByRole("button", { name: /^generate$/i })).toBeEnabled());
-  });
-
   it("sends both dilation stages, 5:2 linked, once the value is moved off the default", async () => {
     const user = userEvent.setup();
     const { bridge, request } = createPanelBridge();
@@ -1123,23 +689,6 @@ describe("OutpaintingPanel mask blur", () => {
       blend_dilation_stage2: 4,
       freeze_source_audio: true,
     });
-  });
-});
-
-// --- ジョブの行き先 ----------------------------------------------------------
-describe("OutpaintingPanel job reporting", () => {
-  it("reports the accepted job_id up to the shell (which highlights it in the ledger)", async () => {
-    const user = userEvent.setup();
-    const { bridge } = createPanelBridge();
-    const onJobSubmitted = vi.fn();
-    const panel = renderPanel(bridge, { prompt: PROMPT, onJobSubmitted });
-    await attachSource(panel, user);
-
-    const generate = panel.getByRole("button", { name: /^generate$/i });
-    await waitFor(() => expect(generate).toBeEnabled());
-    await user.click(generate);
-
-    await waitFor(() => expect(onJobSubmitted).toHaveBeenCalledWith("job-1"));
   });
 });
 

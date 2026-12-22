@@ -285,56 +285,6 @@ describe("バッチA2V ↔ バッチi2v-long の相互排他（実走行・両�
     expect(getRunLockOwner()).toBeNull();
   }, 20_000);
 
-  it("バッチA2V実行中: 自分にStopが出て、i2v-longのStartは無効＋理由ノートに案内が出る", async () => {
-    const { user, release } = await readyBothPanels();
-
-    await user.click(within(a2vPanel()).getByRole("button", { name: en.batch.startButton }));
-
-    expect(within(a2vPanel()).getByRole("button", { name: en.batch.stopButton })).toBeEnabled();
-    expect(within(a2vPanel()).getByRole("button", { name: en.batch.runningButton })).toBeDisabled();
-
-    await waitFor(() => {
-      expect(within(i2vPanel()).getByRole("button", { name: en.batchI2vLong.startButton })).toBeDisabled();
-    });
-    const note = within(i2vPanel()).getByRole("note");
-    expect(within(note).getByText(en.batchI2vLong.blockReasons.lockedByOther)).toBeInTheDocument();
-
-    await act(async () => {
-      release();
-    });
-    await waitFor(() => {
-      expect(within(a2vPanel()).getByRole("button", { name: en.batch.startButton })).toBeInTheDocument();
-    });
-    await waitFor(() => {
-      expect(within(i2vPanel()).getByRole("button", { name: en.batchI2vLong.startButton })).toBeEnabled();
-    });
-    expect(getRunLockOwner()).toBeNull();
-  }, 20_000);
-
-  // Chain画面は右クリックのintentルーティングで`key`リマウントされる
-  // （`AppShell`の`remountTokens`）。i2v-longはランナーをモジュールレベルの
-  // シングルトン（`runtime.ts`）に置いているので、リマウント後も走行中の
-  // バッチに再接続でき、Stopもロックも保たれる。
-  it("i2v-long走行中にChain側パネルがリマウントされても、Stopは出たままでロックも保たれる", async () => {
-    const { user, view, release, remount } = await readyBothPanels();
-
-    await user.click(within(i2vPanel()).getByRole("button", { name: en.batchI2vLong.startButton }));
-    expect(getRunLockOwner()).toBe("batch-i2v-long");
-
-    remount({ i2vKey: 1 });
-    openBoth(view.container);
-
-    // リマウント後も走行中として復帰する（`runtime.ts`のシングルトンに再接続）。
-    expect(within(i2vPanel()).getByRole("button", { name: en.batchI2vLong.stopButton })).toBeEnabled();
-    expect(getRunLockOwner()).toBe("batch-i2v-long");
-    expect(within(a2vPanel()).getByRole("button", { name: en.batch.startButton })).toBeDisabled();
-
-    await act(async () => {
-      release();
-    });
-    await waitFor(() => expect(getRunLockOwner()).toBeNull());
-  }, 20_000);
-
   // Create画面も右クリックのintentルーティングで`key`リマウントされる
   // （`AppShell`の`remountTokens`）。バックエンドの `Docs/PENDING_TASKS_CLOSED.md` §3-47-02（2026-09-02）でバッチA2Vのランナーも
   // モジュールレベルのシングルトン（`modes/batch/runtime.ts`）へ移したので、

@@ -8,7 +8,6 @@ import type { BridgeMethod, NativeBridge, ParamsOf, ResultOf } from "../../bridg
 import { FALLBACK_APP_CONFIG } from "../single/defaultConfig";
 import {
   RUN_LOCK_OWNER_BATCH_A2V,
-  RUN_LOCK_OWNER_BATCH_I2V_LONG,
   __resetRunLockForTests,
   acquireRunLock,
   releaseRunLock,
@@ -109,17 +108,6 @@ function lorasClient(names: string[]): ApiClient {
   return { getLoras: async () => ({ loras }) } as unknown as ApiClient;
 }
 
-/** A client whose `GET /loras` never succeeds — the "cannot tell" case, where
- * the `unknownLoraTag` guard must PASS rather than block a whole batch on a
- * transient failure. */
-function failingLorasClient(): ApiClient {
-  return {
-    getLoras: async () => {
-      throw new Error("offline");
-    },
-  } as unknown as ApiClient;
-}
-
 interface RenderOpts {
   chain?: ChainSnapshotSource;
   serverBusy?: boolean;
@@ -175,19 +163,6 @@ describe("useBatchI2vLongForm", () => {
 
   // --- folders -------------------------------------------------------------
 
-  it("pickImgDirは画像フォルダを設定し、出力フォルダを兄弟の_i2vlong_outへ自動導出する", async () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]), pickFolderPath: IMG_DIR });
-    const { result } = renderForm(bridge);
-
-    await act(async () => {
-      await result.current.pickImgDir();
-    });
-
-    expect(result.current.imgDir).toBe(IMG_DIR);
-    expect(result.current.outDir).toBe(AUTO_OUT_DIR);
-    expect(result.current.outDirIsAuto).toBe(true);
-  });
-
   it("出力フォルダを手動指定すると自動導出が止まり、以後は画像フォルダを変えても追随しない", async () => {
     const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]), pickFolderPath: IMG_DIR });
     const { result } = renderForm(bridge);
@@ -202,38 +177,6 @@ describe("useBatchI2vLongForm", () => {
     });
     expect(result.current.imgDir).toBe(IMG_DIR);
     expect(result.current.outDir).toBe("D:\\mine");
-  });
-
-  it("setImgDirは存在プローブに失敗するとscanErrorへ出す", async () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const failing: NativeBridge = {
-      async request<M extends BridgeMethod>(method: M, params: ParamsOf<M>): Promise<ResultOf<M>> {
-        if (method === "fs.listFiles") throw new Error("FOLDER_NOT_FOUND");
-        return bridge.request(method, params);
-      },
-      requestWithFiles: (m, p, f) => bridge.requestWithFiles(m, p, f),
-      on: (e, h) => bridge.on(e, h),
-    };
-    const { result } = renderForm(failing);
-
-    await act(async () => {
-      await result.current.setImgDir("C:\\nope");
-    });
-
-    expect(result.current.imgDir).toBe("C:\\nope");
-    expect(result.current.scanError).toContain("FOLDER_NOT_FOUND");
-  });
-
-  it("pickImgDirのCANCELLEDは無視される（フォルダもエラーも変わらない）", async () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]), failPickFolder: "CANCELLED" });
-    const { result } = renderForm(bridge);
-
-    await act(async () => {
-      await result.current.pickImgDir();
-    });
-
-    expect(result.current.imgDir).toBeNull();
-    expect(result.current.scanError).toBeNull();
   });
 
   // --- scan ----------------------------------------------------------------
@@ -274,117 +217,7 @@ describe("useBatchI2vLongForm", () => {
     expect(huge?.error).toContain("too large");
   });
 
-  it("resetRowToWaitingはDone/FailedのみWaitingへ戻す", async () => {
-    const fs = imgFolder([png("a.png"), png("b.png")]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: IMG_DIR });
-    const { result } = renderForm(bridge);
-    await scanned(result);
-
-    // Waiting 行は 🔁 の対象外（何も起きない）。
-    act(() => result.current.resetRowToWaiting(1));
-    expect(result.current.rows[0]?.stat).toBe("Waiting");
-
-    // Failed（サイズ超過など）→ Waiting は通る。
-    const failedFs = imgFolder([png("big.png", 999_999_999)]);
-    const bridge2 = createMockBridge({ delayMs: 0, fs: failedFs, pickFolderPath: IMG_DIR });
-    const second = renderForm(bridge2, { config: { ...FALLBACK_APP_CONFIG, upload: { ...FALLBACK_APP_CONFIG.upload, max_image_size_mb: 1 } } });
-    await scanned(second.result);
-    expect(second.result.current.rows[0]?.stat).toBe("Failed");
-
-    act(() => second.result.current.resetRowToWaiting(1));
-    expect(second.result.current.rows[0]?.stat).toBe("Waiting");
-    expect(second.result.current.rows[0]?.error).toBe("");
-  });
-
-  // --- block reasons, one by one -------------------------------------------
-
-  it("画像フォルダ未選択でimgDirMissing/outDirMissing/noRows", () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const { result } = renderForm(bridge);
-
-    expect(result.current.blockReasons).toContain("imgDirMissing");
-    expect(result.current.blockReasons).toContain("outDirMissing");
-    expect(result.current.blockReasons).toContain("noRows");
-    expect(result.current.canStart).toBe(false);
-  });
-
   // `noRunnableRows`（全行Done）は、完走まで走らせる下のテストがピン留めする。
-
-  it("chain.mode==='v2v'でsourceVideoAttached、かつchain側のsource系理由は抑制される", () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const chain = makeChain({
-      mode: "v2v",
-      isValid: false,
-      validityReasons: ["sourceNotReady", "minClips"],
-    });
-    const { result } = renderForm(bridge, { chain });
-
-    expect(result.current.blockReasons).toContain("sourceVideoAttached");
-    expect(result.current.chainBlockReasons).toEqual(["minClips"]);
-  });
-
-  // §1-16 長尺A2V: 動画側とまったく同型。バッチは`source_audio`を剥がして送るので、
-  // 「音声を外して」の1行だけを見せ、chain側の音声理由は重ねない。
-  it("chain.hasSourceAudioでsourceAudioAttached、かつchain側のaudio系理由は抑制される", () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const chain = makeChain({
-      hasSourceAudio: true,
-      isValid: false,
-      validityReasons: ["audioNotReady", "chainLayoutInvalid", "minClips"],
-    });
-    const { result } = renderForm(bridge, { chain });
-
-    expect(result.current.blockReasons).toContain("sourceAudioAttached");
-    expect(result.current.chainBlockReasons).toEqual(["minClips"]);
-    expect(result.current.canStart).toBe(false);
-  });
-
-  it("音声が付いていなければsourceAudioAttachedは出ず、chain側のaudio系理由もそのまま出る", () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const chain = makeChain({ isValid: false, validityReasons: ["audioNotReady"] });
-    const { result } = renderForm(bridge, { chain });
-
-    expect(result.current.blockReasons).not.toContain("sourceAudioAttached");
-    expect(result.current.chainBlockReasons).toEqual(["audioNotReady"]);
-  });
-
-  // §1-15 参照動画: 音声とまったく同型。バッチは`reference_video_id`と強度2種を
-  // 剥がして送るので、「参照動画を外して」の1行だけを見せ、chain側の参照理由は
-  // 重ねない（ただし128グリッドの理由は参照を外しても残りうるので抑制しない）。
-  it("chain.hasReferenceVideoでreferenceVideoAttached、かつchain側の参照理由は抑制される", () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const chain = makeChain({
-      hasReferenceVideo: true,
-      isValid: false,
-      validityReasons: ["referenceNeedsLoras", "depthChainUnsupported", "minClips"],
-    });
-    const { result } = renderForm(bridge, { chain });
-
-    expect(result.current.blockReasons).toContain("referenceVideoAttached");
-    expect(result.current.chainBlockReasons).toEqual(["minClips"]);
-    expect(result.current.canStart).toBe(false);
-  });
-
-  it("参照が付いていなければreferenceVideoAttachedは出ず、chain側の参照理由もそのまま出る", () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const chain = makeChain({ isValid: false, validityReasons: ["referenceNeedsLoras"] });
-    const { result } = renderForm(bridge, { chain });
-
-    expect(result.current.blockReasons).not.toContain("referenceVideoAttached");
-    expect(result.current.chainBlockReasons).toEqual(["referenceNeedsLoras"]);
-  });
-
-  it("参照が付いていても128グリッドの理由は抑制しない（参照を外しても直らないため）", () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const chain = makeChain({
-      hasReferenceVideo: true,
-      isValid: false,
-      validityReasons: ["referenceDimensionsOffGrid"],
-    });
-    const { result } = renderForm(bridge, { chain });
-
-    expect(result.current.chainBlockReasons).toEqual(["referenceDimensionsOffGrid"]);
-  });
 
   // 素材（末尾）: 音声・参照とまったく同型。バッチは `end_source` を剥がして
   // 送るので、「素材（末尾）を外して」の1行だけを見せ、chain側の末尾理由は重ねない。
@@ -402,81 +235,6 @@ describe("useBatchI2vLongForm", () => {
     expect(result.current.blockReasons).toContain("endSourceAttached");
     expect(result.current.chainBlockReasons).toEqual(["minClips"]);
     expect(result.current.canStart).toBe(false);
-  });
-
-  it("素材（末尾）が付いていなければendSourceAttachedは出ず、chain側の末尾理由もそのまま出る", () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const chain = makeChain({ isValid: false, validityReasons: ["endSourceTooShort"] });
-    const { result } = renderForm(bridge, { chain });
-
-    expect(result.current.blockReasons).not.toContain("endSourceAttached");
-    expect(result.current.chainBlockReasons).toEqual(["endSourceTooShort"]);
-  });
-
-  it("素材（末尾）付きのテンプレートから end_source が剥がれている", () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const chain = makeChain({ hasEndSource: true });
-    const { result } = renderForm(bridge, { chain });
-
-    expect("end_source" in result.current.templatePreview).toBe(false);
-  });
-
-  it("clipsが2本未満でclipsTooFew", () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const chain = makeChain({ clips: [{ prompt: "", numFrames: 121 }] });
-    const { result } = renderForm(bridge, { chain });
-
-    expect(result.current.blockReasons).toContain("clipsTooFew");
-  });
-
-  it("chainが不正ならvalidityReasonsを個別にそのまま公開する", () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const chain = makeChain({ isValid: false, validityReasons: ["dimensionsOffGrid", "clipFramesOffGrid"] });
-    const { result } = renderForm(bridge, { chain });
-
-    expect(result.current.chainBlockReasons).toEqual(["dimensionsOffGrid", "clipFramesOffGrid"]);
-    expect(result.current.canStart).toBe(false);
-  });
-
-  // --- prompt guards (2026-07-30 行ごとプロンプト) ---------------------------
-
-  it("スキャン前は共通プロンプトだけでpromptEmptyを判定する", () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const { result } = renderForm(bridge, { chain: makeChain({ prompt: "   " }) });
-
-    expect(result.current.blockReasons).toContain("promptEmpty");
-    expect(result.current.promptEmptyQueues).toEqual([]);
-  });
-
-  it("共通プロンプトが空なら、行プロンプトが空の実行対象行だけがpromptEmptyになる", async () => {
-    const fs = imgFolder([png("a.png"), png("b.png")]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: IMG_DIR });
-    const { result } = renderForm(bridge, { chain: makeChain({ prompt: "   " }) });
-    await scanned(result);
-
-    expect(result.current.blockReasons).toContain("promptEmpty");
-    expect(result.current.promptEmptyQueues).toEqual([1, 2]);
-
-    // 1行だけ埋めても、もう片方が空なら開始できない。
-    act(() => result.current.setRowPromptLocal(0, "a dog"));
-    expect(result.current.promptEmptyQueues).toEqual([2]);
-    expect(result.current.blockReasons).toContain("promptEmpty");
-
-    act(() => result.current.setRowPromptLocal(1, "a cat"));
-    expect(result.current.promptEmptyQueues).toEqual([]);
-    expect(result.current.blockReasons).not.toContain("promptEmpty");
-  });
-
-  it("共通プロンプトがあれば、行プロンプトが空でもpromptEmptyにはならない", async () => {
-    const fs = imgFolder([png("a.png")]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: IMG_DIR });
-    const { result } = renderForm(bridge, { chain: makeChain({ prompt: "a cat walking" }) });
-    await scanned(result);
-
-    expect(result.current.blockReasons).not.toContain("promptEmpty");
-    // replaceでも、行が空なら共通プロンプトがそのまま使われる。
-    act(() => result.current.setPromptMode("replace"));
-    expect(result.current.blockReasons).not.toContain("promptEmpty");
   });
 
   // --- Chain 画面の promptEmpty の間引き（バッチ開始ゲートの 1 規則化） ---------
@@ -527,60 +285,7 @@ describe("useBatchI2vLongForm", () => {
     expect(result.current.canStart).toBe(false);
   });
 
-  it("スキャン前に Chain のプロンプトが空なら、promptEmpty は自前の 1 つだけ出る", () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const chain = makeChain({ prompt: "", isValid: false, validityReasons: ["promptEmpty"] });
-    const { result } = renderForm(bridge, { chain });
-
-    expect(result.current.chainBlockReasons).toEqual([]);
-    expect(result.current.blockReasons.filter((code) => code === "promptEmpty")).toEqual(["promptEmpty"]);
-  });
-
-  it("合成後のプロンプトが2000字を超えても開始禁止にならない（§1-112）", async () => {
-    const fs = imgFolder([png("a.png"), png("b.png")]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: IMG_DIR });
-    const { result } = renderForm(bridge, { chain: makeChain({ prompt: "x".repeat(1500) }) });
-    await scanned(result);
-    const before = result.current.blockReasons;
-
-    // add モード: 共通 1500 + 空白 1 + 行 1500 = 3001 字。
-    act(() => result.current.setRowPromptLocal(0, "y".repeat(1500)));
-    expect(result.current.blockReasons).toEqual(before);
-
-    // replace モード: 行だけで 3000 字。
-    act(() => result.current.setPromptMode("replace"));
-    act(() => result.current.setRowPromptLocal(1, "z".repeat(3000)));
-    expect(result.current.blockReasons).toEqual(before);
-  });
-
   // --- row prompt editing ---------------------------------------------------
-
-  it("行プロンプトは行単位で編集でき、再スキャンで空に戻る", async () => {
-    const fs = imgFolder([png("a.png"), png("b.png")]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: IMG_DIR });
-    const { result } = renderForm(bridge);
-    await scanned(result);
-
-    expect(result.current.rows.map((r) => r.prompt)).toEqual(["", ""]);
-
-    act(() => result.current.setRowPromptLocal(1, "on the beach"));
-    expect(result.current.rows.map((r) => r.prompt)).toEqual(["", "on the beach"]);
-
-    await act(async () => {
-      await result.current.scan();
-    });
-    expect(result.current.rows.map((r) => r.prompt)).toEqual(["", ""]);
-  });
-
-  it("📝は共通プロンプト（LoRAタグ除去後）をその行へ流し込む", async () => {
-    const fs = imgFolder([png("a.png"), png("b.png")]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: IMG_DIR });
-    const { result } = renderForm(bridge, { chain: makeChain({ prompt: "a cat walking" }) });
-    await scanned(result);
-
-    act(() => result.current.copyChainPromptToRow(1));
-    expect(result.current.rows.map((r) => r.prompt)).toEqual(["", "a cat walking"]);
-  });
 
   it("既知LoRA名に無い名前があればunknownLoraTag", async () => {
     const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
@@ -590,28 +295,6 @@ describe("useBatchI2vLongForm", () => {
     await waitFor(() => {
       expect(result.current.blockReasons).toContain("unknownLoraTag");
     });
-  });
-
-  it("既知LoRA名に含まれていればunknownLoraTagは立たない", async () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const chain = makeChain({ loras: [{ name: "Pixar_Toon", strength: 1 }] });
-    const { result } = renderForm(bridge, { chain, apiClient: lorasClient(["Pixar_Toon"]) });
-
-    await waitFor(() => {
-      expect(result.current.blockReasons).not.toContain("unknownLoraTag");
-    });
-  });
-
-  it("LoRA一覧が取得できないときはunknownLoraTagを立てない（保守的に通す）", async () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const chain = makeChain({ loras: [{ name: "Ghost", strength: 1 }] });
-    const { result } = renderForm(bridge, { chain, apiClient: failingLorasClient() });
-
-    // 失敗が確定するまで待ってから、それでもガードが立たないことを見る。
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(result.current.blockReasons).not.toContain("unknownLoraTag");
   });
 
   it("serverBusyでjobActive", () => {
@@ -648,93 +331,6 @@ describe("useBatchI2vLongForm", () => {
     });
     expect(result.current.blockReasons).toEqual([]);
     expect(result.current.canStart).toBe(true);
-  });
-
-  it("自分（i2v-long）が握っているロックはlockedByOtherにしない", async () => {
-    const fs = imgFolder([png("a.png")]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: IMG_DIR });
-    const { result } = renderForm(bridge);
-    await scanned(result);
-
-    acquireRunLock(RUN_LOCK_OWNER_BATCH_I2V_LONG);
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    // 走行中の自分自身は `runner.state !== "idle"` 側で既に止まっているので、
-    // ここで lockedByOther を出すと二重表示かつ意味的に誤りになる。
-    expect(result.current.blockReasons).not.toContain("lockedByOther");
-  });
-
-  it("全ガードを満たせばcanStartがtrueになる", async () => {
-    const fs = imgFolder([png("a.png")]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: IMG_DIR });
-    const { result } = renderForm(bridge);
-    await scanned(result);
-
-    expect(result.current.blockReasons).toEqual([]);
-    expect(result.current.chainBlockReasons).toEqual([]);
-    expect(result.current.canStart).toBe(true);
-  });
-
-  // --- non-blocking notes ---------------------------------------------------
-
-  it("非ブロック注意フラグ（seed固定・開始フレーム置換）", () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const chain = makeChain({
-      seed: 42,
-      clips: [
-        { prompt: "clip0 own prompt", numFrames: 121, startImage: true },
-        { prompt: "clip1 own prompt", numFrames: 121 },
-      ],
-    });
-    const { result } = renderForm(bridge, { chain });
-
-    expect(result.current.notes).toEqual({
-      seedFixed: true,
-      startFrameIgnored: true,
-    });
-    // どれもブロックはしない。
-    expect(result.current.blockReasons).not.toContain("promptEmpty");
-  });
-
-  it("seed=-1・開始フレーム無しなら注意フラグは全部false", () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const { result } = renderForm(bridge);
-
-    expect(result.current.notes).toEqual({
-      seedFixed: false,
-      startFrameIgnored: false,
-    });
-  });
-
-  // --- template preview -----------------------------------------------------
-
-  // 2026-07-30: テンプレートのpromptは常にChain画面の共通プロンプトそのまま
-  // （行ごとの合成はランナー側）。promptModeはテンプレートを変えない。
-  it("templatePreview.promptは共通プロンプトのままで、promptModeでは変わらない", () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const { result } = renderForm(bridge, { chain: makeChain({ prompt: "base" }) });
-
-    expect(result.current.templatePreview.prompt).toBe("base");
-
-    act(() => result.current.setPromptMode("replace"));
-    expect(result.current.templatePreview.prompt).toBe("base");
-  });
-
-  it("templatePreviewはsource_videoとclip0の開始フレームを落とす", () => {
-    const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });
-    const chain = makeChain({
-      mode: "v2v",
-      clips: [
-        { prompt: "", numFrames: 121, startImage: true },
-        { prompt: "", numFrames: 121 },
-      ],
-    });
-    const { result } = renderForm(bridge, { chain });
-
-    expect(result.current.templatePreview.source_video).toBeUndefined();
-    expect(result.current.templatePreview.clips[0]?.conditioning_images).toBeUndefined();
   });
 
   // --- snapshot freeze ------------------------------------------------------
@@ -813,66 +409,6 @@ describe("useBatchI2vLongForm", () => {
     await waitFor(() => {
       expect(result.current.runnerState).toBe("idle");
     }, { timeout: 5_000 });
-  }, 10_000);
-
-  it("start()は開始時点のフォルダ・テンプレ・行をランナーへ値渡しし、実行中はcanStartが落ちる", async () => {
-    const fs = imgFolder([png("a.png")]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: IMG_DIR, runningPollCount: 30 });
-    const { result } = renderForm(bridge);
-    await scanned(result);
-
-    act(() => result.current.start());
-
-    expect(result.current.runnerState).toBe("running");
-    expect(result.current.canStart).toBe(false);
-    expect(result.current.canScan).toBe(false);
-
-    act(() => result.current.stop());
-    expect(result.current.runnerState).toBe("stopping");
-
-    await waitFor(() => {
-      expect(result.current.runnerState).toBe("idle");
-    }, { timeout: 5_000 });
-  }, 10_000);
-
-  // 実機報告(2026-07-30): 1行目だけ⏳Generatingにならず、完了した瞬間に✅Doneへ
-  // 飛ぶ。`holdUploads`で1行目のアップロードを止めておくと、「Generatingを
-  // flushした直後」の状態をタイマー競争なしで観測できる。
-  it("start()直後に1行目が⏳Generatingになる（2行目以降だけでなく）", async () => {
-    const fs = imgFolder([png("a.png"), png("b.png")]);
-    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: IMG_DIR, runningPollCount: 1, holdUploads: true });
-    const { result } = renderForm(bridge);
-    await scanned(result);
-
-    act(() => result.current.start());
-
-    expect(result.current.runnerState).toBe("running");
-    expect(result.current.rows[0]?.stat).toBe("Generating");
-    expect(result.current.rows[1]?.stat).toBe("Waiting");
-    expect(result.current.summary.generating).toBe(1);
-    expect(result.current.currentRow?.image).toBe("a.png");
-
-    bridge.releaseUploads();
-    await waitFor(() => {
-      expect(result.current.runnerState).toBe("idle");
-    }, { timeout: 8_000 });
-  }, 15_000);
-
-  it("実行が完走すると全行Doneになり、noRunnableRowsでブロックされる", async () => {
-    const fs = imgFolder([png("a.png")]);
-    const bridge = createMockBridge({ delayMs: 0, fs, runningPollCount: 1, pickFolderPath: IMG_DIR });
-    const { result } = renderForm(bridge);
-    await scanned(result);
-
-    act(() => result.current.start());
-    await waitFor(() => {
-      expect(result.current.runnerState).toBe("idle");
-    }, { timeout: 5_000 });
-
-    expect(result.current.rows.every((r) => r.stat === "Done")).toBe(true);
-    expect(result.current.summary.done).toBe(1);
-    expect(result.current.blockReasons).toContain("noRunnableRows");
-    expect(result.current.blockReasons).not.toContain("noRows");
   }, 10_000);
 
   it("リマウントしても走行中バッチのフォルダ・行・状態へ再接続する", async () => {

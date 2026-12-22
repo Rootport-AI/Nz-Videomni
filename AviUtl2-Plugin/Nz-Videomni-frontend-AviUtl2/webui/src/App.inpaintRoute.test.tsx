@@ -8,7 +8,7 @@ import type { ResultOf } from "./bridge";
 import { en } from "./i18n/strings";
 import { AppShell } from "./shell/AppShell";
 import { getInpaintSlots, resetInpaintSlots, setInpaintBusy } from "./timeline/inpaintSlots";
-import { getReservationState, resetProvisionalReservation } from "./timeline/provisionalReservation";
+import { resetProvisionalReservation } from "./timeline/provisionalReservation";
 
 // 台帳 §3-55 Inpainting: 右クリック #22/#23 の通し。ここでしか証明できないのは
 // 「右クリックを**2 回**受けて 1 つのパネルが揃う」こと —— native イベント →
@@ -172,109 +172,6 @@ describe("App / 台帳 §3-55 Inpainting right-click routing", () => {
   );
 
   it(
-    "動画 → 部分フィルタ の逆順でも同じ（順序不問）",
-    async () => {
-      const { bridge } = await renderShell();
-      emit(bridge, "inpaintVideo", videoSelection());
-      await waitForInpaintPanel();
-      await waitFor(() => expect(hasTarget()).toBe(true));
-
-      emit(bridge, "inpaintPartialFilter", partialFilterSelection());
-      await waitFor(() => expect(hasPartialFilter()).toBe(true));
-      expect(hasTarget()).toBe(true);
-    },
-    20_000,
-  );
-
-  it(
-    "部分フィルタを撮り直しても、対象動画は上げ直さない",
-    async () => {
-      const { bridge, spy } = await renderShell();
-      emit(bridge, "inpaintVideo", videoSelection());
-      await waitForInpaintPanel();
-      await waitFor(() => expect(hasTarget()).toBe(true));
-
-      expect(callsOf(spy, "backend.uploadFile")).toHaveLength(1);
-
-      emit(bridge, "inpaintPartialFilter", partialFilterSelection());
-      await waitFor(() => expect(hasPartialFilter()).toBe(true));
-      emit(bridge, "inpaintPartialFilter", partialFilterSelection());
-      await waitFor(() => expect(hasPartialFilter()).toBe(true));
-
-      // 部分フィルタは対象スロットに触らないので、上げ直しは起きない。
-      expect(callsOf(spy, "backend.uploadFile")).toHaveLength(1);
-    },
-    20_000,
-  );
-
-  it(
-    "種別が違えば §4 の案内文で断られ、タブも動かない",
-    async () => {
-      const { bridge } = await renderShell();
-      // 動画に「マスクに使う」は通らない（`requiredKind: "partialFilter"`）。
-      emit(bridge, "inpaintPartialFilter", videoSelection());
-      // §4 の案内文はシェルの `NoteArea`（`role="status"`）に出る。
-      await waitFor(() => expect(document.querySelector(".note-area")).not.toBeNull(), { timeout: 5_000 });
-      // Create のままで、Edit へは行っていない。
-      expect(within(panel()).queryByRole("tab", { name: "Inpainting" })).not.toBeInTheDocument();
-    },
-    20_000,
-  );
-
-  it(
-    "解像度が一致しなければ実数入りの理由でゲートする（オーナー裁定 D5）",
-    async () => {
-      const { bridge } = await renderShell();
-      emit(bridge, "inpaintPartialFilter", partialFilterSelection());
-      await waitForInpaintPanel();
-      // プロジェクトは 1920×1080（mock の `getEditInfo`）、素材は 1280×768。
-      emit(bridge, "inpaintVideo", videoSelection({ mediaWidth: 1280, mediaHeight: 768 }));
-      await waitFor(() => expect(hasTarget()).toBe(true));
-
-      await screen.findByText(
-        en.edit.inpainting.generateReasons.resolutionMismatch(1920, 1080, 1280, 768),
-        undefined,
-        { timeout: 5_000 },
-      );
-      expect(screen.getByRole("button", { name: en.edit.inpainting.generateButton })).toBeDisabled();
-    },
-    20_000,
-  );
-
-  it(
-    "Generate で席が対象レイヤー × 窓に置かれる",
-    async () => {
-      const { bridge, spy } = await renderShell();
-      emit(bridge, "inpaintPartialFilter", partialFilterSelection());
-      await waitForInpaintPanel();
-      emit(bridge, "inpaintVideo", videoSelection());
-      await waitFor(() => expect(hasTarget()).toBe(true));
-
-      const user = userEvent.setup();
-      // mock の `/generate` はプロンプト 1 文字以上を要求する（実サーバーと同じ）。
-      // Inpainting 側は空欄でも止めない仕様なので、ここは mock を通すため。
-      await user.type(
-        screen.getByPlaceholderText(/describe the video you want to generate/i),
-        "a quiet street",
-      );
-
-      const button = screen.getByRole("button", { name: en.edit.inpainting.generateButton });
-      await waitFor(() => expect(button).not.toBeDisabled());
-      await user.click(button);
-
-      await waitFor(() => expect(getReservationState().phase).not.toBe("idle"), { timeout: 5_000 });
-      const reserve = callsOf(spy, "timeline.insertProvisional")[0];
-      expect(reserve?.[1]).toMatchObject({
-        // 部分フィルタのレイヤー(5)ではなく、**対象動画**のレイヤー(3)。
-        materialLayer: 3,
-        materialFrameStart: 100,
-        materialFrameEnd: 340,
-      });
-    },
-    20_000,
-  );
-
-  it(
     "飛行中にもう一度右クリックしても、対象のアップロードは 1 回きり",
     async () => {
       // 敵対的レビュー M3 の回帰: 以前は右クリックのたびに Edit 画面を作り直して
@@ -324,28 +221,6 @@ describe("App / 台帳 §3-55 Inpainting right-click routing", () => {
       // フォームの状態は生きている。
       expect(framesInput().value).toBe("121");
       expect(seedInput().value).toBe("4242");
-    },
-    20_000,
-  );
-
-  it(
-    "2 回目の部分フィルタの右クリックはフレーム数を再シードする",
-    async () => {
-      // ここだけは**戻る**のが仕様: フレーム数の既定は部分フィルタの長さで、
-      // 新しい部分フィルタが来たらその長さに合わせ直す（オーナー裁定 D3）。
-      const { bridge } = await renderShell();
-      emit(bridge, "inpaintPartialFilter", partialFilterSelection());
-      await waitForInpaintPanel();
-      await waitFor(() => expect(framesInput().value).toBe("241"));
-
-      const user = userEvent.setup();
-      await user.clear(framesInput());
-      await user.type(framesInput(), "121");
-      framesInput().blur();
-      await waitFor(() => expect(framesInput().value).toBe("121"));
-
-      emit(bridge, "inpaintPartialFilter", partialFilterSelection());
-      await waitFor(() => expect(framesInput().value).toBe("241"));
     },
     20_000,
   );

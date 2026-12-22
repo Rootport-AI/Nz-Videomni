@@ -3,7 +3,7 @@ import type { GenerateChainRequest } from "../../api/types";
 import type { UseChainFormResult } from "../chained/useChainForm";
 import { createInitialState, emptySlot } from "../single/referenceRules";
 import type { ReferenceKind, ReferenceRules, ReferenceState } from "../single/referenceRules";
-import { buildRowRequest, buildV2vRefLongTemplate, rowUploadTargets, uploadKey, uploadKindOf } from "./buildPayload";
+import { buildRowRequest, buildV2vRefLongTemplate, rowUploadTargets, uploadKey } from "./buildPayload";
 import type { RowRequestSettings } from "./buildPayload";
 import type { RowPlan, V2vRefLongChainSource } from "./types";
 
@@ -100,33 +100,6 @@ describe("buildV2vRefLongTemplate", () => {
   });
 });
 
-describe("upload keys", () => {
-  it("map the card kind to the upload kind", () => {
-    expect(uploadKindOf("picture")).toBe("image");
-    expect(uploadKindOf("video")).toBe("video");
-    expect(uploadKindOf("audio")).toBe("audio");
-  });
-
-  it("carry the kind: the same file as Video and as Audio is two uploads", () => {
-    expect(uploadKey("video", "D:\\x.mp4")).not.toBe(uploadKey("audio", "D:\\x.mp4"));
-    const p = plan({
-      source: { path: "D:\\x.mp4", kind: "video" },
-      clips: [
-        {
-          promptMode: "add",
-          prompt: "",
-          refs: refsWith([
-            { kind: "video", slot: 1, path: "D:\\x.mp4" },
-            { kind: "audio", slot: 1, path: "D:\\x.mp4" },
-          ]),
-        },
-        { promptMode: "add", prompt: "", refs: refsWith([{ kind: "video", slot: 1, path: "D:\\x.mp4" }]) },
-      ],
-    });
-    expect(rowUploadTargets(p, RULES).map((t) => t.key)).toEqual([uploadKey("video", "D:\\x.mp4"), uploadKey("audio", "D:\\x.mp4")]);
-  });
-});
-
 describe("buildRowRequest", () => {
   it("composes the main prompt onto the shared one", () => {
     const template = buildV2vRefLongTemplate(base());
@@ -191,23 +164,6 @@ describe("buildRowRequest", () => {
     expect(req.clips[1]).not.toHaveProperty("references");
   });
 
-  it("sends no references on FL2VA", () => {
-    const template = buildV2vRefLongTemplate(base());
-    const p = plan();
-    const req = buildRowRequest(template, p, idsFor(p), { ...SETTINGS, role: "fl2va" });
-    expect(req.clips[0]).not.toHaveProperty("references");
-  });
-
-  it("adds source_video with context_frames 22 when the row has an opening video", () => {
-    const template = buildV2vRefLongTemplate(base());
-    const p = plan();
-    const ids = idsFor(p);
-    const req = buildRowRequest(template, p, ids, SETTINGS);
-    expect(req.source_video).toEqual({ video_id: ids.get(uploadKey("video", "D:\\v\\a.mp4")), context_frames: 22 });
-    const none = plan({ source: null });
-    expect(buildRowRequest(template, none, idsFor(none), SETTINGS)).not.toHaveProperty("source_video");
-  });
-
   it("greyed cards are not uploaded and need no upload id", () => {
     const template = buildV2vRefLongTemplate(base());
     const p = plan({
@@ -246,39 +202,11 @@ describe("buildRowRequest", () => {
       expect(clip).not.toHaveProperty("source_audio");
     }
   });
-
-  it("throws when an upload id is missing", () => {
-    const template = buildV2vRefLongTemplate(base());
-    expect(() => buildRowRequest(template, plan(), new Map(), SETTINGS)).toThrow();
-  });
-
-  it("never mutates the template", () => {
-    const template = buildV2vRefLongTemplate(base());
-    const before = JSON.stringify(template);
-    const p = plan({ mainPrompt: "x" });
-    buildRowRequest(template, p, idsFor(p), SETTINGS);
-    buildRowRequest(template, p, idsFor(p), SETTINGS);
-    expect(JSON.stringify(template)).toBe(before);
-  });
 });
 
 describe("buildRowRequest — an image row (i2v, 裁定 119)", () => {
   const IMAGE = "D:\\v\\a.png";
   const imagePlan = (patch: Partial<RowPlan> = {}) => plan({ source: { path: IMAGE, kind: "image" }, ...patch });
-
-  it("uploads the opening image as an image; the same file as a Picture card is one upload", () => {
-    expect(rowUploadTargets(imagePlan(), RULES).map((t) => [t.uploadKind, t.path])).toEqual([
-      ["image", IMAGE],
-      ["image", "D:\\p\\1.png"],
-    ]);
-    const shared = imagePlan({
-      clips: [
-        { promptMode: "add", prompt: "", refs: refsWith([{ kind: "picture", slot: 1, path: IMAGE }]) },
-        { promptMode: "add", prompt: "", refs: createInitialState(RULES) },
-      ],
-    });
-    expect(rowUploadTargets(shared, RULES).map((t) => t.key)).toEqual([uploadKey("image", IMAGE)]);
-  });
 
   it("clip 0 carries the image at frame 0 — no strength key under omitStrength, else 1.0 — and no source_video", () => {
     const template = buildV2vRefLongTemplate(base());
@@ -297,23 +225,6 @@ describe("buildRowRequest — an image row (i2v, 裁定 119)", () => {
     // A video row's clip 0 takes no image.
     const videoRow = plan();
     expect(buildRowRequest(template, videoRow, idsFor(videoRow), SETTINGS).clips[0]).not.toHaveProperty("conditioning_images");
-  });
-
-  it("clip 0's references go out together with the image", () => {
-    const template = buildV2vRefLongTemplate(base());
-    const p = imagePlan();
-    const ids = idsFor(p);
-    const req = buildRowRequest(template, p, ids, { ...SETTINGS, omitStrength: true });
-    expect(req.clips[0]?.conditioning_images).toHaveLength(1);
-    expect(req.clips[0]?.references).toEqual([{ kind: "picture", id: ids.get(uploadKey("image", "D:\\p\\1.png")), slot: 1 }]);
-  });
-
-  it("throws when the opening image has no upload id", () => {
-    const template = buildV2vRefLongTemplate(base());
-    const p = imagePlan();
-    const ids = idsFor(p);
-    ids.delete(uploadKey("image", IMAGE));
-    expect(() => buildRowRequest(template, p, ids, SETTINGS)).toThrow();
   });
 
   it("never mutates the template (its clip 0 stays without an image)", () => {

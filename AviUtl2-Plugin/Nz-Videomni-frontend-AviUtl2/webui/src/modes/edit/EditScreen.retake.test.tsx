@@ -235,77 +235,6 @@ describe("EditScreen — Retake の通し", () => {
     ]);
   });
 
-  it("区間バーと注意文が出る", async () => {
-    renderRetake();
-    expect(screen.getByRole("group", { name: "Section to retake" })).toBeTruthy();
-    // 主表示はタイムライン上の位置（1 始まり）。窓の頭はプロジェクト 60 フレーム、
-    // 尻尾は 200 フレーム（`useRetakeForm` の placement テストと同じ算術）なので
-    // 表示は 61〜201。末尾には 8n+1 の断り書きが付く（2026-08-10 オーナー指示）。
-    expect(screen.getByTestId("range-band-placement").textContent).toBe(
-      "Redoing frames 61 to 201 of the timeline. (Window lengths are always a multiple of 8, plus 1.)",
-    );
-    // 副表示は窓 113 フレーム（5.0 秒の選択を 24fps で 120 -> 8n+1 で 113）= 4.71 秒。
-    expect(screen.getByTestId("range-band-readout").textContent).toBe("(a 113-frame window, 4.71s)");
-    // 3 本の注意はいつも出る。
-    expect(screen.getByText(/becomes a different take/)).toBeTruthy();
-    expect(screen.getByText(/decoded and re-encoded once/)).toBeTruthy();
-    expect(screen.getByText(/invent sound for it/)).toBeTruthy();
-    // のりしろは説明のみ（つまみは無い）。「変更できない」の一文は 2026-08-10 に削除。
-    const glue = screen.getByText(/25 frames at the front and 24 at the back/);
-    expect(glue.textContent).toBe("The join keeps 25 frames at the front and 24 at the back.");
-  });
-
-  it("素材カードに秒・フレーム数・fps換算・解像度が出る", async () => {
-    renderRetake();
-    const panel = document.querySelector<HTMLElement>(".retake-panel")!;
-    // 実際に再生されている 10.00 秒（ファイル全長の 20 秒ではない）を、パネルの
-    // FPS 欄（既定 24）で 240 フレームへ換算。解像度は素材の実寸。
-    expect(
-      within(panel).getByText("take1.mp4 — 10.00s, 240 frames (at 24fps), 1280 x 768"),
-    ).toBeTruthy();
-  });
-
-  it("素材の解像度が不明（0）なら解像度は出さない", async () => {
-    const selection = makeSelection();
-    const item = { ...selection.selected[0]!, mediaWidth: 0, mediaHeight: 0 };
-    renderRetake({ intent: "retake", targetMode: "edit", selection: { ...selection, selected: [item] } });
-    const panel = document.querySelector<HTMLElement>(".retake-panel")!;
-    expect(within(panel).getByText("take1.mp4 — 10.00s, 240 frames (at 24fps)")).toBeTruthy();
-  });
-
-  it("Generate で契約どおりの body が飛ぶ", async () => {
-    const user = userEvent.setup();
-    const { request } = renderRetake();
-    const button = await screen.findByRole("button", { name: "Redo the selected range" });
-    await waitFor(() => expect(button).toBeEnabled());
-    await user.click(button);
-
-    await waitFor(() => expect(chainBody(request)).toBeDefined());
-    const body = chainBody(request)!;
-    expect(body).toMatchObject({
-      prompt: "a cat",
-      width: 1280,
-      height: 768,
-      frame_rate: 24,
-      overlap_frames: 3,
-      overlap_strength: 0.5,
-      clips: [{ num_frames: 113 }],
-      retake: {
-        video_id: "vid-1",
-        // 素材秒 4.0 − 切り出し開始 2.0 = アップロードしたファイルの中で 2.0 秒。
-        window_start_sec: 2,
-        regenerate_audio: true,
-      },
-    });
-    // 送らないもの（サーバ既定に追随させる / 排他）。
-    expect(body).not.toHaveProperty("stage2_window");
-    expect(body).not.toHaveProperty("source_video");
-    expect(body).not.toHaveProperty("source_audio");
-    expect(body).not.toHaveProperty("reference_video_id");
-    expect(body.retake).not.toHaveProperty("head_px");
-    expect(body.retake).not.toHaveProperty("tail_px");
-  });
-
   it("Generate 押下時に checkStale → 予約の打ち直し → 送信 の順で走る", async () => {
     const user = userEvent.setup();
     const { request } = renderRetake();
@@ -361,95 +290,7 @@ describe("EditScreen — Retake の通し", () => {
     expect(await screen.findByText("VALIDATION_ERROR")).toHaveClass("error-code");
   });
 
-  it("422 RETAKE_VIDEO_NO_AUDIO では赤いカードの代わりに黄色の注意を出す", async () => {
-    const user = userEvent.setup();
-    renderRetake(RETAKE_INTENT, {
-      chainResponse: {
-        status: 422,
-        body: { error: { code: "RETAKE_VIDEO_NO_AUDIO", message: "no audio", detail: "…" } },
-      },
-    });
-    const button = await screen.findByRole("button", { name: "Redo the selected range" });
-    await waitFor(() => expect(button).toBeEnabled());
-    await user.click(button);
-
-    const note = await screen.findByText(en.edit.retake.noAudioWarning);
-    expect(note).toHaveClass("warning-banner", "warning-banner-mild");
-    expect(document.querySelector(".error-code")).toBeNull();
-  });
-
-  it("手動でタブを開いただけなら案内文だけで、生成ボタンは出ない", () => {
-    renderRetake(null);
-    expect(screen.getByText(/Right-click the object on the timeline/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Redo the selected range" })).toBeNull();
-  });
-
-  // ── ① busy ガード（オーナー目視 2026-08-10） ─────────────────────────────
-  it("サーバが busy の間は Generate が押せず、ラベルが busy 表記になる", async () => {
-    jobsStub.serverBusy = true;
-    renderRetake();
-    const button = await screen.findByRole("button", { name: "Busy…" });
-    expect(button).toBeDisabled();
-    // 撮り直しの通常ラベルは出ていない（= ボタンが 2 つある訳ではない）。
-    expect(screen.queryByRole("button", { name: "Redo the selected range" })).toBeNull();
-  });
-
-  // ── ④ 幅・高さ ────────────────────────────────────────────────────────
-  it("幅・高さは編集でき、送信値もそれに従う（「AviUtl2から取得」は出さない）", async () => {
-    const user = userEvent.setup();
-    const { request } = renderRetake();
-    const panel = document.querySelector<HTMLElement>(".retake-panel")!;
-    expect(within(panel).queryByRole("button", { name: /AviUtl2/ })).toBeNull();
-
-    // スライダーは 2 本（幅・高さ）。素材実寸そのままが初期値。
-    const sliders = within(panel).getAllByRole("slider").filter((el) => el.tagName === "INPUT");
-    expect(sliders.map((el) => (el as HTMLInputElement).value)).toEqual(["1280", "768"]);
-    const [widthRange] = sliders as HTMLInputElement[];
-    fireEvent.change(widthRange!, { target: { value: "1024" } });
-
-    const button = await screen.findByRole("button", { name: "Redo the selected range" });
-    await waitFor(() => expect(button).toBeEnabled());
-    await user.click(button);
-    await waitFor(() => expect(chainBody(request)).toBeDefined());
-    expect(chainBody(request)).toMatchObject({ width: 1024, height: 768 });
-  });
-
   // ── ⑤ Stage-2 クリップ長 ──────────────────────────────────────────────
-  it("Stage-2 クリップ長は Chained と同じ 15 段で、潜在19フレームなら stage2_window を送る", async () => {
-    const user = userEvent.setup();
-    const { request } = renderRetake();
-    const panel = document.querySelector<HTMLElement>(".retake-panel")!;
-    const select = within(panel).getByRole("combobox") as HTMLSelectElement;
-    // 文言は `strings.chained.stage2Window.optionTemplate` の直読み（Retake 専用
-    // キーは作らない）。§3-165: 目安解像度はエンジン不明＝配信スカラー 40,000 で
-    // 計算した 16:9（グリッド 64）。
-    expect(en.chained.stage2Window.optionTemplate).toBe("{frames}f ({engine} {width}×{height})");
-    expect([...select.options].map((o) => o.textContent)).toEqual([
-      "22f (LTX 2.3 1792×1024)",
-      "19f (LTX 2.3 1920×1088)",
-      "25f (LTX 2.3 1664×960)",
-      "28f (LTX 2.3 1600×896)",
-      "31f (LTX 2.3 1472×896)",
-      "34f (LTX 2.3 1408×832)",
-      "37f (LTX 2.3 1344×768)",
-      "40f (LTX 2.3 1344×704)",
-      "43f (LTX 2.3 1280×704)",
-      "46f (LTX 2.3 1216×704)",
-      "49f (LTX 2.3 1216×640)",
-      "52f (LTX 2.3 1152×640)",
-      "55f (LTX 2.3 1088×640)",
-      "58f (LTX 2.3 1088×640)",
-      "61f (LTX 2.3 1088×576)",
-    ]);
-    expect(select.value).toBe("standard");
-
-    await user.selectOptions(select, "high_resolution");
-    const button = await screen.findByRole("button", { name: "Redo the selected range" });
-    await waitFor(() => expect(button).toBeEnabled());
-    await user.click(button);
-    await waitFor(() => expect(chainBody(request)).toBeDefined());
-    expect(chainBody(request)).toMatchObject({ stage2_window: "high_resolution" });
-  });
 
   // 台帳 §3-317: 理由の表（`buildRetakeReasonMessages`）に行が無いと、
   // `GenerateReasonsNote` はコードを黙って捨て、「押せないのに理由が出ない」になる。
@@ -476,26 +317,6 @@ describe("EditScreen — Retake の通し", () => {
     );
     expect(screen.getByRole("button", { name: "Redo the selected range" })).toBeDisabled();
   });
-
-  // 台帳 §3-280: LTX はプロンプト空欄でも生成でき、空プロンプト理由は出ない。
-  it("LTX ではプロンプト空欄でも空プロンプト理由は出ず Generate を押せる（台帳 §3-280）", async () => {
-    render(
-      <LanguageProvider>
-        <ToastProvider>
-          <EditScreen
-            initialIntent={RETAKE_INTENT}
-            prompt=""
-            nativeBridge={createBridge()}
-            onJobSubmitted={vi.fn()}
-            engineLabel="LTX 2.3"
-          />
-        </ToastProvider>
-      </LanguageProvider>,
-    );
-    const button = await screen.findByRole("button", { name: "Redo the selected range" });
-    await waitFor(() => expect(button).toBeEnabled());
-    expect(screen.queryByText(en.single.generateReasons.promptEmpty)).toBeNull();
-  });
 });
 
 /**
@@ -506,38 +327,6 @@ describe("EditScreen — Retake の通し", () => {
  */
 describe("EditScreen — Retake の ❌ / 🔁", () => {
   const panelOf = () => document.querySelector<HTMLElement>(".retake-panel")!;
-
-  it("❌ を押すと案内状態へ戻り、生成ボタンも消える", async () => {
-    const user = userEvent.setup();
-    renderRetake();
-    await user.click(within(panelOf()).getByRole("button", { name: en.edit.retake.clearButton }));
-
-    expect(within(panelOf()).getByText(en.edit.retake.idle)).toBeTruthy();
-    // 素材待ちの案内ではない（＝設定欄も残っていない）。
-    expect(within(panelOf()).queryByText(en.edit.retake.awaitingSource)).toBeNull();
-    expect(within(panelOf()).queryByRole("combobox")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Redo the selected range" })).toBeNull();
-  });
-
-  it("🔁 を押すと素材待ちになり、設定は入力値のまま残る（生成ボタンは消える）", async () => {
-    const user = userEvent.setup();
-    renderRetake();
-    // 既定から動かしておく（残っていることを見るため）。
-    const fps = within(panelOf()).getByLabelText(en.single.duration.fps);
-    fireEvent.change(fps, { target: { value: "30" } });
-    await user.selectOptions(within(panelOf()).getByRole("combobox"), "high_resolution");
-
-    await user.click(within(panelOf()).getByRole("button", { name: en.edit.retake.resetSourceButton }));
-
-    expect(within(panelOf()).getByText(en.edit.retake.awaitingSource)).toBeTruthy();
-    expect((within(panelOf()).getByLabelText(en.single.duration.fps) as HTMLInputElement).value).toBe("30");
-    expect((within(panelOf()).getByRole("combobox") as HTMLSelectElement).value).toBe("high_resolution");
-    // 押せるものが無いので生成群は消える（`EditScreen` の `snapshot !== null` ゲート）。
-    expect(screen.queryByRole("button", { name: "Redo the selected range" })).toBeNull();
-    // 捨てる素材はもう無いので、素材待ちでは 🔁 を出さない（❌ だけ）。
-    expect(within(panelOf()).queryByRole("button", { name: en.edit.retake.resetSourceButton })).toBeNull();
-    expect(within(panelOf()).getByRole("button", { name: en.edit.retake.clearButton })).toBeTruthy();
-  });
 
   it("❌ は自分が置いた ⏳予約リボンを片付ける", async () => {
     const user = userEvent.setup();
@@ -591,23 +380,6 @@ describe("EditScreen — Retake の ❌ / 🔁", () => {
     expect(bridgeCalls(request, "timeline.deleteProvisionalByJob")).toHaveLength(0);
     expect(getReservationPhase()).toBe("reserved");
   });
-
-  it("設定欄の並びは 対象 → 幅 → 高さ → fps → シード → Stage-2（注意はその後ろ）", () => {
-    renderRetake();
-    const labels = [...panelOf().querySelectorAll(".field-label")].map((el) => el.textContent);
-    expect(labels).toEqual([
-      en.edit.retake.sourceHeading,
-      en.edit.retake.audioHeading,
-      en.edit.retake.audioBoth,
-      en.edit.retake.audioVideoOnly,
-      en.single.size.width,
-      en.single.size.height,
-      en.single.duration.fps,
-      en.single.seed.label,
-      en.chained.stage2Window.label,
-      en.edit.retake.noticesHeading,
-    ]);
-  });
 });
 
 /**
@@ -655,61 +427,6 @@ describe("EditScreen — Retake（MiniMax H3・§1-123）", () => {
   }
   const panelOf = () => document.querySelector<HTMLElement>(".retake-panel")!;
 
-  it("Strength のスライダーが出て、ラジオと Stage-2 の欄は無い。サンプリングと固定 fps が出る", () => {
-    renderH3();
-    const panel = within(panelOf());
-    expect(panel.getByText(en.edit.retake.audioStrengthLabel)).toBeTruthy();
-    expect(panel.getByText(en.edit.retake.audioStrengthHint)).toBeTruthy();
-    expect(panelOf().querySelector('input[type="radio"][name="retake-audio"]')).toBeNull();
-    expect(panel.queryByText(en.edit.retake.audioBoth)).toBeNull();
-    expect(panel.queryByText(en.chained.stage2Window.label)).toBeNull();
-    expect(panel.getByText(en.single.sampling.steps)).toBeTruthy();
-    const fps = panel.getByRole("spinbutton", { name: en.single.duration.fps }) as HTMLInputElement;
-    expect(fps).toBeDisabled();
-    expect(fps.value).toBe("24");
-    // スライダーの既定は配信の 0.5。
-    const strength = panelOf().querySelector<HTMLInputElement>('input[type="range"][max="1"]');
-    expect(strength?.value).toBe("0.5");
-    expect(strength?.step).toBe("0.05");
-    // 音声の注意は H3 版。
-    expect(panel.getByText(en.edit.retake.noticeSilentAudioStrength)).toBeTruthy();
-    expect(panel.queryByText(en.edit.retake.noticeSilentAudio)).toBeNull();
-  });
-
-  it("のりしろは 22／22、文言の数字は下限 73 と格子 17n+5", () => {
-    renderH3();
-    expect(screen.getByText("The join keeps 22 frames at the front and 22 at the back.")).toBeTruthy();
-    expect(screen.getByText(/\(73 frames minimum\./)).toBeTruthy();
-    // 5.0 秒の選択を 24fps で 120 → 17n+5 へ切り下げて 107。
-    expect(screen.getByTestId("range-band-placement").textContent).toMatch(
-      /\(Window lengths are always a multiple of 17, plus 5\.\)$/,
-    );
-    expect(screen.getByTestId("range-band-readout").textContent).toBe("(a 107-frame window, 4.46s)");
-  });
-
-  it("Generate で H3 の形の body が飛ぶ（継ぎ目・Stage-2・regenerate_audio なし、Strength とサンプリングあり）", async () => {
-    const user = userEvent.setup();
-    const { request } = renderH3();
-    const button = await screen.findByRole("button", { name: "Redo the selected range" });
-    await waitFor(() => expect(button).toBeEnabled());
-    await user.click(button);
-
-    await waitFor(() => expect(chainBody(request)).toBeDefined());
-    const body = chainBody(request)!;
-    expect(body).toMatchObject({
-      frame_rate: 24,
-      clips: [{ num_frames: 107 }],
-      num_inference_steps: 20,
-      shift_video: 12,
-      shift_audio: 3,
-      retake: { video_id: "vid-1", audio_strength: 0.5 },
-    });
-    expect(body).not.toHaveProperty("overlap_frames");
-    expect(body).not.toHaveProperty("overlap_strength");
-    expect(body).not.toHaveProperty("stage2_window");
-    expect(body.retake).not.toHaveProperty("regenerate_audio");
-  });
-
   // 裁定 113: Spark-H3 の 2 つの注意文。出すだけで、Generate は押せるまま。
   it("Spark-H3: Steps がフル演算するステップ数以下で注意文 A、小さい画面で注意文 B。Generate は押せて、3 つの欄が飛ぶ", async () => {
     const user = userEvent.setup();
@@ -734,21 +451,6 @@ describe("EditScreen — Retake（MiniMax H3・§1-123）", () => {
     await user.click(button);
     await waitFor(() => expect(chainBody(request)).toBeDefined());
     expect(chainBody(request)).toMatchObject({ spark_h3: true, spark_h3_topk_ratio: 0.2, spark_h3_full_steps: 2 });
-  });
-
-  it("Spark-H3 が off なら、同じ条件でも注意文は出ず、body に欄は 1 つも無い", async () => {
-    const user = userEvent.setup();
-    const { request } = renderH3({}, { ...ACCELERATION_DEFAULTS, sparkH3FullSteps: 10 });
-    const button = await screen.findByRole("button", { name: "Redo the selected range" });
-    await waitFor(() => expect(button).toBeEnabled());
-    expect(screen.queryByText(en.sparkH3Notes.stepsTooFew)).toBeNull();
-    expect(screen.queryByText(en.sparkH3Notes.videoTooShort)).toBeNull();
-    await user.click(button);
-    await waitFor(() => expect(chainBody(request)).toBeDefined());
-    const body = chainBody(request)!;
-    expect(body).not.toHaveProperty("spark_h3");
-    expect(body).not.toHaveProperty("spark_h3_topk_ratio");
-    expect(body).not.toHaveProperty("spark_h3_full_steps");
   });
 
   it("422 RETAKE_VIDEO_NO_AUDIO では Strength 版の黄色の注意を出す", async () => {

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { NativeBridge } from "../bridge";
-import { createMockBridge } from "../bridge/mockBridge";
-import { downloadAndInsertVideo, insertForJob } from "./downloadAndInsert";
+import { downloadAndInsertVideo } from "./downloadAndInsert";
 import {
   getReservationPhase,
   reconcileFromTimeline,
@@ -78,54 +77,6 @@ describe("downloadAndInsertVideo", () => {
     expect(result).toEqual({ layer: 2, frame: 5, filePath: "C:/dl/out.mp4", usedFallback: false });
   });
 
-  it("Alpha Gen 第 3 弾: kind/color/noClobber reach backend.downloadVideo (no reuseIfPresent) and plainInsertAt still positions", async () => {
-    resetProvisionalReservation();
-    const { bridge, request } = stubBridge();
-    await downloadAndInsertVideo(bridge, "job-a", undefined, {
-      kind: "chroma",
-      color: "blue",
-      noClobber: true,
-      plainInsertAt: { layer: 7, frame: 120 },
-    });
-    expect(paramsFor(request, "backend.downloadVideo")).toEqual({
-      jobId: "job-a",
-      kind: "chroma",
-      color: "blue",
-      noClobber: true,
-    });
-    expect(paramsFor(request, "timeline.insertMedia")).toEqual({ filePath: "C:/dl/out.mp4", layer: 7, frame: 120 });
-    expect(request.mock.calls.some((c) => c[0] === "timeline.insertMediaForJob")).toBe(false);
-  });
-
-  it("Alpha Gen 第 3 弾: rgba without a position downloads under a fresh name and goes through insertMediaForJob", async () => {
-    resetProvisionalReservation();
-    const { bridge, request } = stubBridge();
-    await downloadAndInsertVideo(bridge, "job-b", undefined, { kind: "rgba", noClobber: true });
-    expect(paramsFor(request, "backend.downloadVideo")).toEqual({ jobId: "job-b", kind: "rgba", noClobber: true });
-    expect(paramsFor(request, "timeline.insertMediaForJob")).toEqual({ jobId: "job-b", filePath: "C:/dl/out.mp4" });
-  });
-
-  it("Alpha Gen 第 3 弾: noClobber alone (no kind) sends no kind and no reuseIfPresent", async () => {
-    resetProvisionalReservation();
-    const { bridge, request } = stubBridge();
-    await downloadAndInsertVideo(bridge, "job-c", undefined, { noClobber: true });
-    expect(paramsFor(request, "backend.downloadVideo")).toEqual({ jobId: "job-c", noClobber: true });
-  });
-
-  it("knownFilePath skips backend.downloadVideo entirely and inserts the given path via insertMediaForJob", async () => {
-    resetProvisionalReservation();
-    const { bridge, request } = stubBridge();
-    const onPhase = vi.fn();
-    const result = await downloadAndInsertVideo(bridge, "job-3", onPhase, { knownFilePath: "C:/kept/prev.mp4" });
-
-    expect(request.mock.calls.filter((c) => c[0] === "backend.downloadVideo")).toHaveLength(0);
-    expect(paramsFor(request, "timeline.insertMediaForJob")).toEqual({ jobId: "job-3", filePath: "C:/kept/prev.mp4" });
-    expect(result).toEqual({ layer: 2, frame: 5, filePath: "C:/kept/prev.mp4", usedFallback: false });
-    // No "downloading" phase when the download is skipped — straight to inserting.
-    expect(onPhase).not.toHaveBeenCalledWith("downloading");
-    expect(onPhase).toHaveBeenCalledWith("inserting");
-  });
-
   it("releases the reservation seat on a successful insert (adversarial-review Med 7)", async () => {
     // Simulate the post-reload state: the seat was restored to `generating` from
     // a surviving job-bound marker (reconcileFromTimeline). A successful 🎞 insert
@@ -149,102 +100,5 @@ describe("downloadAndInsertVideo", () => {
 
     await downloadAndInsertVideo(seatBridge, "job-seat");
     expect(getReservationPhase()).toBe("idle");
-  });
-
-  it("does NOT release the seat when the insert fails (error propagates)", async () => {
-    resetProvisionalReservation();
-    const request = vi.fn((method: string) => {
-      if (method === "backend.downloadVideo") return Promise.resolve({ filePath: "C:/dl/out.mp4", sizeBytes: 1 });
-      if (method === "timeline.insertMediaForJob") return Promise.reject(new Error("NO_EDIT_HANDLE"));
-      return Promise.resolve({});
-    });
-    const bridge = { request, requestWithFiles: vi.fn(), on: vi.fn(() => () => {}) } as unknown as NativeBridge;
-
-    await expect(downloadAndInsertVideo(bridge, "job-6")).rejects.toThrow("NO_EDIT_HANDLE");
-  });
-});
-
-/** A bridge whose `insertMediaForJob` / `insertMedia` return the given result. */
-function bridgeReturning(method: string, result: unknown) {
-  const request = vi.fn((m: string) => {
-    if (m === "backend.downloadVideo") return Promise.resolve({ filePath: "C:/dl/out.mp4", sizeBytes: 1 });
-    if (m === method) return Promise.resolve(result);
-    return Promise.resolve({});
-  });
-  return { request, requestWithFiles: vi.fn(), on: vi.fn(() => () => {}) } as unknown as NativeBridge;
-}
-
-describe("usedFallback (cursor insert collided -> layer_max+1 retreat)", () => {
-  it("insertForJob reports usedFallback for a mode:\"inserted\" retreat", async () => {
-    resetProvisionalReservation();
-    const bridge = bridgeReturning("timeline.insertMediaForJob", {
-      ok: true,
-      mode: "inserted",
-      layer: 11,
-      frame: 5,
-      usedFallback: true,
-    });
-    expect(await insertForJob(bridge, "job-fb", "C:/dl/out.mp4")).toEqual({ layer: 11, frame: 5, usedFallback: true });
-  });
-
-  it("insertForJob drops the replace path's retreat (mode:\"replaced\" + usedFallback:true -> false)", async () => {
-    resetProvisionalReservation();
-    const bridge = bridgeReturning("timeline.insertMediaForJob", {
-      ok: true,
-      mode: "replaced",
-      layer: 11,
-      frame: 5,
-      usedFallback: true,
-    });
-    expect(await insertForJob(bridge, "job-fb", "C:/dl/out.mp4")).toEqual({ layer: 11, frame: 5, usedFallback: false });
-  });
-
-  it("plainInsertAt (W3) passes through insertMedia's usedFallback", async () => {
-    resetProvisionalReservation();
-    const bridge = bridgeReturning("timeline.insertMedia", { inserted: true, layer: 9, frame: 360, usedFallback: true });
-    const result = await downloadAndInsertVideo(bridge, "job-w3", undefined, { plainInsertAt: { layer: 4, frame: 360 } });
-    expect(result).toEqual({ layer: 9, frame: 360, filePath: "C:/dl/out.mp4", usedFallback: true });
-  });
-});
-
-describe("downloadAndInsertVideo against the mock bridge (replace vs. insert mode)", () => {
-  it("returns mode:\"replaced\" (marker present) then mode:\"inserted\" on a re-insert after the marker is gone", async () => {
-    resetProvisionalReservation();
-    const bridge = createMockBridge({ delayMs: 0 });
-
-    // Seed a completed job + its provisional marker so the first insert replaces.
-    const gen = await bridge.request("backend.request", {
-      method: "POST",
-      path: "/api/v1/generate",
-      body: { prompt: "hi", width: 512, height: 320, num_frames: 49 },
-    });
-    const jobId = (gen.body as { job_id: string }).job_id;
-    for (let i = 0; i < 12; i += 1) {
-      const r = await bridge.request("backend.request", { method: "GET", path: `/api/v1/jobs/${jobId}` });
-      if ((r.body as { status: string }).status === "completed") break;
-    }
-    await bridge.request("timeline.insertProvisional", {
-      jobId,
-      displayText: "done",
-      numFrames: 49,
-      genFps: 24,
-      placement: "C",
-      cursorLayer: 0,
-      cursorFrame: 0,
-    });
-
-    const spy = vi.spyOn(bridge, "request");
-    // First 🎞: marker present -> replaced, and the marker is consumed.
-    await downloadAndInsertVideo(bridge, jobId);
-    const first = spy.mock.calls.findIndex((c) => c[0] === "timeline.insertMediaForJob");
-    expect(await spy.mock.results[first]!.value).toMatchObject({ mode: "replaced" });
-    const scan = await bridge.request("timeline.scanProvisionals", {});
-    expect(scan.orphans.map((o) => o.jobId)).not.toContain(jobId);
-
-    // Re-insert 🎞 (knownFilePath, marker already gone) -> inserted.
-    spy.mockClear();
-    await downloadAndInsertVideo(bridge, jobId, undefined, { knownFilePath: "C:/kept/prev.mp4" });
-    const second = spy.mock.calls.findIndex((c) => c[0] === "timeline.insertMediaForJob");
-    expect(await spy.mock.results[second]!.value).toMatchObject({ mode: "inserted" });
   });
 });

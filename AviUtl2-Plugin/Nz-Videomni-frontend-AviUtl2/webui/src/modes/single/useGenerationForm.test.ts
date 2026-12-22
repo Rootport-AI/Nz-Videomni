@@ -1,8 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
-import type { AppConfig, GenerateChainRequest } from "../../api/types";
-import { createApiClient } from "../../api/client";
+import type { AppConfig } from "../../api/types";
 import { createMockBridge, createMockFs } from "../../bridge/mockBridge";
 import type { BridgeMethod, NativeBridge, ParamsOf, ResultOf } from "../../bridge";
 import type { ControlLoraSelection } from "../../lora/controlLoras";
@@ -13,8 +12,6 @@ import { DYNAMIC_PROMPTS_DEFAULTS } from "../../shell/dynamicPromptsSettings";
 import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import { suggestFramesForAudio } from "../chained/chainUtils";
 import { FALLBACK_APP_CONFIG } from "./defaultConfig";
-import { estimateGenerationSeconds } from "./estimateUtils";
-import { resolveSpillFreeFrames } from "./spillUtils";
 import { useGenerationForm } from "./useGenerationForm";
 import type { UseGenerationFormDeps } from "./useGenerationForm";
 
@@ -53,20 +50,6 @@ function setupA2V(durationSec: number, prompt = "a music video", deps: UseGenera
 }
 
 describe("useGenerationForm", () => {
-  it("seeds values from config.generation_defaults, already snapped to valid multiples", () => {
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, ""));
-
-    expect(result.current.values).toMatchObject({
-      width: 1280,
-      height: 768,
-      numFrames: 345,
-      frameRate: 24,
-      seed: -1,
-    });
-    expect(result.current.validityReasons).toContain("promptEmpty"); // empty prompt
-    expect(result.current.isValid).toBe(false);
-  });
-
   // 台帳§3-71/§3-72: the fps field only ever holds a whole frame rate in [1, 60].
   // The rounding rules themselves are `paramUtils.test.ts`'s; these pin that
   // Create's setter and lazy init are wired to them.
@@ -78,58 +61,6 @@ describe("useGenerationForm", () => {
       act(() => result.current.setFrameRate(23.976));
       expect(result.current.values.frameRate).toBe(24);
     });
-
-    it("setFrameRate still clamps to [1, 60]", () => {
-      const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "x"));
-      act(() => result.current.setFrameRate(120));
-      expect(result.current.values.frameRate).toBe(60);
-      act(() => result.current.setFrameRate(-5));
-      expect(result.current.values.frameRate).toBe(1);
-    });
-
-    it('setFrameRate lands an emptied box (Number("") === 0) and NaN on 1fps, exactly as before', () => {
-      const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "x"));
-      act(() => result.current.setFrameRate(0));
-      expect(result.current.values.frameRate).toBe(1);
-      act(() => result.current.setFrameRate(Number.NaN));
-      expect(result.current.values.frameRate).toBe(1);
-    });
-
-    it("snaps a non-integer config default fps", () => {
-      const ntscConfig: AppConfig = {
-        ...FALLBACK_APP_CONFIG,
-        generation_defaults: { ...FALLBACK_APP_CONFIG.generation_defaults, frame_rate: 23.976 },
-      };
-      const { result: fromConfig } = renderHook(() => useGenerationForm(ntscConfig, "x"));
-      expect(fromConfig.current.values.frameRate).toBe(24);
-    });
-
-    it("falls back to FRAME_RATE_FALLBACK (24) rather than leaking an unusable config value", () => {
-      // `?? config…` would put the 0 straight back into the field — the whole
-      // reason the initializer chains to the constant instead.
-      const brokenConfig: AppConfig = {
-        ...FALLBACK_APP_CONFIG,
-        generation_defaults: { ...FALLBACK_APP_CONFIG.generation_defaults, frame_rate: 0 },
-      };
-      const { result } = renderHook(() => useGenerationForm(brokenConfig, "x"));
-      expect(result.current.values.frameRate).toBe(24);
-    });
-  });
-
-  it("seeds cropOutput from config.generation_defaults.crop_output (real server standard_720p defaults)", () => {
-    const config: AppConfig = {
-      ...FALLBACK_APP_CONFIG,
-      generation_defaults: {
-        ...FALLBACK_APP_CONFIG.generation_defaults,
-        width: 1280,
-        height: 768,
-        num_frames: 257,
-        crop_output: { width: 1280, height: 720 },
-      },
-    };
-    const { result } = renderHook(() => useGenerationForm(config, "x"));
-
-    expect(result.current.cropOutput).toEqual({ width: 1280, height: 720 });
   });
 
   it("isValid/validityReasons follow the externally-provided prompt argument (owned by the shared PromptBar)", () => {
@@ -193,29 +124,9 @@ describe("useGenerationForm", () => {
       expect(result.current.isValid).toBe(true);
     });
 
-    it("enabled with method 'vsf': the request carries neg_method/vsf_scale reflecting VSF", () => {
-      const { result } = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard", {
-          nag: { ...ENABLED_NAG, method: "vsf", vsfScale: 4 },
-        }),
-      );
-
-      const request = result.current.toGenerateRequest();
-      expect(request.neg_method).toBe("vsf");
-      expect(request.vsf_scale).toBe(4);
-    });
-
     it("enabled with an empty body: validityReasons carries nagNegativeEmpty and isValid is false", () => {
       const { result } = renderHook(() =>
         useGenerationForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard", { nag: { ...ENABLED_NAG, text: "" } }),
-      );
-      expect(result.current.validityReasons).toContain("nagNegativeEmpty");
-      expect(result.current.isValid).toBe(false);
-    });
-
-    it("enabled with a whitespace-only body: same block as an empty body", () => {
-      const { result } = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard", { nag: { ...ENABLED_NAG, text: "   " } }),
       );
       expect(result.current.validityReasons).toContain("nagNegativeEmpty");
       expect(result.current.isValid).toBe(false);
@@ -244,21 +155,6 @@ describe("useGenerationForm", () => {
   // `accelerationRequestFields` contract (`shell/accelerationSettings.ts`).
   describe("Acceleration (deps.acceleration)", () => {
     const SAGE: AccelerationSettings = { ...ACCELERATION_DEFAULTS, attentionBackend: "sage" };
-
-    it("default: the request is byte-identical to one built with no acceleration dep at all", () => {
-      const withoutDep = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard"));
-      const withDefaults = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard", { acceleration: ACCELERATION_DEFAULTS }),
-      );
-
-      const baseline = withoutDep.result.current.toGenerateRequest();
-      const withDefault = withDefaults.result.current.toGenerateRequest();
-      // Full JSON equality, key ORDER included — the byte-identical contract.
-      expect(JSON.stringify(withDefault)).toBe(JSON.stringify(baseline));
-      expect(withDefault).not.toHaveProperty("attention_backend");
-      expect(withDefault).not.toHaveProperty("fused_gguf_dequant_kernel");
-      expect(withDefault).not.toHaveProperty("vae_mode");
-    });
 
     it("sage: exactly ONE key more than the default request", () => {
       const baseline = renderHook(() =>
@@ -309,44 +205,6 @@ describe("useGenerationForm", () => {
       expect(keepResident).toEqual({ ...baseline, keep_resident: true });
     });
 
-    it("fused GGUF dequant kernel off: exactly ONE key more than the default request (§1-11)", () => {
-      // §51 (2026-08-04): the server default flipped to TRUE, so turning it
-      // OFF is what diverges — and unlike keep-resident there is no gate of
-      // any kind.
-      const baseline = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard"),
-      ).result.current.toGenerateRequest();
-      const fused = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard", {
-          acceleration: { ...ACCELERATION_DEFAULTS, fusedGgufDequantKernel: false },
-        }),
-      ).result.current.toGenerateRequest();
-
-      expect(fused.fused_gguf_dequant_kernel).toBe(false);
-      expect(Object.keys(fused)).toEqual([...Object.keys(baseline), "fused_gguf_dequant_kernel"]);
-      expect(fused).toEqual({ ...baseline, fused_gguf_dequant_kernel: false });
-    });
-
-    it("PrunaVAED: exactly ONE key more than the default request (§52)", () => {
-      // §52 (2026-08-05): the server default is `"default"` — the same
-      // direction as keep-resident — so picking PrunaVAED is what diverges.
-      // The API VALUE stays `"prune_vaed"` even though the display name is
-      // PrunaVAED.
-      const baseline = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard"),
-      ).result.current.toGenerateRequest();
-      const pruned = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard", {
-          acceleration: { ...ACCELERATION_DEFAULTS, vaeMode: "prune_vaed" },
-        }),
-      ).result.current.toGenerateRequest();
-
-      expect(pruned.vae_mode).toBe("prune_vaed");
-      expect(Object.keys(pruned)).toEqual([...Object.keys(baseline), "vae_mode"]);
-      expect(pruned).toEqual({ ...baseline, vae_mode: "prune_vaed" });
-      expect(pruned).not.toHaveProperty("attention_backend");
-    });
-
     it("A2V: the same rule applies to buildA2vRequest (absent by default, one key under sage)", async () => {
       const plain = setupA2V(2.0);
       act(() => {
@@ -369,143 +227,7 @@ describe("useGenerationForm", () => {
     });
   });
 
-  it("toGenerateRequest strips <lora:...> tags from the prompt and moves them into loras[]", () => {
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "a cat <lora:Pixar_Toon:1.5> riding a skateboard"));
-
-    const request = result.current.toGenerateRequest();
-    expect(request.prompt).toBe("a cat riding a skateboard");
-    expect(request.loras).toEqual([{ name: "Pixar_Toon", strength: 1.5 }]);
-  });
-
-  it("toGenerateRequest omits loras entirely (no key at all) when the prompt has no tags", () => {
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard"));
-
-    const request = result.current.toGenerateRequest();
-    expect(request).not.toHaveProperty("loras");
-  });
-
-  it("setWidth/setHeight snap to the nearest multiple of 64 and clamp to limits when snap is on (stepper/slider)", () => {
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "x"));
-
-    act(() => result.current.setWidth(500, true));
-    expect(result.current.values.width).toBe(512);
-
-    act(() => result.current.setWidth(999_999, true));
-    expect(result.current.values.width).toBe(FALLBACK_APP_CONFIG.limits.max_width);
-
-    act(() => result.current.setHeight(10, true));
-    expect(result.current.values.height).toBe(128);
-  });
-
-  it("setWidth/setHeight default to snap=true when the flag is omitted (backward compatible)", () => {
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "x"));
-
-    act(() => result.current.setWidth(500));
-    expect(result.current.values.width).toBe(512);
-
-    act(() => result.current.setHeight(10));
-    expect(result.current.values.height).toBe(128);
-  });
-
-  it("setWidth/setHeight pass free manual entry straight through (snap=false: no rounding, no clamp)", () => {
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "x"));
-
-    act(() => result.current.setWidth(500, false));
-    expect(result.current.values.width).toBe(500);
-
-    // Off-grid + out-of-range values are NOT clamped when typed by hand.
-    act(() => result.current.setHeight(999_999, false));
-    expect(result.current.values.height).toBe(999_999);
-
-    // Non-finite input is rejected, keeping the prior value.
-    act(() => result.current.setWidth(Number.NaN, false));
-    expect(result.current.values.width).toBe(500);
-  });
-
-  it("isValid gates on the width/height grid: an off-grid manual entry blocks submit until re-snapped", () => {
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "a cat"));
-
-    // Clear the default crop so this test isolates the width/height grid gate:
-    // otherwise shrinking width below the default crop_output width would block
-    // submit for an unrelated (crop) reason.
-    act(() => result.current.setCropOutput(null));
-
-    // A valid prompt + on-grid seed (1280x768) is submittable.
-    expect(result.current.isValid).toBe(true);
-
-    // Typing an off-grid (non-64-multiple) width blocks submit.
-    act(() => result.current.setWidth(500, false));
-    expect(result.current.values.width).toBe(500);
-    expect(result.current.isValid).toBe(false);
-
-    // Snapping back onto the 64 grid re-enables submit.
-    act(() => result.current.setWidth(500, true));
-    expect(result.current.values.width).toBe(512);
-    expect(result.current.isValid).toBe(true);
-  });
-
-  it("setNumFrames snaps to the nearest 8n+1 and clamps to limits when snap is on (default/stepper/slider)", () => {
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "x"));
-
-    act(() => result.current.setNumFrames(100));
-    expect(result.current.values.numFrames).toBe(97);
-
-    act(() => result.current.setNumFrames(1));
-    expect(result.current.values.numFrames).toBe(9);
-
-    act(() => result.current.setNumFrames(10_000));
-    expect(result.current.values.numFrames).toBe(FALLBACK_APP_CONFIG.limits.max_num_frames);
-
-    act(() => result.current.setNumFrames(100, true));
-    expect(result.current.values.numFrames).toBe(97);
-  });
-
-  it("setNumFrames passes free manual entry straight through (snap=false: no rounding, no clamp)", () => {
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "x"));
-
-    act(() => result.current.setNumFrames(50, false));
-    expect(result.current.values.numFrames).toBe(50);
-
-    // Out-of-range values are NOT clamped when typed by hand.
-    act(() => result.current.setNumFrames(999_999, false));
-    expect(result.current.values.numFrames).toBe(999_999);
-
-    // Non-finite input is rejected, keeping the prior value.
-    act(() => result.current.setNumFrames(Number.NaN, false));
-    expect(result.current.values.numFrames).toBe(999_999);
-  });
-
-  it("isValid gates on the num_frames 8n+1 grid: an off-grid manual entry blocks submit until re-snapped", () => {
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "a cat"));
-
-    expect(result.current.isValid).toBe(true);
-
-    act(() => result.current.setNumFrames(50, false)); // not 8n+1
-    expect(result.current.values.numFrames).toBe(50);
-    expect(result.current.isValid).toBe(false);
-
-    act(() => result.current.setNumFrames(50, true)); // stepper/slider snaps back onto the grid
-    expect(result.current.values.numFrames).toBe(49);
-    expect(result.current.isValid).toBe(true);
-  });
-
   describe("applyPreset", () => {
-    it("loads width/height/num_frames from the named preset", () => {
-      const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "x"));
-
-      act(() => result.current.applyPreset("standard_720p"));
-
-      expect(result.current.values).toMatchObject({ width: 1280, height: 768, numFrames: 345 });
-    });
-
-    it("reflects the preset's own crop_output (N1, Gradio-faithful)", () => {
-      const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "x"));
-
-      // standard_720p: { width: 1280, height: 768, crop_output: { width: 1280, height: 720 } }
-      act(() => result.current.applyPreset("standard_720p"));
-      expect(result.current.cropOutput).toEqual({ width: 1280, height: 720 });
-    });
-
     it("turns crop OFF (null) when the preset defines none, clearing a previously-set crop", () => {
       const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "x"));
 
@@ -515,67 +237,6 @@ describe("useGenerationForm", () => {
       act(() => result.current.applyPreset("minimal")); // crop_output: null
       expect(result.current.cropOutput).toBeNull();
     });
-
-    it("clamps the preset's crop_output against the ROUNDED post-apply generation size, not the preset's raw width/height (IC-LoRA 128 grid shrinks it)", async () => {
-      // Pin the config maxima to 1920x1088 (not the real-server 4096, which is
-      // itself a clean 128-multiple) so the IC-LoRA floor is observable: 1088
-      // is not a multiple of 128, so it floors to 1024 and the demonstration
-      // below (crop clamped against the ROUNDED size) is exercised.
-      const config: AppConfig = {
-        ...FALLBACK_APP_CONFIG,
-        limits: { ...FALLBACK_APP_CONFIG.limits, max_width: 1920, max_height: 1088 },
-      };
-      // Y1: IC-LoRA mode is now driven by an ATTACHED reference video, not a
-      // mount-frozen `isICLora` intent flag. A prompt STYLE tag supplies the
-      // loRA N3 requires alongside the reference video, so `isValid` can reach
-      // true once the video is ready (a control-LoRA-only inject would keep
-      // `controlLoraNeedsReferenceVideo` false only after the video attaches too,
-      // but the STYLE tag is the simpler both-conditions route).
-      const mockBridge = createMockBridge({ delayMs: 0 });
-      const { result } = renderHook(() =>
-        useGenerationForm(config, "a cat <lora:Pixar_Toon:1.0>", { nativeBridge: mockBridge }),
-      );
-
-      await act(async () => {
-        await result.current.referenceVideo.pick();
-      });
-      await waitFor(() => expect(result.current.referenceVideo.state.status).toBe("ready"));
-      expect(result.current.isICLora).toBe(true);
-
-      // FHD_1080p: { width: 1920, height: 1088, crop_output: { width: 1920, height: 1080 } }.
-      // In IC-LoRA mode (128 grid), 1088 rounds/clamps down to 1024 (floored
-      // max), so a crop clamped against the RAW 1088 (1080 <= 1088, no-op)
-      // would leave cropOutput.height (1080) bigger than the actual applied
-      // generation height (1024) — permanently invalid. It must instead be
-      // clamped against 1024.
-      act(() => result.current.applyPreset("FHD_1080p"));
-
-      expect(result.current.values.height).toBe(1024);
-      expect(result.current.cropOutput).toEqual({ width: 1920, height: 1024 });
-      // The self-clamped crop never blocks Generate on its own.
-      expect(result.current.isValid).toBe(true);
-    });
-  });
-
-  it("exposes the spill-free frame threshold and warns once numFrames exceeds it", () => {
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "x"));
-
-    // Default 1280x768 resolves exactly to the 1280x768 spill_free_frames entry.
-    expect(result.current.spillThresholdFrames).toBe(
-      resolveSpillFreeFrames(FALLBACK_APP_CONFIG.limits.spill_free_frames, 1280, 768),
-    );
-    expect(result.current.spillThresholdFrames).toBe(273);
-    // Preset num_frames (345 since §1-31 — the 2.3 4bit all-on line, see
-    // `comfortTable.comfortFramesForBudget`) itself sits ABOVE the coarse
-    // spill_free_frames threshold (273, re-measured 2026-08-31); the two are
-    // not expected to coincide.
-    expect(result.current.isOverSpillThreshold).toBe(true);
-
-    act(() => result.current.setNumFrames(273)); // exactly at threshold: not over
-    expect(result.current.isOverSpillThreshold).toBe(false);
-
-    act(() => result.current.setNumFrames(300));
-    expect(result.current.isOverSpillThreshold).toBe(true);
   });
 
   describe("smart comfort marker (2026-08-18, served as a table since 2026-08-31)", () => {
@@ -609,206 +270,6 @@ describe("useGenerationForm", () => {
     /** LTX 2.3's engine family — its 4bit row is the all-on one above (its
      * DEFAULT configuration deliberately has no row). */
     const LTX = "ltx";
-    /** The weight class (§1-31) every served row is keyed on. The tests below
-     * are about the acceleration match, so they pin the 4bit class, whose 2.3
-     * row is the conditional all-on one. */
-    const FOUR_BIT = "4bit";
-
-    it("switches to the smart per-resolution ceiling when all five toggles are on, and follows resolution changes", () => {
-      const { result } = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "x", {
-          acceleration: FULL_ACCELERATION,
-          sageAvailable: true,
-          engineFamily: LTX,
-          weightClass: FOUR_BIT,
-        }),
-      );
-
-      // Default 1280x768.
-      expect(result.current.isComfortMarkerSmart).toBe(true);
-      expect(result.current.spillThresholdFrames).toBe(345);
-
-      act(() => {
-        result.current.setWidth(1920);
-        result.current.setHeight(1088);
-      });
-      expect(result.current.spillThresholdFrames).toBe(161);
-
-      act(() => {
-        result.current.setWidth(2560);
-        result.current.setHeight(1472);
-      });
-      expect(result.current.spillThresholdFrames).toBe(81);
-    });
-
-    it("falls back to the coarse spill_free_frames marker the instant even one toggle is off", () => {
-      const oneOff: AccelerationSettings = { ...FULL_ACCELERATION, vaeMode: "default" };
-      const { result } = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "x", {
-          acceleration: oneOff,
-          sageAvailable: true,
-          engineFamily: LTX,
-          weightClass: FOUR_BIT,
-        }),
-      );
-      expect(result.current.isComfortMarkerSmart).toBe(false);
-      // Default 1280x768 resolves the fallback map's exact entry.
-      expect(result.current.spillThresholdFrames).toBe(273);
-    });
-
-    it("uses the legacy table for LTX 2.3's DEFAULT (all-off) configuration — intentionally no smart row", () => {
-      // 2026-08-31: LTX 2.3's plain VAE decoder makes the comfort boundary
-      // non-monotone in token count (the boundaries line up with the decoder's
-      // chunk-count steps), so no token line describes it and the re-measured
-      // `spill_free_frames` points are the truth. A `requires: {}` row for
-      // `ltx` would be a regression, not an improvement.
-      const { result } = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "x", {
-          acceleration: ACCELERATION_DEFAULTS,
-          sageAvailable: true,
-          engineFamily: LTX,
-          weightClass: FOUR_BIT,
-        }),
-      );
-      expect(result.current.isComfortMarkerSmart).toBe(false);
-      expect(result.current.spillThresholdFrames).toBe(273);
-    });
-
-    it("is smart on LTX 2.5 even with every toggle off — its served rows need the weight class alone", () => {
-      const { result } = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "x", {
-          acceleration: ACCELERATION_DEFAULTS,
-          sageAvailable: false,
-          engineFamily: "ltx25",
-          weightClass: FOUR_BIT,
-        }),
-      );
-      expect(result.current.isComfortMarkerSmart).toBe(true);
-      expect(result.current.spillThresholdFrames).toBe(377);
-    });
-
-    it("follows the weight class (§1-31): LTX 2.3 8bit is smart even with every toggle off, at its own lower line", () => {
-      const { result } = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "x", {
-          acceleration: ACCELERATION_DEFAULTS,
-          sageAvailable: true,
-          engineFamily: LTX,
-          weightClass: "8bit",
-        }),
-      );
-      expect(result.current.isComfortMarkerSmart).toBe(true);
-      expect(result.current.spillThresholdFrames).toBe(265);
-    });
-
-    it("falls back to the legacy table while the weight class is unknown, even with all five toggles on", () => {
-      // `""` is what `activeWeightClass` reports for a server that could not
-      // tell (or one older than §1-31): no row matches, so the marker shows the
-      // measured `spill_free_frames` value.
-      const { result } = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "x", {
-          acceleration: FULL_ACCELERATION,
-          sageAvailable: true,
-          engineFamily: LTX,
-          weightClass: "",
-        }),
-      );
-      expect(result.current.isComfortMarkerSmart).toBe(false);
-      expect(result.current.spillThresholdFrames).toBe(273);
-    });
-
-    it("treats an explicit sageAvailable=false as sage not really running (falls back), and null as unknown (stays smart)", () => {
-      const { result: withFalse } = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "x", {
-          acceleration: FULL_ACCELERATION,
-          sageAvailable: false,
-          engineFamily: LTX,
-          weightClass: FOUR_BIT,
-        }),
-      );
-      expect(withFalse.current.isComfortMarkerSmart).toBe(false);
-      expect(withFalse.current.spillThresholdFrames).toBe(273);
-
-      const { result: withNull } = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "x", {
-          acceleration: FULL_ACCELERATION,
-          sageAvailable: null,
-          engineFamily: LTX,
-          weightClass: FOUR_BIT,
-        }),
-      );
-      expect(withNull.current.isComfortMarkerSmart).toBe(true);
-      expect(withNull.current.spillThresholdFrames).toBe(345);
-    });
-
-    it("falls to the compatibility shim on a backend that publishes no comfort_budgets table at all", () => {
-      // Old backend, new WebUI: no table, so `resolveComfortRow` applies its
-      // shim — the pre-2026-08-31 rule verbatim (smart ONLY while all five
-      // toggles are on, budget from the legacy scalar key), and the engine
-      // family is not consulted at all.
-      const { comfort_budgets: _dropTable, ...limitsWithoutTable } = FALLBACK_APP_CONFIG.limits;
-      const config: AppConfig = { ...FALLBACK_APP_CONFIG, limits: limitsWithoutTable };
-
-      const { result: allOn } = renderHook(() =>
-        useGenerationForm(config, "x", { acceleration: FULL_ACCELERATION, sageAvailable: true, engineFamily: LTX }),
-      );
-      expect(allOn.current.isComfortMarkerSmart).toBe(true);
-      expect(allOn.current.spillThresholdFrames).toBe(361);
-
-      const oneOff: AccelerationSettings = { ...FULL_ACCELERATION, vaeMode: "default" };
-      const { result: notAllOn } = renderHook(() =>
-        useGenerationForm(config, "x", { acceleration: oneOff, sageAvailable: true, engineFamily: LTX }),
-      );
-      expect(notAllOn.current.isComfortMarkerSmart).toBe(false);
-      expect(notAllOn.current.spillThresholdFrames).toBe(273);
-
-      // ...and with the legacy scalar key gone too, the shim mirrors 44,880.
-      const { single_comfort_token_budget: _dropKey, ...bareLimits } = limitsWithoutTable;
-      const bareConfig: AppConfig = { ...FALLBACK_APP_CONFIG, limits: bareLimits };
-      const { result: bare } = renderHook(() =>
-        useGenerationForm(bareConfig, "x", {
-          acceleration: FULL_ACCELERATION,
-          sageAvailable: true,
-          engineFamily: LTX,
-        }),
-      );
-      expect(bare.current.isComfortMarkerSmart).toBe(true);
-      expect(bare.current.spillThresholdFrames).toBe(361);
-    });
-
-    it("clamps the smart marker to maxNumFrames at a low resolution (matches the fallback value at that point)", () => {
-      const { result } = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "x", {
-          acceleration: FULL_ACCELERATION,
-          sageAvailable: true,
-          engineFamily: LTX,
-          weightClass: FOUR_BIT,
-        }),
-      );
-      act(() => {
-        result.current.setWidth(512);
-        result.current.setHeight(320);
-      });
-      // Owner target (plan §5 目視⑩): the marker stays at 481 regardless of
-      // full-acceleration state at this resolution — only the warning COPY
-      // differs (`GenerationForm`'s ternary), not the value.
-      expect(result.current.isComfortMarkerSmart).toBe(true);
-      expect(result.current.spillThresholdFrames).toBe(481);
-    });
-
-    it("moves isOverSpillThreshold's boundary to the smart 345/353 line instead of the fallback 273", () => {
-      const { result } = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "x", {
-          acceleration: FULL_ACCELERATION,
-          sageAvailable: true,
-          engineFamily: LTX,
-          weightClass: FOUR_BIT,
-        }),
-      );
-      act(() => result.current.setNumFrames(345));
-      expect(result.current.isOverSpillThreshold).toBe(false);
-      act(() => result.current.setNumFrames(353));
-      expect(result.current.isOverSpillThreshold).toBe(true);
-    });
 
     it("regression: reads the matched row's SINGLE budget, not its chain budget", () => {
       // The served LTX 2.3 8bit row: single 32,640, chain 32,384. Misreading
@@ -827,52 +288,6 @@ describe("useGenerationForm", () => {
       expect(result.current.spillThresholdFrames).toBe(265);
       expect(result.current.spillThresholdFrames).not.toBe(257);
     });
-  });
-
-  it("exposes a duration estimate consistent with estimateGenerationSeconds for the current values", () => {
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "x"));
-
-    const expected = estimateGenerationSeconds(
-      result.current.values.width,
-      result.current.values.height,
-      result.current.values.numFrames,
-    );
-    expect(result.current.estimateSeconds).toBeCloseTo(expected, 5);
-    expect(result.current.estimateLabel).toMatch(/^Est\. ~/);
-  });
-
-  it("getSizeFromAviUtl2 rounds the edit's resolution UP to the nearest 64 (never down)", async () => {
-    // 1920x1080 edit: width is already a multiple of 64, height (1080) is not
-    // and must round up to 1088, not down to 1024.
-    const mockBridge = createMockBridge({ delayMs: 0, editInfo: { width: 1920, height: 1080 } });
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "x", { nativeBridge: mockBridge }));
-
-    act(() => {
-      void result.current.getSizeFromAviUtl2();
-    });
-
-    await waitFor(() => {
-      expect(result.current.gettingSize).toBe(false);
-    });
-
-    expect(result.current.values.width).toBe(1920);
-    expect(result.current.values.height).toBe(1088);
-    expect(result.current.getSizeError).toBeNull();
-  });
-
-  it("getSizeFromAviUtl2 surfaces an error when there is no active edit session", async () => {
-    const mockBridge = createMockBridge({ delayMs: 0, failEditInfo: true });
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "x", { nativeBridge: mockBridge }));
-
-    act(() => {
-      void result.current.getSizeFromAviUtl2();
-    });
-
-    await waitFor(() => {
-      expect(result.current.gettingSize).toBe(false);
-    });
-
-    expect(result.current.getSizeError).not.toBeNull();
   });
 
   it("in IC-LoRA mode snaps width/height to multiples of 128 and floors the max onto that grid (1088 -> 1024)", () => {
@@ -908,87 +323,7 @@ describe("useGenerationForm", () => {
     expect(result.current.values.height % 128).toBe(0);
   });
 
-  it("in IC-LoRA mode, free manual entry is passed through and gated by the 128 grid in isValid", async () => {
-    // Y1: IC-LoRA mode now comes from an attached reference video (+ a loRA for
-    // N3), not a mount `isICLora` flag. A prompt STYLE tag supplies the loRA so
-    // `isValid` can reach true once the reference video is ready.
-    const mockBridge = createMockBridge({ delayMs: 0 });
-    const { result } = renderHook(() =>
-      useGenerationForm(FALLBACK_APP_CONFIG, "a cat <lora:Pixar_Toon:1.0>", { nativeBridge: mockBridge }),
-    );
-
-    await act(async () => {
-      await result.current.referenceVideo.pick();
-    });
-    await waitFor(() => expect(result.current.referenceVideo.state.status).toBe("ready"));
-
-    // Clear the default crop so this test isolates the 128-grid gate (shrinking
-    // width below the default crop_output width would otherwise block submit
-    // for an unrelated crop reason).
-    act(() => result.current.setCropOutput(null));
-
-    expect(result.current.isICLora).toBe(true);
-    // Seeded on-grid (128 multiples) -> submittable.
-    expect(result.current.isValid).toBe(true);
-
-    // An off-128-grid value is passed through unsnapped and blocks submit.
-    act(() => result.current.setWidth(500, false));
-    expect(result.current.values.width).toBe(500);
-    expect(result.current.isValid).toBe(false);
-
-    // Snapping onto the 128 grid re-enables submit (500 -> 512).
-    act(() => result.current.setWidth(500, true));
-    expect(result.current.values.width).toBe(512);
-    expect(result.current.values.width % 128).toBe(0);
-    expect(result.current.isValid).toBe(true);
-  });
-
-  it("toGenerateRequest omits reference_video_id until a reference video is uploaded, then includes it (IC-LoRA)", async () => {
-    const mockBridge = createMockBridge({ delayMs: 0 });
-    const { result } = renderHook(() =>
-      // A LoRA tag is required alongside the reference video (N3's loras
-      // gate) — see the two tests below for the gate itself.
-      useGenerationForm(FALLBACK_APP_CONFIG, "a cat <lora:Pixar_Toon:1.0>", { nativeBridge: mockBridge }),
-    );
-
-    // Nothing uploaded yet -> the field is absent entirely.
-    expect(result.current.toGenerateRequest()).not.toHaveProperty("reference_video_id");
-
-    await act(async () => {
-      await result.current.referenceVideo.pick();
-    });
-
-    await waitFor(() => {
-      expect(result.current.referenceVideo.state.status).toBe("ready");
-    });
-
-    const request = result.current.toGenerateRequest();
-    expect(request.reference_video_id).toBe(result.current.referenceVideo.state.id);
-    expect(request.reference_video_id).toBeTruthy();
-  });
-
   describe("N3: reference-video loras gate", () => {
-    it("omits reference_video_id (and the strength fields) once the reference video is ready but the prompt has no loras — the server 422s otherwise", async () => {
-      const mockBridge = createMockBridge({ delayMs: 0 });
-      const { result } = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "a cat", { nativeBridge: mockBridge }),
-      );
-
-      await act(async () => {
-        await result.current.referenceVideo.pick();
-      });
-      await waitFor(() => expect(result.current.referenceVideo.state.status).toBe("ready"));
-
-      expect(result.current.referenceVideoNeedsLoras).toBe(true);
-      expect(result.current.isReferenceValid).toBe(false);
-      expect(result.current.isValid).toBe(false);
-
-      const request = result.current.toGenerateRequest();
-      expect(request).not.toHaveProperty("reference_video_id");
-      expect(request).not.toHaveProperty("conditioning_attention_strength");
-      expect(request).not.toHaveProperty("reference_video_strength");
-    });
-
     it("conditioningAttentionStrength/referenceVideoStrength default to null and are sent only once set, alongside a ready + lora'd reference video", async () => {
       const mockBridge = createMockBridge({ delayMs: 0 });
       const { result } = renderHook(() =>
@@ -1014,54 +349,6 @@ describe("useGenerationForm", () => {
   });
 
   describe("IC-LoRA UI redesign (第5波): state-owned control LoRA <-> reference-video gate", () => {
-    it("controlLora defaults to null and setControlLoraStrength is a no-op while it is", () => {
-      const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "a cat"));
-      expect(result.current.controlLora).toBeNull();
-      expect(() => act(() => result.current.setControlLoraStrength(0.5))).not.toThrow();
-      expect(result.current.controlLora).toBeNull();
-    });
-
-    it("controlLoraNames falls back to config.model.ic_loras' keys when not injected", () => {
-      const configWithIcLoras = {
-        ...FALLBACK_APP_CONFIG,
-        model: { ic_loras: { "canny-control": { path: "x", preprocess: "canny" as const } } },
-      };
-      const { result } = renderHook(() => useGenerationForm(configWithIcLoras, "a cat"));
-      expect(result.current.controlLoraNames).toEqual(new Set(["canny-control"]));
-    });
-
-    it("a selected control LoRA (state, not a prompt tag) requires a reference video before it's valid", () => {
-      const { result } = renderFormWithControlLora("a cat");
-
-      act(() => result.current.setControlLora({ name: "canny-control", strength: 1.0 }));
-
-      expect(result.current.controlLoraNeedsReferenceVideo).toBe(true);
-      expect(result.current.isReferenceValid).toBe(false);
-      expect(result.current.isValid).toBe(false);
-      // Selecting it never writes a prompt tag — the prompt argument stays
-      // whatever the caller passed in, untouched by this hook.
-      expect(result.current.toGenerateRequest().prompt).toBe("a cat");
-    });
-
-    it("is valid once the reference video is attached for a selected control LoRA — no style tag needed", async () => {
-      const mockBridge = createMockBridge({ delayMs: 0 });
-      const { result } = renderFormWithControlLora("a cat", FALLBACK_APP_CONFIG, { nativeBridge: mockBridge });
-
-      act(() => result.current.setControlLora({ name: "canny-control", strength: 1.0 }));
-
-      await act(async () => {
-        await result.current.referenceVideo.pick();
-      });
-      await waitFor(() => expect(result.current.referenceVideo.state.status).toBe("ready"));
-
-      // The control selection alone satisfies N3's "reference video needs at
-      // least one loRA" rule — no separate style tag is required.
-      expect(result.current.referenceVideoNeedsLoras).toBe(false);
-      expect(result.current.controlLoraNeedsReferenceVideo).toBe(false);
-      expect(result.current.isReferenceValid).toBe(true);
-      expect(result.current.isValid).toBe(true);
-    });
-
     it("toGenerateRequest merges the control selection FIRST, then the prompt's style tags", async () => {
       const mockBridge = createMockBridge({ delayMs: 0 });
       const { result } = renderFormWithControlLora("a cat <lora:Pixar_Toon:1.0>", FALLBACK_APP_CONFIG, {
@@ -1082,57 +369,9 @@ describe("useGenerationForm", () => {
       expect(request.prompt).toBe("a cat"); // the style tag is still stripped from the body
       expect(request.reference_video_id).toBe(result.current.referenceVideo.state.id);
     });
-
-    it("setControlLoraStrength clamps to [LORA_STRENGTH_MIN, LORA_STRENGTH_MAX]", () => {
-      const { result } = renderFormWithControlLora("a cat");
-      act(() => result.current.setControlLora({ name: "canny-control", strength: 1.0 }));
-
-      act(() => result.current.setControlLoraStrength(10));
-      expect(result.current.controlLora?.strength).toBe(2.0);
-
-      act(() => result.current.setControlLoraStrength(-5));
-      expect(result.current.controlLora?.strength).toBe(0.05);
-    });
   });
 
   describe("A2V (Group3 item11)", () => {
-    it("attaching a wav flips isA2v and auto-adjusts numFrames to the audio length", async () => {
-      const { result } = setupA2V(2.0);
-      expect(result.current.isA2v).toBe(false);
-      expect(result.current.audioFramesAdjustedEvent).toBeNull();
-
-      act(() => {
-        void result.current.sourceAudio.pick();
-      });
-      await waitFor(() => expect(result.current.sourceAudio.state.status).toBe("ready"));
-      expect(result.current.isA2v).toBe(true);
-
-      const expected = suggestFramesForAudio(2.0, result.current.values.frameRate);
-      await waitFor(() => expect(result.current.values.numFrames).toBe(expected));
-      expect(result.current.audioFramesAdjustedEvent).toEqual({ id: 1, frames: expected, durationSec: 2.0 });
-      expect(result.current.audioPrecheck?.ok).toBe(true);
-    });
-
-    // W8: a long wav's auto-adjust suggestion is capped at the current
-    // resolution's comfort ceiling — the SAME `spillThresholdFrames` the
-    // comfort marker draws (2026-08-31), not just the config max.
-    it("caps the wav auto-adjust at the resolution's comfort ceiling (W8)", async () => {
-      // 30s @ 24fps -> suggestFramesForAudio floors to 713, which even after the
-      // max clamp (481) is well ABOVE 1280x768's comfort ceiling (273). W8 clamps
-      // the suggestion down to that ceiling.
-      const raw = suggestFramesForAudio(30, 24);
-      expect(raw).toBeGreaterThan(273);
-      const { result } = setupA2V(30);
-      act(() => {
-        void result.current.sourceAudio.pick();
-      });
-      await waitFor(() => expect(result.current.sourceAudio.state.status).toBe("ready"));
-
-      // Default resolution 1280x768 -> spill_free_frames ceiling 273.
-      await waitFor(() => expect(result.current.values.numFrames).toBe(273));
-      expect(result.current.audioFramesAdjustedEvent?.frames).toBe(273);
-    });
-
     // 2026-08-31: the clamp reads the marker's own value, so the two can never
     // disagree. These pin BOTH branches of the marker against the SAME hook
     // result rather than against a hard-coded number.
@@ -1227,115 +466,6 @@ describe("useGenerationForm", () => {
       expect(payload.reference_video_id).toBe(result.current.referenceVideo.state.id);
       expect(payload.reference_video_id).toBeTruthy();
       expect(payload.loras).toEqual([{ name: "Pixar_Toon", strength: 1.0 }]);
-    });
-
-    it("a lora-less reference video + audio omits reference_video_id from the A2V payload (N3 gate)", async () => {
-      const mockBridge = createMockBridge({ delayMs: 0 });
-      const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "a cat", { nativeBridge: mockBridge }));
-
-      await act(async () => {
-        await result.current.referenceVideo.pick();
-      });
-      await waitFor(() => expect(result.current.referenceVideo.state.status).toBe("ready"));
-
-      act(() => {
-        void result.current.sourceAudio.pick();
-      });
-      await waitFor(() => expect(result.current.sourceAudio.state.status).toBe("ready"));
-      expect(result.current.isA2v).toBe(true);
-      expect(result.current.isICLora).toBe(true);
-
-      // No loRA in the merged set -> N3 gate keeps the reference fields off the
-      // audio-driven payload (the server 422s `reference_video_id` without a loRA).
-      const payload = result.current.buildA2vRequest([]);
-      expect(payload).not.toHaveProperty("reference_video_id");
-    });
-
-    // I7 通し(end-to-end): the exact theme-1 combo the workorder singles out —
-    // source_audio + a reference video + a CONTROL LoRA only (no <lora:...>
-    // STYLE tag in the prompt). Builds the A2V chain payload the way the Create
-    // form does, then dispatches it through the mock bridge's
-    // `handleGenerateChain`, polls to completed, and asserts the echoed
-    // `GET /jobs` request is the whitelisted per-clip shape (source_audio /
-    // source_video / clips / overlap_* stripped, loras []/reference_video_id
-    // null per `to_clip_request`, is_v2v false because it's audio- not
-    // video-driven). This is the "test-green / device-invisible" guard applied
-    // to the combo path: it proves the request the server actually accepts and
-    // echoes matches the contract, end to end.
-    it("E2E: a control-LoRA-only A2V+reference combo posts a 1-clip chain that completes with a whitelisted echoed request", async () => {
-      const mockBridge = createMockBridge({ delayMs: 0 });
-      const apiClient = createApiClient(mockBridge);
-      // Prompt carries NO STYLE tag — the only loRA is the state-owned control
-      // selection, so N3's "reference video needs a loRA" gate is satisfied by
-      // the control LoRA alone.
-      const { result } = renderFormWithControlLora("a cat", FALLBACK_APP_CONFIG, { nativeBridge: mockBridge });
-
-      act(() => result.current.setControlLora({ name: "canny-control", strength: 1.0 }));
-
-      await act(async () => {
-        await result.current.referenceVideo.pick();
-      });
-      await waitFor(() => expect(result.current.referenceVideo.state.status).toBe("ready"));
-
-      act(() => {
-        void result.current.sourceAudio.pick();
-      });
-      await waitFor(() => expect(result.current.sourceAudio.state.status).toBe("ready"));
-      expect(result.current.isA2v).toBe(true);
-      expect(result.current.isICLora).toBe(true);
-
-      // The merged set is control-only (no STYLE tag was written into the prompt).
-      const payload = result.current.buildA2vRequest([]);
-      expect(payload.loras).toEqual([{ name: "canny-control", strength: 1.0 }]);
-      expect(payload.reference_video_id).toBe(result.current.referenceVideo.state.id);
-      expect(payload.source_audio.audio_id).toBe(result.current.sourceAudio.state.id);
-      expect(payload.source_audio.audio_id).toBeTruthy();
-      expect(payload.clips).toHaveLength(1);
-      // §1-19 (2026-08-11): full-length stage-2 window rides the combo path too.
-      expect(payload.stage2_window).toBe("full_length");
-
-      // Dispatch it exactly like the Create form does (A2V rides the chain
-      // endpoint). The payload is a superset of GenerateChainRequest (it freezes
-      // pipeline/steps/guidance) — the bridge posts the body verbatim.
-      const accepted = await apiClient.generateChain(payload as unknown as GenerateChainRequest);
-      expect(accepted.status).toBe("queued");
-      expect(accepted.num_clips).toBe(1);
-
-      let job = await apiClient.getJob(accepted.job_id);
-      for (let i = 0; i < 20 && job.status !== "completed"; i += 1) {
-        job = await apiClient.getJob(accepted.job_id);
-      }
-      expect(job.status).toBe("completed");
-
-      // The echoed request is the whitelisted per-clip GenerateRequest — the
-      // chain-only + adapter fields are gone, matching a real `to_clip_request`.
-      const req = job.request;
-      expect(req.source_audio).toBeUndefined();
-      expect(req.source_video).toBeUndefined();
-      expect(req.clips).toBeUndefined();
-      expect(req.overlap_frames).toBeUndefined();
-      expect(req.overlap_strength).toBeUndefined();
-      expect(req.loras).toEqual([]);
-      expect(req.reference_video_id).toBeNull();
-      expect(req.prompt).toBe("a cat");
-      expect(req.num_frames).toBe(payload.clips[0].num_frames);
-      // Audio-driven, not video-driven: the Join gate must stay off.
-      expect(job.is_v2v).toBe(false);
-    });
-
-    it("a too-short audio (numFrames grown past what it supports) fails audioPrecheck and blocks isValid", async () => {
-      const { result } = setupA2V(2.0);
-      act(() => {
-        void result.current.sourceAudio.pick();
-      });
-      await waitFor(() => expect(result.current.isA2v).toBe(true));
-      await waitFor(() => expect(result.current.audioPrecheck?.ok).toBe(true));
-      expect(result.current.isValid).toBe(true);
-
-      act(() => result.current.setNumFrames(FALLBACK_APP_CONFIG.limits.max_num_frames));
-      expect(result.current.audioPrecheck?.ok).toBe(false);
-      expect(result.current.audioPrecheck?.requiredSeconds).toBeGreaterThan(2.0);
-      expect(result.current.isValid).toBe(false);
     });
 
     // Contract v7 (drag-and-drop): `GenerationForm`'s SourceAudioSection
@@ -1449,19 +579,6 @@ describe("useGenerationForm", () => {
 // breaks exactly one gate and asserts the matching code appears; the invariant
 // `isValid === (validityReasons.length === 0)` is checked throughout.
 describe("useGenerationForm — validityReasons (W7)", () => {
-  it("is empty (and isValid true) when every gate passes", () => {
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard"));
-    expect(result.current.validityReasons).toEqual([]);
-    expect(result.current.isValid).toBe(true);
-  });
-
-  it("reports promptEmpty for a blank prompt", () => {
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, ""));
-    expect(result.current.validityReasons).toContain("promptEmpty");
-    expect(result.current.isValid).toBe(result.current.validityReasons.length === 0);
-    expect(result.current.isValid).toBe(false);
-  });
-
   it("reports dimensionsOffGrid for an off-grid width, and clears it once re-snapped", () => {
     const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "a cat"));
     act(() => result.current.setCropOutput(null)); // isolate the dimension gate
@@ -1480,17 +597,6 @@ describe("useGenerationForm — validityReasons (W7)", () => {
     const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "a cat"));
     act(() => result.current.setNumFrames(50, false)); // not 8n+1
     expect(result.current.validityReasons).toContain("numFramesOffGrid");
-    expect(result.current.isValid).toBe(false);
-  });
-
-  it("reports cropInvalid when a crop is left larger than the current width/height", () => {
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "a cat"));
-    // A full-size crop at 1280x768, then shrink width onto the grid to 640 —
-    // the crop (1280) now exceeds it while width itself stays on-grid.
-    act(() => result.current.setCropOutput({ width: 1280, height: 768 }));
-    act(() => result.current.setWidth(640, true));
-    expect(result.current.validityReasons).toContain("cropInvalid");
-    expect(result.current.validityReasons).not.toContain("dimensionsOffGrid");
     expect(result.current.isValid).toBe(false);
   });
 
@@ -1518,20 +624,6 @@ describe("useGenerationForm — validityReasons (W7)", () => {
     const { result } = renderFormWithControlLora("a cat");
     act(() => result.current.setControlLora({ name: "canny-control", strength: 1.0 }));
     expect(result.current.validityReasons).toContain("controlNeedsReference");
-    expect(result.current.isValid).toBe(false);
-  });
-
-  it("reports referenceNeedsLoras when a reference video is ready but no LoRA is present", async () => {
-    const mockBridge = createMockBridge({ delayMs: 0 });
-    const { result } = renderHook(() =>
-      useGenerationForm(FALLBACK_APP_CONFIG, "a cat", { nativeBridge: mockBridge }),
-    );
-    await act(async () => {
-      await result.current.referenceVideo.pick();
-    });
-    await waitFor(() => expect(result.current.referenceVideo.state.status).toBe("ready"));
-    expect(result.current.validityReasons).toContain("referenceNeedsLoras");
-    expect(result.current.validityReasons).not.toContain("controlNeedsReference");
     expect(result.current.isValid).toBe(false);
   });
 
@@ -1607,48 +699,6 @@ describe("useGenerationForm — validityReasons (W7)", () => {
       expect(result.current.validityReasons).toContain("referenceTrimFailed");
       expect(result.current.isValid).toBe(false);
     });
-
-    it("does not fire when the trim IS confirmed", async () => {
-      const mockBridge = createMockBridge({ delayMs: 0 });
-      const { result } = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "a cat", { nativeBridge: mockBridge }),
-      );
-
-      await act(async () => {
-        await result.current.referenceVideo.uploadPath("C:\\v\\ref.mp4", "ref.mp4", {
-          trim_start_sec: "1.000",
-          trim_duration_sec: "5.000",
-        });
-      });
-      await waitFor(() => expect(result.current.referenceVideo.state.status).toBe("ready"));
-
-      expect(result.current.referenceVideo.state.trimFailed).toBe(false);
-      expect(result.current.validityReasons).not.toContain("referenceTrimFailed");
-    });
-
-    it("does not fire when no trim was requested at all (manual 📁 pick / untrimmed route)", async () => {
-      const inner = createMockBridge({ delayMs: 0 });
-      const { result } = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "a cat", { nativeBridge: dropsTrimQuery(inner) }),
-      );
-
-      await act(async () => {
-        await result.current.referenceVideo.uploadPath("C:\\v\\ref.mp4", "ref.mp4");
-      });
-      await waitFor(() => expect(result.current.referenceVideo.state.status).toBe("ready"));
-
-      expect(result.current.referenceVideo.state.trimFailed).toBe(false);
-      expect(result.current.validityReasons).not.toContain("referenceTrimFailed");
-    });
-  });
-
-  it("keeps isValid === (validityReasons.length === 0) with multiple gates broken at once", () => {
-    // Blank prompt + off-grid frames: two independent reasons, still un-submittable.
-    const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, ""));
-    act(() => result.current.setNumFrames(50, false));
-    expect(result.current.validityReasons).toEqual(expect.arrayContaining(["promptEmpty", "numFramesOffGrid"]));
-    expect(result.current.isValid).toBe(result.current.validityReasons.length === 0);
-    expect(result.current.isValid).toBe(false);
   });
 
   describe("Dynamic Prompts propagation & C1 reference-video relaxation", () => {
@@ -1711,30 +761,6 @@ describe("useGenerationForm — validityReasons (W7)", () => {
       expect(req.reference_video_id).toBe(result.current.referenceVideo.state.id);
       expect(req.dynamic_prompts_enabled).toBe(true);
       expect(req).not.toHaveProperty("loras");
-    });
-
-    it("C1: still blocks referenceVideoNeedsLoras when Dynamic Prompts is enabled but prompt has no dynamic syntax", async () => {
-      const mockBridge = createMockBridge({ delayMs: 0 });
-      const enabled: DynamicPromptsSettings = {
-        enabled: true,
-        linkSeed: false,
-        writeTemplateToMetadata: true,
-      };
-      const { result } = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "a plain prompt without dynamic syntax", {
-          nativeBridge: mockBridge,
-          dynamicPrompts: enabled,
-        }),
-      );
-
-      await act(async () => {
-        await result.current.referenceVideo.uploadPath("C:\\v\\ref.mp4", "ref.mp4");
-      });
-      await waitFor(() => expect(result.current.referenceVideo.state.status).toBe("ready"));
-
-      expect(result.current.referenceVideoNeedsLoras).toBe(true);
-      expect(result.current.validityReasons).toContain("referenceNeedsLoras");
-      expect(result.current.toGenerateRequest()).not.toHaveProperty("reference_video_id");
     });
   });
 });

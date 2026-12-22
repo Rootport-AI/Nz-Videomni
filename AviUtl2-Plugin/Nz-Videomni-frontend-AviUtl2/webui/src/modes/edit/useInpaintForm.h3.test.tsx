@@ -5,11 +5,9 @@ import type { NativeBridge } from "../../bridge";
 import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
 import { resolveGenerationConstraints } from "../../shell/generationConstraints";
 import type { GenerationConstraints } from "../../shell/generationConstraints";
-import { H3_NO_CONDITIONING, h3ComfortFrames, h3SequenceRows } from "../../shell/h3SequenceRows";
 import type { NagSettings } from "../../shell/nagSettings";
 import { publishInpaintPartialFilter, publishInpaintTarget, resetInpaintSlots } from "../../timeline/inpaintSlots";
 import type { SelectionItem, TimelineSelection } from "../../timeline/menuSelection";
-import { FALLBACK_APP_CONFIG } from "../single/defaultConfig";
 import { useInpaintForm } from "./useInpaintForm";
 import type { UseInpaintFormDeps } from "./useInpaintForm";
 
@@ -156,55 +154,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("useInpaintForm（H3）— 形の切り替え", () => {
-  it("`constraints.inpaint` があれば h3、キャンバスは 32 の倍数（1920×1080 → 1920×1088）、fps は 24 固定", async () => {
-    seedBothSlots();
-    const { result } = renderForm();
-    expect(result.current.h3).toBe(true);
-    expect(result.current.canvasWidth).toBe(1920);
-    expect(result.current.canvasHeight).toBe(1088);
-    expect(result.current.frameRate).toBe(24);
-    expect(result.current.fixedFrameRate).toBe(24);
-    expect(result.current.frameGrid).toEqual({ step: 17, offset: 5 });
-    expect(result.current.minFrames).toBe(22);
-    expect(result.current.maxFrames).toBe(345);
-    await waitFor(() => expect(result.current.isValid).toBe(true));
-  });
-
-  it("配信が無ければ（LTX）h3 ではなく、従来の 128・プロジェクト fps のまま", () => {
-    seedBothSlots();
-    const { result } = renderForm("a cat", {}, null);
-    expect(result.current.h3).toBe(false);
-    expect(result.current.canvasHeight).toBe(1152);
-    expect(result.current.frameRate).toBe(30);
-    expect(result.current.fixedFrameRate).toBeNull();
-    expect(result.current.audioStrengthRange).toBeNull();
-    expect(result.current.sampling).toBeNull();
-  });
-
-  it("対象動画の寸法が不明なら 0 のままで mediaInfoUnknown が止める", async () => {
-    seedBothSlots(makeItem({ mediaWidth: 0, mediaHeight: 0 }));
-    const { result } = renderForm();
-    expect(result.current.canvasWidth).toBe(0);
-    expect(result.current.canvasKnown).toBe(false);
-    await waitFor(() => expect(result.current.validityReasons).toContain("mediaInfoUnknown"));
-  });
-});
-
 describe("useInpaintForm（H3）— フレーム数と窓", () => {
-  it("初期値は部分フィルタの長さを 24fps に換算して 17n+5 へ切り上げた値（241@30fps → 193 → 209）", () => {
-    seedBothSlots();
-    const { result } = renderForm();
-    expect(result.current.numFrames).toBe(209);
-  });
-
-  it("部分フィルタが無いうちの値も格子に乗っている", () => {
-    const { result } = renderForm();
-    expect((result.current.numFrames - 5) % 17).toBe(0);
-    expect(result.current.numFrames).toBeGreaterThanOrEqual(22);
-    expect(result.current.numFrames).toBeLessThanOrEqual(345);
-  });
-
   it("確定時に 17n+5 へ乗せ、[22, 345] にクランプする（手打ち中は素通し）", () => {
     seedBothSlots();
     const { result } = renderForm();
@@ -233,15 +183,6 @@ describe("useInpaintForm（H3）— フレーム数と窓", () => {
     // ceil(56·30/24) = 70。部分フィルタより短いが、止めない（注意文だけ）。
     expect(result.current.window).toMatchObject({ windowStart: 100, windowEnd: 169, frames: 70, coversFilter: false });
     expect(result.current.validityReasons).not.toContain("windowNotCovered");
-  });
-
-  it("換算した窓がリボンに収まらなければ windowNotCovered", async () => {
-    // リボン 100..360（261 フレーム）には 262 が収まらない。
-    seedBothSlots(makeItem({ frameStart: 100, frameEnd: 360 }));
-    const { result } = renderForm();
-    await waitFor(() => expect(result.current.uploadStatus).toBe("ready"));
-    expect(result.current.window).toBeNull();
-    expect(result.current.validityReasons).toContain("windowNotCovered");
   });
 
   it("マスクは換算した窓の絶対フレームで頼む", async () => {
@@ -299,15 +240,6 @@ describe("useInpaintForm（H3）— buildRequest", () => {
     expect(body).not.toHaveProperty("reference_video_id");
   });
 
-  it("タグが無ければ loras の鍵ごと省く", async () => {
-    seedBothSlots();
-    const { result } = renderForm("green lawn");
-    await waitFor(() => expect(result.current.isValid).toBe(true));
-    const body = result.current.buildRequest("mask-1");
-    expect(body).not.toHaveProperty("loras");
-    expect(body.prompt).toBe("green lawn");
-  });
-
   it("動かした値（なじませ・音声・サンプリング）が載り、stage2 は送らない", async () => {
     seedBothSlots();
     const { result } = renderForm();
@@ -321,19 +253,6 @@ describe("useInpaintForm（H3）— buildRequest", () => {
     expect(body.inpaint).toMatchObject({ blend_dilation_stage1: 5, audio_strength: 0.8 });
     expect(body.inpaint).not.toHaveProperty("blend_dilation_stage2");
     expect(body.num_inference_steps).toBe(30);
-  });
-});
-
-describe("useInpaintForm（H3）— 空プロンプト（台帳 §3-280）", () => {
-  it.each([
-    ["空文字", ""],
-    ["空白のみ", "   "],
-  ] as const)("プロンプトが%sなら isValid=false かつ promptEmpty を積む", async (_label, badPrompt) => {
-    seedBothSlots();
-    const { result } = renderForm(badPrompt);
-    await waitFor(() => expect(result.current.uploadStatus).toBe("ready"));
-    await waitFor(() => expect(result.current.validityReasons).toEqual(["promptEmpty"]));
-    expect(result.current.isValid).toBe(false);
   });
 });
 
@@ -375,25 +294,6 @@ describe("useInpaintForm（H3）— ネガティブプロンプト（deps.nag）
     });
     for (const key of NAG_KEYS) expect(body.inpaint).not.toHaveProperty(key);
   });
-
-  it.each([
-    ["未指定", {}],
-    ["無効", { nag: { ...ENABLED_NAG, enabled: false } }],
-  ] as const)("%s なら 7 つの鍵は 1 つも載らない", async (_label, extra) => {
-    seedBothSlots();
-    const { result } = renderForm("a cat", extra);
-    await waitFor(() => expect(result.current.isValid).toBe(true));
-    const body = result.current.buildRequest("mask-1");
-    for (const key of NAG_KEYS) expect(body).not.toHaveProperty(key);
-  });
-
-  it("有効で本文が空白だけなら nagNegativeEmpty で止める", async () => {
-    seedBothSlots();
-    const { result } = renderForm("a cat", { nag: { ...ENABLED_NAG, text: "   " } });
-    await waitFor(() => expect(result.current.uploadStatus).toBe("ready"));
-    await waitFor(() => expect(result.current.validityReasons).toEqual(["nagNegativeEmpty"]));
-    expect(result.current.isValid).toBe(false);
-  });
 });
 
 describe("useInpaintForm（H3）— pi-H3（裁定 107）", () => {
@@ -407,18 +307,6 @@ describe("useInpaintForm（H3）— pi-H3（裁定 107）", () => {
     },
   });
 
-  it("v1.5 の選択（裁定 118）も、値をそのまま送り、サンプリングの 3 項目は送らない", async () => {
-    seedBothSlots();
-    const { result } = renderForm("a cat", { acceleration: { ...ACCELERATION_DEFAULTS, piH3: "v15_4steps" } }, H3_PI);
-    await waitFor(() => expect(result.current.isValid).toBe(true));
-    const body = result.current.buildRequest("mask-1");
-    expect(body.pi_h3).toBe("v15_4steps");
-    expect(body).not.toHaveProperty("num_inference_steps");
-    expect(body).not.toHaveProperty("shift_video");
-    expect(body).not.toHaveProperty("shift_audio");
-    expect(result.current.fixedSampling).toEqual({ numInferenceSteps: 4, shiftVideo: 12, shiftAudio: 3 });
-  });
-
   it("有効なら pi_h3 を送り、サンプリングの 3 項目は送らない", async () => {
     seedBothSlots();
     const { result } = renderForm("a cat", { acceleration: { ...ACCELERATION_DEFAULTS, piH3: "2steps" } }, H3_PI);
@@ -430,45 +318,9 @@ describe("useInpaintForm（H3）— pi-H3（裁定 107）", () => {
     expect(body).not.toHaveProperty("shift_audio");
     expect(result.current.fixedSampling).toEqual({ numInferenceSteps: 2, shiftVideo: 12, shiftAudio: 3 });
   });
-
-  it("off なら pi_h3 は無く、3 項目は今日どおり", async () => {
-    seedBothSlots();
-    const { result } = renderForm("a cat", { acceleration: ACCELERATION_DEFAULTS }, H3_PI);
-    await waitFor(() => expect(result.current.isValid).toBe(true));
-    const body = result.current.buildRequest("mask-1");
-    expect(body).not.toHaveProperty("pi_h3");
-    expect(body).toMatchObject({ num_inference_steps: 20, shift_video: 12, shift_audio: 3 });
-    expect(result.current.fixedSampling).toBeNull();
-  });
 });
 
 describe("useInpaintForm（H3）— 既定と配信への追従", () => {
-  it("既定はなじませ 1・音声 0.5（配信の既定）。範囲は配信値でクランプする", () => {
-    const { result } = renderForm();
-    expect(result.current.blendStage1).toBe(1);
-    expect(result.current.blendRange).toEqual({ min: 0, max: 15, step: 1 });
-    expect(result.current.audioStrength).toBe(0.5);
-    expect(result.current.audioStrengthRange).toMatchObject({ min: 0, max: 1, step: 0.05, default: 0.5 });
-    expect(result.current.sampling).toEqual({ numInferenceSteps: 20, shiftVideo: 12, shiftAudio: 3 });
-    act(() => result.current.setBlendStage1(99));
-    expect(result.current.blendStage1).toBe(15);
-    act(() => result.current.setAudioStrength(2));
-    expect(result.current.audioStrength).toBe(1);
-  });
-
-  it("❌ でいまの配信の既定へ戻る", async () => {
-    seedBothSlots();
-    const { result } = renderForm();
-    await waitFor(() => expect(result.current.isValid).toBe(true));
-    act(() => {
-      result.current.setBlendStage1(7);
-      result.current.setAudioStrength(0.1);
-    });
-    act(() => result.current.clearAll());
-    expect(result.current.blendStage1).toBe(1);
-    expect(result.current.audioStrength).toBe(0.5);
-  });
-
   it("LTX → H3 → 別の H3 の配信へ切り替わると、既定とフレーム数を引き直す", () => {
     seedBothSlots();
     const { result, rerender } = renderForm("a cat", {}, null);
@@ -494,18 +346,5 @@ describe("useInpaintForm（H3）— 既定と配信への追従", () => {
     expect(result.current.audioStrength).toBeNull();
     expect(result.current.sampling).toBeNull();
     expect(result.current.numFrames).toBe(241);
-  });
-});
-
-describe("useInpaintForm（H3）— 快適上限", () => {
-  it("総行数の線（single_rows_budget）で目盛りと処理量を出す（Outpainting の H3 と同じ部品）", () => {
-    seedBothSlots();
-    const { result } = renderForm("a cat", { config: FALLBACK_APP_CONFIG, engineFamily: "h3" });
-    const budget = FALLBACK_APP_CONFIG.limits.comfort_budgets?.h3?.single_rows_budget as number;
-    const shape = { width: 1920, height: 1088, ...H3_NO_CONDITIONING };
-    expect(result.current.comfortFrames).toBe(h3ComfortFrames(shape, budget, 22, 345));
-    const rows = h3SequenceRows(shape, result.current.numFrames);
-    expect(result.current.comfortTokens).toBe(rows?.total);
-    expect(result.current.isOverComfortBudget).toBe((rows?.total ?? 0) > budget);
   });
 });

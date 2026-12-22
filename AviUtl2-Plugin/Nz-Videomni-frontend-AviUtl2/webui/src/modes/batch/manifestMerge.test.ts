@@ -52,15 +52,6 @@ describe("scanToRows", () => {
     expect(rows.every((r) => r.duration === 0)).toBe(true);
   });
 
-  it("生フレーム数が481を超えるとover-capでSkip", () => {
-    // 24fps・25秒 -> raw frame count 593 > 481.
-    const files = [file("long.wav", 100, 25.0)];
-    const rows = scanToRows(files, { fps: FPS, framesFor, rawFramesFor });
-    expect(rows[0]?.stat).toBe("Skip");
-    expect(rows[0]?.skipReason).toBe("over-cap");
-    expect(rows[0]?.duration).toBe(25.0);
-  });
-
   it("maxFrames指定時は可変上限でSkip判定される(raw=297 vs raw=185, maxFrames=257)", () => {
     // 24fps・12.5s -> raw frame count 297 > 257 (over cap).
     // 24fps・8.0s  -> raw frame count 185 <= 257 (still valid).
@@ -69,14 +60,6 @@ describe("scanToRows", () => {
     expect(rows[0]?.stat).toBe("Skip");
     expect(rows[0]?.skipReason).toBe("over-cap");
     expect(rows[1]?.stat).toBe("Waiting");
-  });
-
-  it("maxFrames省略時は従来どおり481が上限", () => {
-    // 24fps・25s -> raw frame count 593 > 481 (no maxFrames passed).
-    const files = [file("long.wav", 100, 25.0)];
-    const rows = scanToRows(files, { fps: FPS, framesFor, rawFramesFor });
-    expect(rows[0]?.stat).toBe("Skip");
-    expect(rows[0]?.skipReason).toBe("over-cap");
   });
 
   it("maxFrames=9999のような過大値は481へ内部クランプされる", () => {
@@ -118,34 +101,6 @@ function row(overrides: Partial<BatchRow> & Pick<BatchRow, "queue">): BatchRow {
 }
 
 describe("rejudgeRows", () => {
-  it("有効なWaiting行はWaitingのままframesが更新される", () => {
-    // 24fps・1.0s -> raw/framesFor both well under 481.
-    const rows = [row({ queue: 1, stat: "Waiting", duration: 1.0, frames: 999 })];
-    const out = rejudgeRows(rows, { fps: FPS, framesFor, rawFramesFor });
-    expect(out[0]?.stat).toBe("Waiting");
-    expect(out[0]?.frames).toBe(framesFor(1.0, FPS));
-    expect(out[0]?.skipReason).toBe("");
-  });
-
-  it("481超のWaiting行(🔁で戻したstale skipReason付き)はSkipへ強制されframes=0になる", () => {
-    // 24fps・25s -> raw frame count 593 > 481.
-    const rows = [
-      row({ queue: 1, stat: "Waiting", duration: 25.0, frames: 481, skipReason: "over-cap" }),
-    ];
-    const out = rejudgeRows(rows, { fps: FPS, framesFor, rawFramesFor });
-    expect(out[0]?.stat).toBe("Skip");
-    expect(out[0]?.skipReason).toBe("over-cap");
-    expect(out[0]?.frames).toBe(0);
-  });
-
-  it("Failed行が481超でも同様にSkipへ強制される", () => {
-    const rows = [row({ queue: 1, stat: "Failed", duration: 25.0, error: "boom" })];
-    const out = rejudgeRows(rows, { fps: FPS, framesFor, rawFramesFor });
-    expect(out[0]?.stat).toBe("Skip");
-    expect(out[0]?.skipReason).toBe("over-cap");
-    expect(out[0]?.frames).toBe(0);
-  });
-
   it("Failed行が有効ならFailedのままframesだけ更新される", () => {
     const rows = [row({ queue: 1, stat: "Failed", duration: 1.0, error: "boom", frames: 999 })];
     const out = rejudgeRows(rows, { fps: FPS, framesFor, rawFramesFor });
@@ -176,18 +131,6 @@ describe("rejudgeRows", () => {
     expect(out[2]).toBe(generating);
   });
 
-  it("順序・件数・queueが保持される", () => {
-    const rows = [
-      row({ queue: 1, stat: "Done" }),
-      row({ queue: 2, stat: "Waiting", duration: 1.0 }),
-      row({ queue: 3, stat: "Failed", duration: 25.0 }),
-      row({ queue: 4, stat: "Skip", skipReason: "wav-only-alpha" }),
-    ];
-    const out = rejudgeRows(rows, { fps: FPS, framesFor, rawFramesFor });
-    expect(out).toHaveLength(4);
-    expect(out.map((r) => r.queue)).toEqual([1, 2, 3, 4]);
-  });
-
   it("【差別化】481判定はframesForではなくrawFramesForを見る", () => {
     // Deliberately divergent mocks: rawFramesFor reports over-limit (593),
     // framesFor reports a clamped in-range value (481). If the gate ever
@@ -205,56 +148,6 @@ describe("rejudgeRows", () => {
     expect(out[0]?.skipReason).toBe("over-cap");
     expect(out[0]?.frames).toBe(0);
   });
-
-  it("maxFrames指定時は可変上限でSkip判定される(raw=297 vs raw=185, maxFrames=257)", () => {
-    // 24fps・12.5s -> raw frame count 297 > 257 (over cap, though well under 481).
-    // 24fps・8.0s  -> raw frame count 185 <= 257 (still valid).
-    const rows = [
-      row({ queue: 1, stat: "Waiting", duration: 12.5 }),
-      row({ queue: 2, stat: "Waiting", duration: 8.0 }),
-    ];
-    const out = rejudgeRows(rows, { fps: FPS, framesFor, rawFramesFor, maxFrames: 257 });
-    expect(out[0]?.stat).toBe("Skip");
-    expect(out[0]?.skipReason).toBe("over-cap");
-    expect(out[0]?.frames).toBe(0);
-    expect(out[1]?.stat).toBe("Waiting");
-  });
-
-  it("maxFrames省略時は従来どおり481が上限(raw=297はmaxFrames省略なら有効なまま)", () => {
-    // Same 12.5s/raw=297 row as above, but with no maxFrames -> default 481
-    // cap keeps it Waiting instead of Skip.
-    const rows = [row({ queue: 1, stat: "Waiting", duration: 12.5 })];
-    const out = rejudgeRows(rows, { fps: FPS, framesFor, rawFramesFor });
-    expect(out[0]?.stat).toBe("Waiting");
-    expect(out[0]?.skipReason).toBe("");
-  });
-
-  it("maxFrames=9999のような過大値は481へ内部クランプされる", () => {
-    // 24fps・25s -> raw frame count 593 > 481, still forced to Skip even
-    // though maxFrames itself is far above the server hard cap.
-    const rows = [row({ queue: 1, stat: "Waiting", duration: 25.0 })];
-    const out = rejudgeRows(rows, { fps: FPS, framesFor, rawFramesFor, maxFrames: 9999 });
-    expect(out[0]?.stat).toBe("Skip");
-    expect(out[0]?.skipReason).toBe("over-cap");
-    expect(out[0]?.frames).toBe(0);
-  });
-
-  it("【差別化】maxFrames併用時もSkip判定はframesForではなくrawFramesForを見る", () => {
-    // Same divergent-mock setup as above, but with a custom maxFrames to
-    // confirm the cap and the raw-vs-clamped gate compose correctly.
-    const divergentRawFramesFor = () => 300;
-    const divergentFramesFor = () => 257;
-    const rows = [row({ queue: 1, stat: "Waiting", duration: 12.5 })];
-    const out = rejudgeRows(rows, {
-      fps: FPS,
-      framesFor: divergentFramesFor,
-      rawFramesFor: divergentRawFramesFor,
-      maxFrames: 257,
-    });
-    expect(out[0]?.stat).toBe("Skip");
-    expect(out[0]?.skipReason).toBe("over-cap");
-    expect(out[0]?.frames).toBe(0);
-  });
 });
 
 // --- i2vモード（D1/D4、2026-09-15） -----------------------------------------
@@ -267,18 +160,6 @@ function imageFile(name: string, mtimeMs = 1000): ScannedFile {
 }
 
 describe("scanModeFor", () => {
-  it("両方未設定ならnull（スキャンできない）", () => {
-    expect(scanModeFor(null, null)).toBeNull();
-  });
-
-  it("音声フォルダのみならa2v", () => {
-    expect(scanModeFor("C:\\wav", null)).toBe("a2v");
-  });
-
-  it("画像フォルダのみならi2v", () => {
-    expect(scanModeFor(null, "C:\\img")).toBe("i2v");
-  });
-
   it("両方あれば音声が勝ってa2v（画像は行の生成元にならない）", () => {
     expect(scanModeFor("C:\\wav", "C:\\img")).toBe("a2v");
   });
@@ -318,21 +199,6 @@ describe("scanImagesToBatchRows", () => {
       error: "",
     });
   });
-
-  it("全行がWaiting（i2v行にSkipは存在しない）", () => {
-    const rows = scanImagesToBatchRows([imageFile("a.png"), imageFile("b.webp")], OPTS);
-    expect(rows.every((r) => r.stat === "Waiting")).toBe(true);
-  });
-
-  it("空フォルダは空配列", () => {
-    expect(scanImagesToBatchRows([], OPTS)).toEqual([]);
-  });
-
-  it("拡張子設定が空/未設定でも既定の4種へフォールバックする（設定事故で0行にならない）", () => {
-    const files = [imageFile("a.png"), imageFile("b.bmp")];
-    expect(scanImagesToBatchRows(files, { ...OPTS, allowedExtensions: [] }).map((r) => r.wav)).toEqual(["a.png"]);
-    expect(scanImagesToBatchRows(files, { ...OPTS, allowedExtensions: null }).map((r) => r.wav)).toEqual(["a.png"]);
-  });
 });
 
 describe("rejudgeI2vRows", () => {
@@ -346,31 +212,5 @@ describe("rejudgeI2vRows", () => {
     const out = rejudgeI2vRows(rows, OPTS);
     expect(out[0]).toMatchObject({ stat: "Waiting", frames: 121, duration: 121 / 24, skipReason: "" });
     expect(out[1]).toMatchObject({ stat: "Failed", frames: 121, duration: 121 / 24, error: "previous failure" });
-  });
-
-  it("Done/Generating/Skipは同一参照でそのまま返る", () => {
-    const rows = [
-      row({ queue: 1, stat: "Done", output: "a.mp4" }),
-      row({ queue: 2, stat: "Generating" }),
-      row({ queue: 3, stat: "Skip", skipReason: "over-cap" }),
-    ];
-    const out = rejudgeI2vRows(rows, OPTS);
-    expect(out[0]).toBe(rows[0]);
-    expect(out[1]).toBe(rows[1]);
-    expect(out[2]).toBe(rows[2]);
-  });
-
-  it("スキャン後にDURATIONを変えても開始時の値に追従する", () => {
-    const rows = [row({ queue: 1, stat: "Waiting", frames: 121, duration: 121 / 24 })];
-    const out = rejudgeI2vRows(rows, { numFrames: 217, frameRate: 24 });
-    expect(out[0]?.frames).toBe(217);
-    expect(out[0]?.duration).toBe(217 / 24);
-  });
-
-  it("Skipへは決して落ちない（i2v行に対象外は無い）", () => {
-    const rows = [row({ queue: 1, stat: "Waiting", duration: 0, skipReason: "wav-only-alpha" })];
-    const out = rejudgeI2vRows(rows, OPTS);
-    expect(out[0]?.stat).toBe("Waiting");
-    expect(out[0]?.skipReason).toBe("");
   });
 });

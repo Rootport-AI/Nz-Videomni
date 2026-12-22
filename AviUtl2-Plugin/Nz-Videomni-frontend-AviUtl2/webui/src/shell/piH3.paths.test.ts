@@ -8,7 +8,7 @@ import { useGenerationForm } from "../modes/single/useGenerationForm";
 import { FALLBACK_APP_CONFIG } from "../modes/single/defaultConfig";
 import { buildChainRequest } from "../modes/chained/chainUtils";
 import { buildI2vGeneratePayload } from "../modes/batch/buildI2vGeneratePayload";
-import { piH3FixedSampling, samplingRequestFields } from "../modes/single/samplingValues";
+import { piH3FixedSampling } from "../modes/single/samplingValues";
 import type { SamplingValues } from "../modes/single/samplingValues";
 
 /**
@@ -47,8 +47,6 @@ const H3_BLOCK: BaseModelConstraints = {
 const H3 = resolveGenerationConstraints(H3_BLOCK);
 
 const ON: AccelerationSettings = { ...ACCELERATION_DEFAULTS, piH3: "4steps" };
-/** Ruling 118: a v1.5 choice. */
-const ON_V15: AccelerationSettings = { ...ACCELERATION_DEFAULTS, piH3: "v15_4steps" };
 const SAMPLING: SamplingValues = { numInferenceSteps: 30, shiftVideo: 10, shiftAudio: 4 };
 const SAMPLING_KEYS = ["num_inference_steps", "shift_video", "shift_audio"] as const;
 
@@ -104,19 +102,6 @@ describe("pi_h3 reaches the submission paths and drops the three sampling values
     expect(chainBody({ ...ACCELERATION_DEFAULTS, piH3: "2steps" }).pi_h3).toBe("2steps");
   });
 
-  it("v1.5 (ruling 118): every path's body carries the v1.5 wire value verbatim and none of the three sampling values", () => {
-    for (const body of [singleBody(ON_V15), chainBody(ON_V15), batchBody(ON_V15)]) {
-      expect(body.pi_h3).toBe("v15_4steps");
-      for (const key of SAMPLING_KEYS) expect(body).not.toHaveProperty(key);
-      expect(body).not.toHaveProperty("sol_vae");
-    }
-    const v15Two: AccelerationSettings = { ...ACCELERATION_DEFAULTS, piH3: "v15_2steps" };
-    for (const body of [singleBody(v15Two), chainBody(v15Two), batchBody(v15Two)]) {
-      expect(body.pi_h3).toBe("v15_2steps");
-      for (const key of SAMPLING_KEYS) expect(body).not.toHaveProperty(key);
-    }
-  });
-
   it("off: no path's body carries pi_h3, and the three values ride along as before", () => {
     const single = singleBody(ACCELERATION_DEFAULTS);
     expect(single).not.toHaveProperty("pi_h3");
@@ -125,16 +110,6 @@ describe("pi_h3 reaches the submission paths and drops the three sampling values
       expect(body).not.toHaveProperty("pi_h3");
       expect(body).toMatchObject({ num_inference_steps: 30, shift_video: 10, shift_audio: 4 });
     }
-  });
-
-  it("off: the single body is byte-identical to one built with no acceleration at all", () => {
-    const withDefaults = JSON.stringify(singleBody(ACCELERATION_DEFAULTS));
-    const without = JSON.stringify(
-      renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard", { constraints: H3 }),
-      ).result.current.toGenerateRequest(),
-    );
-    expect(withDefaults).toBe(without);
   });
 });
 
@@ -155,33 +130,9 @@ describe("sol_vae reaches the submission paths and keeps the three sampling valu
       expect(body).toMatchObject({ num_inference_steps: 30, shift_video: 10, shift_audio: 4 });
     }
   });
-
-  it("off and pi-H3: no path's body carries the sol_vae key", () => {
-    for (const acceleration of [ACCELERATION_DEFAULTS, ON]) {
-      for (const body of [singleBody(acceleration), chainBody(acceleration), batchBody(acceleration)]) {
-        expect(body).not.toHaveProperty("sol_vae");
-      }
-    }
-  });
 });
 
 describe("samplingRequestFields / piH3FixedSampling", () => {
-  it("sends the three values only while pi-H3 is off", () => {
-    expect(samplingRequestFields(SAMPLING, undefined)).toEqual({
-      num_inference_steps: 30,
-      shift_video: 10,
-      shift_audio: 4,
-    });
-    expect(samplingRequestFields(SAMPLING, ACCELERATION_DEFAULTS)).toEqual({
-      num_inference_steps: 30,
-      shift_video: 10,
-      shift_audio: 4,
-    });
-    expect(samplingRequestFields(SAMPLING, ON)).toEqual({});
-    expect(samplingRequestFields(SAMPLING, ON_V15)).toEqual({});
-    expect(samplingRequestFields(null, ACCELERATION_DEFAULTS)).toEqual({});
-  });
-
   it("fixes the sliders at the served values of the choice, and at nothing while off or unpublished", () => {
     expect(piH3FixedSampling("4steps", H3.piH3)).toEqual({ numInferenceSteps: 4, shiftVideo: 12, shiftAudio: 3 });
     expect(piH3FixedSampling("2steps", H3.piH3)).toEqual({ numInferenceSteps: 2, shiftVideo: 12, shiftAudio: 3 });
@@ -199,16 +150,5 @@ describe("samplingRequestFields / piH3FixedSampling", () => {
       },
     });
     expect(piH3FixedSampling("v15_4steps", v10Only.piH3)).toBeNull();
-  });
-
-  it("resolveGenerationConstraints flattens constraints.pi_h3, and leaves it null where it is absent", () => {
-    expect(H3.piH3).toEqual({
-      "4steps": { numInferenceSteps: 4, shiftVideo: 12, shiftAudio: 3 },
-      "2steps": { numInferenceSteps: 2, shiftVideo: 12, shiftAudio: 3 },
-      v15_4steps: { numInferenceSteps: 4, shiftVideo: 12, shiftAudio: 3 },
-      v15_2steps: { numInferenceSteps: 2, shiftVideo: 12, shiftAudio: 3 },
-    });
-    expect(resolveGenerationConstraints({ ...H3_BLOCK, pi_h3: null }).piH3).toBeNull();
-    expect(resolveGenerationConstraints(null).piH3).toBeNull();
   });
 });

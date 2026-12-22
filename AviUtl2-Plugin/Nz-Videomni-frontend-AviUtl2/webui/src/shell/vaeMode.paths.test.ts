@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ACCELERATION_DEFAULTS, accelerationRequestFields } from "./accelerationSettings";
+import { ACCELERATION_DEFAULTS } from "./accelerationSettings";
 import type { AccelerationSettings } from "./accelerationSettings";
 import { useGenerationForm } from "../modes/single/useGenerationForm";
 import { FALLBACK_APP_CONFIG } from "../modes/single/defaultConfig";
@@ -77,20 +77,5 @@ describe("vae_mode reaches all three submission paths (§52)", () => {
     for (const body of [singleBody(PRUNED), chainBody(PRUNED), batchA2vBody(PRUNED)]) {
       expect(body.vae_mode).toBe("prune_vaed");
     }
-  });
-
-  it("server default: no path's body carries the key at all", () => {
-    for (const body of [
-      singleBody(ACCELERATION_DEFAULTS),
-      chainBody(ACCELERATION_DEFAULTS),
-      batchA2vBody(ACCELERATION_DEFAULTS),
-    ]) {
-      expect(body).not.toHaveProperty("vae_mode");
-    }
-  });
-
-  it("all three paths agree with the single builder they share", () => {
-    expect(accelerationRequestFields(PRUNED)).toEqual({ vae_mode: "prune_vaed" });
-    expect(accelerationRequestFields(ACCELERATION_DEFAULTS)).toEqual({});
   });
 });

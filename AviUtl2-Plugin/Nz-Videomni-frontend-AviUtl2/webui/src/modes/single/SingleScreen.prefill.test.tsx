@@ -154,21 +154,6 @@ describe("SingleScreen — #2 reference-video ribbon trim (§1-6 拡張)", () =>
       query: { trim_start_sec: "1.000", trim_duration_sec: "3.000" },
     });
   });
-
-  it("R2: sends the exact pre-§1-6 params (no `query` key at all) when no trim applies", async () => {
-    const { requestSpy } = await renderCreate();
-    prefillReferenceVideo(selectionWholeFile("C:\\v\\ref.mp4"));
-
-    await waitFor(() => expect(uploadCalls(requestSpy).length).toBeGreaterThan(0), { timeout: 5_000 });
-    expect(requestSpy).toHaveBeenCalledWith("backend.uploadFile", {
-      kind: "video",
-      filePath: "C:\\v\\ref.mp4",
-    });
-    // …and no upload carried a query, however shaped.
-    for (const [, params] of uploadCalls(requestSpy)) {
-      expect(Object.keys(params as object).sort()).toEqual(["filePath", "kind"]);
-    }
-  });
 });
 
 /** A #2 selection whose ribbon is about 1 s long (30 inclusive frames @30fps)

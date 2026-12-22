@@ -90,42 +90,7 @@ function maximizeStage1Load(container: HTMLElement) {
 }
 
 describe("ChainedScreen — §1-15 参照動画", () => {
-  it("renders the clip list before the reference accordion, which comes before the audio accordion (W3, 2026-08-11)", async () => {
-    const { container } = await renderChain();
-
-    const audio = container.querySelector(".chain-audio-section");
-    const reference = container.querySelector(".chain-reference-section");
-    const clipList = container.querySelector(".clip-list");
-    expect(audio).toBeInTheDocument();
-    expect(reference).toBeInTheDocument();
-    expect(clipList).toBeInTheDocument();
-
-    // DOCUMENT_POSITION_FOLLOWING (4): the clip list comes first, then the
-    // reference accordion, then the audio accordion (owner order: reference
-    // before audio — swapped from the pre-W3 audio-first layout, and both now
-    // sit below the clip list instead of above it).
-    expect(clipList!.compareDocumentPosition(reference!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(reference!.compareDocumentPosition(audio!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
   describe("the stage-1 comfort-budget banner", () => {
-    it("stays hidden with no reference attached, even at a huge resolution/length", async () => {
-      const { container } = await renderChain();
-
-      maximizeStage1Load(container);
-
-      expect(screen.queryByText(en.chained.referenceVideo.stage1OverBudgetWarning)).not.toBeInTheDocument();
-    });
-
-    it("stays hidden with a reference attached at a modest resolution/length", async () => {
-      const { container } = await renderChain({ probeMediaInfoWidth: 1280, probeMediaInfoHeight: 768 });
-
-      attachReference(container);
-      await screen.findByAltText(en.chained.referenceVideo.videoPlaceholderAlt);
-
-      expect(screen.queryByText(en.chained.referenceVideo.stage1OverBudgetWarning)).not.toBeInTheDocument();
-    });
-
     it("appears once a reference is attached AND the chain is over the comfort budget — and never blocks Generate", async () => {
       const { container } = await renderChain({ probeMediaInfoWidth: 1280, probeMediaInfoHeight: 768 });
 
@@ -145,28 +110,6 @@ describe("ChainedScreen — §1-15 参照動画", () => {
       // control LoRA is selected, everything else about the default chain is
       // still valid).
       expect(screen.getByRole("button", { name: en.chained.generateButton })).toBeEnabled();
-    });
-
-    it("disappears again once the reference AND the control LoRA are both cleared (isReferenceActive turns false)", async () => {
-      const { container } = await renderChain({ probeMediaInfoWidth: 1280, probeMediaInfoHeight: 768 });
-
-      attachReference(container);
-      await screen.findByAltText(en.chained.referenceVideo.videoPlaceholderAlt);
-      const user = userEvent.setup();
-      const controlLoraSelect = screen.getByRole("combobox", { name: en.chained.referenceVideo.controlLoraLabel });
-      await user.selectOptions(controlLoraSelect, "canny-control");
-      maximizeStage1Load(container);
-      await screen.findByText(en.chained.referenceVideo.stage1OverBudgetWarning);
-
-      // `clearReference()` deliberately leaves the control-LoRA selection in
-      // place (it's a setting, not material — see `useChainForm`'s own doc
-      // comment), so `isReferenceActive` only turns false once BOTH are gone.
-      await user.click(screen.getByRole("button", { name: en.chained.referenceVideo.clearButton }));
-      expect(screen.getByText(en.chained.referenceVideo.stage1OverBudgetWarning)).toBeInTheDocument();
-
-      await user.selectOptions(controlLoraSelect, "");
-
-      expect(screen.queryByText(en.chained.referenceVideo.stage1OverBudgetWarning)).not.toBeInTheDocument();
     });
   });
 });

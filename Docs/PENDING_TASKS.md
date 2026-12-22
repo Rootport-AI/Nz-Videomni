@@ -83,11 +83,10 @@
 
 - **概要**: 実害が小さい、または窓が狭いと分かっている既知の不整合を溜め、ある程度の数が溜まったところでまとめて直す受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
   - (ae) 操作パネルの LTX の Chained のバッチ（バッチ i2v-long）は、「追加プロンプトの扱い」で「プロンプトを置き換える」を選んでいても、Chained 行きの右クリックなどで画面が作り直されると、「プロンプトに追加する」に戻る。`webui/src/modes/batch-i2v-long/useBatchI2vLongForm.ts` の `promptMode` が画面の側の state で、作り直しの後に復元する走行の控え（同じフォルダの `runtime.ts`）に無いため。
-  - (af) 未導入のベースモデルを選んだときの操作パネルの案内（`webui/src/i18n/strings.ts` の `toolVersion.notInstalled`）が、「この画面を開き直してから選び直してください」と言う。操作パネルは読み直しを止めるので、実際に要るのは AviUtl2 の起動し直し（一覧を取り直すのは、操作パネルの読み込みのときと、重みの読み込みや切り替えの後だけ）。直すときは、同じ文を引く [`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §6.2 と、AviUtl2 の再起動に触れていない `README.md` の LTX 2.5 の導入の節も合わせる。
-  - (ag) 操作パネルの文（`webui/src/i18n/strings.ts`）に、いまは無い「Create 画面」を指すものが残っている。タブの名前は「Single」。日本語は `sharedKeyframes` の 2 文、英語は同じ 2 文と、単発のバッチ A2V の 3 文（`Create form`）。(af) と同じファイルなので、一緒に直す。
-- **前提**: (ae)〜(ag) はコードを読んだだけで、実機では未確認です（2026-12-22。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §275.7・§277.3）。
+  - (ah) 操作パネルの文（`webui/src/i18n/strings.ts`）が、「Chained」のタブを、いまの画面に無い名前で呼んでいる。Chained の 2 つのバッチの案内は「クリップチェーン」（英語は `Clip Chain`）、編集内容を破棄する確認は「Chain画面」（英語は `Chain screen`）。直すときは、`webui/src/modes/batch-v2v-ref-long/V2vRefLongBody.test.tsx` の期待値も合わせる。
+- **前提**: (ae)・(ah) はコードを読んだだけで、実機では未確認です（2026-12-22。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §275.7・§278）。
 - **留意**: 直すときは [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-279 の原則「終端の状態は後片付けの後に最後に書く」（記録簿 §206.4・§206.5）に揃える。新しい件が見つかったら本項に足し、別番号を立てません。
-- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§275.7・§277.3。
+- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§275.7・§278。
 
 #### 3-281. 軽い症状の原因究明（受け皿）（起票：2026-11-11）
 

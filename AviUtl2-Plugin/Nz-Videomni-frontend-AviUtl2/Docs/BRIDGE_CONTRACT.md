@@ -643,7 +643,7 @@ Inpainting(マスクによる部分再生成。部分フィルタの枠の内側
 - エラー: `BAD_REQUEST` / `PROVISIONAL_FAILED` / `FILE_NOT_FOUND` / `NO_EDIT_HANDLE`(§5)。
   - `PROVISIONAL_FAILED`: 置き換えの失敗、および`"insertedReserved"`側の挿入が「ファイルが無い」「編集ハンドルが無い」**以外**の理由で失敗したとき。
   - `FILE_NOT_FOUND` / `NO_EDIT_HANDLE`: `"insertedReserved"`側の挿入経路が返す。この2つは`timeline.insertMedia`(§4.7)の失敗種別をそのまま外へ出したものである。
-- **配線状況: webuiに本番の呼び出し元は無い。** 呼ぶのは`webui/src/bridge/mockBridge.ts`とその自テストだけで、完成動画の差し替えは今日ではv8の`timeline.insertMediaForJob`(§4.25.7)が担っている。ネイティブ実装は現役のまま残っている。
+- **配線状況: webuiに本番の呼び出し元は無い。** `webui/src/bridge/mockBridge.ts`が模擬の応答を持つだけで、完成動画の差し替えは今日ではv8の`timeline.insertMediaForJob`(§4.25.7)が担っている。ネイティブ実装は現役のまま残っている。
 - **`"insertedReserved"`側の挿入も`timeline.insertMedia`と同じ提供側を通るので、予約位置で重なれば`layer_max+1`へ退避する(contract v14)。ただし応答は変えておらず、退避したことは応答に出ない**(返る`layer`は退避先)。
 
 #### 4.25.5 `timeline.updateProvisionalText`(contract v5、同期)
@@ -673,7 +673,7 @@ Inpainting(マスクによる部分再生成。部分フィルタの枠の内側
 - result: `{ orphans: Array<{ jobId: string, layer: number, frame: number }> }`。
 - エラー: **無し**。このメソッドには失敗する経路が実装に1つも無い(パースも外部呼び出しの失敗判定も持たない)。走査そのものができなければ空配列が返る。
 - **返るのは孤児の「候補」である。** ネイティブは**空の稼働中ジョブ集合**で孤児判定を行うので、NzVideomniの仮オブジェクトが全件返る。まだ台帳が把握しているジョブの分を落とすのは**WebUIの責任**である——契約に稼働中ジョブを渡す引数を置かなかったことの帰結で、実装コメントに設計判断として明記されている。NzVideomni以外のオブジェクトは常に無視される。
-- **配線状況: 本番配線済み**(`webui/src/timeline/provisionalReservation.ts`)。`webui/src/shell/AppShell.tsx`がイベント`timeline.projectLoaded`(§4.25.10)を購読して呼ぶ。`webui/src/timeline/useProjectOrphans.ts`にも同じ購読と呼び出しがあるが、このフックは本番でマウントされていない(定義とテストのみ)。
+- **配線状況: 本番配線済み**(`webui/src/timeline/provisionalReservation.ts`)。`webui/src/shell/AppShell.tsx`がイベント`timeline.projectLoaded`(§4.25.10)を購読して呼ぶ。
 
 #### 4.25.7 `timeline.insertMediaForJob`(contract v8、同期)
 
@@ -738,7 +738,7 @@ Inpainting(マスクによる部分再生成。部分フィルタの枠の内側
 - 送出はブリッジではなく**プラグイン本体**(`native/src/plugin.cpp`の`OnProjectLoad`)である。ホストの`register_project_load_handler`へ登録したコールバックの中から、上のJSON文字列を**そのまま**ページへ投稿する(例外はここで握り潰し、ホストへ投げ返さない)。
 - **payloadは意図的に空の`{}`**。ホストから渡される`PROJECT_FILE`の中身は一切載せない——このイベントは引き金でしかなく、WebUIは受け取ったら自分で`timeline.scanProvisionals`(§4.25.6)を呼んで孤児を探すからである。`types.ts`の`TimelineProjectLoadedData`も`Record<string, never>`、イベント名の定数は`TIMELINE_PROJECT_LOADED_EVENT`。
 - 発火は「プロジェクトを読み込んだ後」で、SDKによればプロジェクトの初期化時にも呼ばれる。ホストが`register_project_load_handler`を持たない場合は登録自体を行わず、**このイベントは一度も飛ばない**(孤児の検出は利用者の操作起点になる)。
-- **配線状況: 本番配線済み**——`webui/src/shell/AppShell.tsx`が購読し、§4.25.6の`timeline.scanProvisionals`を呼ぶ(`useProjectOrphans.ts`の購読は本番未マウント。§4.25.6)。
+- **配線状況: 本番配線済み**——`webui/src/shell/AppShell.tsx`が購読し、§4.25.6の`timeline.scanProvisionals`を呼ぶ。
 - イベント機構そのものは§1.4のとおりである。
 
 ## 5. エラーコード一覧
@@ -868,7 +868,6 @@ Inpainting(マスクによる部分再生成。部分フィルタの枠の内側
 - `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/bridge/mockBridge.ts`(contract v7、`requestWithFiles`/`ui.resolveDroppedFiles`のdev/testフィクスチャ)
 - `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/shell/useFileDrop.ts` / `DropZone.tsx`(contract v7、各画面のドロップゾーン〔Toolboxの「mp4 info」を含む〕が共有するD&D受付ロジック/UI)
 - `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/timeline/sourceTrim.ts`(contract v10、`query`のうちトリムの2キー〔`trim_start_sec`／`trim_duration_sec`〕を作る`trimQuery()`と、再生位置系フィールドからトリムの可否と切り出し範囲を決める判定関数`decideSourceTrim`。2026-07-30新規／2026-08-01に実機確定値へ更新)
-- `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/bridge/mockBridge.v10.test.ts`(contract v10、mockブリッジ側の`query`／`trimmed`の疎通テスト)
 - `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/native/src/media_fps_probe.h` / `media_fps_probe.cpp`(contract v11、Media Foundationによる素材fpsの読み取り。2026-09-01新規。**MFの寿命・COMアパートメント・取得失敗が正常系である理由の正本はこのヘッダのコメント**)
 - `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/native/tests/test_media_fps_probe.cpp`(contract v11のnative実装doctest。純関数`FpsFromRatio`とMF往復)
 - `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/native/src/track_postprocess.h` / `track_postprocess.cpp`(contract v12、追尾の後処理6段〔見失いの印つけ・埋め・平滑化・大きさの固定・間引き・区間まとめ〕を担う純関数群。2026-09-11新規。**順序が固定であることと、入力が相対位置・出力の見失い区間が呼び出し側で絶対フレームへ直されること**は[`OBJECT_TRACKING_DESIGN.md`](../../../Docs/OBJECT_TRACKING_DESIGN.md) §5.5が正本)

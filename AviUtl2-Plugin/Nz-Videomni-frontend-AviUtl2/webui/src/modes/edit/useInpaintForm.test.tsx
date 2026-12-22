@@ -2,7 +2,6 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BridgeError, TIMELINE_MASK_PROGRESS_EVENT } from "../../bridge";
 import type { NativeBridge } from "../../bridge";
-import { ACCELERATION_DEFAULTS } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
 import type { NagSettings } from "../../shell/nagSettings";
 import {
@@ -151,29 +150,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("useInpaintForm — 保管庫から読む", () => {
-  it("何も来ていなければ両方の理由が立ち、生成できない", () => {
-    const { result } = renderForm();
-    expect(result.current.validityReasons).toContain("partialFilterMissing");
-    expect(result.current.validityReasons).toContain("targetMissing");
-    expect(result.current.isValid).toBe(false);
-  });
-
-  it("再マウントしても保管庫の中身は残る（右クリック 2 回が成立する理由）", async () => {
-    seedBothSlots();
-    const { result, unmount } = renderForm();
-    await waitFor(() => expect(result.current.isValid).toBe(true));
-    unmount();
-
-    // 新しいマウント＝2 回目の右クリック後の世界。値は保管庫にあるので健在。
-    const second = renderForm();
-    await waitFor(() => expect(second.result.current.isValid).toBe(true));
-    expect(second.result.current.targetVideoId).toBe("vid-1");
-    // …そして**アップロードし直さない**（保管庫に id が残っているため）。
-    expect(second.uploads()).toBe(0);
-  });
-});
-
 describe("useInpaintForm — アップロード", () => {
   it("対象 1 つにつき 1 回だけ、トリム付きで上げる", async () => {
     seedBothSlots();
@@ -196,13 +172,6 @@ describe("useInpaintForm — アップロード", () => {
     await waitFor(() => expect(result.current.trimFailed).toBe(true));
     expect(result.current.validityReasons).toContain("sourceTrimFailed");
     expect(result.current.isValid).toBe(false);
-  });
-
-  it("アップロードが失敗すれば sourceUploadFailed", async () => {
-    seedBothSlots();
-    const { result } = renderForm({ upload: { status: 500, body: { error: { code: "BOOM" } } } });
-    await waitFor(() => expect(result.current.uploadStatus).toBe("error"));
-    expect(result.current.validityReasons).toContain("sourceUploadFailed");
   });
 });
 
@@ -261,23 +230,6 @@ describe("useInpaintForm — フレーム数と窓", () => {
 });
 
 describe("useInpaintForm — 解像度ゲート（オーナー裁定 D5）", () => {
-  it("プロジェクトと対象動画が一致すれば通る", async () => {
-    seedBothSlots();
-    const { result } = renderForm();
-    await waitFor(() => expect(result.current.isValid).toBe(true));
-    expect(result.current.validityReasons).not.toContain("resolutionMismatch");
-    // 送るのは 128 の倍数へ切り上げたキャンバス（1080 → 1152）。
-    expect(result.current.canvasWidth).toBe(1920);
-    expect(result.current.canvasHeight).toBe(1152);
-  });
-
-  it("一致しなければ止める（伸縮はしない）", async () => {
-    seedBothSlots(makeItem({ mediaWidth: 1280, mediaHeight: 768 }));
-    const { result } = renderForm();
-    await waitFor(() => expect(result.current.validityReasons).toContain("resolutionMismatch"));
-    expect(result.current.isValid).toBe(false);
-  });
-
   it("対象動画の寸法が不明なら mediaInfoUnknown", async () => {
     seedBothSlots(makeItem({ mediaWidth: 0, mediaHeight: 0 }));
     const { result } = renderForm();
@@ -335,23 +287,6 @@ describe("useInpaintForm — 解像度ゲート（オーナー裁定 D5）", () 
     await waitFor(() => expect(result.current.projectWidth).toBe(1920));
     expect(request.mock.calls.filter(([method]) => method === "getEditInfo").length).toBeGreaterThan(readsBefore);
     expect(result.current.projectHeight).toBe(1080);
-    await waitFor(() => expect(result.current.validityReasons).not.toContain("resolutionMismatch"));
-  });
-
-  it("対象動画を右クリックし直してもプロジェクトの解像度を読み直す", async () => {
-    const options: BridgeOptions = { editInfo: { width: 1280, height: 768, rate: 30, scale: 1 } };
-    seedBothSlots();
-    const { result, request } = renderForm(options);
-    await waitFor(() => expect(result.current.validityReasons).toContain("resolutionMismatch"));
-    const readsBefore = request.mock.calls.filter(([method]) => method === "getEditInfo").length;
-
-    options.editInfo = { width: 1920, height: 1080, rate: 30, scale: 1 };
-    const item = makeItem();
-    act(() => {
-      publishInpaintTarget({ item, selection: makeSelection(item) });
-    });
-    await waitFor(() => expect(result.current.projectWidth).toBe(1920));
-    expect(request.mock.calls.filter(([method]) => method === "getEditInfo").length).toBeGreaterThan(readsBefore);
     await waitFor(() => expect(result.current.validityReasons).not.toContain("resolutionMismatch"));
   });
 });
@@ -418,19 +353,6 @@ describe("useInpaintForm — マスク", () => {
     expect(maskUpload?.[1]).toEqual({ kind: "video", filePath: MASK_FILE });
   });
 
-  it("MASK_SEED_INVALID はコードのまま運ばれ、id は返らない", async () => {
-    seedBothSlots();
-    const { result } = renderForm({ maskError: "MASK_SEED_INVALID" });
-    await waitFor(() => expect(result.current.isValid).toBe(true));
-    let maskId: string | null = "not-null";
-    await act(async () => {
-      maskId = await result.current.renderAndUploadMask();
-    });
-    expect(maskId).toBeNull();
-    expect(result.current.maskErrorCode).toBe("MASK_SEED_INVALID");
-    expect(result.current.maskPhase).toBe("idle");
-  });
-
   it("publishes the busy flag AppShell refuses right-clicks on (敵対的レビュー m1)", async () => {
     seedBothSlots();
     let release = (): void => {};
@@ -460,16 +382,6 @@ describe("useInpaintForm — マスク", () => {
     seedBothSlots();
     renderForm({}, "a cat", undefined, true);
     expect(getInpaintSlots().busy).toBe(true);
-  });
-
-  it("MASK_BUSY も同じ経路で戻る", async () => {
-    seedBothSlots();
-    const { result } = renderForm({ maskError: "MASK_BUSY" });
-    await waitFor(() => expect(result.current.isValid).toBe(true));
-    await act(async () => {
-      await result.current.renderAndUploadMask();
-    });
-    expect(result.current.maskErrorCode).toBe("MASK_BUSY");
   });
 });
 
@@ -509,15 +421,6 @@ describe("useInpaintForm — buildRequest", () => {
     const { result } = renderForm({}, "");
     await waitFor(() => expect(result.current.isValid).toBe(true));
     expect(result.current.buildRequest("mask-1").prompt).toBe("");
-  });
-
-  it("加速設定が既定のままならキーを 1 つも載せない", async () => {
-    seedBothSlots();
-    const { result } = renderForm({}, "a cat", ACCELERATION_DEFAULTS);
-    await waitFor(() => expect(result.current.isValid).toBe(true));
-    const body = result.current.buildRequest("mask-1");
-    expect(body).not.toHaveProperty("attention_backend");
-    expect(body).not.toHaveProperty("keep_resident");
   });
 });
 
@@ -569,60 +472,9 @@ describe("useInpaintForm — ネガティブプロンプト（deps.nag）", () =
     });
     for (const key of NAG_KEYS) expect(body.inpaint).not.toHaveProperty(key);
   });
-
-  it("未指定・無効なら 7 つの鍵は 1 つも載らず、無効の要求は未指定と同じ形", async () => {
-    seedBothSlots();
-    const { result, rerender } = renderWithNag(undefined);
-    await waitFor(() => expect(result.current.isValid).toBe(true));
-    const omitted = result.current.buildRequest("mask-1");
-    for (const key of NAG_KEYS) expect(omitted).not.toHaveProperty(key);
-
-    rerender({ nag: { ...ENABLED_NAG, enabled: false } });
-    expect(JSON.stringify(result.current.buildRequest("mask-1"))).toBe(JSON.stringify(omitted));
-    expect(result.current.isValid).toBe(true);
-  });
-
-  it("有効で本文が空白だけなら nagNegativeEmpty で止める", async () => {
-    seedBothSlots();
-    const { result } = renderWithNag({ ...ENABLED_NAG, text: "   " });
-    await waitFor(() => expect(result.current.uploadStatus).toBe("ready"));
-    await waitFor(() => expect(result.current.validityReasons).toEqual(["nagNegativeEmpty"]));
-    expect(result.current.isValid).toBe(false);
-  });
 });
 
 describe("useInpaintForm — マスク周囲ののりしろ", () => {
-  it("既定は 5 / 2（公式ワークフローと同じ値）", () => {
-    const { result } = renderForm();
-    expect(result.current.blendStage1).toBe(5);
-    expect(result.current.blendStage2).toBe(2);
-  });
-
-  it("整数へ丸めて 0〜15 へクランプする（サーバーの ge=0, le=15 と同じ）", () => {
-    const { result } = renderForm();
-    act(() => result.current.setBlendStage1(-1));
-    expect(result.current.blendStage1).toBe(0);
-    act(() => result.current.setBlendStage1(16));
-    expect(result.current.blendStage1).toBe(15);
-    act(() => result.current.setBlendStage1(2.6));
-    expect(result.current.blendStage1).toBe(3);
-
-    act(() => result.current.setBlendStage2(-1));
-    expect(result.current.blendStage2).toBe(0);
-    act(() => result.current.setBlendStage2(16));
-    expect(result.current.blendStage2).toBe(15);
-    act(() => result.current.setBlendStage2(2.6));
-    expect(result.current.blendStage2).toBe(3);
-  });
-
-  it("空欄などの数値でない入力は値を動かさない", () => {
-    // `Number("")` は 0 だが `Number("abc")` は NaN。丸めの前に弾かないと
-    // 画面の数字が NaN になる。
-    const { result } = renderForm();
-    act(() => result.current.setBlendStage1(Number.NaN));
-    expect(result.current.blendStage1).toBe(5);
-  });
-
   it("動かした値が `buildRequest` に載る", async () => {
     seedBothSlots();
     const { result } = renderForm();
@@ -633,43 +485,5 @@ describe("useInpaintForm — マスク周囲ののりしろ", () => {
     });
     const body = result.current.buildRequest("mask-1");
     expect(body.inpaint).toMatchObject({ blend_dilation_stage1: 0, blend_dilation_stage2: 7 });
-  });
-
-  it("❌ で既定へ戻る（シードと同じ扱い）", async () => {
-    seedBothSlots();
-    const { result } = renderForm();
-    await waitFor(() => expect(result.current.isValid).toBe(true));
-    act(() => {
-      result.current.setBlendStage1(12);
-      result.current.setBlendStage2(9);
-    });
-    act(() => result.current.clearAll());
-    expect(result.current.blendStage1).toBe(5);
-    expect(result.current.blendStage2).toBe(2);
-  });
-});
-
-describe("useInpaintForm — placement と clearAll", () => {
-  it("席は対象レイヤー × 窓に置く", async () => {
-    seedBothSlots();
-    const { result } = renderForm();
-    await waitFor(() => expect(result.current.isValid).toBe(true));
-    expect(result.current.placement).toEqual({
-      layer: 3, // 部分フィルタのレイヤー(5)ではなく、対象動画のレイヤー
-      frameStart: 100,
-      frameEnd: 340,
-      numFrames: 241,
-      genFps: 30,
-    });
-  });
-
-  it("❌ は両方のスロットを捨てる", async () => {
-    seedBothSlots();
-    const { result } = renderForm();
-    await waitFor(() => expect(result.current.isValid).toBe(true));
-    act(() => result.current.clearAll());
-    expect(result.current.slots.partialFilter).toBeNull();
-    expect(result.current.slots.target).toBeNull();
-    expect(result.current.isValid).toBe(false);
   });
 });

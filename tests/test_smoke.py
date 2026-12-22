@@ -20,6 +20,9 @@ def test_status_reports_low_vram(client):
     assert v["low_vram_mode"] is True
     assert v["low_vram_profile"] == "16gb_safe"
     assert "available" in s["gpu"]
+    # The operation panel shows "busy" while running > 0 (useServerStatus.ts).
+    assert isinstance(s["queue"]["pending"], int)
+    assert isinstance(s["queue"]["running"], int)
 
 
 def test_status_reports_acceleration(client):
@@ -498,6 +501,9 @@ def test_chain_metadata_records_models_selection(client):
     assert r.status_code == 202, r.text
     job_id = r.json()["job_id"]
     assert client.get(f"/api/v1/jobs/{job_id}").json()["status"] == "completed"
+    # The chain builds its own result; the operation panel plays this path too.
+    assert (client.get(f"/api/v1/jobs/{job_id}").json()["result"]["video_url"]
+            == f"/api/v1/jobs/{job_id}/video")
 
     ctx = client.app_context
     meta = json.loads(
@@ -511,6 +517,16 @@ def test_chain_metadata_records_models_selection(client):
         "transformer", "text_encoder", "video_vae", "audio",
     }
     assert meta["models"]["base_model"] == TEST_BASE_MODEL_ID
+
+
+def test_config_carries_presets_and_image_extensions(client):
+    # The operation panel's preset list and batch scan read these. This client's
+    # config defines no presets, so only the key and its type are checked.
+    r = client.get("/api/v1/config")
+    assert r.status_code == 200
+    cfg = r.json()
+    assert isinstance(cfg["generation_presets"], dict)
+    assert ".png" in cfg["upload"]["allowed_image_extensions"]
 
 
 def test_upload_image(client, png_bytes):
@@ -553,6 +569,8 @@ def test_t2v_smoke_generation(client):
     job = jr.json()
     assert job["status"] == "completed", job
     assert job["result"]["seed_used"] == 42
+    # The operation panel plays base URL + this path (JobCard.tsx).
+    assert job["result"]["video_url"] == f"/api/v1/jobs/{job_id}/video"
 
     vid = client.get(f"/api/v1/jobs/{job_id}/video")
     assert vid.status_code == 200
@@ -567,6 +585,11 @@ def test_t2v_smoke_generation(client):
     assert meta["seed_used"] == 42
     assert meta["vram_optimization"]["low_vram_mode"] is True
     assert "peak_vram_mb" in meta["vram_optimization"]
+
+    # DELETE on a finished job drops it (the queued / running shapes are below).
+    dr = client.delete(f"/api/v1/jobs/{job_id}")
+    assert dr.status_code == 200
+    assert dr.json() == {"job_id": job_id, "deleted": True}
 
 
 def test_i2v_smoke_generation(client, png_bytes):

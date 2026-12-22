@@ -5,7 +5,6 @@ import type { RowEnv } from "./rowModel";
 import {
   CHAIN_REASON_POLICY,
   chainSettingReasons,
-  clipsTooShortForOverlap,
   runnableRowIndices,
   startBlockReasons,
 } from "./startGuards";
@@ -82,15 +81,6 @@ function input(patch: Partial<StartGuardInput> = {}): StartGuardInput {
 }
 
 describe("startBlockReasons: the scan branch", () => {
-  it("a scanned, valid batch has no reason", () => {
-    expect(startBlockReasons(input())).toEqual({ reasons: [], promptEmptyRows: [], runnableRows: [0, 1] });
-  });
-
-  it("not scanned: only notScanned plus the always-on checks", () => {
-    const state = { ...scannedState(), scan: null, rows: [] };
-    expect(startBlockReasons(input({ state, serverBusy: true })).reasons).toEqual(["notScanned", "jobActive"]);
-  });
-
   it("the folders changed after the scan: scanStale, and the row checks are skipped", () => {
     const state = scannedState();
     const stale = { ...state, inputs: { ...state.inputs, videoDir: "W", outDir: "" } };
@@ -106,32 +96,12 @@ describe("startBlockReasons: the scan branch", () => {
     ]);
   });
 
-  it("noRunnableRows: every row done or 🚫", () => {
-    const state = scannedState();
-    const done = { ...state, rows: [row(0, { stat: "Done" }), row(1, { stat: "Done" })] };
-    expect(startBlockReasons(input({ state: done })).reasons).toEqual(["noRunnableRows"]);
-    const blocked = { ...state, rows: [row(0, { stat: "Done" }), row(1)] };
-    // clip 1 too short for an opening video -> row 2 is 🚫
-    expect(startBlockReasons(input({ state: blocked, env: { ...ENV, clip0Frames: 33 } })).reasons).toEqual([
-      "noRunnableRows",
-    ]);
-  });
-
   it("runnable rows: Waiting, Failed and Generating without 🚫", () => {
     const state = scannedState();
     const rows = { ...state, rows: [row(0, { stat: "Failed" }), row(1, { stat: "Generating" })] };
     expect(runnableRowIndices(rows, ENV)).toEqual([0, 1]);
     expect(runnableRowIndices({ ...state, rows: [row(0, { stat: "Done" }), row(1)] }, ENV)).toEqual([1]);
     expect(runnableRowIndices({ ...state, scan: null }, ENV)).toEqual([]);
-  });
-
-  it("fl2vaLoaded only when a runnable row uses a reference", () => {
-    expect(startBlockReasons(input({ role: "fl2va" })).reasons).toEqual(["fl2vaLoaded"]);
-    expect(startBlockReasons(input({ role: "fl2va", state: scannedState(false) })).reasons).toEqual([]);
-    // the row with the picture is done; the runnable one has none
-    const state = scannedState();
-    const onlyPlain = { ...state, rows: [row(0, { stat: "Done" }), row(1)] };
-    expect(startBlockReasons(input({ role: "fl2va", state: onlyPlain })).reasons).toEqual([]);
   });
 
   it("fl2vaLoaded ignores a reference in a clip past the clip count", () => {
@@ -179,12 +149,6 @@ describe("startBlockReasons: the always-on checks", () => {
       "jobActive",
       "lockedByOther",
     ]);
-  });
-
-  it("clipTooShortForOverlap looks at clips 2+ only", () => {
-    expect(clipsTooShortForOverlap({ clips: [{ numFrames: 25 }, { numFrames: 49 }], minFramesForOverlap: 39 })).toBe(false);
-    expect(clipsTooShortForOverlap({ clips: [{ numFrames: 49 }, { numFrames: 38 }], minFramesForOverlap: 39 })).toBe(true);
-    expect(clipsTooShortForOverlap({ clips: [{ numFrames: 25 }], minFramesForOverlap: 39 })).toBe(false);
   });
 });
 

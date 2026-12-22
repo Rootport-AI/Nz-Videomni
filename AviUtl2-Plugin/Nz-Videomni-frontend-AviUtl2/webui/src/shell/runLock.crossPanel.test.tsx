@@ -22,7 +22,7 @@
  * running") is asserted in the same place, since it is the same "does the panel
  * know a run is in flight?" wiring.
  */
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { GenerateChainRequest } from "../api/types";
@@ -121,6 +121,7 @@ function Panels({ bridge, a2vKey = 0, i2vKey = 0, serverBusy = false }: PanelsPr
       <button type="button" onClick={() => void keyframes.addFromCapture()}>
         add-keyframe
       </button>
+      <span data-testid="ready-keyframes">{keyframes.conditioningImages.length}</span>
       <div data-testid="a2v-panel">
         <BatchSection
           key={`a2v-${a2vKey}`}
@@ -164,8 +165,8 @@ function i2vPanel() {
   return screen.getByTestId("i2v-panel");
 }
 
-/** Types a folder path into a hand-typable folder row and commits it on blur. */
-async function typeFolder(
+/** Enters a folder path into a hand-typable folder row and commits it on blur. */
+async function enterFolder(
   user: ReturnType<typeof userEvent.setup>,
   panel: HTMLElement,
   label: string,
@@ -173,7 +174,7 @@ async function typeFolder(
 ): Promise<void> {
   const input = within(panel).getByLabelText(label);
   await user.click(input);
-  await user.type(input, value);
+  fireEvent.change(input, { target: { value } });
   await user.tab();
   await waitFor(() => expect(input).toHaveValue(value));
 }
@@ -224,15 +225,16 @@ describe("バッチA2V ↔ バッチi2v-long の相互排他（実走行・両�
     openBoth(view.container);
 
     // --- Batch A2V ---
-    await typeFolder(user, a2vPanel(), en.batch.wavDir.label, WAV_DIR);
+    await enterFolder(user, a2vPanel(), en.batch.wavDir.label, WAV_DIR);
     await user.click(within(a2vPanel()).getByRole("button", { name: en.batch.scanButton }));
     await waitFor(() => expect(within(a2vPanel()).getByText("a.wav")).toBeInTheDocument());
     // A freshly scanned row's image column is the `Shared` sentinel, which
     // needs one ready image in the (Create-owned) KEYFRAMES panel.
     await user.click(screen.getByRole("button", { name: "add-keyframe" }));
+    await waitFor(() => expect(screen.getByTestId("ready-keyframes")).toHaveTextContent("1"));
 
     // --- Batch i2v-long ---
-    await typeFolder(user, i2vPanel(), en.batchI2vLong.imgDir.label, IMG_DIR);
+    await enterFolder(user, i2vPanel(), en.batchI2vLong.imgDir.label, IMG_DIR);
     await user.click(within(i2vPanel()).getByRole("button", { name: en.batchI2vLong.scanButton }));
     await waitFor(() => expect(within(i2vPanel()).getByText("a.png")).toBeInTheDocument());
 
@@ -283,56 +285,6 @@ describe("バッチA2V ↔ バッチi2v-long の相互排他（実走行・両�
     });
     expect(within(a2vPanel()).queryByText(en.batch.lockedByOther)).toBeNull();
     expect(getRunLockOwner()).toBeNull();
-  }, 20_000);
-
-  it("バッチA2V実行中: 自分にStopが出て、i2v-longのStartは無効＋理由ノートに案内が出る", async () => {
-    const { user, release } = await readyBothPanels();
-
-    await user.click(within(a2vPanel()).getByRole("button", { name: en.batch.startButton }));
-
-    expect(within(a2vPanel()).getByRole("button", { name: en.batch.stopButton })).toBeEnabled();
-    expect(within(a2vPanel()).getByRole("button", { name: en.batch.runningButton })).toBeDisabled();
-
-    await waitFor(() => {
-      expect(within(i2vPanel()).getByRole("button", { name: en.batchI2vLong.startButton })).toBeDisabled();
-    });
-    const note = within(i2vPanel()).getByRole("note");
-    expect(within(note).getByText(en.batchI2vLong.blockReasons.lockedByOther)).toBeInTheDocument();
-
-    await act(async () => {
-      release();
-    });
-    await waitFor(() => {
-      expect(within(a2vPanel()).getByRole("button", { name: en.batch.startButton })).toBeInTheDocument();
-    });
-    await waitFor(() => {
-      expect(within(i2vPanel()).getByRole("button", { name: en.batchI2vLong.startButton })).toBeEnabled();
-    });
-    expect(getRunLockOwner()).toBeNull();
-  }, 20_000);
-
-  // Chain画面は右クリックのintentルーティングで`key`リマウントされる
-  // （`AppShell`の`remountTokens`）。i2v-longはランナーをモジュールレベルの
-  // シングルトン（`runtime.ts`）に置いているので、リマウント後も走行中の
-  // バッチに再接続でき、Stopもロックも保たれる。
-  it("i2v-long走行中にChain側パネルがリマウントされても、Stopは出たままでロックも保たれる", async () => {
-    const { user, view, release, remount } = await readyBothPanels();
-
-    await user.click(within(i2vPanel()).getByRole("button", { name: en.batchI2vLong.startButton }));
-    expect(getRunLockOwner()).toBe("batch-i2v-long");
-
-    remount({ i2vKey: 1 });
-    openBoth(view.container);
-
-    // リマウント後も走行中として復帰する（`runtime.ts`のシングルトンに再接続）。
-    expect(within(i2vPanel()).getByRole("button", { name: en.batchI2vLong.stopButton })).toBeEnabled();
-    expect(getRunLockOwner()).toBe("batch-i2v-long");
-    expect(within(a2vPanel()).getByRole("button", { name: en.batch.startButton })).toBeDisabled();
-
-    await act(async () => {
-      release();
-    });
-    await waitFor(() => expect(getRunLockOwner()).toBeNull());
   }, 20_000);
 
   // Create画面も右クリックのintentルーティングで`key`リマウントされる

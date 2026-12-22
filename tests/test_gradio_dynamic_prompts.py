@@ -4,7 +4,7 @@
   operation panel's ``shell/dynamicPromptsSettings.ts`` ``dynamicPromptsRequestFields``,
   its test table copied;
 * the ``<lora:...>`` tag rule (``handlers.parse_prompt_loras``'
-  ``skip_dynamic_variants``, ``h3_shared.strip_prompt_loras``,
+  ``skip_dynamic_variants``, ``generation_shared.strip_prompt_loras``,
   ``batch.prepare_batch_rows``) -- ``lora/loraTags.ts``' ``skipDynamicVariants``,
   its test table copied;
 * off: every send's bytes are those of the call made without the three values
@@ -18,7 +18,9 @@
 
 MockTransport for the bodies; the mock backend for the acceptance. No GPU.
 The TS lines each table is copied from are written next to it (paths under
-``AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/``).
+``AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/``). The panel's tests
+and line numbers named here are as of b485f614, before their cleanup of
+2026-12-22.
 """
 
 from __future__ import annotations
@@ -48,14 +50,14 @@ from gradio_ui.dynamic_prompts import (
     has_dynamic_prompt_syntax,
 )
 from gradio_ui.feature_scope import GATED_CONTROLS
-from gradio_ui.h3_chain import make_h3_chain_handler
-from gradio_ui.h3_edit import make_h3_edit_handler
-from gradio_ui.h3_shared import (
-    H3_SETTINGS_FIELDS,
+from gradio_ui.generation_shared import (
+    GENERATION_SETTINGS_FIELDS,
+    generation_settings_fields,
     h3_sampling_fields,
-    h3_settings_fields,
     strip_prompt_loras,
 )
+from gradio_ui.h3_chain import make_h3_chain_handler
+from gradio_ui.h3_edit import make_h3_edit_handler
 from gradio_ui.handlers import build_generate_payload, make_chain_handler, make_generate_handler
 from gradio_ui.handlers import parse_prompt_loras
 from gradio_ui.i18n import LABELS
@@ -80,7 +82,8 @@ KNOWN = ("A", "B", "Static", "DynA", "DynB", "foo__bar")
 OFF = {"dynamic_prompts_enabled": False, "dynamic_prompts_link_seed": False,
        "dynamic_prompts_write_template": True}
 #: Off, with the other two moved off their defaults: still nothing is sent
-#: (dynamicPromptsSettings.test.ts:96-105).
+#: (dynamicPromptsSettings.test.ts "returns {} when settings is undefined or
+#: disabled (even with non-default sub-options)").
 OFF_MOVED = {"dynamic_prompts_enabled": False, "dynamic_prompts_link_seed": True,
              "dynamic_prompts_write_template": False}
 ON = {"dynamic_prompts_enabled": True, "dynamic_prompts_link_seed": False,
@@ -90,8 +93,9 @@ ON_ALL = {"dynamic_prompts_enabled": True, "dynamic_prompts_link_seed": True,
 
 #: Dynamic syntax with a plain tag outside it: the tag is taken out on and off.
 PROMPT = "a {red|blue} cat <lora:A:0.8>"
-#: useGenerationForm.test.ts:1655-1690's prompt: two tags inside a variant
-#: block and one outside it.
+#: The prompt of useGenerationForm.test.ts "omits dynamic_prompts_* when disabled
+#: and sends them while preserving dynamic LoRA tags when enabled": two tags
+#: inside a variant block and one outside it.
 PROMPT_DYN = "a cat {<lora:A:0.8>|<lora:B:0.6>} <lora:Static:1.0>"
 
 
@@ -99,8 +103,8 @@ PROMPT_DYN = "a cat {<lora:A:0.8>|<lora:B:0.6>} <lora:Static:1.0>"
 
 
 def test_1_the_defaults_are_the_servers_and_the_panels():
-    # dynamicPromptsSettings.test.ts:22-31 (false / false / true) and the
-    # canonical constants these mirror (api/models.py).
+    # dynamicPromptsSettings.ts DYNAMIC_PROMPTS_DEFAULTS (false / false / true)
+    # and the canonical constants these mirror (api/models.py).
     assert (DYNAMIC_PROMPTS_ENABLED_DEFAULT, DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
             DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT) == (False, False, True)
     assert DYNAMIC_PROMPTS_ENABLED_DEFAULT == api_models.DYNAMIC_PROMPTS_ENABLED_DEFAULT
@@ -114,19 +118,21 @@ def test_1_the_defaults_are_the_servers_and_the_panels():
 
 
 @pytest.mark.parametrize("values, expected", [
-    # dynamicPromptsSettings.test.ts:96-105: disabled -> {} (even with the
-    # other two moved).
+    # The rule is dynamicPromptsSettings.ts dynamicPromptsRequestFields.
+    # Disabled -> {}, even with the other two moved (dynamicPromptsSettings.test.ts
+    # "returns {} when settings is undefined or disabled (even with non-default
+    # sub-options)").
     ((False, False, True), {}),
     ((False, True, False), {}),
-    # :107-115: only the switch when the other two are at the server defaults.
+    # Only the switch when the other two are at the server defaults.
     ((True, False, True), {"dynamic_prompts_enabled": True}),
-    # :117-128
+    # Each of the other two only when it is off its default.
     ((True, True, True), {"dynamic_prompts_enabled": True,
                           "dynamic_prompts_link_seed": True}),
-    # :130-141
     ((True, False, False), {"dynamic_prompts_enabled": True,
                             "dynamic_prompts_write_template": False}),
-    # :143-155
+    # dynamicPromptsSettings.test.ts "sends all three fields when enabled with
+    # both non-default sub-options".
     ((True, True, False), {"dynamic_prompts_enabled": True,
                            "dynamic_prompts_link_seed": True,
                            "dynamic_prompts_write_template": False}),
@@ -134,14 +140,15 @@ def test_1_the_defaults_are_the_servers_and_the_panels():
 def test_1_the_request_keys_are_the_panels(values, expected):
     fields = dynamic_prompts_fields(*values)
     assert fields == expected
-    assert list(fields) == list(expected)          # :114 the key order too
+    assert list(fields) == list(expected)          # the key order too
 
 
 # ===================================================== 2. the LoRA tag rule ===
 
 
 @pytest.mark.parametrize("text", [
-    # loraTags.test.ts:497-506
+    # loraTags.test.ts "hasDynamicPromptSyntax distinguishes real
+    # variants/wildcards from JSON and double-underscore names": the true cases.
     "{red|blue} sky", "{2$$__colors__}", "__sky__", "(__foo__)", "青い__sky__",
     "<lora:__my_lora__:0.8>", "<lora:A:{0.5|0.8}>", '{"scene": "{rain|snow}"}', "__a __b__",
 ])
@@ -486,12 +493,13 @@ def test_5_on_every_send_leaves_the_dynamic_tags_for_the_server(name, tmp_path):
 
 
 @pytest.mark.parametrize("dp", [OFF, OFF_MOVED, ON, ON_ALL])
-def test_5_the_h3_settings_keys_do_not_drift_from_build_generate_payload(dp):
-    """``h3_settings_fields`` (every H3 screen) against the Generate tab's
-    builder, the Dynamic Prompts keys included (test_gradio_h3_chain.py's
-    test 9, with the three values)."""
+def test_5_the_generation_settings_keys_do_not_drift_from_build_generate_payload(dp):
+    """``generation_settings_fields`` (every screen using GenerationShared)
+    against the Generate tab's builder, the Dynamic Prompts keys included
+    (test_gradio_h3_chain.py's test 9, with the three values)."""
     s = {**h3c.SETTINGS, **dp, "keep_text_conditioning": True}
-    ours = {**h3_sampling_fields(h3c.H3, s, 8, 12.0, 3.0), **h3_settings_fields(h3c.H3, s)}
+    ours = {**h3_sampling_fields(h3c.H3, s, 8, 12.0, 3.0),
+            **generation_settings_fields(h3c.H3, s)}
     gp = build_generate_payload(
         prompt="p", negative_prompt="", width=640, height=384, crop_output=None,
         num_frames=124, frame_rate=24, seed=1, conditioning_images=[], constraints=h3c.H3,
@@ -515,7 +523,7 @@ def _dp_boxes(demo) -> list:
                                         "dp_lbl_write_template")]
 
 
-#: The screens that read H3Shared's tail by name: the H3 ones, then LTX's Edit
+#: The screens that read GenerationShared's tail by name: the H3 ones, then LTX's Edit
 #: tab (gradio_ui/ltx_edit_ui.py, with its Alpha Gen area), the Clip Chain
 #: tab's Batch i2v-long Start and the Generate tab's Batch i2v Start
 #: (gradio_ui/ltx_batch_i2v_ui.py), in sorted order.
@@ -574,13 +582,13 @@ def test_6_every_send_takes_the_three_after_the_last_settings_row():
             assert ins[-4] is cache and ins[-3:] == boxes
             seen.add(name)
         elif name in ("dispatch", *_H3_FLOWS):
-            # dispatch(): ahead of the NAG block; the H3 screens: the end of
-            # H3Shared.settings (H3_SETTINGS_FIELDS).
+            # dispatch(): ahead of the NAG block; the shared screens: the end of
+            # GenerationShared.settings (GENERATION_SETTINGS_FIELDS).
             i = ins.index(te_read)
             assert ins[i + 1:i + 4] == boxes, name
             seen.add(name)
     assert seen == {"chain_dispatch", "dispatch", *_H3_FLOWS}
-    assert H3_SETTINGS_FIELDS[-3:] == DYNAMIC_PROMPTS_FIELDS
+    assert GENERATION_SETTINGS_FIELDS[-3:] == DYNAMIC_PROMPTS_FIELDS
 
 
 def _dispatch_args(dp, prompt, *, batch_rows=None, wav_dir=""):

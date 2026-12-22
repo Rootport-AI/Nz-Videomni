@@ -4,11 +4,12 @@
 operation panel does for the same choices (``chainUtils.ts``' fixed-overlap
 ``buildChainRequest`` plus ``ChainedScreen.tsx``' per-clip ``references`` /
 ``source_audio``); ``gradio_ui/h3_chain_ui.py`` places and wires the tab;
-``gradio_ui/h3_shared.py`` hands over the controls outside it.
+``gradio_ui/generation_shared.py`` hands over the controls outside it.
 
-Each expected body names the TypeScript test it is copied from. MockTransport
-for the bodies; ``three_family_client`` (the mock backend's real routes,
-MiniMax H3 via ``POST /pipeline/load``) for the acceptance. No GPU.
+Each expected body names the TypeScript test it is copied from (tests and line
+numbers as of b485f614, before the panel's test cleanup of 2026-12-22).
+MockTransport for the bodies; ``three_family_client`` (the mock backend's real
+routes, MiniMax H3 via ``POST /pipeline/load``) for the acceptance. No GPU.
 """
 
 from __future__ import annotations
@@ -26,6 +27,14 @@ from api.models import GenerateChainRequest
 from gradio_ui import build_ui
 from gradio_ui.api_client import ApiClient
 from gradio_ui.constraints import LTX_CONSTRAINTS, normalize_constraints
+from gradio_ui.generation_shared import (
+    GENERATION_SETTINGS_FIELDS,
+    NAG_FIELDS,
+    TAIL_LENGTH,
+    generation_settings_fields,
+    h3_sampling_fields,
+    negative_prompt_fields,
+)
 from gradio_ui.h3_chain import (
     H3_CHAIN_HEAD_FIELDS,
     H3_CHAIN_SLOT_FIELDS,
@@ -36,14 +45,6 @@ from gradio_ui.h3_chain import (
     make_h3_chain_handler,
     plan_h3_chain,
     read_h3_chain_form,
-)
-from gradio_ui.h3_shared import (
-    H3_SETTINGS_FIELDS,
-    NAG_FIELDS,
-    TAIL_LENGTH,
-    h3_nag_fields,
-    h3_sampling_fields,
-    h3_settings_fields,
 )
 from gradio_ui.handlers import build_generate_payload, make_join_handler
 from gradio_ui.i18n import LABELS
@@ -131,7 +132,7 @@ def _values(*, head=None, slots=None, nag=None, settings=None, scope=H3_SCOPE,
             + [slot[k] for slot in every for k in H3_CHAIN_SLOT_FIELDS]
             + [n[k] for k in NAG_FIELDS]
             + [scope, weights, lang, 0.01, 1]
-            + [s[k] for k in H3_SETTINGS_FIELDS])
+            + [s[k] for k in GENERATION_SETTINGS_FIELDS])
 
 
 def _form(**kw) -> dict:
@@ -446,7 +447,7 @@ def test_8_the_negative_fields_ride_only_with_nag_on():
     assert {k: body[k] for k in NAG_KEYS} == {
         "negative_prompt": "blurry", "nag_enabled": True, "nag_scale": 11.0, "nag_tau": 2.5,
         "nag_alpha": 0.25, "neg_method": "vsf", "vsf_scale": 2.0}
-    assert h3_nag_fields({**NAG, "nag_enabled": False}) == {}
+    assert negative_prompt_fields({**NAG, "nag_enabled": False}) == {}
 
 
 # ------------------------------------------- 9. the Settings keys do not drift ---
@@ -464,7 +465,7 @@ def test_8_the_negative_fields_ride_only_with_nag_on():
 ])
 def test_9_the_settings_and_sampling_keys_are_build_generate_payloads(settings):
     s = {**SETTINGS, **settings}
-    ours = {**h3_sampling_fields(H3, s, 8, 12.0, 3.0), **h3_settings_fields(H3, s)}
+    ours = {**h3_sampling_fields(H3, s, 8, 12.0, 3.0), **generation_settings_fields(H3, s)}
     # The way ui.py's dispatch() hands the same values to build_generate_payload.
     pi_h3 = s["fast_vae"] if s["fast_vae"] not in ("off", "sol") else "off"
     gp = build_generate_payload(

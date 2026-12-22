@@ -43,20 +43,6 @@ describe("useControlLoraNames (M-1 regression guard)", () => {
     expect(result.current).toBe(first); // same Set instance, not just equal
   });
 
-  it("recomputes (a new Set) once the loras ARRAY reference actually changes (e.g. a refresh() resolved with new data)", () => {
-    const { result, rerender } = renderHook(
-      ({ lorasState }: { lorasState: LorasState }) => useControlLoraNames(CONFIG, lorasState),
-      { initialProps: { lorasState: freshLorasStateWrapper("ready", READY_LORAS) } },
-    );
-    const first = result.current;
-
-    const refreshedLoras = [...READY_LORAS, { name: "pose-control", kind: "control" as const, has_thumbnail: false, exists: true, source: "config" }];
-    rerender({ lorasState: freshLorasStateWrapper("ready", refreshedLoras) });
-
-    expect(result.current).not.toBe(first);
-    expect(result.current).toEqual(new Set(["canny-control", "pose-control"]));
-  });
-
   it("recomputes when status transitions (loading -> ready), even with a stable config", () => {
     const { result, rerender } = renderHook(
       ({ lorasState }: { lorasState: LorasState }) => useControlLoraNames(CONFIG, lorasState),

@@ -20,9 +20,7 @@ real GGUF, so it is not called.
 
 NO GPU. Run with ``.venv-engine-ltx25`` and ``--noconftest``::
 
-    .venv-engine-ltx25/Scripts/python.exe \\
-        Docs/Outputs-archive/start-end-bridge-2026-09-07/implA_engine_runner/run_ltx25_pytest.py \\
-        tests/test_ltx25_prefetch_builds_count.py
+    .venv-engine-ltx25/Scripts/python.exe scripts/run_ltx25_pytest.py tests/test_ltx25_prefetch_builds_count.py
 """
 
 from __future__ import annotations

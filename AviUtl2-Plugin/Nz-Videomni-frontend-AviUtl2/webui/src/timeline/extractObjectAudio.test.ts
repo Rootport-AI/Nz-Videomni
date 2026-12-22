@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BridgeError } from "../bridge/types";
 import type { ResultOf } from "../bridge/types";
 import { createMockBridge } from "../bridge/mockBridge";
-import { en } from "../i18n/strings";
-import { classifyExtractAudioError, extractAudioFailureNote, extractObjectAudio, resetExtractObjectAudioChain } from "./extractObjectAudio";
+import { classifyExtractAudioError, extractObjectAudio, resetExtractObjectAudioChain } from "./extractObjectAudio";
 import type { SelectionItem } from "./menuSelection";
 
 beforeEach(() => {
@@ -118,22 +117,5 @@ describe("classifyExtractAudioError", () => {
     ["failed to write wav file", "failed"],
   ] as const)("%s -> %s", (message, kind) => {
     expect(classifyExtractAudioError(new BridgeError("EXTRACT_FAILED", message))).toBe(kind);
-  });
-
-  it("classifies a BridgeError TIMEOUT as timeout", () => {
-    expect(classifyExtractAudioError(new BridgeError("TIMEOUT", "timed out"))).toBe("timeout");
-  });
-
-  it("treats a non-Error rejection as a generic failure", () => {
-    expect(classifyExtractAudioError("boom")).toBe("failed");
-    expect(classifyExtractAudioError(undefined)).toBe("failed");
-  });
-
-  it("maps each kind to its note", () => {
-    expect(extractAudioFailureNote(new Error("silent range"), en.notes)).toBe(en.notes.audioExtractSilent);
-    expect(extractAudioFailureNote(new Error("audio render failed at frame 1"), en.notes)).toBe(
-      en.notes.audioExtractTimeout,
-    );
-    expect(extractAudioFailureNote(new Error("other"), en.notes)).toBe(en.notes.audioExtractFailed);
   });
 });

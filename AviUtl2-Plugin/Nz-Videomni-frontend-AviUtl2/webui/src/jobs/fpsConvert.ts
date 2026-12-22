@@ -16,11 +16,6 @@ export function framesToSeconds(frames: number, fps: number): number {
   return frames / fps;
 }
 
-/** Whole frames spanned by `seconds` at `fps`, rounded to the nearest frame. */
-export function secondsToFrames(seconds: number, fps: number): number {
-  return Math.round(seconds * fps);
-}
-
 /** The project's generation fps from an `getEditInfo` `rate`/`scale` pair
  * (AviUtl2 stores fps as the rational `rate/scale`). Returns `null` when either
  * value is non-positive, i.e. the fps can't be resolved. */

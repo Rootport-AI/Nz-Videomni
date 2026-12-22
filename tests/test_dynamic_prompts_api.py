@@ -703,3 +703,149 @@ def test_h3_clears_audio_strength_on_dynamically_extracted_lora(three_family_cli
     assert meta["request"]["loras"] == [
         {"name": "h3style", "strength": 0.8, "audio_strength": None}
     ]
+
+
+def test_h3_dynamic_prompts_empty_expansion_rejected_for_inpaint_retake_and_partial_chain(
+    three_family_client, tmp_path
+):
+    r_load = three_family_client.post("/api/v1/pipeline/load", json={"base_model": "MiniMaxH3"})
+    assert r_load.status_code == 200, r_load.text
+    _setup_wildcards(three_family_client, tmp_path)
+    before = len(three_family_client.get("/api/v1/jobs").json())
+
+    # H3 Inpainting: dynamic prompt expands to empty -> 422 DYNAMIC_PROMPT_EMPTY
+    r_ip = three_family_client.post(
+        "/api/v1/generate",
+        json={
+            "prompt": "{|}",
+            "width": 320,
+            "height": 288,
+            "num_frames": 22,
+            "frame_rate": 24.0,
+            "inpaint": {"source_video_id": "vid", "mask_video_id": "mask"},
+            "dynamic_prompts_enabled": True,
+        },
+    )
+    assert r_ip.status_code == 422, r_ip.text
+    assert r_ip.json()["error"]["code"] == "DYNAMIC_PROMPT_EMPTY"
+
+    # H3 Outpainting: dynamic prompt expands to empty -> 422 DYNAMIC_PROMPT_EMPTY
+    r_op = three_family_client.post(
+        "/api/v1/generate",
+        json={
+            "prompt": "{|}",
+            "width": 384,
+            "height": 320,
+            "num_frames": 22,
+            "frame_rate": 24.0,
+            "outpaint": {
+                "pad_left": 64,
+                "pad_right": 64,
+                "pad_top": 32,
+                "pad_bottom": 32,
+                "source_video_id": "vid",
+            },
+            "dynamic_prompts_enabled": True,
+        },
+    )
+    assert r_op.status_code == 422, r_op.text
+    assert r_op.json()["error"]["code"] == "DYNAMIC_PROMPT_EMPTY"
+
+    # H3 Retake: dynamic prompt expands to empty -> 422 DYNAMIC_PROMPT_EMPTY
+    r_rt = three_family_client.post(
+        "/api/v1/generate/chain",
+        json={
+            "prompt": "{|}",
+            "width": 256,
+            "height": 160,
+            "frame_rate": 24.0,
+            "clips": [{"num_frames": 73}],
+            "retake": {"video_id": "vid", "window_start_sec": 0.0},
+            "dynamic_prompts_enabled": True,
+        },
+    )
+    assert r_rt.status_code == 422, r_rt.text
+    assert r_rt.json()["error"]["code"] == "DYNAMIC_PROMPT_EMPTY"
+
+    # H3 multi-clip chain where only ONE clip becomes empty after expansion -> 422 DYNAMIC_PROMPT_EMPTY
+    r_partial_shared = three_family_client.post(
+        "/api/v1/generate/chain",
+        json={
+            "prompt": "{|}",
+            "width": 256,
+            "height": 160,
+            "frame_rate": 24.0,
+            "clips": [{"num_frames": 22, "prompt": "a cat"}, {"num_frames": 39}],
+            "dynamic_prompts_enabled": True,
+        },
+    )
+    assert r_partial_shared.status_code == 422, r_partial_shared.text
+    assert r_partial_shared.json()["error"]["code"] == "DYNAMIC_PROMPT_EMPTY"
+
+    r_partial_clip = three_family_client.post(
+        "/api/v1/generate/chain",
+        json={
+            "prompt": "   ",
+            "width": 256,
+            "height": 160,
+            "frame_rate": 24.0,
+            "clips": [{"num_frames": 22, "prompt": "a cat"}, {"num_frames": 39, "prompt": "{|}"}],
+            "dynamic_prompts_enabled": True,
+        },
+    )
+    assert r_partial_clip.status_code == 422, r_partial_clip.text
+    assert r_partial_clip.json()["error"]["code"] == "DYNAMIC_PROMPT_EMPTY"
+
+    # H3 already-empty input with Dynamic Prompts ON -> 422 VALIDATION_ERROR (not DYNAMIC_PROMPT_EMPTY)
+    for bad_prompt in ("", "   "):
+        r_ip_raw = three_family_client.post(
+            "/api/v1/generate",
+            json={
+                "prompt": bad_prompt,
+                "width": 320,
+                "height": 288,
+                "num_frames": 22,
+                "frame_rate": 24.0,
+                "inpaint": {"source_video_id": "vid", "mask_video_id": "mask"},
+                "dynamic_prompts_enabled": True,
+            },
+        )
+        assert r_ip_raw.status_code == 422
+        assert r_ip_raw.json()["error"]["code"] == "VALIDATION_ERROR"
+
+        r_rt_raw = three_family_client.post(
+            "/api/v1/generate/chain",
+            json={
+                "prompt": bad_prompt,
+                "width": 256,
+                "height": 160,
+                "frame_rate": 24.0,
+                "clips": [{"num_frames": 73}],
+                "retake": {"video_id": "vid", "window_start_sec": 0.0},
+                "dynamic_prompts_enabled": True,
+            },
+        )
+        assert r_rt_raw.status_code == 422
+        assert r_rt_raw.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    assert len(three_family_client.get("/api/v1/jobs").json()) == before
+
+
+def test_ltx_outpaint_empty_after_dynamic_expansion_returns_422(client, tmp_path):
+    _setup_wildcards(client, tmp_path)
+    _setup_loras(client, tmp_path)
+    r = client.post(
+        "/api/v1/generate",
+        json={
+            **GEN_BASE,
+            "prompt": "{|}",
+            "width": 768,
+            "height": 384,
+            "reference_video_id": "vid",
+            "loras": [{"name": "in-outpainting", "strength": 1.0}],
+            "outpaint": {"pad_left": 128, "pad_right": 128, "pad_top": 64, "pad_bottom": 64},
+            "dynamic_prompts_enabled": True,
+        },
+    )
+    assert r.status_code == 422, r.text
+    assert r.json()["error"]["code"] == "DYNAMIC_PROMPT_EMPTY"

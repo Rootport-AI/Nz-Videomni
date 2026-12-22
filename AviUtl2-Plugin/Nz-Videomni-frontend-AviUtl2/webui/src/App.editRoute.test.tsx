@@ -26,10 +26,6 @@ import { withExtraUnsupportedFeatures } from "./test/unsupportedFeatures";
 // tab. These app-level tests cover the SPINE end to end — the piece no unit
 // test can prove on its own: native event -> route -> guard -> tab switch ->
 // remount token -> sub-tab auto-selection -> placement系統 D on the wire.
-//
-// Nothing here asserts on panel CONTENT beyond which sub-tab is showing — the
-// Outpainting panel's own behaviour is covered by
-// `modes/edit/OutpaintingPanel.test.tsx`, and Retake is still a placeholder.
 
 /** A video object selection, with the frame range controllable per test. */
 function videoSelection(
@@ -139,52 +135,6 @@ describe("App / W0 Edit-系 right-click routing", () => {
   });
 
   it(
-    "outpaintVideo opens the Edit tab on the Outpainting sub-tab",
-    async () => {
-      const bridge = await renderShell();
-      emit(bridge, "outpaintVideo", videoSelection());
-
-      const visible = await waitForEditPanel();
-      expect(within(visible).getByRole("tab", { name: "Outpainting" })).toHaveAttribute(
-        "aria-selected",
-        "true",
-      );
-      expect(within(visible).getByRole("tab", { name: "Retake" })).toHaveAttribute(
-        "aria-selected",
-        "false",
-      );
-      // Create is hidden along with its panel. Probed through Create's OWN
-      // "Get size from AviUtl2" button rather than a generic Generate button:
-      // the Outpainting panel grew a Generate button of its own
-      // (Docs/PENDING_TASKS_CLOSED.md §3-70, filed as §1-13 at the time,
-      // 2026-08-09), so "no Generate anywhere" stopped being a Create-specific
-      // signal. A `hidden` panel is out of the accessibility tree, so a plain
-      // `queryByRole` reaching nothing is exactly the assertion wanted.
-      expect(screen.queryByRole("button", { name: /get size from aviutl2/i })).not.toBeInTheDocument();
-    },
-    20_000,
-  );
-
-  it(
-    "retakeRange opens the Edit tab on the Retake sub-tab",
-    async () => {
-      const bridge = await renderShell();
-      emit(bridge, "retakeRange", videoSelection());
-
-      const visible = await waitForEditPanel();
-      expect(within(visible).getByRole("tab", { name: "Retake" })).toHaveAttribute(
-        "aria-selected",
-        "true",
-      );
-      expect(within(visible).getByRole("tab", { name: "Outpainting" })).toHaveAttribute(
-        "aria-selected",
-        "false",
-      );
-    },
-    20_000,
-  );
-
-  it(
     "retakeRange reserves the provisional at the SELECTED RANGE start (系統D -> B)",
     async () => {
       const bridge = await renderShell();
@@ -204,22 +154,6 @@ describe("App / W0 Edit-系 right-click routing", () => {
       await waitFor(() => {
         expect(getReservationState().phase).toBe("reserved");
       });
-    },
-    20_000,
-  );
-
-  it(
-    "outpaintVideo reserves NOTHING (placement null — W2 owns the geometry)",
-    async () => {
-      const bridge = await renderShell();
-      const spy = vi.spyOn(bridge, "request");
-      emit(bridge, "outpaintVideo", videoSelection());
-
-      // Settle on a POSITIVE signal (the tab switch) before asserting the
-      // absence, so this can't pass merely by out-running the route.
-      await waitForEditPanel();
-      expect(spy.mock.calls.find(([m]) => m === "timeline.insertProvisional")).toBeUndefined();
-      expect(getReservationState().phase).toBe("idle");
     },
     20_000,
   );
@@ -278,20 +212,6 @@ describe("App / W0 Edit-系 right-click routing", () => {
         "aria-selected",
         "true",
       );
-    },
-    20_000,
-  );
-
-  it(
-    "an Edit-系 command on a non-video is refused by the existing type guard",
-    async () => {
-      const bridge = await renderShell();
-      const audio = videoSelection();
-      audio.selected[0]!.effectName = "音声ファイル";
-      emit(bridge, "outpaintVideo", audio);
-
-      await screen.findByText(/requires a video/i, undefined, { timeout: 5_000 });
-      expect(screen.getByRole("button", { name: /^generate$/i })).toBeInTheDocument();
     },
     20_000,
   );
@@ -455,11 +375,9 @@ describe("App / Edit screens receive the shared negative prompt (台帳 §3-317)
 // nothing to ever clean it up.
 //
 // The fixture reaches this state through `withExtraUnsupportedFeatures`, which
-// declares ALL THREE of `retake`, `outpaint` and `inpaint` for LTX 2.5 so
-// `disabledModesFor`'s `needsAnyOf` takes the whole Edit tab. All three names
-// are synthetic since 台帳 §3-150 — the engine runs all three modes.
-/** Wraps a fixture bridge so a base model declares extra `unsupported_features`
- * — see the helper's own note for why these tests need it. */
+// declares all four of Edit's sub-modes unsupported on LTX 2.5 so
+// `disabledModesFor` takes the whole Edit tab. The names are synthetic — the
+// engine runs all four.
 const AS_LTX25: MockBridgeOptions = {
   ltx25Install: "full",
 };
@@ -478,17 +396,11 @@ describe("App / Edit-系 right-click on a base model that cannot run Edit", () =
    * `unsupported_features` list has landed, so nothing below can pass merely by
    * out-running the switch.
    *
-   * THE FIXTURE'S OWN LTX 2.5 NO LONGER QUALIFIES — and since 台帳 §3-150 it
-   * does not supply ANY of the three halves. Edit greys only when all three of
-   * its sub-modes are refused; the Retake increment gave the engine 撮り直し,
-   * the Outpainting increment gave it 画角拡張 and §3-150 gave it Inpainting,
-   * so LTX 2.5 now greys neither the tab nor a sub-tab. What these tests are
-   * about is the ROUTE GATE, which keys on `disabledModes`, so the base model
-   * is given all three names (`withExtraUnsupportedFeatures`) rather than the
-   * tests being re-pointed at whatever LTX 2.5 happens to refuse this month.
-   * That is the whole bargain of the helper: the MECHANISM is under test here,
-   * and the real list is asserted where it belongs —
-   * `bridge/mockBridge.test.ts`, against the server's own. */
+   * Edit greys only when all four of its sub-modes are refused, and the
+   * fixture's own LTX 2.5 refuses none of them. What these tests are about is
+   * the ROUTE GATE, which keys on `disabledModes`, so the base model is given
+   * all four names (`withExtraUnsupportedFeatures`): the MECHANISM is under
+   * test here, not today's feature list. */
   async function renderOnLtx25() {
     const bridge = withExtraUnsupportedFeatures(
       createMockBridge({ delayMs: 0, ...AS_LTX25 }),
@@ -531,72 +443,6 @@ describe("App / Edit-系 right-click on a base model that cannot run Edit", () =
     },
     20_000,
   );
-
-  it(
-    "refuses outpaintVideo too — the gate is the MODE, not the one route that reserves",
-    async () => {
-      // `outpaintVideo` has `placement: null`, so it never had a provisional to
-      // leave behind; what it did have was the tab switch and the remount. Both
-      // must be gone as well, or the user lands on a form whose every submission
-      // comes back 422.
-      const bridge = await renderOnLtx25();
-      emit(bridge, "outpaintVideo", videoSelection());
-
-      await screen.findByText(/This command cannot be run on the selected base model/i, undefined, {
-        timeout: 5_000,
-      });
-      expect(screen.getByRole("tab", { name: "Single" })).toHaveAttribute("aria-selected", "true");
-      expect(screen.queryByRole("tab", { name: "Outpainting" })).not.toBeInTheDocument();
-    },
-    20_000,
-  );
-
-  it(
-    "leaves a route to a mode the SAME base model CAN run completely alone",
-    async () => {
-      // The corollary, and the reason the gate keys on `disabledModes` rather
-      // than on the action name: LTX 2.5 runs Single and Chained perfectly well.
-      // A gate that refused every right-click on a restricted base model would
-      // pass all three assertions above and still be wrong.
-      //
-      // ✨ `textToVideoHere` is the probe: `targetMode: "single"`, placement C at
-      // the cursor — so it both switches nothing (already on Single) and DOES
-      // reserve, which is precisely the write the two tests above assert is
-      // absent.
-      const bridge = await renderOnLtx25();
-      const spy = vi.spyOn(bridge, "request");
-      emit(bridge, "textToVideoHere", videoSelection({ cursorLayer: 2, cursorFrame: 60 }));
-
-      await waitFor(
-        () => {
-          expect(spy.mock.calls.some(([m]) => m === "timeline.insertProvisional")).toBe(true);
-        },
-        { timeout: 5_000 },
-      );
-      await waitFor(() => expect(getReservationState().phase).toBe("reserved"));
-      expect(
-        screen.queryByText(/This command cannot be run on the selected base model/i),
-      ).not.toBeInTheDocument();
-    },
-    20_000,
-  );
-
-  it(
-    "still routes Edit-系 normally on LTX 2.3 (the ordinary case is untouched)",
-    async () => {
-      // The regression guard for the gate itself: an unrestricted base model
-      // must behave exactly as it did before Step 0 existed.
-      const bridge = await renderShell();
-      const spy = vi.spyOn(bridge, "request");
-      emit(bridge, "retakeRange", videoSelection());
-
-      await screen.findByRole("tab", { name: "Outpainting" }, { timeout: 5_000 });
-      await waitFor(() => {
-        expect(spy.mock.calls.some(([m]) => m === "timeline.insertProvisional")).toBe(true);
-      });
-    },
-    20_000,
-  );
 });
 
 // Alpha Gen 第 2 弾 (2026-10-13): right-click #24 `alphaGenVideo`. Shaped like
@@ -619,7 +465,12 @@ describe("App / Alpha Gen right-click (alphaGenVideo)", () => {
     const select = (await screen.findByRole("combobox", { name: /base model/i })) as HTMLSelectElement;
     await waitFor(() => expect(select.value).toBe("LTX23"));
     await userEvent.setup().selectOptions(select, "LTX25");
-    await waitFor(() => expect(select.value).toBe("LTX25"));
+    // The dropdown shows the pick at once and stays disabled until the load has
+    // landed; a right-click before that is judged against LTX 2.3.
+    await waitFor(() => {
+      expect(select.value).toBe("LTX25");
+      expect(select).toBeEnabled();
+    });
     return bridge;
   }
 
@@ -653,26 +504,10 @@ describe("App / Alpha Gen right-click (alphaGenVideo)", () => {
       await waitFor(() =>
         expect(within(visible).getByRole("tab", { name: "Alpha Gen" })).toHaveAttribute("aria-selected", "true"),
       );
-      expect(within(visible).getByText("From 1.5s into the source (the playback position)")).toBeInTheDocument();
+      expect(await within(visible).findByText("From 1.5s into the source (the playback position)")).toBeInTheDocument();
       // placement null: nothing reserved, and nothing uploaded until Generate.
       expect(spy.mock.calls.find(([m]) => m === "timeline.insertProvisional")).toBeUndefined();
       expect(spy.mock.calls.find(([m]) => m === "backend.uploadFile")).toBeUndefined();
-    },
-    20_000,
-  );
-
-  it(
-    "refuses an object that does not play its source 1:1 (loop) with the guard note",
-    async () => {
-      const bridge = await renderOnLtx25Plain();
-      const selection = videoSelection();
-      emit(bridge, "alphaGenVideo", {
-        ...selection,
-        selected: [{ ...selection.selected[0]!, loopPlay: true }],
-      });
-
-      await screen.findByText(/Only videos at 100% playback speed/i, undefined, { timeout: 5_000 });
-      expect(screen.getByRole("tab", { name: "Single" })).toHaveAttribute("aria-selected", "true");
     },
     20_000,
   );

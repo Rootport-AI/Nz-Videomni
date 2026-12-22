@@ -83,7 +83,7 @@ export interface UseSourceUploadResult {
   /** Opens the native file picker for `kind`, then uploads whatever was
    * chosen. A `CANCELLED` pick (user dismissed the dialog) is silently
    * ignored — the previous state (if any) is left untouched, mirroring
-   * `useKeyframes.addFromFile`'s CANCELLED handling. */
+   * `useKeyframes.pickReplaceFile`'s CANCELLED handling. */
   pick: () => Promise<void>;
   /** Uploads an already-resolved local file path, skipping `ui.pickFile` —
    * used when the file was chosen through a different entry point, e.g.

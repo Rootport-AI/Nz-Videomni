@@ -1117,3 +1117,254 @@ def test_defaults_without_config_yaml_match_the_shipped_example(tmp_path):
 
     cfg = load_config(tmp_path / "no-such-config.yaml")
     assert cfg.model.checkpoint_name == "ltx-2.3-22b-distilled-1.1"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Edit empty-prompt unification (§3-280 (r)):
+#   * LTX 2.3 / 2.5: Inpainting and Retake allow prompt="" (NAG still requires
+#     non-empty negative_prompt); Outpainting / T2V / normal Chain reject "".
+#   * MiniMax H3: ALL modes (T2V / Outpainting / Inpainting / Chain / Retake)
+#     reject "" and whitespace-only ("   ") with 422 VALIDATION_ERROR.
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _register_in_outpainting_lora(client, tmp_path) -> None:
+    from test_inpaint_api import _control_safetensors
+
+    lora_path = tmp_path / "in-outpainting.safetensors"
+    _control_safetensors(lora_path)
+    ctx = client.app_context
+    ctx.lora_registry.registry["in-outpainting"] = lora_path.as_posix()
+    ctx.lora_registry.rescan()
+
+
+def _upload_test_mp4(client, tmp_path, name: str, *, width: int, height: int, frames: int) -> str:
+    from PIL import Image
+
+    from services import video_io
+
+    path = tmp_path / name
+    imgs = [Image.new("RGB", (width, height), (40, 120, 180)) for _ in range(frames)]
+    video_io.encode_frames_to_mp4(imgs, path, frame_rate=24.0)
+    resp = client.post(
+        "/api/v1/upload/video",
+        files={"file": (name, path.read_bytes(), "video/mp4")},
+    )
+    assert resp.status_code == 200, resp.text
+    return resp.json()["video_id"]
+
+
+@_pytest.mark.parametrize("base_model", ["LTX23", "LTX25"])
+def test_ltx_inpaint_and_retake_accept_empty_prompt_and_keep_nag_guard(
+    two_family_client, tmp_path, base_model
+):
+    import shutil
+
+    if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
+        _pytest.skip("ffmpeg/ffprobe not on PATH")
+
+    _activate(two_family_client, base_model)
+    _register_in_outpainting_lora(two_family_client, tmp_path)
+    src_id = _upload_test_mp4(two_family_client, tmp_path, "src.mp4", width=320, height=256, frames=73)
+    mask_id = _upload_test_mp4(two_family_client, tmp_path, "mask.mp4", width=320, height=256, frames=9)
+
+    inpaint_body = {
+        **BASE,
+        "prompt": "",
+        "width": 384,
+        "height": 256,
+        "num_frames": 9,
+        "frame_rate": 24.0,
+        "reference_video_id": src_id,
+        "loras": [{"name": "in-outpainting", "strength": 1.0}],
+        "inpaint": {"mask_video_id": mask_id, "window_start_sec": 0.0},
+    }
+    r_ip = two_family_client.post("/api/v1/generate", json=inpaint_body)
+    assert r_ip.status_code == 202, r_ip.text
+    job_id = r_ip.json()["job_id"]
+    meta = _json.loads(
+        (two_family_client.app_context.config.output_dir / job_id / "metadata.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert meta["request"]["prompt"] == ""
+
+    # NAG enabled + empty negative_prompt is still 422 even when prompt="" is allowed.
+    for bad_neg in ("", "   "):
+        r_nag_bad = two_family_client.post(
+            "/api/v1/generate",
+            json={**inpaint_body, "nag_enabled": True, "negative_prompt": bad_neg},
+        )
+        assert r_nag_bad.status_code == 422
+        assert "nag_enabled requires a non-empty negative_prompt" in r_nag_bad.text
+
+    r_ip_nag_ok = two_family_client.post(
+        "/api/v1/generate",
+        json={**inpaint_body, "nag_enabled": True, "negative_prompt": "blurry"},
+    )
+    assert r_ip_nag_ok.status_code == 202, r_ip_nag_ok.text
+
+    retake_body = {
+        **CHAIN_BASE,
+        "prompt": "",
+        "clips": [{"num_frames": 73}],
+        "retake": {"video_id": src_id, "window_start_sec": 0.0, "regenerate_audio": True},
+    }
+    r_rt = two_family_client.post("/api/v1/generate/chain", json=retake_body)
+    assert r_rt.status_code == 202, r_rt.text
+    rt_job_id = r_rt.json()["job_id"]
+    rt_meta = _json.loads(
+        (two_family_client.app_context.config.output_dir / rt_job_id / "metadata.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert rt_meta["request"]["prompt"] == ""
+
+    for bad_neg in ("", "   "):
+        r_rt_nag_bad = two_family_client.post(
+            "/api/v1/generate/chain",
+            json={**retake_body, "nag_enabled": True, "negative_prompt": bad_neg},
+        )
+        assert r_rt_nag_bad.status_code == 422
+        assert "nag_enabled requires a non-empty negative_prompt" in r_rt_nag_bad.text
+
+    r_rt_nag_ok = two_family_client.post(
+        "/api/v1/generate/chain",
+        json={**retake_body, "nag_enabled": True, "negative_prompt": "blurry"},
+    )
+    assert r_rt_nag_ok.status_code == 202, r_rt_nag_ok.text
+
+
+def test_ltx_t2v_outpaint_and_normal_chain_reject_empty_prompt(client):
+    r_t2v = client.post(
+        "/api/v1/generate",
+        json={**BASE, "prompt": "", "width": 512, "height": 320, "num_frames": 49},
+    )
+    assert r_t2v.status_code == 422
+    assert r_t2v.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert "prompt must not be empty" in r_t2v.text
+
+    r_outpaint = client.post(
+        "/api/v1/generate",
+        json={
+            **BASE,
+            "prompt": "",
+            "width": 768,
+            "height": 384,
+            "num_frames": 25,
+            "reference_video_id": "vid",
+            "loras": [{"name": "in-outpainting", "strength": 1.0}],
+            "outpaint": {"pad_left": 128, "pad_right": 128, "pad_top": 64, "pad_bottom": 64},
+        },
+    )
+    assert r_outpaint.status_code == 422
+    assert r_outpaint.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert "prompt must not be empty" in r_outpaint.text
+
+    r_chain = client.post(
+        "/api/v1/generate/chain",
+        json={**CHAIN_BASE, "prompt": ""},
+    )
+    assert r_chain.status_code == 422
+    assert r_chain.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert "prompt must not be empty" in r_chain.text
+
+
+@_pytest.mark.parametrize("bad_prompt", ["", "   "])
+def test_h3_rejects_empty_and_whitespace_prompt_across_all_modes(three_family_client, bad_prompt):
+    _activate(three_family_client, "MiniMaxH3")
+    before = len(three_family_client.get("/api/v1/jobs").json())
+
+    # T2V
+    r_t2v = three_family_client.post(
+        "/api/v1/generate",
+        json={"prompt": bad_prompt, "width": 256, "height": 160, "num_frames": 22, "frame_rate": 24.0},
+    )
+    assert r_t2v.status_code == 422, r_t2v.text
+    assert r_t2v.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    # Outpainting
+    r_op = three_family_client.post(
+        "/api/v1/generate",
+        json={
+            "prompt": bad_prompt,
+            "width": 384,
+            "height": 320,
+            "num_frames": 22,
+            "frame_rate": 24.0,
+            "outpaint": {
+                "pad_left": 64,
+                "pad_right": 64,
+                "pad_top": 32,
+                "pad_bottom": 32,
+                "source_video_id": "vid",
+            },
+        },
+    )
+    assert r_op.status_code == 422, r_op.text
+    assert r_op.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    # Inpainting (schema allows "" when inpaint is set; H3 validate_request must refuse both "" and "   ")
+    r_ip = three_family_client.post(
+        "/api/v1/generate",
+        json={
+            "prompt": bad_prompt,
+            "width": 320,
+            "height": 288,
+            "num_frames": 22,
+            "frame_rate": 24.0,
+            "inpaint": {"source_video_id": "vid", "mask_video_id": "mask"},
+        },
+    )
+    assert r_ip.status_code == 422, r_ip.text
+    assert r_ip.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert "prompt must not be empty on MiniMax H3" in r_ip.text
+
+    # Normal Chain
+    r_chain = three_family_client.post(
+        "/api/v1/generate/chain",
+        json={
+            "prompt": bad_prompt,
+            "width": 256,
+            "height": 160,
+            "frame_rate": 24.0,
+            "clips": [{"num_frames": 22}, {"num_frames": 39}],
+        },
+    )
+    assert r_chain.status_code == 422, r_chain.text
+    assert r_chain.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    # Retake (schema allows "" when retake is set; H3 validate_chain must refuse both "" and "   ")
+    r_retake = three_family_client.post(
+        "/api/v1/generate/chain",
+        json={
+            "prompt": bad_prompt,
+            "width": 256,
+            "height": 160,
+            "frame_rate": 24.0,
+            "clips": [{"num_frames": 73}],
+            "retake": {"video_id": "vid", "window_start_sec": 0.0},
+        },
+    )
+    assert r_retake.status_code == 422, r_retake.text
+    assert r_retake.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert "prompt must not be empty on MiniMax H3" in r_retake.text
+
+    assert len(three_family_client.get("/api/v1/jobs").json()) == before
+
+
+def test_h3_chain_rejects_clip_with_empty_effective_prompt(three_family_client):
+    _activate(three_family_client, "MiniMaxH3")
+    r = three_family_client.post(
+        "/api/v1/generate/chain",
+        json={
+            "prompt": "   ",
+            "width": 256,
+            "height": 160,
+            "frame_rate": 24.0,
+            "clips": [{"num_frames": 22, "prompt": "a cat"}, {"num_frames": 39}],
+        },
+    )
+    assert r.status_code == 422, r.text
+    assert r.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert "prompt must not be empty on MiniMax H3" in r.text

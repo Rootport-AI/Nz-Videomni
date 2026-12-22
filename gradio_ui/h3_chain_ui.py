@@ -23,6 +23,12 @@ from dataclasses import dataclass, field
 import gradio as gr
 
 from .constraints import scope_constraints
+from .generation_shared import (
+    GenerationShared,
+    SamplingRow,
+    build_sampling_row,
+    wire_sampling_row,
+)
 from .h3_batch_chain_ui import H3BatchChainControls, build_h3_batch_chain
 from .h3_chain import (
     H3_CHAIN_HEAD_FIELDS,
@@ -35,7 +41,6 @@ from .h3_chain import (
     read_h3_chain_form,
 )
 from .h3_requests import takes
-from .h3_shared import H3Shared, SamplingRow, build_sampling_row, wire_sampling_row
 from .handlers import make_join_handler
 from .i18n import L, _DEFAULT_LANG
 from .presets import CHAIN_MAX_CLIPS, CHAIN_MIN_OPEN, slot_step_state
@@ -282,7 +287,7 @@ def _slider_update(spec) -> dict:
                      value=spec["default"])
 
 
-def wire_h3_chain(controls: H3ChainControls, shared: H3Shared) -> None:
+def wire_h3_chain(controls: H3ChainControls, shared: GenerationShared) -> None:
     """Wire the tab. Every wiring the scope State drives hides its progress
     (VERIFICATION_LOG §35)."""
     c = controls

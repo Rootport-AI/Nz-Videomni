@@ -276,7 +276,7 @@ def test_every_refresh_wiring_writes_the_weights_state_and_nothing_else_does():
     # the H3 Edit tab's three generate wirings and the Inpainting and
     # Outpainting guides; the LTX Edit tab's same five and its Alpha Gen
     # generate wiring, the Clip Chain tab's Batch i2v-long Start and the
-    # Generate tab's Batch i2v Start, through the same H3Shared tail).
+    # Generate tab's Batch i2v Start, through the same GenerationShared tail).
     readers = sorted(getattr(d.fn, "__name__", "") for d in demo.fns.values()
                      if weights_state in getattr(d, "inputs", []))
     assert readers == ["dispatch", "h3_batch_chain_start", "h3_chain_generate",
@@ -416,7 +416,7 @@ def test_the_rows_ride_the_generate_flows_and_the_h3_summary_and_guide_wirings()
     # wirings and the Inpainting and Outpainting guides, and the chain tab's
     # Batch Chained Start; and the LTX Edit tab's same five and its Alpha Gen
     # generate wiring, the Clip Chain tab's Batch i2v-long Start and the
-    # Generate tab's Batch i2v Start, through the same H3Shared tail. None of
+    # Generate tab's Batch i2v Start, through the same GenerationShared tail. None of
     # the summaries is triggered by the rows (test_gradio_h3_chain.py /
     # test_gradio_h3_edit.py / test_gradio_ltx_edit.py).
     h3_chain = ["h3_batch_chain_start", "h3_chain_generate", "h3_chain_on_summary",

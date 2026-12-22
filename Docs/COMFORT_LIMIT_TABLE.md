@@ -225,7 +225,7 @@ Singleタブのフレーム数スライダーが必要としているのは、�
 
 **快適とは、同じ解像度の基準点と比べて、stage-2（仕上げのノイズ除去）の窓でも復元（デコード）の窓でも、共有GPUメモリの中央値が持続的に +300MB 以上は上がらないことである。** どちらかの窓でこれを超えたら非快適とする。速度低下（トークン当たりの所要時間）とPCIe転送量は、何が起きているかを説明する証拠として「有害／オーガニック」の分類には記録するが、**線の決定には使わない**。
 
-**速度とPCIeを線から外した理由**: 同じだけ共有メモリへ退避していても、その先で実際にスラッシング（本体メモリとGPUの間でのデータの奪い合い）が起きるかどうかは確率的で、走らせるたびには再現しない。2026-08-31 の較正では、復元窓の共有メモリが同程度に高止まりした3点のうち2点だけがPCIe受信の張り付きを示し、残る1点は無症状のままだった。**線は、再現する指標だけで引く。** 詳細は一次記録 `outputs/comfort-calib-2026-08-31/RESULTS.md` 第2節（複写: [`Docs/Outputs-archive/comfort-calib-2026-08-31/RESULTS.md`](Outputs-archive/comfort-calib-2026-08-31/RESULTS.md)）。
+**速度とPCIeを線から外した理由**: 同じだけ共有メモリへ退避していても、その先で実際にスラッシング（本体メモリとGPUの間でのデータの奪い合い）が起きるかどうかは確率的で、走らせるたびには再現しない。2026-08-31 の較正では、復元窓の共有メモリが同程度に高止まりした3点のうち2点だけがPCIe受信の張り付きを示し、残る1点は無症状のままだった。**線は、再現する指標だけで引く。** 詳細は一次記録 `outputs/comfort-calib-2026-08-31/RESULTS.md` 第2節（複写: [`Docs/Outputs-archive/comfort-calib-2026-08-31/RESULTS.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/comfort-calib-2026-08-31/RESULTS.md)）。
 
 #### 判定規則 v2（2026-08-18 時点。第4.3節のアンカーはこの規則で判定した）
 
@@ -288,7 +288,7 @@ Singleタブのフレーム数スライダーが必要としているのは、�
 
 ### 4.8 2026-08-31 の再較正で確かめた境界（判定規則 v3）
 
-**一次記録は `outputs/comfort-calib-2026-08-31/RESULTS.md` 第4節・第5節である**（全計測点の表・計器・生データの所在はそちらが正本。ここには境界だけを写す。複写: [`Docs/Outputs-archive/comfort-calib-2026-08-31/`](Outputs-archive/comfort-calib-2026-08-31/)）。第4.3節までのアンカーが全on構成のものであるのに対し、こちらは**既定構成のLTX 2.3**と**LTX 2.5**を測ったものである。
+**一次記録は `outputs/comfort-calib-2026-08-31/RESULTS.md` 第4節・第5節である**（全計測点の表・計器・生データの所在はそちらが正本。ここには境界だけを写す。複写: [`Docs/Outputs-archive/comfort-calib-2026-08-31/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-2026-08-31)）。第4.3節までのアンカーが全on構成のものであるのに対し、こちらは**既定構成のLTX 2.3**と**LTX 2.5**を測ったものである。
 
 **測定条件は §付記 が書いている 2026-08-18 の条件とは別である**——LTX 2.3 のバッチはシード12345・短い車のプロンプト、LTX 2.5 の単発生成はシード12345・長い車のプロンプト、LTX 2.5 の連結生成はシード1234・同じ長いプロンプトで測った（系統間でシードとプロンプトが揃っていない。詳細は `outputs/comfort-calib-2026-08-31/RESULTS.md` 第1節・第2節）。
 
@@ -324,7 +324,7 @@ Singleタブのフレーム数スライダーが必要としているのは、�
 
 ### 4.9 参照動画つき単発生成の境界（2026-09-04 実測）
 
-**結論は「単発の線をそのまま当ててよい」である。** 参照動画（IC-LoRAの制御アダプタ）を添えた単発生成にも、参照を添えないときと同じ 44,880 トークンの線を引く——**LTX 2.3・LTX 2.5 のどちらでも別の線は要らない。** **一次記録は `outputs/comfort-calib-2026-09-04/RESULTS_comfort-calib-2026-09-04.md`** で、全31計測点の表・参照の符号化が確保するGPUメモリの法則・再走との対比はそちらが正本である（ここには写さない。複写: [`Docs/Outputs-archive/comfort-calib-2026-09-04/`](Outputs-archive/comfort-calib-2026-09-04/)）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §94。
+**結論は「単発の線をそのまま当ててよい」である。** 参照動画（IC-LoRAの制御アダプタ）を添えた単発生成にも、参照を添えないときと同じ 44,880 トークンの線を引く——**LTX 2.3・LTX 2.5 のどちらでも別の線は要らない。** **一次記録は `outputs/comfort-calib-2026-09-04/RESULTS_comfort-calib-2026-09-04.md`** で、全31計測点の表・参照の符号化が確保するGPUメモリの法則・再走との対比はそちらが正本である（ここには写さない。複写: [`Docs/Outputs-archive/comfort-calib-2026-09-04/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-2026-09-04)）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §94。
 
 **根拠は3つある。**
 
@@ -402,7 +402,7 @@ Singleタブのフレーム数スライダーが必要としているのは、�
 
 **この2つの数値の正本は本節である。** 製品が実際に配る値はマニフェスト（`scripts/manifests/10-ltx23.json`・`20-ltx25.json`の`comfort.outpaint_budget`）にあり、これが本節のミラーになる側である——値を動かすときは本節を先に直す。**重みの種別では分けていない**（第1.1節の行とは別の、系統ごとの 1 値）。**フロントエンドはこの表を自前で持たず、サーバーから受け取った値を使う**（配信の仕組みは第9.4節）。同じ値をもう一度写しているのは、サーバーに繋がっていないときのために置いてあるフロントエンドの2ファイル（`webui/src/modes/single/defaultConfig.ts`と`webui/src/bridge/mockBridge.ts`）だけである。トークン数の式そのものは第1.2節と同じで、変わるのは線の位置だけである。**なお、エンジン系統が分からないときにフロントエンドが使っていた据え置き値は、2026-09-05 に概念ごと廃止した**——線が無ければ警告を出さない、というのが唯一の規則である（第9.4節）。**2026-09-05 の測り直しで動いたのは`ltx25`の行だけで、`ltx`の行は1バイトも変えていない。**
 
-**一次記録は `outputs/comfort-calib-2026-09-05/RESULTS_comfort-calib-2026-09-05.md`**（全20計測点の表・境界の決定・対照実験はそちらが正本。ここには写さない。複写: [`Docs/Outputs-archive/comfort-calib-2026-09-05/`](Outputs-archive/comfort-calib-2026-09-05/)）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §98（目視結果とオーナー裁定は§98.11）、台帳の記録は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-143である。**この線はフロントエンドへの反映とオーナーの画面目視まで済んで完結している**（目視合格 2026-09-05）。
+**一次記録は `outputs/comfort-calib-2026-09-05/RESULTS_comfort-calib-2026-09-05.md`**（全20計測点の表・境界の決定・対照実験はそちらが正本。ここには写さない。複写: [`Docs/Outputs-archive/comfort-calib-2026-09-05/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-2026-09-05)）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §98（目視結果とオーナー裁定は§98.11）、台帳の記録は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-143である。**この線はフロントエンドへの反映とオーナーの画面目視まで済んで完結している**（目視合格 2026-09-05）。
 
 ### 9.1 採用の根拠（2026-09-05 の再較正）
 
@@ -441,7 +441,7 @@ Singleタブのフレーム数スライダーが必要としているのは、�
 - **Inpainting（マスクによる部分再生成）も、この予算をそのまま使う（2026-09-15）。** Inpaintingのフレーム数欄のマーカーは、**本節の`outpaint_budget`を、そのジョブのキャンバス寸（素材の実寸を128の倍数へ切り上げた値）で引き直したもの**である。**新しい予算は作っていない**——緑で塗ったキャンバスを In-Outpainting IC-LoRA へ渡し、二段で仕上げてブレンドするという負荷の骨格が画角拡張と同じだからである。**性格も同じで、超えても生成は止めない**（助言のみ）。機能の設計正本は[`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) §3.2・§22。
 - **第1.1節の線とは別軸である。** 同じトークンの式を使うが別のワークロードであり（素材動画自身のVAE符号化とブレンドが乗る）、**統合してはならない。この原則は2回の較正のどちらでも変わっていない**——変わったのは、その別軸の線の値が「連結生成からの流用」から「画角拡張自身の実測」（2026-09-04）へ、さらに「加速を全onにした構成での実測」（2026-09-05）へ、と2度置き換わったことだけである。**2026-09-05 の対照実験は、この「別軸」という設計判断そのものを実測で裏づけた**（第9.1節の3つ目）。
 
-**第1回の較正（2026-09-04・サーバー既定の加速構成）の一次記録は `outputs/comfort-calib-2026-09-04/RESULTS_comfort-calib-2026-09-04.md` 第4節・第5節・第6.2節**（全計測点の表・仮説の検証・境界の一次読みはそちらが正本。ここには写さない。複写: [`Docs/Outputs-archive/comfort-calib-2026-09-04/`](Outputs-archive/comfort-calib-2026-09-04/)）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §95、フロントエンドへの反映は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-134でクローズ済みである。**現在の線の根拠である第2回の較正（2026-09-05・全on構成）は、本節冒頭のポインタを見よ。**
+**第1回の較正（2026-09-04・サーバー既定の加速構成）の一次記録は `outputs/comfort-calib-2026-09-04/RESULTS_comfort-calib-2026-09-04.md` 第4節・第5節・第6.2節**（全計測点の表・仮説の検証・境界の一次読みはそちらが正本。ここには写さない。複写: [`Docs/Outputs-archive/comfort-calib-2026-09-04/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-2026-09-04)）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §95、フロントエンドへの反映は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-134でクローズ済みである。**現在の線の根拠である第2回の較正（2026-09-05・全on構成）は、本節冒頭のポインタを見よ。**
 
 ### 9.5 Alpha Gen（動画からマットを作る機能）の 1 段原寸モードの線 — 暫定値（2026-10-07。2026-10-14 にサーバーが読まない線へ現行化）
 
@@ -470,7 +470,7 @@ Singleタブのフレーム数スライダーが必要としているのは、�
 
 **利用者が公式以外の変換器（transformer）のGGUFファイルを選ぶと、快適上限の線は動きうる——今回測った1つのファイルでは下がった。** 2026-09-14 に、REDGraft LTX 2.5 を Q6_K で量子化したGGUF（`redgraftLTX25Fast2K_ltx25RedgraftNSFW-Q6_K`・18.28ギビバイト。公式の配布物は13.73ギビバイト）を載せて48点を実測した。**トークン数の式は第1.2節と同じで、変わるのは線の位置だけである。**
 
-**一次記録は `outputs/comfort-calib-2026-09-14/RESULTS_comfort-calib-2026-09-14.md`**（全48点の表・境界の決定・公式Q4_Kとの対照はそちらが正本。ここには写さない。複写: [`Docs/Outputs-archive/comfort-calib-2026-09-14/`](Outputs-archive/comfort-calib-2026-09-14/)）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §106である。
+**一次記録は `outputs/comfort-calib-2026-09-14/RESULTS_comfort-calib-2026-09-14.md`**（全48点の表・境界の決定・公式Q4_Kとの対照はそちらが正本。ここには写さない。複写: [`Docs/Outputs-archive/comfort-calib-2026-09-14/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-2026-09-14)）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §106である。
 
 **注（本節の数値の写しの所在）**: 操作パネルのSettingsにある「快適上限の目安」表の**「2.5 Q6」列だけが、本節の単発生成の実測（1280×768・1920×1088・896×1152）をそのまま写している**。配信経路が無い値なので、写しはこの1箇所である。同じ表の他の列（「2.3 既定」「2.3 全on(Q4, Q6)」「2.5」）は、サーバーが配る`limits`の値から画面が計算しており、本書からは何も写していない。
 
@@ -523,7 +523,7 @@ Singleタブのフレーム数スライダーが必要としているのは、�
 
 **LTX 2.3 の変換器（transformer）を Sulphur-2 の Q6_K に替えても、線は動かなかった。** 同じ Sulphur-2 を Q6_K で量子化したGGUF（登録名 `Sulphur-2-base-distil-Q6_K`。対照は同じモデルの `Sulphur-2-base-distil-Q4_K_M` で、ファイルの大きさは一次記録の第1.2節にある）を載せて37点を実測した。**線そのものの点（1920×1088・169コマ）は2回とも快適で、線より上の段も、残る2つの幾何で2回とも快適だった**（走らせた回数の内訳は第11.1節）。**連結生成も、配信している線の直上とその上の点の両方で快適である。** ただし**トークン数に対して単調ではない**——第11.3節の1点だけ、上の段が快適なのに退避が出る。
 
-**一次記録は `outputs/comfort-calib-2026-09-17/RESULTS_comfort-calib-2026-09-17.md`**（全37点の表・判定の読み方・基準比の実測値はそちらが正本。ここには写さない。複写: [`Docs/Outputs-archive/comfort-calib-2026-09-17/`](Outputs-archive/comfort-calib-2026-09-17/)）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §113である。
+**一次記録は `outputs/comfort-calib-2026-09-17/RESULTS_comfort-calib-2026-09-17.md`**（全37点の表・判定の読み方・基準比の実測値はそちらが正本。ここには写さない。複写: [`Docs/Outputs-archive/comfort-calib-2026-09-17/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-2026-09-17)）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §113である。
 
 **第10節と取り違えないこと。** 第10節は**LTX 2.5 の別GGUF**の実測で、結論は「線が下がった・解像度ごとに割れた」である。本節は**LTX 2.3 の別GGUF**で、結論は「線は動かない」である。**系統が違えば結論も違う。**
 
@@ -598,7 +598,7 @@ Singleタブのフレーム数スライダーが必要としているのは、�
 
 - **幅**: 「予算÷窓」の切り捨てをマス目の数とし、それを 16:9 に割り振ったときの幅（`√(マス目×1024×16/9)`）を、刻み（通常 64・参照動画ありでは 128）の倍数へ切り捨てます。
 - **高さ**: その幅のまま予算に収まる最大の高さを、同じ刻みで切り捨てます。
-- 式の正本は操作パネルの `webui/src/shell/tokenBudget.ts` の `chainComfortSize16x9` で、Gradio の `gradio_ui/comfort.py` はその写しです（同じ入力で同じ値になることを両側のテストで固定しています）。
+- 式の正本は操作パネルの `webui/src/shell/tokenBudget.ts` の `chainComfortSize16x9` で、Gradio の `gradio_ui/comfort.py` はその写しです。
 
 ### 12.2 全 15 窓の目安解像度（刻み 64）
 
@@ -626,11 +626,11 @@ Singleタブのフレーム数スライダーが必要としているのは、�
 | w58 | 1088×640 | 1152×640 |
 | w61 | 1088×576 | 1152×640 |
 
-この表の値は、操作パネルの `tokenBudget.test.ts` と Gradio の `tests/test_gradio_stage2_window.py` が固定している値と同じです。
+この表の値は、Gradio の `tests/test_gradio_stage2_window.py` が固定しています。
 
 ### 12.3 参照動画ありのとき（刻み 128）
 
-参照動画を有効にすると解像度の刻みが 128 になり、目安解像度が変わる窓があります。「—」は刻み 64 と同じ値です。テストで固定しているのは 2.3 の `high_resolution`（1920×1024）と w46（1152×768）だけで、残りは同じ式から計算した値です。
+参照動画を有効にすると解像度の刻みが 128 になり、目安解像度が変わる窓があります。「—」は刻み 64 と同じ値です。テストで固定しているのは 2.3 の w46（1152×768）だけで、残りは同じ式から計算した値です。
 
 > **更新（§149）**: 第12.2節と同じく、この表も 2026-10-05 までの配信値（2.3＝40,000・2.5＝44,880）での計算です。現在の予算は重みの種別ごとの線（第1.1節）で、40,000 の列は一致する行が無いときの落ち先としていまも使われます（2026-10-06）。
 
@@ -668,7 +668,7 @@ Singleタブのフレーム数スライダーが必要としているのは、�
 
 **transformer（変換器）を fp8 safetensors（重みを 8 ビットの浮動小数点で持つ形式）にすると、快適上限の線は下がります。** LTX 2.5 では、現行の線 44,880 の 85〜88% のところに、どの幾何でもほぼ同じ高さの境界がありました。LTX 2.3 では、線を定義している全 on 構成では境界を決め切れませんでした（コミットの上限のため。第13.2節）が、サーバーの既定構成で測ると境界は線の 73〜77% まで下がっています。fp8 を置くだけで使えるようにした改修は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-167 の B-1・B-2 です。
 
-**一次記録は `outputs/comfort-calib-2026-09-26/RESULTS.md`**（全 57 ランの表・判定の読み方・比較の表 1〜5 はそちらが正本。複写: [`Docs/Outputs-archive/comfort-calib-2026-09-26/`](Outputs-archive/comfort-calib-2026-09-26/)）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §119 です。判定は第4.2節の規則 v3（第 2 段階の窓と復元の窓の 2 つで、同じ幾何・同じ変換器・同じ構成の基準点と比べる）で、**境界の材料にしたのは 2 回とも同じ判定になった点だけです。**
+**一次記録は `outputs/comfort-calib-2026-09-26/RESULTS.md`**（全 57 ランの表・判定の読み方・比較の表 1〜5 はそちらが正本。複写: [`Docs/Outputs-archive/comfort-calib-2026-09-26/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-2026-09-26)）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §119 です。判定は第4.2節の規則 v3（第 2 段階の窓と復元の窓の 2 つで、同じ幾何・同じ変換器・同じ構成の基準点と比べる）で、**境界の材料にしたのは 2 回とも同じ判定になった点だけです。**
 
 ### 13.1 LTX 2.5 fp8 — 線が下がる（単一の低い値で表せる）
 
@@ -731,7 +731,7 @@ Singleタブのフレーム数スライダーが必要としているのは、�
 
 **transformer を ComfyUI 標準の int8 系 safetensors（`int8_tensorwise`の重み・`asym_w4a8_int8`）にすると、快適上限の線がどこにあるかを、同じサーバープロセスの fp8 と並べて実測しました。** 直接読みの実装は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-168（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §121）です。測ったのは LTX 2.5 の REDGraft 混在（`int8_tensorwise`＋ConvRot〔アダマール回転という前処理〕と`asym_w4a8_int8`の混在）・int8 ConvRot（公式複製〔公式配布と同じ内容の複製〕）と、LTX 2.3 の silveroxides int8（ConvRot なし）・w4a8（JoaoZaokk）・Kijai int8 ConvRot（任意〔時間に余裕があれば測ると決めていた対象〕）の5本、各1ファイルです。
 
-**一次記録は `outputs/comfort-calib-2026-09-27/RESULTS.md`**（全47ランの表・判定の読み方・比較の表1〜5はそちらが正本。複写: [`Docs/Outputs-archive/comfort-calib-2026-09-27/`](Outputs-archive/comfort-calib-2026-09-27/)）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §121.12 です。判定は第4.2節の規則 v3（第2段階の窓と復元の窓の2つで、同じ幾何・同じ変換器・同じ構成の基準点と比べる。参照動画なしなので、較正台の出力名 v3′ と同じ判定です）で、**境界の材料にしたのは2回とも同じ判定になった点だけです。**
+**一次記録は `outputs/comfort-calib-2026-09-27/RESULTS.md`**（全47ランの表・判定の読み方・比較の表1〜5はそちらが正本。複写: [`Docs/Outputs-archive/comfort-calib-2026-09-27/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-2026-09-27)）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §121.12 です。判定は第4.2節の規則 v3（第2段階の窓と復元の窓の2つで、同じ幾何・同じ変換器・同じ構成の基準点と比べる。参照動画なしなので、較正台の出力名 v3′ と同じ判定です）で、**境界の材料にしたのは2回とも同じ判定になった点だけです。**
 
 > **訂正（§147）**: この言い方は LTX 2.3 では成り立たない。較正台の v3′ は 2.3 で `s23_stage1`・`s23_gap_mid`・`s23_gap_tail` の 3 窓も判定に入れる（第15.5節）。第14.2節の 2.3 の値は v3′ で判定したものである。
 
@@ -814,7 +814,7 @@ Singleタブのフレーム数スライダーが必要としているのは、�
 
 **製品が配る既定のファイル（LTX 2.3 は公式 Q4_K_M、LTX 2.5 は公式 GGUF）そのものの快適上限を、規則 v3′ で測りました。** 台帳 §1-31（快適上限のマニフェスト一本化）の前段にあたる計測の第1回（計測 P1）です。
 
-**一次記録は `outputs/comfort-calib-2026-10-03/RESULTS.md`**（全47ランの表・窓ごとの判定・付録はそちらが正本。複写: [`Docs/Outputs-archive/comfort-calib-2026-10-03/`](Outputs-archive/comfort-calib-2026-10-03/)）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §147 です。
+**一次記録は `outputs/comfort-calib-2026-10-03/RESULTS.md`**（全47ランの表・窓ごとの判定・付録はそちらが正本。複写: [`Docs/Outputs-archive/comfort-calib-2026-10-03/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-2026-10-03)）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §147 です。
 
 ### 15.1 条件
 
@@ -935,7 +935,7 @@ Singleタブのフレーム数スライダーが必要としているのは、�
 
 **第15節で空いたセルを埋める、計測の第2回です。** 第15節の連結は利用者の既定と違う条件（`chunked_upsample=false`）で測ったため無効でした。本節は連結を利用者の既定（`chunked_upsample=true`）でやり直し、あわせて重い種別（LTX 2.3 の fp8mixed・LTX 2.5 の REDGraft と fp8）と Q6_K（LTX 2.3 の Sulphur・LTX 2.5 の REDGraft）を測りました。
 
-**一次記録は `outputs/comfort-calib-2026-10-04/RESULTS.md`**（84本の表・窓ごとの判定・付録はそちらが正本。複写: [`Docs/Outputs-archive/comfort-calib-2026-10-04/`](Outputs-archive/comfort-calib-2026-10-04/)。フォルダ名は準備した日のままで、計測は2026-10-05です）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §148 です。台帳は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-215（旧 [`PENDING_TASKS.md`](PENDING_TASKS.md) §1-79）。
+**一次記録は `outputs/comfort-calib-2026-10-04/RESULTS.md`**（84本の表・窓ごとの判定・付録はそちらが正本。複写: [`Docs/Outputs-archive/comfort-calib-2026-10-04/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-2026-10-04)。フォルダ名は準備した日のままで、計測は2026-10-05です）。較正そのものの記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §148 です。台帳は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-215（旧 [`PENDING_TASKS.md`](PENDING_TASKS.md) §1-79）。
 
 ### 16.1 条件
 
@@ -1070,7 +1070,7 @@ LTX 2.3 標準・LTX 2.5 標準の単発は第15.2節のままです（今回は
 
 ## 17. MiniMax H3（Turbo なし・int8 ConvRot・VRAM 16GB mode on）の実測 — 配信済み（台帳 §1-119。2026-11-07。2026-11-04 の断片化修正後の値）
 
-> **本節の値は、2026-11-04 の断片化の修正（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-270・1-271。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §195）の後のコードで測り直したものです（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-274）。** 修正前の値（260／277 など）は、記録簿 §192 の追記が指す複写（[`Outputs-archive/comfort-calib-h3-2026-11-01/RESULTS.md`](Outputs-archive/comfort-calib-h3-2026-11-01/RESULTS.md) §4〜§8）と記録簿 §194（複写 [`Docs/Outputs-archive/comfort-calib-h3-ref-2026-11-03/`](Outputs-archive/comfort-calib-h3-ref-2026-11-03/)）にあります。
+> **本節の値は、2026-11-04 の断片化の修正（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-270・1-271。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §195）の後のコードで測り直したものです（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-274）。** 修正前の値（260／277 など）は、記録簿 §192 の追記が指す複写（[`Outputs-archive/comfort-calib-h3-2026-11-01/RESULTS.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/comfort-calib-h3-2026-11-01/RESULTS.md) §4〜§8）と記録簿 §194（複写 [`Docs/Outputs-archive/comfort-calib-h3-ref-2026-11-03/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-h3-ref-2026-11-03)）にあります。
 
 > **2026-11-05 の再較正（TE〔テキストエンコーダー〕の注意の計算順の変更の後。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §197.7）で、境界の両側 6 点（本節の該当は 1920×1088 の 345・362 と 2560×1472 の 192・209）の判定は同じだったことを確認しました。値は変えていません。**
 
@@ -1080,7 +1080,7 @@ LTX 2.3 標準・LTX 2.5 標準の単発は第15.2節のままです（今回は
 
 **結論を先に。** MiniMax H3 の Single（先頭1枚の I2V・参照なし）の境界は、修正で上がりました。**1920×1088 は c（快適の上端）＝345 フレーム／U（その1段上）＝362、2560×1472 は c＝192／U＝209、1280×768 は梯子（測る長さの段）の上限の481フレームまで快適です。** 参照なしの点は、DiT（映像を作る本体のネットワーク）に入る列の総行数 S の1本の線（17.5 の (a)）で分かれ、解像度による差は見えません。快適でなかった点はどちらも「VRAM 16GB mode の上限での OOM（GPU メモリ不足）」で、退避（VRAM 溢れ。VRAM に収まらない分が共有 GPU メモリへ追い出される現象）も先読みの降格も出ませんでした。**このマーカーの意味は LTX の「超えると遅くなる」ではなく「超えると失敗する」になります。** 行の形・種別・K（キーフレームの枚数）の扱い・マーカーの文言は台帳 §1-119 で決め、配信しました（第1.1節。2026-11-07）。
 
-**数値の正本は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §196 です**（全点の表・突き合わせ・仕組み・留保）。本節には腕ごとの値と規則の形だけを置きます。一次記録は `outputs/comfort-calib-h3-2026-11-04/RESULTS.md`（複写: [`Docs/Outputs-archive/comfort-calib-h3-2026-11-04/`](Outputs-archive/comfort-calib-h3-2026-11-04/)）、台帳は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-274 です。
+**数値の正本は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §196 です**（全点の表・突き合わせ・仕組み・留保）。本節には腕ごとの値と規則の形だけを置きます。一次記録は `outputs/comfort-calib-h3-2026-11-04/RESULTS.md`（複写: [`Docs/Outputs-archive/comfort-calib-h3-2026-11-04/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-h3-2026-11-04)）、台帳は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-274 です。
 
 ### 17.1 条件
 
@@ -1157,7 +1157,7 @@ gh＝高さ÷32、gw＝幅÷32、F＝フレーム数とする。video・cond・a
 
 ## 18. MiniMax H3 の Reference（参照素材）つきの実測と、境界の形 — 配信済み（台帳 §1-119。2026-11-07。2026-11-04 の断片化修正後の値）
 
-> **本節の値は、2026-11-04 の断片化の修正（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-270・1-271。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §195）の後のコードで測り直したものです（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-274）。** 修正前の値と仕組みの説明（「1本の線では分かれない」・断片化・実効の重さ 0.59〜0.60 など）は記録簿 §194 と [`Docs/Outputs-archive/comfort-calib-h3-ref-2026-11-03/`](Outputs-archive/comfort-calib-h3-ref-2026-11-03/) にあります。
+> **本節の値は、2026-11-04 の断片化の修正（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-270・1-271。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §195）の後のコードで測り直したものです（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-274）。** 修正前の値と仕組みの説明（「1本の線では分かれない」・断片化・実効の重さ 0.59〜0.60 など）は記録簿 §194 と [`Docs/Outputs-archive/comfort-calib-h3-ref-2026-11-03/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-h3-ref-2026-11-03) にあります。
 
 > **2026-11-05 の再較正（TE の注意の計算順の変更の後。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §197.7）で、境界の両側 6 点（本節の該当は v720_379_15s と i1080_243_p9）の判定は同じだったことを確認しました。値は変えていません。**
 
@@ -1171,7 +1171,7 @@ gh＝高さ÷32、gw＝幅÷32、F＝フレーム数とする。video・cond・a
 - 非快適の点は参照なしの2点だけで、どちらも VRAM 16GB mode の上限での OOM でした。退避は出ていません。参照画像 9 枚の 1 点（i1080_243_p9）で 2026-11-04 に起きたテキストエンコーダー（TE）の段の約 1.1GB の VRAM 溢れ（判定に使わない段）は、TE の注意の計算順の変更で解消しました（18.6 の 4）。
 - **行の形・種別・K の扱い・参照をマーカーにどう反映するか・マーカーの文言は台帳 §1-119 で決め、配信しました（第1.1節。2026-11-07）。** 参照は代表値で数え、参照の行の重さは映像の行と同じ 1 にしました（18.4 の上界より控えめ＝安全側）。参照が重いときの Reference アコーディオン側の注意・警告（台帳 §1-118）は着手せずに閉じ、マーカーへ一本化しました（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-118。残る話は 18.6 の 4・6）。
 
-**数値の正本は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §196 です**（全点の表・結論の形の判定・重さの範囲・仕組み・留保）。本節には腕ごとの値と規則の形だけを置きます。一次記録は `outputs/comfort-calib-h3-2026-11-04/RESULTS.md`（複写: [`Docs/Outputs-archive/comfort-calib-h3-2026-11-04/`](Outputs-archive/comfort-calib-h3-2026-11-04/)）、台帳は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-274 です。
+**数値の正本は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §196 です**（全点の表・結論の形の判定・重さの範囲・仕組み・留保）。本節には腕ごとの値と規則の形だけを置きます。一次記録は `outputs/comfort-calib-h3-2026-11-04/RESULTS.md`（複写: [`Docs/Outputs-archive/comfort-calib-h3-2026-11-04/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-h3-2026-11-04)）、台帳は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-274 です。
 
 ### 18.1 条件
 
@@ -1233,7 +1233,7 @@ DiT に入る列は `[text | cond | ref_video | ref_audio | audio | video]` で�
 
 **結論を先に。** MiniMax H3 の Chained の各クリップの境界は、Single と同じ段にありました。**線は Single と共用します**（第17.5節の (a) の S の線 219,516。較正のプロンプト 30 を含む値で、操作パネルの値は 219,486）。記述子の `comfort.single_rows_budget` は変えません。連結が Single と違う 2 点（固定行のマスクを GPU に持ち続けること・クリップ 1 以降が常駐経路で走ること）は、境界を動かしませんでした。線を当てる単位は「固定行を持つクリップかどうか」でしたが、どちらにも同じ値が当たるので区別は消えます。Single・K=3 の点も線のすぐ下で 2 回快適で、印は K≥2 でも安全です。
 
-**数値の正本は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §199 です**（全点の表・r1080_362 との比較・結論の導出・門・留保）。本節には線の判断に要る値と規則の形だけを置きます。一次記録は `outputs/comfort-calib-h3-chain-2026-11-08/RESULTS.md`（複写は [`Outputs-archive/comfort-calib-h3-chain-2026-11-08/`](Outputs-archive/comfort-calib-h3-chain-2026-11-08/)。範囲は記録簿 §199.9）、計画の正本は監督の計画ファイル `cozy-gliding-pudding` です。
+**数値の正本は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §199 です**（全点の表・r1080_362 との比較・結論の導出・門・留保）。本節には線の判断に要る値と規則の形だけを置きます。一次記録は `outputs/comfort-calib-h3-chain-2026-11-08/RESULTS.md`（複写は [`Outputs-archive/comfort-calib-h3-chain-2026-11-08/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-h3-chain-2026-11-08)。範囲は記録簿 §199.9）、計画の正本は監督の計画ファイル `cozy-gliding-pudding` です。
 
 ### 19.1 条件
 
@@ -1294,7 +1294,7 @@ DiT に入る列は `[text | cond | ref_video | ref_audio | audio | video]` で�
 
 **結論を先に。** MiniMax H3 の Outpainting の境界も、Single と同じ線の上にありました。**線は Single と共用します**（第17.5節の (a) の S の線 219,516）。S が線と同じ値になる 1920×1088×362 は快適で、1 段上の 379 はノイズ除去の段の上限での OOM（GPU メモリ不足）でした。退避も先読みの降格も出ていません。**配信値は変えていません**——H3 の Outpainting は `outpaint_budget`（第9節）を持たず、操作パネルはキャンバスの寸法とフレーム数から S を数えて、Single の線で印を出します（第1.1節）。印の意味は第17節と同じ「超えると失敗する」です。
 
-**数値の正本は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §205.19 です**（条件・全点の値・379 の OOM の文言と場所・較正との比較・留保）。本節には線の判断に要る点と規則の形だけを置きます。一次記録は `outputs\h3-outpaint-gates-2026-11-10\`（写しは [`Outputs-archive/h3-outpaint-2026-11-10/`](Outputs-archive/h3-outpaint-2026-11-10/) の `summary_api.json` と `runs_api/`）、計画の正本は監督の計画ファイル `rosy-jingling-stonebraker` の §2.6・§7 です。
+**数値の正本は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §205.19 です**（条件・全点の値・379 の OOM の文言と場所・較正との比較・留保）。本節には線の判断に要る点と規則の形だけを置きます。一次記録は `outputs\h3-outpaint-gates-2026-11-10\`（写しは [`Outputs-archive/h3-outpaint-2026-11-10/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/h3-outpaint-2026-11-10) の `summary_api.json` と `runs_api/`）、計画の正本は監督の計画ファイル `rosy-jingling-stonebraker` の §2.6・§7 です。
 
 ### 20.1 条件
 
@@ -1351,7 +1351,7 @@ DiT に入る列は `[text | cond | ref_video | ref_audio | audio | video]` で�
 
 **結論を先に。** MiniMax H3 の Single の境界を、2026-11-12 から受けるようになった重みの形式ごとに測りました。**fp8 の重み（Comfy-Org の `minimax_h3_fl2va_pruned_fp8_scaled`）は第17節の int8 ConvRot と同じ境界です。Kijai の w4a8 の重み（`minimax_h3_fl2va_pruned_w4a8_mixed`）は 1920×1088・2560×1472 とも 1 段下、TenStrip Eros（`10Eros_Max_h3_TURBO-hybrid_beta5_w4a8_14gb_optimized`。w4a8 と int8 の層の混在）はさらに下で OOM（GPU メモリ不足）しました。** 較正の時点の操作パネルの印は形式によらず第17.5節の (a) の線（S 219,516）に出たので、w4a8 の重みでは印の内側で OOM する形がありました。**同じ日に、w4a8 の層を含む重みには第21.4節の Kijai の w4a8 の快適の最大の S を線として配るようにしました**（台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-286。配信の形は第1.1節）。
 
-**数値の正本は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §212 です**。本節には線の判断に要る値と規則の形だけを置きます。一次記録は `outputs/comfort-calib-h3-quant-2026-11-13/RESULTS.md`（複写: [`Docs/Outputs-archive/comfort-calib-h3-quant-2026-11-13/`](Outputs-archive/comfort-calib-h3-quant-2026-11-13/)）、台帳は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-285 です。
+**数値の正本は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §212 です**。本節には線の判断に要る値と規則の形だけを置きます。一次記録は `outputs/comfort-calib-h3-quant-2026-11-13/RESULTS.md`（複写: [`Docs/Outputs-archive/comfort-calib-h3-quant-2026-11-13/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-h3-quant-2026-11-13)）、台帳は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-285 です。
 
 ### 21.1 条件
 
@@ -1406,7 +1406,7 @@ DiT に入る列は `[text | cond | ref_video | ref_audio | audio | video]` で�
 
 **結論を先に。** 一部のブロックを BF16 のまま残した重み（種類 `bf16_blocks`。Sulphur-3 の `Sulphur-3_Ref2VA-hybrid_mid_int8_convrot_keepB0-1-49` と、10Eros の `10Eros_Max_h3_8stepTURBO_beta7_int8HQ`）の Single の境界を測りました。**1920×1088 は c＝260／U＝277、2560×1472 は c＝141／U＝158（どちらもキーフレーム 1 枚）で、1920×1088・キーフレーム 0 枚の 277 は快適、1280×768 は梯子の上限の 481 まで快適でした。** 快適の最大の S（168,234）が OOM（GPU メモリ不足）の最小の S（172,322）より小さく、1 本の線で分かれます。**2026-12-16 から、この線 168,234 を `bf16_blocks` の線として配ります**（それまでは概算による値 160,472。第1.1節）。10Eros は、測った 4 点で Sulphur-3 と同じでした。
 
-**数値の正本は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §254 です**。本節には線の判断に要る値と規則の形だけを置きます。一次記録は `outputs/comfort-calib-h3-bf16-2026-12-16/RESULTS.md`（複写: [`Docs/Outputs-archive/comfort-calib-h3-bf16-2026-12-16/`](Outputs-archive/comfort-calib-h3-bf16-2026-12-16/)）、台帳は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-291 です。
+**数値の正本は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §254 です**。本節には線の判断に要る値と規則の形だけを置きます。一次記録は `outputs/comfort-calib-h3-bf16-2026-12-16/RESULTS.md`（複写: [`Docs/Outputs-archive/comfort-calib-h3-bf16-2026-12-16/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-h3-bf16-2026-12-16)）、台帳は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-291 です。
 
 ### 22.1 条件
 
@@ -1469,7 +1469,7 @@ DiT に入る列は `[text | cond | ref_video | ref_audio | audio | video]` で�
 - 表の計算では、幅と高さの割り算の切り捨てを厳密に再現している。実際に選べる解像度は64の倍数なので、目安解像度の実トークン数は44,880をやや下回ることが多い。
 - 旧40,000トークン線は既定構成時代の較正であり、2026-08-18 に全on構成の実測線44,880に置き換わった（現在の線は重みの種別ごとの値で、第1.1節）。ただし既定構成向けのフォールバックとしては`spill_free_frames`が引き続き正であり、40,000という数値そのものが誤りだったわけではない。
 - 本表は60行すべてを実機検証したものではない。検証済みなのは第4節のアンカー（線の位置とその周辺の判定）であり、表はその線を式に代入して機械的に生成した計算値である。
-- **レガシー表`spill_free_frames`は 2026-08-31 に、3解像度（1280×768・1920×1088・2560×1472）を再測定し、うち2つが動いた**（判定規則 v3・LTX 2.3 既定構成。境界の根拠は第4.8節、較正の記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §84、一次記録は `outputs/comfort-calib-2026-08-31/RESULTS.md`。複写: [`Docs/Outputs-archive/comfort-calib-2026-08-31/`](Outputs-archive/comfort-calib-2026-08-31/)）。**512×320 と 960×576 は API 上限の481フレームで頭打ちになるため測定対象外で、値は据え置きである。** **この表の値をここ以外の文書へ書き写さないこと**——設定の実体は`config.yaml`の`limits.spill_free_frames`であり（`config.yaml` は git 追跡外。リポジトリで確認するときは配布元の `config.yaml.example`。`config.py` の既定は空の辞書で、鍵が無ければ配信されない）、説明の正本は本書のこの項である。
+- **レガシー表`spill_free_frames`は 2026-08-31 に、3解像度（1280×768・1920×1088・2560×1472）を再測定し、うち2つが動いた**（判定規則 v3・LTX 2.3 既定構成。境界の根拠は第4.8節、較正の記録は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §84、一次記録は `outputs/comfort-calib-2026-08-31/RESULTS.md`。複写: [`Docs/Outputs-archive/comfort-calib-2026-08-31/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/comfort-calib-2026-08-31)）。**512×320 と 960×576 は API 上限の481フレームで頭打ちになるため測定対象外で、値は据え置きである。** **この表の値をここ以外の文書へ書き写さないこと**——設定の実体は`config.yaml`の`limits.spill_free_frames`であり（`config.yaml` は git 追跡外。リポジトリで確認するときは配布元の `config.yaml.example`。`config.py` の既定は空の辞書で、鍵が無ければ配信されない）、説明の正本は本書のこの項である。
 
   | 生成サイズ | 快適上限フレーム数 | 前の値 |
   | :--- | ---: | :--- |

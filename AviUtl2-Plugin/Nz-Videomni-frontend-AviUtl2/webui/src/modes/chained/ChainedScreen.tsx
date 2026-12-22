@@ -83,7 +83,7 @@ import { ClipCard } from "./ClipCard";
 import { ClipReferences } from "./ClipReferences";
 import { LatentAnchorAccordion } from "./LatentAnchorAccordion";
 import type { ClipReferenceEntry } from "./ClipReferences";
-import { buildChainReasonMessages } from "./generateReasonMessages";
+import { buildChainReasonMessages, type ChainScreenReasonCode } from "./generateReasonMessages";
 import {
   audioFramesOf,
   chainTotal,
@@ -96,7 +96,7 @@ import {
   pickDistributionSlot,
   planH3AudioDistribution,
 } from "./h3ChainAudio";
-import type { H3AudioDistributionPlan, H3ChainA2vReasonClip } from "./h3ChainAudio";
+import type { H3AudioDistributionPlan, H3ChainA2vReasonClip, H3ChainA2vReasons } from "./h3ChainAudio";
 import {
   clipStartFrames,
   MAX_CHAIN_TOTAL_FRAMES,
@@ -1065,8 +1065,8 @@ function ChainedScreenBody({
   }, [longAudioId]);
 
   /** The reasons this screen adds to Generate's note in the distribute mode. */
-  const h3A2v = useMemo(() => {
-    if (!h3Distribution) return { codes: [] as string[], tooShortClips: [] as number[], missingClips: [] as number[] };
+  const h3A2v = useMemo((): H3ChainA2vReasons => {
+    if (!h3Distribution) return { codes: [], tooShortClips: [], missingClips: [] };
     const reasonClips: H3ChainA2vReasonClip[] = clips.map((clip, index) => {
       const entry = clipReferences[clip.id];
       const slot = declaredA2vCardOf(entry);
@@ -2044,11 +2044,13 @@ function ChainedScreenBody({
           }
         />
         <GenerateReasonsNote
-          reasons={[
-            ...form.validityReasons,
-            ...(referenceUploading ? ["referenceCardUploading"] : []),
-            ...h3A2v.codes,
-          ]}
+          reasons={
+            [
+              ...form.validityReasons,
+              ...(referenceUploading ? ["referenceCardUploading" as const] : []),
+              ...h3A2v.codes,
+            ] satisfies ChainScreenReasonCode[]
+          }
           messages={generateReasonMessages}
         />
         {/* §1-109: H3 only, informational like Create's — one paragraph per

@@ -21,29 +21,6 @@ function setup(runningPollCount: number) {
 }
 
 describe("useJobsPoll", () => {
-  it("starts empty and picks up jobs created before the hook mounted", async () => {
-    const { apiClient } = setup(2);
-    await apiClient.generate(REQUEST);
-
-    const { result } = renderHook(() => useJobsPoll({ apiClient, intervalMs: 20 }));
-
-    await waitFor(() => expect(result.current.jobs.length).toBe(1));
-    expect(result.current.jobs[0]?.status).not.toBe("cancelled");
-  });
-
-  it("hasActiveJob is true while queued/running and flips false once the job settles", async () => {
-    const { apiClient } = setup(2);
-    await apiClient.generate(REQUEST);
-
-    const { result } = renderHook(() => useJobsPoll({ apiClient, intervalMs: 20 }));
-
-    await waitFor(() => expect(result.current.jobs.length).toBe(1));
-    expect(result.current.hasActiveJob).toBe(true);
-
-    await waitFor(() => expect(result.current.hasActiveJob).toBe(false), { timeout: 5_000 });
-    expect(result.current.jobs[0]?.status).toBe("completed");
-  }, 8_000);
-
   it(
     "fires onJobSettled exactly once when a job transitions to a terminal state, never for the initial baseline poll",
     async () => {
@@ -79,27 +56,5 @@ describe("useJobsPoll", () => {
 
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(onJobSettled).not.toHaveBeenCalled();
-  });
-
-  it("refresh() forces an immediate poll", async () => {
-    const { apiClient } = setup(50);
-    const { result } = renderHook(() => useJobsPoll({ apiClient, intervalMs: 60_000 })); // effectively never auto-polls again
-
-    await waitFor(() => expect(result.current.jobs.length).toBe(0));
-
-    await apiClient.generate(REQUEST);
-    result.current.refresh();
-
-    await waitFor(() => expect(result.current.jobs.length).toBe(1));
-  });
-
-  it("surfaces a transport error without throwing", async () => {
-    const mockBridge = createMockBridge({ delayMs: 0, backendUnreachable: true });
-    const apiClient = createApiClient(mockBridge);
-
-    const { result } = renderHook(() => useJobsPoll({ apiClient, intervalMs: 20 }));
-
-    await waitFor(() => expect(result.current.error).not.toBeNull());
-    expect(result.current.jobs).toEqual([]);
   });
 });

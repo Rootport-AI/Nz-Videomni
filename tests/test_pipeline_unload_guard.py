@@ -268,3 +268,284 @@ def test_bodyless_load_is_409_job_busy_while_a_job_is_active(client, monkeypatch
         assert r.status_code == 200, r.text
     assert calls == [1]
     assert pm.state == pm.STATE_READY
+
+
+# --------------------------------------------------------------------------- #
+# §3-280 (p): terminal state is written LAST, after failure cleanup / post-load
+# --------------------------------------------------------------------------- #
+
+
+def _assert_all_lifecycle_calls_rejected_as_loading(pm) -> None:
+    """Every lifecycle entry point answers 409 PIPELINE_LOADING and leaves
+    ``pm.state`` at STATE_LOADING."""
+    assert pm.state == pm.STATE_LOADING
+    for call in (
+        lambda: pm.load(),
+        lambda: pm.reload(selection={}, active_names={}),
+        lambda: pm.unload(),
+        lambda: pm.reject_if_loading(),
+    ):
+        with pytest.raises(APIError) as exc:
+            call()
+        assert exc.value.status_code == 409
+        assert exc.value.code == "PIPELINE_LOADING"
+        assert pm.state == pm.STATE_LOADING
+
+
+@pytest.mark.parametrize("op", ["load", "reload"])
+def test_failure_cleanup_keeps_loading_guard_closed(client, monkeypatch, op):
+    """While failure cleanup (``safe_memory_cleanup``) is still running after a
+    failed ``load``/``reload``, ``pm.state`` stays ``STATE_LOADING`` (never
+    transiently ``STATE_ERROR``) so concurrent calls all get 409
+    ``PIPELINE_LOADING``. Once cleanup finishes, the caller receives
+    ``PIPELINE_LOAD_FAILED``, ``pm.state`` becomes ``STATE_UNLOADED``, and a
+    subsequent ``pm.load()`` succeeds."""
+    import services.pipeline_manager as pm_mod
+
+    pm = client.app_context.pipeline_manager
+    if op == "load":
+        pm.unload()
+        assert pm.state == pm.STATE_UNLOADED
+    else:
+        pm.load()
+        assert pm.state == pm.STATE_READY
+
+    entered = threading.Event()
+    gate = threading.Event()
+    orig_cleanup = pm_mod.safe_memory_cleanup
+
+    def gated_cleanup():
+        entered.set()
+        gate.wait(5)
+        orig_cleanup()
+
+    monkeypatch.setattr(pm.runner, "load", _fail)
+    monkeypatch.setattr(pm_mod, "safe_memory_cleanup", gated_cleanup)
+
+    raised: list[BaseException] = []
+
+    def worker():
+        try:
+            if op == "load":
+                pm.load()
+            else:
+                pm.reload(selection={}, active_names={})
+        except BaseException as exc:
+            raised.append(exc)
+
+    t = threading.Thread(target=worker)
+    t.start()
+    try:
+        assert entered.wait(5), "safe_memory_cleanup was never entered"
+        _assert_all_lifecycle_calls_rejected_as_loading(pm)
+    finally:
+        gate.set()
+        t.join(5)
+
+    assert not t.is_alive()
+    assert len(raised) == 1 and isinstance(raised[0], APIError)
+    assert raised[0].code == "PIPELINE_LOAD_FAILED"
+    assert pm.state == pm.STATE_UNLOADED
+    assert not pm.runner.loaded
+
+    monkeypatch.undo()
+    calls = _count_runner_loads(monkeypatch, pm.runner)
+    pm.load()
+    assert calls == [1]
+    assert pm.state == pm.STATE_READY
+    assert pm.runner.loaded
+
+
+def test_reload_initial_unload_runs_outside_lock_with_loading_guard_active(
+    client, monkeypatch
+):
+    """``reload()`` releases ``_lock`` before its initial ``runner.unload()``,
+    so concurrent calls immediately get 409 ``PIPELINE_LOADING`` instead of
+    blocking behind the unload."""
+    pm = client.app_context.pipeline_manager
+    pm.load()
+    assert pm.state == pm.STATE_READY
+
+    entered = threading.Event()
+    gate = threading.Event()
+    orig_unload = pm.runner.unload
+
+    def gated_unload():
+        entered.set()
+        gate.wait(5)
+        orig_unload()
+
+    monkeypatch.setattr(pm.runner, "unload", gated_unload)
+
+    raised: list[BaseException] = []
+
+    def worker():
+        try:
+            pm.reload(selection={}, active_names=dict(pm.active_models))
+        except BaseException as exc:
+            raised.append(exc)
+
+    t = threading.Thread(target=worker)
+    t.start()
+    try:
+        assert entered.wait(5), "runner.unload was never entered"
+        _assert_all_lifecycle_calls_rejected_as_loading(pm)
+        # All 4 calls returned 409 while the unload gate was still closed.
+        assert not gate.is_set()
+        assert t.is_alive()
+    finally:
+        gate.set()
+        t.join(5)
+
+    assert not t.is_alive()
+    assert raised == []
+    assert pm.state == pm.STATE_READY
+
+
+@pytest.mark.parametrize("op", ["load", "reload"])
+def test_post_load_processing_keeps_loading_guard_closed(client, monkeypatch, op):
+    """While post-load steps (``_identify_transformer``) are still running
+    after ``runner.load`` succeeded, ``pm.state`` stays ``STATE_LOADING`` so
+    concurrent calls all get 409 ``PIPELINE_LOADING``. After release,
+    ``pm.state`` becomes ``STATE_READY`` and ``active_models`` is updated."""
+    pm = client.app_context.pipeline_manager
+    if op == "load":
+        pm.unload()
+        assert pm.state == pm.STATE_UNLOADED
+    else:
+        pm.load()
+        assert pm.state == pm.STATE_READY
+
+    new_active = {**pm.active_models, "transformer": "alt"}
+    entered = threading.Event()
+    gate = threading.Event()
+    orig_identify = pm._identify_transformer
+
+    def gated_identify():
+        entered.set()
+        gate.wait(5)
+        orig_identify()
+
+    monkeypatch.setattr(pm, "_identify_transformer", gated_identify)
+
+    raised: list[BaseException] = []
+
+    def worker():
+        try:
+            if op == "load":
+                pm.load(selection={}, active_names=new_active)
+            else:
+                pm.reload(selection={}, active_names=new_active)
+        except BaseException as exc:
+            raised.append(exc)
+
+    t = threading.Thread(target=worker)
+    t.start()
+    try:
+        assert entered.wait(5), "_identify_transformer was never entered"
+        _assert_all_lifecycle_calls_rejected_as_loading(pm)
+    finally:
+        gate.set()
+        t.join(5)
+
+    assert not t.is_alive()
+    assert raised == []
+    assert pm.state == pm.STATE_READY
+    assert pm.active_models == new_active
+
+
+@pytest.mark.parametrize("op", ["load", "reload"])
+@pytest.mark.parametrize("exc_cls", [RuntimeError, _Interrupted])
+def test_post_load_exception_does_not_leave_state_stuck_loading(
+    client, monkeypatch, op, exc_cls
+):
+    """Even if post-load processing raises ``RuntimeError`` or a
+    ``BaseException`` (``_Interrupted``), the ``finally`` block transitions
+    ``pm.state`` to ``STATE_READY`` rather than leaving it stuck at
+    ``STATE_LOADING``."""
+    pm = client.app_context.pipeline_manager
+    if op == "load":
+        pm.unload()
+    else:
+        pm.load()
+
+    def failing_identify():
+        raise exc_cls("post-load boom")
+
+    monkeypatch.setattr(pm, "_identify_transformer", failing_identify)
+
+    with pytest.raises(exc_cls):
+        if op == "load":
+            pm.load()
+        else:
+            pm.reload(selection={}, active_names=dict(pm.active_models))
+
+    assert pm.runner.loaded
+    assert pm.state == pm.STATE_READY
+    pm.reject_if_loading()  # does not raise
+
+
+@pytest.mark.parametrize("op", ["load", "reload"])
+@pytest.mark.parametrize("mode", ["failure", "interrupted"])
+def test_restore_base_model_failure_still_cleans_up_once_and_recovers(
+    client_two_bases, monkeypatch, op, mode
+):
+    """When ``_restore_base_model`` itself raises on either a load failure or a
+    ``_Interrupted`` base-exception abort, ``_cleanup_after_error`` still runs
+    exactly once, leaving ``pm.state == STATE_UNLOADED``, and a subsequent
+    ``pm.load()`` succeeds."""
+    from test_base_model_axis import LTX25_ID
+
+    pm = client_two_bases.app_context.pipeline_manager
+    if op == "load":
+        pm.unload()
+        assert pm.state == pm.STATE_UNLOADED
+    else:
+        pm.load()
+        assert pm.state == pm.STATE_READY
+    assert pm.active_base_model == "LTX23"
+
+    cleanups: list[int] = []
+    orig_cleanup = pm._cleanup_after_error
+
+    def counting_cleanup():
+        cleanups.append(1)
+        orig_cleanup()
+
+    restore_calls: list[object] = []
+
+    def failing_restore(rollback):
+        restore_calls.append(rollback)
+        raise RuntimeError("restore boom")
+
+    monkeypatch.setattr(pm, "_cleanup_after_error", counting_cleanup)
+    monkeypatch.setattr(pm, "_restore_base_model", failing_restore)
+
+    if mode == "failure":
+        monkeypatch.setattr(pm.runner, "load", _fail)
+        with pytest.raises(APIError) as exc:
+            if op == "load":
+                pm.load(selection={}, active_names={}, base_model=LTX25_ID)
+            else:
+                pm.reload(selection={}, active_names={}, base_model=LTX25_ID)
+        assert exc.value.code == "PIPELINE_LOAD_FAILED"
+    else:
+        _interrupt_after_start(monkeypatch, pm.runner)
+        with pytest.raises(_Interrupted):
+            if op == "load":
+                pm.load(selection={}, active_names={}, base_model=LTX25_ID)
+            else:
+                pm.reload(selection={}, active_names={}, base_model=LTX25_ID)
+
+    assert len(restore_calls) == 1
+    assert restore_calls[0] is not None
+    assert cleanups == [1]
+    assert pm.state == pm.STATE_UNLOADED
+    assert not pm.runner.loaded
+
+    monkeypatch.undo()
+    calls = _count_runner_loads(monkeypatch, pm.runner)
+    pm.load()
+    assert calls == [1]
+    assert pm.state == pm.STATE_READY
+    assert pm.runner.loaded

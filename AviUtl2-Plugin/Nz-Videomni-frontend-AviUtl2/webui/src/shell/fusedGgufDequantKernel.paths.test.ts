@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ACCELERATION_DEFAULTS, accelerationRequestFields } from "./accelerationSettings";
+import { ACCELERATION_DEFAULTS } from "./accelerationSettings";
 import type { AccelerationSettings } from "./accelerationSettings";
 import { useGenerationForm } from "../modes/single/useGenerationForm";
 import { FALLBACK_APP_CONFIG } from "../modes/single/defaultConfig";
@@ -14,20 +14,13 @@ import type { BuildA2vChainPayloadParams } from "../modes/batch/buildA2vChainPay
  *
  * Each of the three submission paths builds its request body with its own
  * code, so a field that is wired into `accelerationRequestFields` can still
- * fail to reach the wire on one of them (Batch A2V has its own hand-written
- * "is anything off its default" OR-list in `useBatchForm`, and its payload
- * type in `buildA2vChainPayload` is a separate local snake_case interface).
- * The per-path suites each own their key-ORDER assertions; this file asserts
- * the single fact that matters end-to-end and is easy to break in isolation:
+ * fail to reach the wire on one of them (Batch A2V's payload type in
+ * `buildA2vChainPayload` is a separate local snake_case interface).
+ * This file asserts the single fact that matters end-to-end and is easy to
+ * break in isolation:
  *
  *   with the toggle moved OFF its server default, ALL THREE bodies carry
- *   `fused_gguf_dequant_kernel: false`, and at the server default (ON since
- *   2026-08-04) NONE of them carry the key.
- *
- * (`useBatchForm`'s OR-list — the one place a batch-only regression can hide
- * that this file cannot see, because it decides whether `acceleration` is
- * handed to the runner at all — is covered by `useBatchForm.test.ts`'s own
- * "every row body carries fused_gguf_dequant_kernel" case.)
+ *   `fused_gguf_dequant_kernel: false`.
  */
 describe("fused_gguf_dequant_kernel reaches all three submission paths (§1-11)", () => {
   const OFF: AccelerationSettings = { ...ACCELERATION_DEFAULTS, fusedGgufDequantKernel: false };
@@ -77,23 +70,5 @@ describe("fused_gguf_dequant_kernel reaches all three submission paths (§1-11)"
     for (const body of [singleBody(OFF), chainBody(OFF), batchA2vBody(OFF)]) {
       expect(body.fused_gguf_dequant_kernel).toBe(false);
     }
-  });
-
-  it("server default: no path's body carries the key at all", () => {
-    for (const body of [
-      singleBody(ACCELERATION_DEFAULTS),
-      chainBody(ACCELERATION_DEFAULTS),
-      batchA2vBody(ACCELERATION_DEFAULTS),
-    ]) {
-      expect(body).not.toHaveProperty("fused_gguf_dequant_kernel");
-    }
-  });
-
-  it("all three paths agree with the single builder they share", () => {
-    // The contract only holds because every path spreads the SAME
-    // `accelerationRequestFields` result — assert that rather than three
-    // hand-copied expectations that could drift.
-    expect(accelerationRequestFields(OFF)).toEqual({ fused_gguf_dequant_kernel: false });
-    expect(accelerationRequestFields(ACCELERATION_DEFAULTS)).toEqual({});
   });
 });

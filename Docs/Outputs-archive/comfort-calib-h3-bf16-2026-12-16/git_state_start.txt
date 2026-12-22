@@ -1,8 +1,0 @@
-> 複写（スナップショット）: 原本 `outputs/comfort-calib-h3-bf16-2026-12-16/git_state_start.txt`（git 管理外）・複写日 2026-12-16
-
-captured 2026-12-16 11:02:06
-7b4a51fcc363bef6b6b634b96cdc4d29d77a0da0
-dev
-porcelain:
-(end)
-server: powershell 11728 (run.ps1) -> python 29168 (.venv main.py) -> python 29632 (listening 18620)

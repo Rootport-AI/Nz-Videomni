@@ -14,6 +14,9 @@ defaults (``negative_prompt`` "", ``crop_output`` null, ``guidance_scale`` 1.0,
 ``pipeline`` "distilled", ``conditioning_images`` []); the tests pin both the
 whole Gradio body and that the server reads it as the panel's.
 
+The panel's tests named here are as of b485f614, before their cleanup of
+2026-12-22.
+
 MockTransport for the bodies; ``three_family_client`` (the mock backend's real
 routes, H3 via ``POST /pipeline/load``) for the acceptance. No GPU.
 """

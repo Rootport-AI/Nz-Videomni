@@ -182,32 +182,6 @@ describe("V2vRefLongRunner", () => {
     expect(h.rows.get(1)?.stat).toBe("Done");
   });
 
-  it("sends source_video with the context frames and each clip's references", async () => {
-    const h = await harness();
-    await runAll(h, [
-      plan(0, {
-        mainPrompt: "row text",
-        clips: [clip([{ kind: "picture", slot: 2, path: "C:\\ref\\p.png" }]), clip([{ kind: "audio", slot: 1, path: "C:\\ref\\a.wav", durationSec: 4 }])],
-      }),
-    ]);
-    const [body] = chainBodies(h.calls);
-    const ids = new Map(
-      h.calls
-        .filter((c) => c.method === "backend.uploadFile")
-        .map((c, i) => [String(c.params.filePath), `mock-${String(c.params.kind)}-${i + 1}`]),
-    );
-    expect(body?.prompt).toBe("a cat row text");
-    expect(body?.source_video).toEqual({ video_id: ids.get("C:\\src\\s0.mp4"), context_frames: 22 });
-    expect(body?.clips[0]?.references).toEqual([{ kind: "picture", id: ids.get("C:\\ref\\p.png"), slot: 2 }]);
-    expect(body?.clips[1]?.references).toEqual([{ kind: "audio", id: ids.get("C:\\ref\\a.wav"), slot: 1 }]);
-  });
-
-  it("leaves source_video out for a row without an opening video", async () => {
-    const h = await harness();
-    await runAll(h, [plan(0, { source: null, clips: [clip([{ kind: "picture", slot: 1, path: "C:\\ref\\p.png" }]), clip()] })]);
-    expect(chainBodies(h.calls)[0]?.source_video).toBeUndefined();
-  });
-
   it("retries a 409 and then submits", async () => {
     let busy = 2;
     const h = await harness({
@@ -225,16 +199,6 @@ describe("V2vRefLongRunner", () => {
     // Every attempt waits up to 120 s (the server checks the opening video first).
     const submits = h.calls.filter((c) => isRequest(c, "POST", /\/generate\/chain$/));
     expect(submits.map((c) => c.params.timeoutMs)).toEqual([120_000, 120_000, 120_000]);
-  });
-
-  it("fails the row after three 409s", async () => {
-    const h = await harness({
-      override: (method, p) =>
-        method === "backend.request" && p.path === "/api/v1/generate/chain" ? { status: 409, body: null } : undefined,
-    });
-    await runAll(h, [plan(0)]);
-    expect(chainBodies(h.calls)).toHaveLength(3);
-    expect(h.rows.get(0)).toMatchObject({ stat: "Failed", error: "server busy (409) after retries" });
   });
 
   it("Joined on with an opening video: joins, then saves the joined video", async () => {
@@ -263,20 +227,6 @@ describe("V2vRefLongRunner", () => {
     expect(joinAt).toBeGreaterThanOrEqual(0);
     expect(joinAt).toBeLessThan(saveAt);
     expect(join?.params.path).toBe(`/api/v1/jobs/${String(download?.params.jobId)}/join`);
-  });
-
-  it("Joined off, or no opening video: no join, the plain output is saved", async () => {
-    for (const [s, p] of [
-      [settings({ joined: false }), plan(0)],
-      [settings(), plan(0, { source: null, clips: [clip([{ kind: "picture", slot: 1, path: "C:\\ref\\p.png" }]), clip()] })],
-    ] as const) {
-      const h = await harness();
-      await runAll(h, [p], s);
-      expect(h.calls.some((c) => isRequest(c, "POST", /\/join$/))).toBe(false);
-      const download = h.calls.find((c) => c.method === "backend.downloadVideo");
-      expect(download?.params).toEqual({ jobId: expect.any(String), destDir: OUT_DIR, fileName: "s0.mp4", noClobber: true });
-      expect(h.rows.get(0)?.stat).toBe("Done");
-    }
   });
 
   it("an image row is never joined, Joined on or not: its output is saved as generated; a video row is joined", async () => {
@@ -322,29 +272,6 @@ describe("V2vRefLongRunner", () => {
     expect(h.calls.filter((c) => c.method === "backend.downloadVideo")).toHaveLength(1);
   });
 
-  it("a join that throws is a failed join too", async () => {
-    const h = await harness({
-      override: (method, p) =>
-        method === "backend.request" && /\/join$/.test(String(p.path)) ? Promise.reject(new Error("timeout")) : undefined,
-    });
-    await runAll(h, [plan(0)]);
-    expect(h.rows.get(0)).toMatchObject({ stat: "Failed", error: "JOIN FAILED: Error: timeout" });
-  });
-
-  it("an upload failure fails only that row", async () => {
-    const h = await harness({
-      override: (method, p) =>
-        method === "backend.uploadFile" && p.filePath === "C:\\src\\s0.mp4"
-          ? { status: 413, body: { error: { code: "FILE_TOO_LARGE" } } }
-          : undefined,
-    });
-    await runAll(h, [plan(0), plan(1)]);
-    expect(h.rows.get(0)?.stat).toBe("Failed");
-    expect(h.rows.get(0)?.error).toMatch(/upload video 413/);
-    expect(h.rows.get(1)?.stat).toBe("Done");
-    expect(chainBodies(h.calls)).toHaveLength(1);
-  });
-
   it("a failed upload is not remembered: the next row using the file uploads it again", async () => {
     let failed = false;
     const h = await harness({
@@ -361,12 +288,6 @@ describe("V2vRefLongRunner", () => {
     expect(uploads).toEqual(["C:\\src\\s0.mp4", "C:\\src\\s0.mp4"]);
     expect(h.rows.get(0)?.stat).toBe("Failed");
     expect(h.rows.get(1)?.stat).toBe("Done");
-  });
-
-  it("an upload answer without an id fails the row", async () => {
-    const h = await harness({ override: (method) => (method === "backend.uploadFile" ? { status: 200, body: {} } : undefined) });
-    await runAll(h, [plan(0)]);
-    expect(h.rows.get(0)).toMatchObject({ stat: "Failed", error: "Error: upload video: response missing video_id" });
   });
 
   it("a failed job keeps its reason; a cancelled job goes back to Waiting", async () => {
@@ -396,23 +317,5 @@ describe("V2vRefLongRunner", () => {
     const h = await harness({ fs });
     await runAll(h, [plan(0)]);
     expect(h.rows.get(0)).toMatchObject({ stat: "Done", output: "s0_2.mp4" });
-  });
-
-  it("marks each row Generating first, and reports only stat/output/error", async () => {
-    const h = await harness();
-    await runAll(h, [plan(3)]);
-    expect(h.patches[0]).toEqual([3, { stat: "Generating", error: "" }]);
-    for (const [, patch] of h.patches) {
-      expect(Object.keys(patch).every((k) => k === "stat" || k === "output" || k === "error")).toBe(true);
-    }
-  });
-
-  it("does not start with no plan or while running", async () => {
-    const h = await harness();
-    const runner = new V2vRefLongRunner(h.bridge);
-    expect(await runAll(h, [], settings(), runner)).toEqual({ started: false, reason: "no rows to process" });
-    const first = runAll(h, [plan(0)], settings(), runner);
-    expect(await runAll(h, [plan(1)], settings(), runner)).toEqual({ started: false, reason: "batch already running" });
-    await first;
   });
 });

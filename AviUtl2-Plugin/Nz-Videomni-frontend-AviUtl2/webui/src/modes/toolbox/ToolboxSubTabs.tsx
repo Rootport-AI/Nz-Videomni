@@ -9,9 +9,9 @@ export interface ToolboxSubTabsProps {
   onChange: (mode: ToolboxSubMode) => void;
 }
 
-/** Toolbox タブ配下のサブタブ列（2026-09-24 新設・§3-164）。並びは
- * Tracking / mp4 info。`modes/edit/EditSubTabs.tsx` と同じ型で、灰色になる
- * サブタブは無い（どちらの道具もベースモデルに依存しない）。
+/** Toolbox タブ配下のサブタブ列（2026-09-24 新設・§3-164）。
+ * `modes/edit/EditSubTabs.tsx` と同じ型で、灰色になる
+ * サブタブは無い（どの道具もベースモデルに依存しない）。
  *
  * パネル側に `role="tabpanel"` は **付けない**。アプリの既存テスト群
  * （`App.trackRoute.test.tsx` など）が `getByRole("tabpanel")` の単数取得で

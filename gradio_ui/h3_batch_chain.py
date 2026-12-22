@@ -46,9 +46,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from .batch import STATE_IDLE, STATE_RUNNING, BatchRunner, _resp_error, _summarize_exc
+from .generation_shared import strip_prompt_loras
 from .h3_chain import build_h3_chain_payload, chain_uploads, plan_h3_chain, read_h3_chain_form
 from .h3_requests import REFERENCE_KINDS, reference_tag, references_sent
-from .h3_shared import strip_prompt_loras
 from .handlers import _resolve_poll
 from .i18n import L, _DEFAULT_LANG
 from .manifest import STAT_DONE, STAT_FAILED, STAT_GENERATING, STAT_SKIP, STAT_WAITING, unique_output_name
@@ -640,7 +640,7 @@ def make_h3_batch_chain_scan():
 
 def make_h3_batch_chain_start(api, *, runner: H3BatchChainRunner | None = None,
                               sync: bool = False):
-    """Start. Takes ``[prompt, *the chain's controls, *H3Shared.tail_inputs(),
+    """Start. Takes ``[prompt, *the chain's controls, *GenerationShared.tail_inputs(),
     *the batch's five controls, config]`` and returns ``(lines, rows | None,
     lang)`` (``None``: refused before the scan). Refuses, with no upload and
     no send: a run already going, an empty prompt, Negative on with no text,

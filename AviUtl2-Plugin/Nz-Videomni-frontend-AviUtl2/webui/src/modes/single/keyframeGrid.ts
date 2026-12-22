@@ -185,12 +185,6 @@ export function nextAddPosition(
   return null;
 }
 
-/** Whether the "add keyframe" button should be enabled — a thin wrapper
- * around `nextAddPosition` for call sites that only need the boolean. */
-export function canAddKeyframe(occupied: ReadonlySet<number>, numFrames: number, multiple: number, offset: number): boolean {
-  return nextAddPosition(occupied, numFrames, multiple, offset) !== null;
-}
-
 /** Keyframes that fall off the placeable grid after `numFrames` shrinks
  * (e.g. the user lowers the duration below where a pin sits). Compares
  * against `maxPlaceablePosition`, not `numFrames-1` directly, since the

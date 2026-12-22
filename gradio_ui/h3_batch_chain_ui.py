@@ -25,6 +25,7 @@ import gradio as gr
 
 from .batch import STATE_IDLE
 from .constraints import scope_constraints
+from .generation_shared import GenerationShared
 from .h3_batch_chain import (
     H3_BATCH_FIELDS,
     SKIP_NO_MATERIAL,
@@ -34,7 +35,6 @@ from .h3_batch_chain import (
     make_h3_batch_chain_start,
 )
 from .h3_requests import reference_tag, takes
-from .h3_shared import H3Shared
 from .i18n import L, _DEFAULT_LANG
 from .manifest import STAT_DONE, STAT_FAILED, STAT_GENERATING, STAT_SKIP, STAT_WAITING
 
@@ -185,7 +185,7 @@ def _view(lines, rows, lang: str) -> tuple:
             gr.update(value=chain_rows_to_table(rows, lang)), rows)
 
 
-def wire_h3_batch_chain(chain_controls: H3ChainControls, shared: H3Shared) -> None:
+def wire_h3_batch_chain(chain_controls: H3ChainControls, shared: GenerationShared) -> None:
     """Wire the accordion. The scope wiring hides its progress
     (VERIFICATION_LOG §35)."""
     b = chain_controls.batch

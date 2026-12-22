@@ -61,6 +61,7 @@ vendor/*
 *.gguf
 *.onnx
 *.npz
+!tests/fixtures/outpaint_pyramid_golden.npz
 *.tar
 *.zip
 
@@ -112,8 +113,5 @@ config.yaml.bak
 
 # ローカルのエージェント設定・個人環境パスを含むため追跡除外
 .claude/
-# 保管庫（Docs/Outputs-archive）の GPU の門の実行時フォルダ（_rt）と目視用の mp4 は手元にだけ残す（結果の JSON と台本だけを追跡する）
-Docs/Outputs-archive/**/_rt/
-Docs/Outputs-archive/**/*.mp4
-# Latent anchor スパイクのフレームごとの CSV（約 27 MB）は anchor_metrics.py で作り直せるため追跡しない
-Docs/Outputs-archive/h3-latent-anchor-spike-2026-12-08/metrics/**/*frames_*.csv
+# 実験の記録の保管庫は別のリポジトリ（Nz-Videomni-Research）にある。手元に残ったファイルを、こちらに混ぜない
+Docs/Outputs-archive/

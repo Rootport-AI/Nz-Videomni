@@ -17,9 +17,7 @@ import type { NativeBridge } from "../bridge/types";
  * made them need rewriting at every increment. This wraps the fixture instead:
  * the response is the real one plus the names a test names, so what is being
  * tested is the MECHANISM (a published feature name greys a tab, and the gate
- * refuses a route into it) rather than today's feature list. The list itself is
- * asserted where it belongs — `bridge/mockBridge.test.ts`, against the server's
- * own `UNSUPPORTED_FEATURES`.
+ * refuses a route into it) rather than today's feature list.
  *
  * Everything but that one response passes through untouched, `emit` included,
  * so a test can still drive native events through the returned object.

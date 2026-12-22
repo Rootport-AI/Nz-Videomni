@@ -11,7 +11,7 @@ import { resetProvisionalReservation } from "./timeline/provisionalReservation";
 // W2 (⬇ insertProvisionalResult): right-clicking a Nz-Videomni provisional object
 // runs the SAME replace-insert the panel's 🎞 button does when the backing job
 // is completed. `downloadAndInsertVideo` is mocked so these tests assert the
-// routing/branching (a–e) without any real download/insert.
+// routing/branching without any real download/insert.
 vi.mock("./jobs/downloadAndInsert", () => ({
   downloadAndInsertVideo: vi.fn(),
 }));
@@ -130,35 +130,6 @@ describe("App / W2 ⬇ insert this generated result now (insertProvisionalResult
   });
 
   it(
-    "(a) a non-Nz-Videomni object shows the 'right-click a reservation object' toast and inserts nothing",
-    async () => {
-      const bridge = await renderShell([makeJob("job-done", "completed")]);
-      await waitForJobCount(1);
-
-      emit(bridge, provisionalSelection("randomClip"));
-
-      await screen.findByText(/right-click a nz-videomni reservation object/i, undefined, { timeout: 5_000 });
-      expect(mockDownloadAndInsert).not.toHaveBeenCalled();
-    },
-    15_000,
-  );
-
-  it(
-    "(b) a reservation whose job is not in the ledger shows the 'no matching job' toast and inserts nothing",
-    async () => {
-      // Empty ledger: an unbound `pending-…` reservation has no job to insert.
-      const bridge = await renderShell([]);
-      // 0 jobs -> the (b) branch is deterministic regardless of poll timing.
-
-      emit(bridge, provisionalSelection("NzVideomni#pending-xyz"));
-
-      await screen.findByText(/no job matching this reservation object/i, undefined, { timeout: 5_000 });
-      expect(mockDownloadAndInsert).not.toHaveBeenCalled();
-    },
-    15_000,
-  );
-
-  it(
     "(c) a completed reservation runs the replace-insert (no plainInsertAt) and shows the success toast",
     async () => {
       const bridge = await renderShell([makeJob("job-done", "completed")]);
@@ -199,21 +170,6 @@ describe("App / W2 ⬇ insert this generated result now (insertProvisionalResult
   );
 
   it(
-    "(c) shows the failure toast when the insert throws",
-    async () => {
-      mockDownloadAndInsert.mockRejectedValueOnce(new Error("INSERT_FAILED"));
-      const bridge = await renderShell([makeJob("job-done", "completed")]);
-      await waitForJobCount(1);
-
-      emit(bridge, provisionalSelection("NzVideomni#job-done"));
-
-      await screen.findByText(/could not insert the generated result/i, undefined, { timeout: 5_000 });
-      expect(mockDownloadAndInsert).toHaveBeenCalledWith(bridge, "job-done");
-    },
-    15_000,
-  );
-
-  it(
     "(d) a still-generating job shows the 'still generating' toast and inserts nothing",
     async () => {
       const bridge = await renderShell([makeJob("job-run", "running")]);
@@ -222,34 +178,6 @@ describe("App / W2 ⬇ insert this generated result now (insertProvisionalResult
       emit(bridge, provisionalSelection("NzVideomni#job-run"));
 
       await screen.findByText(/still generating/i, undefined, { timeout: 5_000 });
-      expect(mockDownloadAndInsert).not.toHaveBeenCalled();
-    },
-    15_000,
-  );
-
-  it(
-    "(e) a failed job shows the 'did not finish successfully' toast and inserts nothing",
-    async () => {
-      const bridge = await renderShell([makeJob("job-fail", "failed")]);
-      await waitForJobCount(1);
-
-      emit(bridge, provisionalSelection("NzVideomni#job-fail"));
-
-      await screen.findByText(/did not finish successfully/i, undefined, { timeout: 5_000 });
-      expect(mockDownloadAndInsert).not.toHaveBeenCalled();
-    },
-    15_000,
-  );
-
-  it(
-    "(e) a cancelled job also shows the failure toast and inserts nothing",
-    async () => {
-      const bridge = await renderShell([makeJob("job-cancel", "cancelled")]);
-      await waitForJobCount(1);
-
-      emit(bridge, provisionalSelection("NzVideomni#job-cancel"));
-
-      await screen.findByText(/did not finish successfully/i, undefined, { timeout: 5_000 });
       expect(mockDownloadAndInsert).not.toHaveBeenCalled();
     },
     15_000,

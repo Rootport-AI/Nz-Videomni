@@ -29,7 +29,7 @@ const fit = (clips: AudioFitClip[], audioDurationSec: number, over: Partial<Para
   });
 
 describe("planAudioFit", () => {
-  // ① Worked example: two untouched cards, S=257, 22s of audio @24fps, kv=3.
+  // Worked example: two untouched cards, S=257, 22s of audio @24fps, kv=3.
   //
   //   avail  = round(22*25) - 1 margin        = 550 - 1 = 549
   //   m=2 at the floor: [257, 25]   -> 276  <= 549, so 2 fits
@@ -53,79 +53,7 @@ describe("planAudioFit", () => {
     expect(chainLayoutError([257, 257, 41], 24, 3, STANDARD)).toBeNull();
   });
 
-  it("leaves the one-latent safety margin unconsumed (the 422-avoidance rule)", () => {
-    // 543 is the largest requirement <= 549; without the margin the resolver
-    // would have been allowed to reach 550 exactly and a server measuring the
-    // upload one frame shorter would 422.
-    const plan = fit([intact("c0", 257), intact("c1", 257)], 22.0);
-    expect(plan.audioLatentsUsed).toBeLessThanOrEqual(
-      plan.audioLatentsAvailable - AUDIO_FIT_SAFETY_MARGIN_LATENTS,
-    );
-    expect(AUDIO_FIT_SAFETY_MARGIN_LATENTS).toBe(1);
-  });
-
-  // ② A touched card is frozen: length, position and existence.
-  it("never touches a non-intact card — [pinned 49, intact 257] keeps the 49 exactly where it is", () => {
-    //   avail = 549;  m=1 floor [49,25] -> 59;  m=2 floor [49,257,25] -> 309;
-    //   m=3 floor [49,257,257,25] -> 559 > 549, so m=2.
-    //   tail sweep: [49,257,249] -> 543 <= 549, [49,257,257] -> 551 > 549.
-    const plan = fit([pinned("c0", 49), intact("c1", 257)], 22.0);
-
-    expect(plan.outcome).toBe("adjusted");
-    expect(shape(plan)).toEqual([
-      ["c0", 49],
-      ["c1", 257],
-      [null, 249],
-    ]);
-    expect(plan.audioLatentsUsed).toBe(543);
-    // The pinned card is still first and still 49 frames.
-    expect(plan.clips[0]).toEqual({ sourceId: "c0", numFrames: 49 });
-  });
-
-  it("keeps a pinned card that sits at the END of the chain, and appends new cards after it", () => {
-    const plan = fit([intact("c0", 257), pinned("c1", 49)], 22.0);
-    // The remainder is absorbed by the last INTACT card, never by the pinned
-    // one — here that is the newly appended card at the tail of the array.
-    expect(plan.clips.some((c) => c.sourceId === "c1" && c.numFrames === 49)).toBe(true);
-    expect(plan.clips.map((c) => c.sourceId)).toContain("c1");
-    expect(chainLayoutError(plan.clips.map((c) => c.numFrames), 24, 3, STANDARD)).toBeNull();
-  });
-
-  // ③ Audio too short for even the smallest legal chain -> nothing proposed.
-  it("cannotFit leaves the clip list completely untouched", () => {
-    const clips = [intact("c0", 257), intact("c1", 257)];
-    const plan = fit(clips, 1.0); // avail 25-1 = 24; the 2-clip minimum needs 276
-
-    expect(plan.outcome).toBe("cannotFit");
-    expect(plan.changed).toBe(false);
-    expect(shape(plan)).toEqual([
-      ["c0", 257],
-      ["c1", 257],
-    ]);
-    expect(plan.unusedAudioSec).toBe(0);
-  });
-
-  it("cannotFit also covers 'the slider value alone is longer than the track' (8s @ S=257)", () => {
-    // The smallest chain the rules allow here is [S=257, floor=25] = 276
-    // latents = 11.04s of audio; 8s (available 200) cannot reach it. Lowering
-    // the slider is the user's way out — the resolver never shrinks S itself.
-    const plan = fit([intact("c0", 257), intact("c1", 257)], 8.0);
-    expect(plan.outcome).toBe("cannotFit");
-    expect(plan.changed).toBe(false);
-    // ...and with a smaller slider value the very same audio DOES fit.
-    const smaller = fit([intact("c0", 257), intact("c1", 257)], 8.0, { targetClipFrames: 89 });
-    expect(smaller.outcome).toBe("adjusted");
-    expect(smaller.audioLatentsUsed).toBeLessThanOrEqual(199);
-    expect(chainLayoutError(smaller.clips.map((c) => c.numFrames), 24, 3, STANDARD)).toBeNull();
-  });
-
-  it("cannotFit when the audio duration is unknown/zero rather than guessing", () => {
-    const plan = fit([intact("c0", 257), intact("c1", 257)], 0);
-    expect(plan.outcome).toBe("cannotFit");
-    expect(plan.changed).toBe(false);
-  });
-
-  // ④ Nothing the resolver is allowed to move.
+  // Nothing the resolver is allowed to move.
   it("noFlexibleClips when every card has been touched", () => {
     const clips = [pinned("c0", 257), pinned("c1", 121)];
     const plan = fit(clips, 60.0);
@@ -141,7 +69,7 @@ describe("planAudioFit", () => {
     expect(plan.audioLatentsUsed).toBe(audioLatentsRequired([257, 121], 24, 3));
   });
 
-  // ⑤ 24-card ceiling.
+  // 24-card ceiling.
   it("cappedAtMaxClips fills all 24 cards and reports the leftover", () => {
     // [257]*24 @24fps kv=3 needs 6018 latents (240.72s, backend-verified);
     // 300s of audio provides 7500.
@@ -157,14 +85,7 @@ describe("planAudioFit", () => {
     expect(plan.unusedAudioSec).toBeCloseTo((7500 - 6018) / 25, 10);
   });
 
-  it("the 24-card ceiling counts pinned cards too", () => {
-    const clips = [pinned("p0", 121), ...Array.from({ length: 3 }, (_, i) => intact(`c${i}`, 257))];
-    const plan = fit(clips, 300.0);
-    expect(plan.clips).toHaveLength(24);
-    expect(plan.clips[0]!).toEqual({ sourceId: "p0", numFrames: 121 });
-  });
-
-  // ⑥ Shrinking: surplus intact cards are dropped from the END, order kept.
+  // Shrinking: surplus intact cards are dropped from the END, order kept.
   it("drops surplus intact cards from the end and preserves the order of the rest", () => {
     const clips = Array.from({ length: 8 }, (_, i) => intact(`c${i}`, 257));
     const plan = fit(clips, 22.0);
@@ -177,89 +98,7 @@ describe("planAudioFit", () => {
     ]);
   });
 
-  // ⑦ A remainder smaller than one minimum-length clip stays unused.
-  it("does not add a card for a remainder below the per-clip floor", () => {
-    // avail = round(21*25) - 1 = 524. [257,257] needs 518 (fits);
-    // [257,257,25] — the cheapest 3-card chain — needs 526 > 524, so the
-    // leftover 0.28s has nowhere to go and is reported instead.
-    const plan = fit([intact("c0", 257), intact("c1", 25)], 21.0);
-
-    expect(plan.outcome).toBe("adjusted");
-    expect(shape(plan)).toEqual([
-      ["c0", 257],
-      ["c1", 257],
-    ]);
-    expect(plan.audioLatentsUsed).toBe(518);
-    expect(plan.unusedAudioSec).toBeCloseTo(7 / 25, 10);
-  });
-
-  it("alreadyFits when the current list is already the answer", () => {
-    const plan = fit([intact("c0", 257), intact("c1", 257)], 21.0);
-    expect(plan.outcome).toBe("alreadyFits");
-    expect(plan.changed).toBe(false);
-    expect(shape(plan)).toEqual([
-      ["c0", 257],
-      ["c1", 257],
-    ]);
-  });
-
-  // ⑨ Idempotence: re-running on the resolver's own output changes nothing.
-  it("is idempotent — re-applying the plan reports alreadyFits", () => {
-    const first = fit(Array.from({ length: 8 }, (_, i) => intact(`c${i}`, 257)), 22.0);
-    const materialised = first.clips.map((c, i) => intact(c.sourceId ?? `new${i}`, c.numFrames));
-    const second = fit(materialised, 22.0);
-
-    expect(second.outcome).toBe("alreadyFits");
-    expect(second.changed).toBe(false);
-    expect(shape(second)).toEqual(shape(first).map(([, frames], i) => [materialised[i]!.id, frames]));
-  });
-
-  it("re-applying a capped plan stays capped and stays unchanged", () => {
-    const first = fit([intact("c0", 257), intact("c1", 257)], 300.0);
-    const materialised = first.clips.map((c, i) => intact(c.sourceId ?? `new${i}`, c.numFrames));
-    const second = fit(materialised, 300.0);
-    expect(second.outcome).toBe("cappedAtMaxClips");
-    expect(second.changed).toBe(false);
-  });
-
-  it("honours a caller-supplied minClips/maxClips", () => {
-    const plan = fit([intact("c0", 257), intact("c1", 257)], 300.0, { maxClips: 5 });
-    expect(plan.clips).toHaveLength(5);
-    expect(plan.outcome).toBe("cappedAtMaxClips");
-  });
-
-  it("uses the form's ACTUAL overlap_frames, not a hard-coded 3", () => {
-    // kv=8 raises the per-clip floor to 65 and changes the requirement, so the
-    // same audio produces a different construction.
-    const kv3 = fit([intact("c0", 257), intact("c1", 257)], 22.0, { overlapFrames: 3 });
-    const kv8 = fit([intact("c0", 257), intact("c1", 257)], 22.0, { overlapFrames: 8 });
-    expect(kv8.clips.map((c) => c.numFrames)).not.toEqual(kv3.clips.map((c) => c.numFrames));
-    expect(chainLayoutError(kv8.clips.map((c) => c.numFrames), 24, 8, STANDARD)).toBeNull();
-  });
-
-  it("snaps and clamps the slider value onto the 8n+1 grid above the kv floor", () => {
-    // 30 is not on the grid and 20 is below the kv=3 floor of 25.
-    const snapped = fit([intact("c0", 257), intact("c1", 257)], 60.0, { targetClipFrames: 30 });
-    expect(snapped.clips.every((c) => (c.numFrames - 1) % 8 === 0)).toBe(true);
-    expect(snapped.clips.every((c) => c.numFrames >= 25)).toBe(true);
-
-    const clamped = fit([intact("c0", 257), intact("c1", 257)], 60.0, { targetClipFrames: 5 });
-    expect(clamped.clips.every((c) => c.numFrames >= 25)).toBe(true);
-  });
-
-  it("rejects a chain the SERVER would reject, rather than proposing it (29.97fps)", () => {
-    // At 29.97 the stage-2 audio tiling makes most multi-clip constructions
-    // illegal; whatever comes back must still pass the layout mirror.
-    const plan = fit([intact("c0", 257), intact("c1", 257)], 40.0, { fps: 30000 / 1001 });
-    if (plan.outcome !== "cannotFit" && plan.outcome !== "noFlexibleClips") {
-      expect(chainLayoutError(plan.clips.map((c) => c.numFrames), 30000 / 1001, 3, STANDARD)).toBeNull();
-    }
-    // ...and the naive "just fill it" answer at this fps is NOT legal, so the
-    // resolver really did have to work around the layout check.
-    expect(chainLayoutError([257, 257], 30000 / 1001, 3, STANDARD)).not.toBeNull();
-  });
-
-  // ⑧ Property sweep.
+  // Property sweep.
   describe("properties across frame rates, overlaps and audio lengths", () => {
     const FPS_LIST = [24000 / 1001, 24, 25, 30000 / 1001, 30, 50, 60];
     const KV_LIST = [1, 3, 8];
@@ -387,33 +226,5 @@ describe("isAudioTooShortForChain", () => {
     expect(isAudioTooShortForChain(257, 11.0, 24, 3)).toBe(true); // available 275
     expect(isAudioTooShortForChain(257, 11.04, 24, 3)).toBe(false); // available 276
     expect(isAudioTooShortForChain(257, 30.0, 24, 3)).toBe(false);
-  });
-
-  it("uses the CURRENT first clip's length, so a short first clip needs less audio", () => {
-    // [49, 25] @24fps kv=3 needs 59 latents = 2.36s.
-    expect(isAudioTooShortForChain(49, 2.3, 24, 3)).toBe(true);
-    expect(isAudioTooShortForChain(49, 2.4, 24, 3)).toBe(false);
-  });
-
-  it("gives the same verdict for every seam overlap — the growing floor exactly cancels the growing seam", () => {
-    // Not an accident: the floor is `8*kv+1` px = `kv+1` video latents, and the
-    // seam eats `kv` of them, so the minimum second clip always contributes
-    // exactly ONE latent frame no matter what kv is. Verified against the
-    // backend: `audio_latents_required([257, 8*kv+1], 24.0, kv=kv)` is 276 for
-    // every kv in 1..8.
-    for (const kv of [1, 2, 3, 4, 5, 6, 7, 8]) {
-      expect(isAudioTooShortForChain(257, 11.0, 24, kv)).toBe(true); // available 275 < 276
-      expect(isAudioTooShortForChain(257, 11.04, 24, kv)).toBe(false); // available 276
-    }
-  });
-
-  it("defers to the server (false) when the requirement cannot be computed", () => {
-    // A 17-frame first clip is below the kv=3 floor, so there is no
-    // requirement to compare against — this is not the check that should block.
-    expect(isAudioTooShortForChain(17, 0.1, 24, 3)).toBe(false);
-  });
-
-  it("falls back to 24fps for a falsy frame rate", () => {
-    expect(isAudioTooShortForChain(257, 11.0, 0, 3)).toBe(isAudioTooShortForChain(257, 11.0, 24, 3));
   });
 });

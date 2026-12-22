@@ -337,13 +337,24 @@ def test_dispatch_freezes_the_h3_settings_into_the_snapshot(tmp_path, monkeypatc
 
 
 def test_set_audios_is_wired_with_the_scope_last():
-    demo = build_ui(_BASE, api_key=None)
-    dep = next(d for d in demo.fns.values()
-               if getattr(d.fn, "__name__", "") == "on_batch_set_audios")
     import gradio as gr
 
-    last = list(dep.inputs)[-1]
-    assert isinstance(last, gr.State) and last.value["engine_family"] == ""
+    demo = build_ui(_BASE, api_key=None)
+    en = LABELS["en"]
+    dep = next(d for d in demo.fns.values()
+               if getattr(d.fn, "__name__", "") == "on_batch_set_audios")
+    ltx_guide = next(d for d in demo.fns.values()
+                     if getattr(d.fn, "__name__", "") == "on_gen_ltx_comfort")
+    ins = list(dep.inputs)
+    # Tail: gen_scope_state, chain_engine_state, and the six acceleration
+    # controls in effective_acceleration_fields() order.
+    assert len(ins) == 16
+    assert isinstance(ins[-8], gr.State) and ins[-8].value["engine_family"] == ""
+    assert ins[-7] is list(ltx_guide.inputs)[5]  # shared chain_engine_state
+    assert [c.label for c in ins[-6:]] == [
+        en["accel_lbl_attention"], en["accel_lbl_prefetch"], en["accel_lbl_keep_resident"],
+        en["accel_lbl_fused_dequant"], en["accel_lbl_vae"],
+        en["accel_lbl_keep_resident_embeddings"]]
 
 
 # ------------------------------------------- two rows to the end (mock app) ---
@@ -391,7 +402,7 @@ def test_two_h3_rows_run_to_the_end_on_the_mock_backend(three_family_client, tmp
 SPILL_CFG = {"limits": {
     "spill_free_frames": {"512x320": 49},
     "comfort_budgets": {
-        "ltx": {"rows": [{}], "single_rows_budget": None},
+        "ltx": {"rows": [], "single_rows_budget": None},
         "h3": {"spatial_factor": 32, "temporal_factor": 8, "rows": [],
                "single_rows_budget": 219516},
     },
@@ -433,13 +444,247 @@ def test_the_max_duration_line_follows_the_loaded_base_model():
     import gradio as gr
 
     demo = build_ui(_BASE, api_key=None)
+    en = LABELS["en"]
     deps = [d for d in demo.fns.values() if getattr(d.fn, "__name__", "") == "on_batch_maxdur"]
-    # width / height / frame rate edits, and the loaded base model's scope.
-    assert len(deps) == 4
-    for dep in deps:
-        ins = list(dep.inputs)
-        assert isinstance(ins[-2], gr.State) and ins[-2].value["engine_family"] == ""
-        assert isinstance(ins[-1], gr.State) and ins[-1].value == "en"     # lang last
-    assert deps[0].fn(512, 320, 24, SPILL_CFG, {"engine_family": "h3", "constraints": H3},
-                      "en")["value"] == LABELS["en"]["batch_maxdur"].format(
+    # ONE gr.on listener over all 13 inputs: width, height, frame_rate,
+    # config_state, gen_scope_state, lang_dd, chain_engine_state, and the
+    # six acceleration controls.
+    assert len(deps) == 1
+    dep = deps[0]
+    ins = list(dep.inputs)
+    assert len(ins) == 13
+    assert [getattr(c, "elem_id", None) for c in ins[:2]] == ["gen_width", "gen_height"]
+    assert isinstance(ins[3], gr.State) and ins[3].value == {}          # config_state
+    assert isinstance(ins[4], gr.State) and ins[4].value["engine_family"] == ""
+    assert isinstance(ins[5], gr.Dropdown) and ins[5].label == en["lbl_lang"]
+    ltx_guide = next(d for d in demo.fns.values()
+                     if getattr(d.fn, "__name__", "") == "on_gen_ltx_comfort")
+    assert ins[6] is list(ltx_guide.inputs)[5]                          # chain_engine_state
+    assert [c.label for c in ins[7:]] == [
+        en["accel_lbl_attention"], en["accel_lbl_prefetch"], en["accel_lbl_keep_resident"],
+        en["accel_lbl_fused_dequant"], en["accel_lbl_vae"],
+        en["accel_lbl_keep_resident_embeddings"]]
+    assert sorted(tuple(t) for t in dep.targets) == sorted(
+        (c._id, "change") for c in ins)
+    assert dep.show_progress == "hidden"
+    # Direct 6-arg call backward compatibility.
+    assert dep.fn(512, 320, 24, SPILL_CFG, {"engine_family": "h3", "constraints": H3},
+                  "en")["value"] == LABELS["en"]["batch_maxdur"].format(
         frames=481, secs=481 / 24)
+
+
+# --------------------- §3-280 (u): Batch A2V comfort-limit judgment (LTX) ---
+
+_LTX_ALL_ON_REQ = {
+    "attention_backend": "sage", "block_swap_prefetch": True,
+    "keep_resident": True, "fused_gguf_dequant_kernel": True,
+    "vae_mode": "prune_vaed",
+}
+_ACCEL_DEFAULTS = ("sdpa", True, False, True, "default", False)
+_ACCEL_ALL_ON = ("sage", True, True, True, "prune_vaed", False)
+
+COMFORT_CFG = {"limits": {
+    "max_num_frames": 481,
+    "spill_free_frames": {"512x320": 481, "960x576": 481, "1280x768": 273,
+                          "1920x1088": 161, "2560x1472": 81},
+    "single_comfort_token_budget": 44880,
+    "comfort_budgets": {
+        "ltx": {
+            "spatial_factor": 32, "temporal_factor": 8,
+            "single_rows_budget": None,
+            "rows": [
+                {"requires": {"weight_class": "4bit", **_LTX_ALL_ON_REQ},
+                 "single_budget": 42840, "chain_budget": 42240},
+                {"requires": {"weight_class": "8bit"},
+                 "single_budget": 32640, "chain_budget": 32384},
+            ],
+        },
+        "ltx25": {
+            "spatial_factor": 32, "temporal_factor": 8,
+            "single_rows_budget": None,
+            "rows": [
+                {"requires": {"weight_class": "4bit"},
+                 "single_budget": 46920, "chain_budget": 46376},
+            ],
+        },
+        "h3": {
+            "spatial_factor": 32, "temporal_factor": 8, "rows": [],
+            "single_rows_budget": 219516,
+        },
+    },
+}}
+
+
+def test_batch_comfort_row_matching_follows_accel_weight_class_and_availability(
+    tmp_path, monkeypatch
+):
+    import gradio as gr
+    from gradio_ui.ui import batch_maxdur_text
+
+    shown: list[str] = []
+    monkeypatch.setattr(gr, "Warning", lambda msg, *a, **k: shown.append(str(msg)))
+
+    wav_dir_mid = tmp_path / "wavs_mid"
+    wav_dir_mid.mkdir()
+    _wav(wav_dir_mid / "mid.wav", 13.0)       # ~297-305f @24fps: > 273, <= 345
+    wav_dir_long = tmp_path / "wavs_long"
+    wav_dir_long.mkdir()
+    _wav(wav_dir_long / "long.wav", 15.5)     # ~361-369f @24fps: > 345, <= 377
+
+    demo = build_ui(_BASE, api_key=None)
+    head = LABELS["en"]["batch_maxdur"].format(frames=481, secs=481 / 24)
+    ltx_scope = {"engine_family": "ltx", "constraints": LTX_CONSTRAINTS}
+    ltx25_scope = {"engine_family": "ltx25", "constraints": LTX_CONSTRAINTS}
+    eng_4bit = {"engine_family": "ltx", "engine_label": "LTX 2.3",
+                "weight_class": "4bit", "sage_available": None,
+                "prefetch_available": None}
+
+    cases = [
+        # (wav_dir, scope, engine_state, accel, expected_thr, expect_warn)
+        # 4bit defaults: no row match -> spill_free_frames fallback (273f) -> mid warns
+        (wav_dir_mid, ltx_scope, eng_4bit, _ACCEL_DEFAULTS, 273, True),
+        # 4bit all-on: matched row (345f) -> mid does NOT warn
+        (wav_dir_mid, ltx_scope, eng_4bit, _ACCEL_ALL_ON, 345, False),
+        # 4bit all-on with sage_available=False -> demoted to fallback (273f) -> mid warns
+        (wav_dir_mid, ltx_scope, dict(eng_4bit, sage_available=False),
+         _ACCEL_ALL_ON, 273, True),
+        # 4bit all-on with prefetch_available=False -> demoted to fallback (273f) -> mid warns
+        (wav_dir_mid, ltx_scope, dict(eng_4bit, prefetch_available=False),
+         _ACCEL_ALL_ON, 273, True),
+        # 8bit on defaults: unconditional 8bit row (265f) -> mid warns with 265f
+        (wav_dir_mid, ltx_scope, dict(eng_4bit, weight_class="8bit"),
+         _ACCEL_DEFAULTS, 265, True),
+        # long wav: exceeds LTX 2.3 4bit all-on (345f), fits LTX 2.5 4bit (377f)
+        (wav_dir_long, ltx_scope, eng_4bit, _ACCEL_ALL_ON, 345, True),
+        (wav_dir_long, ltx25_scope,
+         {"engine_family": "ltx25", "engine_label": "LTX 2.5",
+          "weight_class": "4bit", "sage_available": None, "prefetch_available": None},
+         _ACCEL_DEFAULTS, 377, False),
+    ]
+    for wav_dir, scope, eng, accel, expected_thr, expect_warn in cases:
+        shown.clear()
+        expected_line = f"{head} — 1280x768: {expected_thr}f"
+        assert batch_maxdur_text(
+            1280, 768, 24, COMFORT_CFG, "en", scope["engine_family"],
+            engine_state=eng, accel_values=accel,
+        ) == expected_line
+        out = demo.on_batch_set_audios(
+            str(wav_dir), "", 1280, 768, 24, 481, COMFORT_CFG, "en",
+            scope, eng, *accel)
+        assert out[3]["value"] == expected_line
+        expected_warn = LABELS["en"]["batch_warn_spill"].format(
+            n=1, res="1280x768", frames=expected_thr)
+        if expect_warn:
+            assert expected_warn in shown
+        else:
+            assert not any("comfortable limit" in m for m in shown)
+
+
+def test_batch_comfort_non_table_resolution_links_display_and_warning(
+    tmp_path, monkeypatch
+):
+    import gradio as gr
+    from gradio_ui.ui import batch_maxdur_text
+
+    shown: list[str] = []
+    monkeypatch.setattr(gr, "Warning", lambda msg, *a, **k: shown.append(str(msg)))
+
+    # 1344x768 is NOT a key in COMFORT_CFG["limits"]["spill_free_frames"]:
+    #   - nearest-area fallback -> 1280x768's 273f
+    #   - LTX 2.3 4bit all-on (42840 tokens / (42*24=1008 cells)) -> 329f
+    assert "1344x768" not in COMFORT_CFG["limits"]["spill_free_frames"]
+
+    wav_dir_mid = tmp_path / "wavs_mid"
+    wav_dir_mid.mkdir()
+    _wav(wav_dir_mid / "mid.wav", 13.0)       # > 273f, <= 329f
+    wav_dir_long = tmp_path / "wavs_long"
+    wav_dir_long.mkdir()
+    _wav(wav_dir_long / "long.wav", 15.0)     # > 329f
+
+    demo = build_ui(_BASE, api_key=None)
+    head = LABELS["en"]["batch_maxdur"].format(frames=481, secs=481 / 24)
+    ltx_scope = {"engine_family": "ltx", "constraints": LTX_CONSTRAINTS}
+    eng_4bit = {"engine_family": "ltx", "engine_label": "LTX 2.3",
+                "weight_class": "4bit", "sage_available": None,
+                "prefetch_available": None}
+
+    # 1) Nearest-area fallback path (defaults -> 273f): display and warning match.
+    shown.clear()
+    assert batch_maxdur_text(
+        1344, 768, 24, COMFORT_CFG, "en", "ltx",
+        engine_state=eng_4bit, accel_values=_ACCEL_DEFAULTS,
+    ) == f"{head} — 1344x768: 273f"
+    out = demo.on_batch_set_audios(
+        str(wav_dir_mid), "", 1344, 768, 24, 481, COMFORT_CFG, "en",
+        ltx_scope, eng_4bit, *_ACCEL_DEFAULTS)
+    assert out[3]["value"] == f"{head} — 1344x768: 273f"
+    assert LABELS["en"]["batch_warn_spill"].format(
+        n=1, res="1344x768", frames=273) in shown
+
+    # 2) comfort_budgets calculation path (all-on -> 329f): mid is safe, long warns.
+    shown.clear()
+    assert batch_maxdur_text(
+        1344, 768, 24, COMFORT_CFG, "en", "ltx",
+        engine_state=eng_4bit, accel_values=_ACCEL_ALL_ON,
+    ) == f"{head} — 1344x768: 329f"
+    out_ok = demo.on_batch_set_audios(
+        str(wav_dir_mid), "", 1344, 768, 24, 481, COMFORT_CFG, "en",
+        ltx_scope, eng_4bit, *_ACCEL_ALL_ON)
+    assert out_ok[3]["value"] == f"{head} — 1344x768: 329f"
+    assert not any("comfortable limit" in m for m in shown)
+
+    shown.clear()
+    out_over = demo.on_batch_set_audios(
+        str(wav_dir_long), "", 1344, 768, 24, 481, COMFORT_CFG, "en",
+        ltx_scope, eng_4bit, *_ACCEL_ALL_ON)
+    assert out_over[3]["value"] == f"{head} — 1344x768: 329f"
+    assert LABELS["en"]["batch_warn_spill"].format(
+        n=1, res="1344x768", frames=329) in shown
+
+
+def test_batch_maxdur_follows_language_and_config_and_stays_silent_on_h3(
+    tmp_path, monkeypatch
+):
+    import gradio as gr
+
+    shown: list[str] = []
+    monkeypatch.setattr(gr, "Warning", lambda msg, *a, **k: shown.append(str(msg)))
+
+    demo = build_ui(_BASE, api_key=None)
+    (dep,) = [d for d in demo.fns.values()
+              if getattr(d.fn, "__name__", "") == "on_batch_maxdur"]
+    ltx_scope = {"engine_family": "ltx", "constraints": LTX_CONSTRAINTS}
+    h3_scope = {"engine_family": "h3", "constraints": H3}
+    eng_4bit = {"engine_family": "ltx", "engine_label": "LTX 2.3",
+                "weight_class": "4bit", "sage_available": None,
+                "prefetch_available": None}
+
+    en_head = LABELS["en"]["batch_maxdur"].format(frames=481, secs=481 / 24)
+    ja_head = LABELS["ja"]["batch_maxdur"].format(frames=481, secs=481 / 24)
+
+    # Before /config arrives (config_state == {}): no threshold suffix.
+    assert dep.fn(1280, 768, 24, {}, ltx_scope, "en", eng_4bit,
+                  *_ACCEL_DEFAULTS)["value"] == en_head
+    assert dep.fn(1280, 768, 24, {}, ltx_scope, "ja", eng_4bit,
+                  *_ACCEL_DEFAULTS)["value"] == ja_head
+
+    # Once config_state updates and language toggles via lang_dd: follows both.
+    assert dep.fn(1280, 768, 24, COMFORT_CFG, ltx_scope, "en", eng_4bit,
+                  *_ACCEL_ALL_ON)["value"] == f"{en_head} — 1280x768: 345f"
+    assert dep.fn(1280, 768, 24, COMFORT_CFG, ltx_scope, "ja", eng_4bit,
+                  *_ACCEL_ALL_ON)["value"] == f"{ja_head} — 1280x768: 345f"
+
+    # H3: never shows the LTX suffix or emits a spill warning in either language.
+    assert dep.fn(1280, 768, 24, COMFORT_CFG, h3_scope, "en", eng_4bit,
+                  *_ACCEL_ALL_ON)["value"] == en_head
+    assert dep.fn(1280, 768, 24, COMFORT_CFG, h3_scope, "ja", eng_4bit,
+                  *_ACCEL_ALL_ON)["value"] == ja_head
+
+    wav_dir = tmp_path / "wavs_h3"
+    wav_dir.mkdir()
+    _wav(wav_dir / "long.wav", 15.5)
+    out = demo.on_batch_set_audios(
+        str(wav_dir), "", 1280, 768, 24, 481, COMFORT_CFG, "ja",
+        h3_scope, eng_4bit, *_ACCEL_ALL_ON)
+    assert out[3]["value"] == ja_head
+    assert shown == []

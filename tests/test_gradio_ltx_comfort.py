@@ -6,9 +6,10 @@ The calculations are ports of the operation panel's
 ``modes/single/spillUtils.ts`` (``resolveSpillFreeFrames``) and
 ``shell/comfortDisplayTable.ts`` (the table), so the numbers below are the
 expectations of the panel's own tests (``comfortTable.test.ts``,
-``spillUtils.test.ts``, ``comfortDisplayTable.test.ts``) over the same
-limits -- a copy of ``modes/single/defaultConfig.ts``' ``FALLBACK_APP_CONFIG
-.limits``. No HTTP, no server, no GPU.
+``spillUtils.test.ts``, ``comfortDisplayTable.test.ts``; as of b485f614,
+before their cleanup of 2026-12-22) over the same limits -- a copy of
+``modes/single/defaultConfig.ts``' ``FALLBACK_APP_CONFIG.limits``. No HTTP, no
+server, no GPU.
 """
 
 from __future__ import annotations
@@ -488,6 +489,25 @@ def test_line_is_none_off_the_ltx_tables_or_without_an_answer():
     no_legacy = limits_with(spill_free_frames={})
     assert _ltx_frames(accel_fields=fields(DEFAULTS), limits=no_legacy) is None
     assert _ltx_frames(limits=None, accel_fields=fields(DEFAULTS)) is None
+
+
+@pytest.mark.parametrize("w,h", [
+    (0, 768),
+    (1280, 0),
+    (0, 0),
+    (-64, 768),
+    (1280, -64),
+    (-64, -64),
+    (True, 768),
+    (1280, False),
+    (True, True),
+    (False, False),
+])
+def test_line_is_none_for_non_positive_or_bool_dimensions(w, h):
+    # Both matched-row (comfort_budgets) and fallback (spill_free_frames) paths
+    # must return None for 0, negative (one or both), and bool dimensions.
+    assert _ltx_frames(w=w, h=h) is None
+    assert _ltx_frames(accel_fields=fields(DEFAULTS), w=w, h=h) is None
 
 
 def test_line_is_bounded_by_the_grid_and_the_served_frame_ceiling():

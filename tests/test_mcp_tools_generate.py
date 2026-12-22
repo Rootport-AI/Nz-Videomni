@@ -786,13 +786,7 @@ def test_submit_generate_sends_a_pi_h3_v15_choice_as_is():
 
 def test_submit_chain_pi_h3_sent_only_when_not_off():
     captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(202, json={"job_id": "j1", "status": "queued",
-                                         "created_at": "t", "num_clips": 2})
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
     clips = [ChainClipArg(num_frames=124), ChainClipArg(num_frames=124)]
     anyio.run(generate.submit_chain, "p", clips)
     assert "pi_h3" not in captured["body"]
@@ -806,17 +800,10 @@ def test_submit_chain_pi_h3_sent_only_when_not_off():
 def test_submit_chain_sends_a_pi_h3_v15_choice_as_is():
     # Same as submit_generate (D47): the v1.5 value rides verbatim, no pre-check.
     captured: dict = {}
-    seen: list[tuple[str, str]] = []
-    capture = _chain_capture_handler(captured)
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen.append((request.method, request.url.path))
-        return capture(request)
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
     anyio.run(functools.partial(
         generate.submit_chain, "p", _chain_sampling_clips(), pi_h3="v15_4steps"))
-    assert [method for method, _ in seen] == ["POST"]
+    assert captured["calls"] == [("POST", "/generate/chain")]
     body = captured["body"]
     assert body["pi_h3"] == "v15_4steps"
     for name in ("num_inference_steps", "shift_video", "shift_audio"):
@@ -842,17 +829,9 @@ def _chain_sampling_clips():
     return [ChainClipArg(num_frames=124), ChainClipArg(num_frames=124)]
 
 
-def _chain_capture_handler(captured: dict):
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(202, json={"job_id": "j1", "status": "queued",
-                                         "created_at": "t", "num_clips": 2})
-    return handler
-
-
 def test_submit_chain_omits_sampling_fields_when_not_given():
     captured: dict = {}
-    set_client(_client_for_handler(_chain_capture_handler(captured)))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
     anyio.run(generate.submit_chain, "p", _chain_sampling_clips())
     for name in ("num_inference_steps", "shift_video", "shift_audio"):
         assert name not in captured["body"]
@@ -860,7 +839,7 @@ def test_submit_chain_omits_sampling_fields_when_not_given():
 
 def test_submit_chain_sends_sampling_fields_when_given():
     captured: dict = {}
-    set_client(_client_for_handler(_chain_capture_handler(captured)))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
     anyio.run(functools.partial(
         generate.submit_chain, "p", _chain_sampling_clips(),
         num_inference_steps=4, shift_video=12.5, shift_audio=3.0))
@@ -874,7 +853,7 @@ def test_submit_chain_sends_zero_sampling_values_instead_of_dropping_them():
     # 0 is falsy but is a given value: it must reach the server (whose 422 is
     # the source of truth), not be silently dropped.
     captured: dict = {}
-    set_client(_client_for_handler(_chain_capture_handler(captured)))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
     anyio.run(functools.partial(
         generate.submit_chain, "p", _chain_sampling_clips(),
         num_inference_steps=0, shift_video=0.0, shift_audio=0.0))
@@ -916,13 +895,7 @@ def test_both_tools_expose_sol_vae_as_an_optional_bool_defaulting_to_the_server(
 
 def test_sol_vae_sent_only_when_true():
     captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(202, json={"job_id": "j1", "status": "queued",
-                                         "created_at": "t", "num_clips": 2})
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
     anyio.run(functools.partial(generate.submit_generate, "p"))
     assert "sol_vae" not in captured["body"]
     anyio.run(functools.partial(generate.submit_generate, "p", width=640, height=384, num_frames=124,
@@ -1014,22 +987,16 @@ def test_submit_chain_crop_single_sided_raises_before_any_http_call():
 
 def test_submit_chain_payload_contract_defaults_only_and_chunked_upsample_always_sent():
     captured: dict = {}
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(
-            202,
-            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "num_clips": 2},
-        )
-
-    set_client(_client_for_handler(handler))
-
-    anyio.run(
+    result = anyio.run(
         generate.submit_chain,
         "a prompt",
         [ChainClipArg(num_frames=25), ChainClipArg(num_frames=25)],
     )
 
+    assert captured["calls"] == [("GET", "/models"), ("POST", "/generate/chain")]
+    assert "note" not in result
     body = captured["body"]
     assert set(body.keys()) == {
         "prompt", "width", "height", "frame_rate", "seed",
@@ -1172,15 +1139,7 @@ def test_submit_chain_end_source_context_frames_defaults_to_the_panels_8():
 def test_submit_chain_loras_without_audio_strength_omits_key():
     # WP4: same exclude_none=True contract as submit_generate.
     captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(
-            202,
-            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "num_clips": 2},
-        )
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
 
     anyio.run(
         functools.partial(
@@ -1198,15 +1157,7 @@ def test_submit_chain_loras_without_audio_strength_omits_key():
 
 def test_submit_chain_loras_with_audio_strength_zero_included():
     captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(
-            202,
-            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "num_clips": 2},
-        )
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
 
     anyio.run(
         functools.partial(
@@ -1223,15 +1174,7 @@ def test_submit_chain_loras_with_audio_strength_zero_included():
 
 def test_submit_chain_sage_attention_backend_included_in_body():
     captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(
-            202,
-            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "num_clips": 2},
-        )
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
 
     anyio.run(
         functools.partial(
@@ -1251,17 +1194,9 @@ def test_submit_chain_payload_contract_key_set_unchanged_with_default_attention_
     # "sdpa" default must not add a key to the payload (trip-wire alongside
     # the existing exact-match assertion at line ~382).
     captured: dict = {}
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(
-            202,
-            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "num_clips": 2},
-        )
-
-    set_client(_client_for_handler(handler))
-
-    anyio.run(
+    result = anyio.run(
         functools.partial(
             generate.submit_chain,
             "a prompt",
@@ -1270,6 +1205,8 @@ def test_submit_chain_payload_contract_key_set_unchanged_with_default_attention_
         )
     )
 
+    assert captured["calls"] == [("GET", "/models"), ("POST", "/generate/chain")]
+    assert "note" not in result
     body = captured["body"]
     assert set(body.keys()) == {
         "prompt", "width", "height", "frame_rate", "seed",
@@ -1284,15 +1221,7 @@ def test_submit_chain_block_swap_prefetch_off_included_in_body():
     # wire — mirrors test_submit_chain_sage_attention_backend_included_in_body
     # (backend §44 / WORKORDER §8.8).
     captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(
-            202,
-            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "num_clips": 2},
-        )
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
 
     anyio.run(
         functools.partial(
@@ -1311,17 +1240,9 @@ def test_submit_chain_keep_resident_on_included_in_body():
     # Default OFF (§48) -> the ON call is the one that reaches the wire, and
     # the default call must leave the frozen chain key set untouched.
     captured: dict = {}
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(
-            202,
-            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "num_clips": 2},
-        )
-
-    set_client(_client_for_handler(handler))
-
-    anyio.run(
+    result = anyio.run(
         functools.partial(
             generate.submit_chain,
             "a prompt",
@@ -1329,9 +1250,10 @@ def test_submit_chain_keep_resident_on_included_in_body():
             keep_resident=True,
         )
     )
+    assert "note" not in result
     assert captured["body"]["keep_resident"] is True
 
-    anyio.run(
+    result = anyio.run(
         functools.partial(
             generate.submit_chain,
             "a prompt",
@@ -1339,6 +1261,8 @@ def test_submit_chain_keep_resident_on_included_in_body():
             keep_resident=False,
         )
     )
+    assert captured["calls"] == [("GET", "/models"), ("POST", "/generate/chain")] * 2
+    assert "note" not in result
     assert set(captured["body"].keys()) == {
         "prompt", "width", "height", "frame_rate", "seed",
         "overlap_frames", "overlap_strength", "clips", "chunked_upsample",
@@ -1349,17 +1273,9 @@ def test_submit_chain_keep_resident_embeddings_on_included_in_body():
     # §3-114, the chain twin: default OFF -> only the ON call reaches the wire,
     # and the default call must leave the frozen chain key set untouched.
     captured: dict = {}
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(
-            202,
-            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "num_clips": 2},
-        )
-
-    set_client(_client_for_handler(handler))
-
-    anyio.run(
+    result = anyio.run(
         functools.partial(
             generate.submit_chain,
             "a prompt",
@@ -1367,10 +1283,11 @@ def test_submit_chain_keep_resident_embeddings_on_included_in_body():
             keep_resident_embeddings=True,
         )
     )
+    assert "note" not in result
     assert captured["body"]["keep_resident_embeddings"] is True
     assert "keep_resident" not in captured["body"], "the two switches are independent"
 
-    anyio.run(
+    result = anyio.run(
         functools.partial(
             generate.submit_chain,
             "a prompt",
@@ -1378,6 +1295,8 @@ def test_submit_chain_keep_resident_embeddings_on_included_in_body():
             keep_resident_embeddings=False,
         )
     )
+    assert captured["calls"] == [("GET", "/models"), ("POST", "/generate/chain")] * 2
+    assert "note" not in result
     assert set(captured["body"].keys()) == {
         "prompt", "width", "height", "frame_rate", "seed",
         "overlap_frames", "overlap_strength", "clips", "chunked_upsample",
@@ -1388,17 +1307,9 @@ def test_submit_chain_fused_dequant_off_included_in_body():
     # §1-11, default ON since 2026-08-04 (§51) -> only the OFF call reaches the
     # wire; the default call must leave the frozen chain key set untouched.
     captured: dict = {}
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(
-            202,
-            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "num_clips": 2},
-        )
-
-    set_client(_client_for_handler(handler))
-
-    anyio.run(
+    result = anyio.run(
         functools.partial(
             generate.submit_chain,
             "a prompt",
@@ -1406,9 +1317,10 @@ def test_submit_chain_fused_dequant_off_included_in_body():
             fused_gguf_dequant_kernel=False,
         )
     )
+    assert "note" not in result
     assert captured["body"]["fused_gguf_dequant_kernel"] is False
 
-    anyio.run(
+    result = anyio.run(
         functools.partial(
             generate.submit_chain,
             "a prompt",
@@ -1416,6 +1328,8 @@ def test_submit_chain_fused_dequant_off_included_in_body():
             fused_gguf_dequant_kernel=True,
         )
     )
+    assert captured["calls"] == [("GET", "/models"), ("POST", "/generate/chain")] * 2
+    assert "note" not in result
     assert set(captured["body"].keys()) == {
         "prompt", "width", "height", "frame_rate", "seed",
         "overlap_frames", "overlap_strength", "clips", "chunked_upsample",
@@ -1428,17 +1342,9 @@ def test_submit_chain_vae_mode_prune_vaed_included_in_body():
     # chain one vae_mode applies to every clip and every stage
     # (GenerateChainRequest.vae_mode).
     captured: dict = {}
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(
-            202,
-            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "num_clips": 2},
-        )
-
-    set_client(_client_for_handler(handler))
-
-    anyio.run(
+    result = anyio.run(
         functools.partial(
             generate.submit_chain,
             "a prompt",
@@ -1446,9 +1352,10 @@ def test_submit_chain_vae_mode_prune_vaed_included_in_body():
             vae_mode="prune_vaed",
         )
     )
+    assert "note" not in result
     assert captured["body"]["vae_mode"] == "prune_vaed"
 
-    anyio.run(
+    result = anyio.run(
         functools.partial(
             generate.submit_chain,
             "a prompt",
@@ -1456,6 +1363,8 @@ def test_submit_chain_vae_mode_prune_vaed_included_in_body():
             vae_mode="default",
         )
     )
+    assert captured["calls"] == [("GET", "/models"), ("POST", "/generate/chain")] * 2
+    assert "note" not in result
     assert set(captured["body"].keys()) == {
         "prompt", "width", "height", "frame_rate", "seed",
         "overlap_frames", "overlap_strength", "clips", "chunked_upsample",
@@ -1521,17 +1430,9 @@ def test_submit_chain_payload_contract_key_set_unchanged_with_default_block_swap
     # Explicitly passing the default (True, post-S4) must be indistinguishable
     # from omitting it.
     captured: dict = {}
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(
-            202,
-            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "num_clips": 2},
-        )
-
-    set_client(_client_for_handler(handler))
-
-    anyio.run(
+    result = anyio.run(
         functools.partial(
             generate.submit_chain,
             "a prompt",
@@ -1540,6 +1441,8 @@ def test_submit_chain_payload_contract_key_set_unchanged_with_default_block_swap
         )
     )
 
+    assert captured["calls"] == [("GET", "/models"), ("POST", "/generate/chain")]
+    assert "note" not in result
     body = captured["body"]
     assert set(body.keys()) == {
         "prompt", "width", "height", "frame_rate", "seed",
@@ -1550,15 +1453,7 @@ def test_submit_chain_payload_contract_key_set_unchanged_with_default_block_swap
 
 def test_submit_chain_chunked_upsample_false_is_sent_explicitly():
     captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(
-            202,
-            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "num_clips": 2},
-        )
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
 
     anyio.run(
         generate.submit_chain,
@@ -1576,15 +1471,7 @@ def test_submit_chain_chunked_upsample_false_is_sent_explicitly():
 
 def test_submit_chain_nag_and_clip_prompt_and_conditioning_images_included():
     captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(
-            202,
-            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "num_clips": 2},
-        )
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
 
     anyio.run(
         generate.submit_chain,
@@ -1617,15 +1504,7 @@ def test_submit_chain_nag_and_clip_prompt_and_conditioning_images_included():
 
 def test_submit_chain_with_vsf_fields_includes_them():
     captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(
-            202,
-            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "num_clips": 2},
-        )
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
 
     anyio.run(
         functools.partial(
@@ -1646,15 +1525,7 @@ def test_submit_chain_with_vsf_fields_includes_them():
 
 def test_submit_chain_nag_enabled_defaults_vsf_fields_to_nag():
     captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(
-            202,
-            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "num_clips": 2},
-        )
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
 
     anyio.run(
         functools.partial(
@@ -3005,13 +2876,13 @@ def test_snap_frame_rate_passes_out_of_range_and_non_finite_through(given):
         assert got == given
 
 
-def _fps_capture_handler(captured: dict, *, chain: bool = False):
+def _fps_capture_handler(captured: dict):
     def handler(request: httpx.Request) -> httpx.Response:
         captured["body"] = json.loads(request.content)
-        payload = {"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z"}
-        if chain:
-            payload["num_clips"] = 2
-        return httpx.Response(202, json=payload)
+        return httpx.Response(
+            202,
+            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z"},
+        )
 
     return handler
 
@@ -3035,7 +2906,7 @@ def test_submit_generate_snaps_frame_rate_in_payload(given, expected):
 )
 def test_submit_chain_snaps_frame_rate_in_payload(given, expected):
     captured: dict = {}
-    set_client(_client_for_handler(_fps_capture_handler(captured, chain=True)))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
 
     anyio.run(
         functools.partial(
@@ -3361,15 +3232,7 @@ def test_submit_generate_references_are_sent_as_given_and_omitted_by_default():
 def test_submit_chain_references_are_per_clip_and_the_same_id_can_repeat():
     ref = ReferenceArg(kind="picture", id="img-same", slot=1)
     captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(
-            202,
-            json={"job_id": "j1", "status": "queued", "created_at": "2026-01-01T00:00:00Z", "num_clips": 3},
-        )
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
     anyio.run(
         generate.submit_chain,
         "a prompt",
@@ -3423,13 +3286,7 @@ def test_both_tools_expose_keep_reference_latents_as_an_optional_bool_defaulting
 
 def test_keep_reference_latents_sent_only_when_true():
     captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(202, json={"job_id": "j1", "status": "queued",
-                                         "created_at": "t", "num_clips": 2})
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
     anyio.run(functools.partial(generate.submit_generate, "p"))
     assert "keep_reference_latents" not in captured["body"]
     anyio.run(functools.partial(generate.submit_generate, "p", keep_reference_latents=False))
@@ -3516,13 +3373,7 @@ def test_both_tools_expose_keep_text_conditioning_as_an_optional_bool_defaulting
 
 def test_keep_text_conditioning_sent_only_when_true():
     captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(202, json={"job_id": "j1", "status": "queued",
-                                         "created_at": "t", "num_clips": 2})
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
     anyio.run(functools.partial(generate.submit_generate, "p"))
     assert "keep_text_conditioning" not in captured["body"]
     anyio.run(functools.partial(generate.submit_generate, "p", keep_text_conditioning=False))
@@ -3576,13 +3427,7 @@ def test_both_tools_expose_the_spark_h3_arguments_with_the_server_defaults():
 
 def test_spark_h3_keys_ride_together_only_when_true():
     captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(202, json={"job_id": "j1", "status": "queued",
-                                         "created_at": "t", "num_clips": 2})
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
     clips = [ChainClipArg(num_frames=124), ChainClipArg(num_frames=124)]
     for tool, args in ((generate.submit_generate, ("p",)),
                        (generate.submit_chain, ("p", clips))):
@@ -3640,13 +3485,7 @@ def test_both_tools_expose_te_combined_read_last_as_an_optional_bool_defaulting_
 
 def test_te_combined_read_sent_only_when_true():
     captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(request.content)
-        return httpx.Response(202, json={"job_id": "j1", "status": "queued",
-                                         "created_at": "t", "num_clips": 2})
-
-    set_client(_client_for_handler(handler))
+    set_client(_client_for_handler(_chain_models_handler(captured, _ltx_listing())))
     clips = [ChainClipArg(num_frames=124), ChainClipArg(num_frames=124)]
     for tool, args in ((generate.submit_generate, ("p",)),
                        (generate.submit_chain, ("p", clips))):
@@ -3892,9 +3731,11 @@ def _chain_models_handler(captured: dict, models):
                 return httpx.Response(500, json={"error": {"code": "INTERNAL", "message": "boom"}})
             return httpx.Response(200, json=models)
         captured["raw"] = request.content
-        captured["body"] = json.loads(request.content)
+        body = json.loads(request.content)
+        captured["body"] = body
+        num_clips = len(body["clips"]) if isinstance(body.get("clips"), list) else 2
         return httpx.Response(202, json={"job_id": "j1", "status": "queued",
-                                         "created_at": "t", "num_clips": 2})
+                                         "created_at": "t", "num_clips": num_clips})
 
     return handler
 
@@ -4011,7 +3852,8 @@ def test_submit_chain_vram16_mode_sent_only_when_given():
 # ---- Dynamic Prompts ------------------------------------------------------------
 
 #: The operation panel's dynamicPromptsRequestFields table
-#: (webui/src/shell/dynamicPromptsSettings.test.ts), as (arguments, keys sent).
+#: (webui/src/shell/dynamicPromptsSettings.test.ts as of b485f614), as
+#: (arguments, keys sent).
 _DYNAMIC_PROMPTS_TABLE = [
     ({}, {}),
     # Disabled: nothing, even with both sub-options off their defaults.
@@ -4451,3 +4293,96 @@ def test_instructions_name_every_base_model_that_refuses():
         "**LTX2.5専用**で、LTX2.3を選んでいるときは422",
     ):
         assert stale not in flat, stale
+
+
+# --------------------------------------------------------------------------- #
+# Edit empty-prompt unification (§3-280 (r)) through the real app & schemas
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("base_model", ["LTX23", "LTX25"])
+def test_ltx_inpaint_and_retake_accept_empty_prompt_through_the_real_app(
+    ltx_inpaint_client, tmp_path, base_model
+):
+    """LTX 2.3 / 2.5 accept prompt="" for Inpainting and Retake through MCP."""
+    _need_ffprobe()
+    from test_inpaint_api import _write_mask_mp4, _write_source_mp4
+
+    client = ltx_inpaint_client
+    output_dir = client.app_context.config.output_dir
+    loaded = client.post("/api/v1/pipeline/load", json={"base_model": base_model})
+    assert loaded.status_code == 200, loaded.text
+    set_client(_client_for_app(client.app, output_dir))
+
+    source = tmp_path / f"src_{base_model}.mp4"
+    _write_source_mp4(source, 320, 256, 73)
+    mask = tmp_path / f"mask_{base_model}.mp4"
+    _write_mask_mp4(mask, 320, 256, 9)
+    source_id = anyio.run(uploads.upload_video, str(source))["video_id"]
+    mask_id = anyio.run(uploads.upload_video, str(mask))["video_id"]
+
+    ip_res = anyio.run(functools.partial(
+        generate.submit_generate, "", width=384, height=256, num_frames=9,
+        reference_video_id=source_id, inpaint_mask_video_id=mask_id,
+    ))
+    assert client.get(f"/api/v1/jobs/{ip_res['job_id']}").json()["status"] == "completed"
+    assert _metadata_of(output_dir, ip_res["job_id"])["request"]["prompt"] == ""
+
+    rt_res = anyio.run(functools.partial(
+        generate.submit_chain, "", [ChainClipArg(num_frames=73)],
+        width=384, height=256,
+        retake_video_id=source_id, retake_window_start_sec=0.0,
+    ))
+    assert client.get(f"/api/v1/jobs/{rt_res['job_id']}").json()["status"] == "completed"
+    assert _metadata_of(output_dir, rt_res["job_id"])["request"]["prompt"] == ""
+
+
+@pytest.mark.parametrize("bad_prompt", ["", "   "])
+def test_h3_inpaint_and_retake_reject_empty_and_whitespace_prompt_through_the_real_app(
+    three_family_client, bad_prompt
+):
+    """MiniMax H3 refuses "" and whitespace-only prompts on both Inpainting and
+    Retake, surfacing the server's 422 VALIDATION_ERROR as ToolError."""
+    client = three_family_client
+    output_dir = client.app_context.config.output_dir
+    loaded = client.post("/api/v1/pipeline/load", json={"base_model": "MiniMaxH3"})
+    assert loaded.status_code == 200, loaded.text
+    set_client(_client_for_app(client.app, output_dir))
+    before = len(client.get("/api/v1/jobs").json())
+
+    with pytest.raises(ToolError) as ip_exc:
+        anyio.run(functools.partial(
+            generate.submit_generate, bad_prompt, width=320, height=288, num_frames=22,
+            reference_video_id="vid", inpaint_mask_video_id="mask",
+        ))
+    assert "VALIDATION_ERROR" in str(ip_exc.value)
+    assert "prompt must not be empty on MiniMax H3" in str(ip_exc.value)
+
+    with pytest.raises(ToolError) as rt_exc:
+        anyio.run(functools.partial(
+            generate.submit_chain, bad_prompt, [ChainClipArg(num_frames=73)],
+            width=256, height=160,
+            retake_video_id="vid", retake_window_start_sec=0.0,
+        ))
+    assert "VALIDATION_ERROR" in str(rt_exc.value)
+    assert "prompt must not be empty on MiniMax H3" in str(rt_exc.value)
+
+    assert len(client.get("/api/v1/jobs").json()) == before
+
+
+def test_mcp_empty_prompt_docs_and_required_prompt_signature():
+    from mcp_server.server import INSTRUCTIONS
+
+    async def _run():
+        return await build_server().list_tools()
+
+    tools = {t.name: t for t in anyio.run(_run)}
+    for name in ("submit_generate", "submit_chain"):
+        assert "prompt" in set(tools[name].inputSchema.get("required", [])), name
+    gen_desc = "".join(tools["submit_generate"].description.split())
+    chain_desc = "".join(tools["submit_chain"].description.split())
+    flat_instructions = "".join(INSTRUCTIONS.split())
+    assert 'LTX2.3/LTX2.5のInpaintingは``prompt=""``' in gen_desc
+    assert 'LTX2.3/LTX2.5のRetakeは``prompt=""``' in chain_desc
+    assert 'LTX2.3/LTX2.5のInpaintingはprompt=""を許可' in flat_instructions
+    assert 'LTX2.3/LTX2.5のRetakeのみprompt=""を許可' in flat_instructions

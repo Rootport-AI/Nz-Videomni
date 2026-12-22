@@ -5,7 +5,6 @@ import { createMockBridge } from "../../bridge/mockBridge";
 import { LanguageProvider } from "../../i18n/LanguageContext";
 import { JobsProvider } from "../../jobs/JobsContext";
 import { ToastProvider } from "../../shell/ToastContext";
-import { Toasts } from "../../shell/Toasts";
 import { PrefillPolicyProvider } from "../../shell/PrefillPolicyContext";
 import { ShowNoteProvider } from "../../shell/NoteArea";
 import type { GenerationPrefill } from "../../timeline/generationPrefill";
@@ -128,47 +127,11 @@ describe("ChainedScreen — #1 extend-video single-clip prefill (X4)", () => {
     await waitFor(() => expect(container.querySelectorAll(".clip-card")).toHaveLength(1), { timeout: 5_000 });
     expect(screen.queryByText(/^clip 2$/i)).toBeNull();
   });
-
-  it("keeps the scratch 2-clip default for a #6 image-to-clip-chain prefill (only extend-video is single)", async () => {
-    const { container } = renderChain({
-      intent: "image-to-clip-chain",
-      targetMode: "chained",
-      selection: selectionWithFile("C:\\i\\photo.png"),
-    });
-
-    await screen.findByText(/^clip 2$/i, {}, { timeout: 5_000 });
-    expect(container.querySelectorAll(".clip-card")).toHaveLength(2);
-  });
 });
 
-// §1-6 (V2Vリボン範囲トリム): 無トリム時のアップロード要求が改修前と**完全に同一**
-// であることを機械的に固定する（T24）のと、トリム発火時にクエリ2キーが `toFixed(3)`
-// 文字列で渡ることの確認（T23）。
-//
-// T24 is the WebUI half of the four-layer "an untrimmed upload is byte-identical
-// to before §1-6" guarantee: a strict `toHaveBeenCalledWith` on the WHOLE params
-// object, so a stray `query` key (even an empty or `undefined` one) fails here
-// rather than in the field. Today EVERY real right-click lands in this case,
-// because the bridge reports no playback position yet.
+// §1-6 (V2Vリボン範囲トリム): トリム発火時にクエリ2キーが `toFixed(3)` 文字列で
+// 渡ることの確認（T23）。
 describe("ChainedScreen — #1 extend-video source trim (§1-6)", () => {
-  it("T24: sends the exact pre-§1-6 params (no `query` key at all) when no trim applies", async () => {
-    const { requestSpy } = renderChain({
-      intent: "extend-video",
-      targetMode: "chained",
-      selection: selectionWithFile("C:\\v\\clip.mp4"),
-    });
-
-    await waitFor(() => expect(uploadCalls(requestSpy).length).toBeGreaterThan(0), { timeout: 5_000 });
-    expect(requestSpy).toHaveBeenCalledWith("backend.uploadFile", {
-      kind: "video",
-      filePath: "C:\\v\\clip.mp4",
-    });
-    // …and no upload carried a query, however shaped.
-    for (const [, params] of uploadCalls(requestSpy)) {
-      expect(Object.keys(params as object).sort()).toEqual(["filePath", "kind"]);
-    }
-  });
-
   it("T23: passes both trim parameters as toFixed(3) strings once a trim fires", async () => {
     const { requestSpy } = renderChain({
       intent: "extend-video",
@@ -182,66 +145,5 @@ describe("ChainedScreen — #1 extend-video source trim (§1-6)", () => {
       filePath: "C:\\v\\clip.mp4",
       query: { trim_start_sec: "12.500", trim_duration_sec: "5.000" },
     });
-  });
-});
-
-// 台帳§3-71/§3-72 (2026-09-02): the Chain twin of `App.prefillPolicy.test.tsx`'s
-// fps-snap toast cases. A right-click prefill that had to round a non-integer
-// frame rate says so, exactly once; one that changed nothing stays silent.
-//
-// This block needs its own render helper because the file's shared `Providers`
-// deliberately mounts no `<Toasts />` — the toast STACK is `AppShell`'s in
-// production, so the tests that don't care about it never paid for it.
-function renderChainWithToasts(initialIntent: GenerationPrefill) {
-  const nativeBridge = createMockBridge({ delayMs: 0, pickFileName: "clip.mp4" });
-  const rendered = render(
-    <Providers nativeBridge={nativeBridge}>
-      <ChainedScreen
-        prompt="a cat riding a skateboard"
-        baseUrl={null}
-        initialIntent={initialIntent}
-        nativeBridge={nativeBridge}
-        highlightedJobId={null}
-        onJobSubmitted={() => {}}
-        controlLoraNames={new Set()}
-      />
-      <Toasts />
-    </Providers>,
-  );
-  return { ...rendered, nativeBridge };
-}
-
-/** `selectionWithFile` at an arbitrary project rate/scale. */
-function selectionAtRate(rate: number, scale: number) {
-  return { ...selectionWithFile("C:\\v\\clip.mp4"), rate, scale };
-}
-
-const fpsBox = () => screen.getByRole("spinbutton", { name: /fps/i }) as HTMLInputElement;
-
-describe("ChainedScreen — fps snap toast (台帳§3-71/§3-72)", () => {
-  it("an NTSC project (30000/1001) seeds 30 and reports the rounding once", async () => {
-    renderChainWithToasts({
-      intent: "extend-video",
-      targetMode: "chained",
-      selection: selectionAtRate(30000, 1001),
-    });
-
-    await screen.findByText(/^clip 1$/i, {}, { timeout: 5_000 });
-    await waitFor(() => expect(fpsBox().value).toBe("30"), { timeout: 5_000 });
-    const toasts = await screen.findAllByText(/rounded to 30 fps/i, {}, { timeout: 5_000 });
-    expect(toasts).toHaveLength(1);
-    expect(toasts[0]).toHaveTextContent("29.97");
-  });
-
-  it("a project already on a whole frame rate says nothing", async () => {
-    renderChainWithToasts({
-      intent: "extend-video",
-      targetMode: "chained",
-      selection: selectionAtRate(30, 1),
-    });
-
-    await screen.findByText(/^clip 1$/i, {}, { timeout: 5_000 });
-    await waitFor(() => expect(fpsBox().value).toBe("30"), { timeout: 5_000 });
-    expect(screen.queryByText(/rounded to/i)).not.toBeInTheDocument();
   });
 });

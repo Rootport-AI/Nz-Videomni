@@ -280,7 +280,8 @@ def generate(
     # (services/engines/<family>/adapter.py), so the guard answers on both
     # engines. A DEFAULT request passes on both: every predicate in those
     # tables tests "differs from the default" — deliberately, not by luck.
-    engines.reject_unsupported(context.pipeline_manager.active_engine_family, request)
+    family = context.pipeline_manager.active_engine_family
+    engines.reject_unsupported(family, request)
 
     # ── Dynamic Prompts & <lora:...> preprocessing ──────────────────────────
     # Runs AFTER engine feature scope (so refused features still answer
@@ -323,8 +324,7 @@ def generate(
             request.negative_prompt = expanded_negative
 
         if (
-            request.inpaint is None
-            and request.alpha_gen is None
+            (family == "h3" or (request.inpaint is None and request.alpha_gen is None))
             and original_prompt.strip() != ""
             and request.prompt.strip() == ""
         ):
@@ -359,7 +359,7 @@ def generate(
     # default, so everything downstream (the job log, the runner, metadata.json)
     # sees a number. The keyframe positions are also snapped onto the family's
     # grid here (and an omitted keyframe strength gets the family's default).
-    engines.validate_for_family(context.pipeline_manager.active_engine_family, request)
+    engines.validate_for_family(family, request)
 
     # Alpha Gen's block is INTERNAL: only POST /generate/alpha builds it (from a
     # source it has measured itself), so a /generate that carries one is refused

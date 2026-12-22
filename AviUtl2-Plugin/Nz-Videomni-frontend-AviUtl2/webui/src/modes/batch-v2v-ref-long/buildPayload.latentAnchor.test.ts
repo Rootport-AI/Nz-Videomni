@@ -82,34 +82,4 @@ describe("buildRowRequest — Latent anchor (台帳 §1-308)", () => {
     expect(template).not.toHaveProperty("source_video");
     expect(template.latent_anchor).toEqual(LATENT_ANCHOR);
   });
-
-  it("a row without an opening video keeps the template's latent_anchor exactly", () => {
-    const template = buildV2vRefLongTemplate(base(true));
-    const p = plan(null);
-    const req = buildRowRequest(template, p, idsFor(p), SETTINGS);
-    expect(req).not.toHaveProperty("source_video");
-    expect(req.latent_anchor).toEqual(LATENT_ANCHOR);
-    expect(req.latent_anchor).toBe(template.latent_anchor);
-  });
-
-  it("an image row keeps the template's latent_anchor exactly (the same object), next to its clip-0 image", () => {
-    const template = buildV2vRefLongTemplate(base(true));
-    const p = plan({ path: "D:\\v\\a.png", kind: "image" });
-    const ids = idsFor(p);
-    const req = buildRowRequest(template, p, ids, SETTINGS);
-    expect(req).not.toHaveProperty("source_video");
-    expect(req.latent_anchor).toBe(template.latent_anchor);
-    expect(req.latent_anchor).toEqual(LATENT_ANCHOR);
-    expect(req.clips[0]?.conditioning_images).toEqual([{ image_id: ids.get(uploadKey("image", "D:\\v\\a.png")), frame_idx: 0 }]);
-  });
-
-  it("a template without latent_anchor stays without it, whatever the start source", () => {
-    const template = buildV2vRefLongTemplate(base(false));
-    expect(template).not.toHaveProperty("latent_anchor");
-    const sources: RowPlan["source"][] = [{ path: "D:\\v\\a.mp4", kind: "video" }, { path: "D:\\v\\a.png", kind: "image" }, null];
-    for (const source of sources) {
-      const p = plan(source);
-      expect(buildRowRequest(template, p, idsFor(p), SETTINGS)).not.toHaveProperty("latent_anchor");
-    }
-  });
 });

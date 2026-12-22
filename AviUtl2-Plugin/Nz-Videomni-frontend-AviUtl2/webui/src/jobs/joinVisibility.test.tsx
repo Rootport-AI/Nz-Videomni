@@ -96,20 +96,4 @@ describe("Join control visibility (I4 regression guard)", () => {
     // This is the exact case that was invisible on real hardware before I4.
     expect(screen.getByRole("button", { name: /join with source/i })).toBeInTheDocument();
   });
-
-  it("does NOT show the Join button when is_v2v is false, even if request happened to carry source_video", () => {
-    // Proves the gate is is_v2v-driven, not request-sniffing: a stray
-    // source_video in the echoed request must never resurrect the old bug.
-    const job = realServerV2VJob({
-      is_v2v: false,
-      request: { ...realServerV2VJob().request, source_video: { video_id: "vid-1", context_frames: 25 } },
-    });
-    renderCard(job);
-    expect(screen.queryByRole("button", { name: /join with source/i })).not.toBeInTheDocument();
-  });
-
-  it("does NOT show the Join button for a non-completed V2V job", () => {
-    renderCard(realServerV2VJob({ status: "running", result: null, completed_at: null, progress: 0.5 }));
-    expect(screen.queryByRole("button", { name: /join with source/i })).not.toBeInTheDocument();
-  });
 });

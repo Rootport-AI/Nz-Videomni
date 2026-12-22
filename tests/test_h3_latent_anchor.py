@@ -4,21 +4,19 @@ Runs in ``.venv-engine-h3`` through the engine-venv runner::
 
     .venv-engine-h3/Scripts/python.exe scripts/run_h3_pytest.py tests/test_h3_latent_anchor.py
 
-CPU only, no model. (1) The equivalence with the spike's ``anchor_core.py``
-(Docs/Outputs-archive/h3-latent-anchor-spike-2026-12-08/, loaded by path): the
-anchor statistics bit for bit, the correction to 1e-5 without the caps and with
-the spike's gain clamp (1/1.2, 1.2) = contrast 20 %; (2) the identity cases and
-what the caps mean; (3) the ramp (0 at latent 7, 1 at latent 7 + N, the spike
-README's Z14 weight table); (4) the fixed head bit for bit, sigma = 0, NaN, bf16.
-In the app venv (no torch) the whole file is skipped before the spike is looked for.
+CPU only, no model. (1) The equivalence with the spike's formula, computed here
+without the engine's code (``_spike_channel_stats``, ``_spike_correction``; source:
+Docs/Outputs-archive/h3-latent-anchor-spike-2026-12-08/anchor_core.py in the
+Nz-Videomni-Research repository): the anchor statistics bit for bit, the correction
+to 1e-5 without the caps and with the spike's gain clamp (1/1.2, 1.2) = contrast
+20 %; (2) the identity cases and what the caps mean; (3) the ramp (0 at latent 7,
+1 at latent 7 + N, the spike README's Z14 weight table); (4) the fixed head bit for
+bit, sigma = 0, NaN, bf16. In the app venv (no torch) the whole file is skipped.
 """
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
-from pathlib import Path
 
 import pytest
 
@@ -27,25 +25,29 @@ torch = pytest.importorskip("torch")
 from engine_h3 import latent_anchor as LA  # noqa: E402
 from h3_chain_math import h3_latent_of_frame, latent_anchor_geometry  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[1]
-SPIKE_CORE = ROOT / "Docs" / "Outputs-archive" / "h3-latent-anchor-spike-2026-12-08" / "anchor_core.py"
-
 C, T, H, W = 24, 72, 4, 6
 
 
-@pytest.fixture(scope="module")
-def spike():
-    """The spike's ``anchor_core`` (tracked by git), loaded by path without writing bytecode there."""
-    assert SPIKE_CORE.is_file(), f"the spike's anchor_core.py is missing: {SPIKE_CORE}"
-    spec = importlib.util.spec_from_file_location("_latent_anchor_spike_core", SPIKE_CORE)
-    module = importlib.util.module_from_spec(spec)
-    keep = sys.dont_write_bytecode
-    sys.dont_write_bytecode = True
-    try:
-        spec.loader.exec_module(module)
-    finally:
-        sys.dont_write_bytecode = keep
-    return module
+def _spike_channel_stats(x):
+    """Per-channel ``(mu, sigma)``: float32, dims (0, 2, 3, 4), population standard deviation."""
+    sigma, mu = torch.std_mean(x.to(torch.float32), dim=(0, 2, 3, 4), correction=0)
+    return mu, sigma
+
+
+def _spike_correction(video, frozen, mu0, sigma0, *, k, clamp):
+    """The spike's uniform correction (N = 0): ``x' = x * scale + shift``, not centred on the
+    mean as the engine's is. ``clamp`` bounds the gain (None = unbounded); every sigma > 0."""
+    new = video[:, :, frozen:].to(torch.float32)
+    mu, sigma = _spike_channel_stats(new)
+    lo, hi = (0.0, float("inf")) if clamp is None else clamp
+    raw = sigma0 / sigma
+    gain = raw.clamp(lo, hi)
+    scale = 1.0 + k * (gain - 1.0)
+    shift = k * (mu0 - mu * gain)
+    out = video.clone()
+    out[:, :, frozen:] = new * scale.view(1, -1, 1, 1, 1) + shift.view(1, -1, 1, 1, 1)
+    return out, {"mu": mu.tolist(), "sigma": sigma.tolist(), "gain": gain.tolist(),
+                 "clamp_hits_lo": int((raw < lo).sum()), "clamp_hits_hi": int((raw > hi).sum())}
 
 
 def _pair():
@@ -72,25 +74,25 @@ def _apply(video, mu0, sigma0, *, k=1.0, n=0, contrast=20, color=100):
 # the equivalence with the spike (Docs/MINIMAX_H3_DESIGN.md §6.13「式」)
 # --------------------------------------------------------------------------- #
 
-def test_anchor_stats_is_the_spikes_channel_stats(spike):
+def test_anchor_stats_is_the_spikes_channel_stats():
     clip0, _clip1 = _pair()
     mu0, sigma0 = LA.anchor_stats(clip0, 7, 71)
-    ref_mu, ref_sigma = spike.channel_stats(clip0[:, :, 7:])
+    ref_mu, ref_sigma = _spike_channel_stats(clip0[:, :, 7:])
     assert torch.equal(mu0, ref_mu) and torch.equal(sigma0, ref_sigma)
     assert mu0.dtype == torch.float32 and tuple(mu0.shape) == (C,)
     # channel_stats itself is the spike's operation.
     mu, sigma = LA.channel_stats(clip0)
-    ref_mu, ref_sigma = spike.channel_stats(clip0)
+    ref_mu, ref_sigma = _spike_channel_stats(clip0)
     assert torch.equal(mu, ref_mu) and torch.equal(sigma, ref_sigma)
 
 
 @pytest.mark.parametrize("k", [0.5, 1.0])
-def test_uncapped_correction_is_the_spikes(spike, k):
+def test_uncapped_correction_is_the_spikes(k):
     """N = 0 and caps 100 / 200 (nothing hits them) = the spike's clamp=None."""
     clip0, clip1 = _pair()
     mu0, sigma0 = LA.anchor_stats(clip0, 7, 71)
     out, rec = _apply(clip1, mu0, sigma0, k=k, n=0, contrast=100, color=200)
-    ref, ref_rec = spike.apply_correction(clip1, 7, mu0, sigma0, k=k, N=0, clamp=None)
+    ref, ref_rec = _spike_correction(clip1, 7, mu0, sigma0, k=k, clamp=None)
     assert torch.allclose(out, ref, atol=1e-5, rtol=1e-5), (out - ref).abs().max()
     assert torch.equal(out[:, :, :7], ref[:, :, :7]) and torch.equal(out[:, :, :7], clip1[:, :, :7])
     assert rec["cap_hits_contrast"] == 0 and rec["cap_hits_color"] == 0
@@ -100,12 +102,12 @@ def test_uncapped_correction_is_the_spikes(spike, k):
 
 
 @pytest.mark.parametrize("k", [0.5, 1.0])
-def test_contrast_cap_20_is_the_spikes_clamp(spike, k):
+def test_contrast_cap_20_is_the_spikes_clamp(k):
     """The spike's gain clamp (1/1.2, 1.2) = contrast 20 %; colour 200 % hits nothing."""
     clip0, clip1 = _pair()
     mu0, sigma0 = LA.anchor_stats(clip0, 7, 71)
     out, rec = _apply(clip1, mu0, sigma0, k=k, n=0, contrast=20, color=200)
-    ref, ref_rec = spike.apply_correction(clip1, 7, mu0, sigma0, k=k, N=0, clamp=(1 / 1.2, 1.2))
+    ref, ref_rec = _spike_correction(clip1, 7, mu0, sigma0, k=k, clamp=(1 / 1.2, 1.2))
     assert torch.allclose(out, ref, atol=1e-5, rtol=1e-5), (out - ref).abs().max()
     assert torch.equal(out[:, :, :7], ref[:, :, :7])
     assert rec["cap_hits_color"] == 0

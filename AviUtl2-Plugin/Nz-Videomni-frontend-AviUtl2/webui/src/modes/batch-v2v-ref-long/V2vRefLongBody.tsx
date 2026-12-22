@@ -1,11 +1,12 @@
 import type { NativeBridge } from "../../bridge";
 import { useStrings } from "../../i18n/LanguageContext";
 import type { Strings } from "../../i18n/strings";
-import { buildChainReasonMessages } from "../chained/generateReasonMessages";
+import { buildChainReasonMessages, type ChainScreenReasonCode } from "../chained/generateReasonMessages";
 import { GenerateReasonsNote } from "../single/GenerateReasonsNote";
 import { referenceTag } from "../single/referenceRules";
 import { FolderInputs } from "./FolderInputs";
 import { V2vRefLongTable } from "./V2vRefLongTable";
+import type { V2vBlockReason } from "./startGuards";
 import type { BaseField, UseV2vRefLongFormResult } from "./types";
 import "../batch/BatchSection.css";
 import "../../styles/formAccordion.css";
@@ -35,7 +36,7 @@ export function V2vRefLongBody({ form, nativeBridge }: V2vRefLongBodyProps) {
   const runState = state.run.state;
   const disabled = form.inputsLocked;
 
-  const reasonMessages: Record<string, string> = {
+  const reasonMessages: Record<ChainScreenReasonCode | V2vBlockReason, string> = {
     // `minClips` is never kept (`CHAIN_REASON_POLICY`), so its number is unused.
     ...buildChainReasonMessages(strings, {
       minFramesForOverlap: form.minFramesForOverlap,

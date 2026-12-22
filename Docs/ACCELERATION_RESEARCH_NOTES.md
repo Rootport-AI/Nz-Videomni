@@ -66,6 +66,16 @@ int8 ConvRot（アダマール回転を重みに焼き込んだ形式）の高�
 
 **ComfyUI方式**（入力側を回転してint8の行列積を使う）は、活性値の量子化で精度が下がるため、精度優先という方針に違反する。（注記 2026-12-20：これは LTX 系統での方針判断である。MiniMax H3 ではチェックポイント忠実再現方針として `comfy_kitchen` の活性化側回転＋INT8 GEMM を採用済み＝[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5。）
 
+### 7. 動画エンコードの NVENC 化と、VAE の復号と書き出しの並行処理（候補から外した・2026-12-22）
+
+書き出しだけの時間が短く、縮む分の上限が小さいので、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 の候補から外した。数字と条件の正本は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §274.4。2 つは同じ時間を取り合うので、効果は足せない。
+
+いまの書き出しは、全 3 系統とも CPU の`libx264`である。
+
+- LTX 2.3: `engine/pipeline/common.py`の`encode_video_output`から上流の`encode_video`を呼ぶ（`preset`・`crf`は未指定。復号と直列）。
+- LTX 2.5: `engine25/ltxcore_compat.py`から上流の`encode_video`を呼ぶ（`crf=19`・`preset="veryfast"`。`_encode_chunks_threaded`で復号と並行化済み）。
+- MiniMax H3: `engine_h3/media_out.py`の`write_mp4`（`crf=19`・`preset="veryfast"`。復号と直列だが、`H3VideoDecoder._decode_temporal`が時間の窓ごとに CPU の画素を返すので、並行化の余地はある）。
+
 ## 未着手の候補
 
 ### (1) プロンプト埋め込みのジョブ間キャッシュ ── 実装済み（2026-11-25 クローズ）
@@ -78,7 +88,7 @@ int8 ConvRot（アダマール回転を重みに焼き込んだ形式）の高�
 
 VAEデコードはタイル形状が512/64固定＝静的shapeでcompileに向いている。常駐ワーカー方式のため初回コンパイルのコストを2本目以降で償却できる。見込みはVAEデコード単体の実測秒数次第（次の一歩待ち）。
 
-**状態（2026-12-20）**: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 に存置（全 3 系統で `TORCH_COMPILE_DISABLE=1` 固定の共通論点）。
+**状態（2026-12-22）**: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 に存置（全 3 系統で `TORCH_COMPILE_DISABLE=1` 固定の共通論点）。元になる映像の復号が全体に占める割合は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §274.4。
 
 ### (3) 逆量子化バッファの使い回し
 
@@ -90,7 +100,7 @@ VAEデコードはタイル形状が512/64固定＝静的shapeでcompileに向�
 
 現状が直列であれば、別CUDAストリームに分けて並行実行する案。並行化に値するだけの依存関係の分離が可能かどうか、現状の実装構造が未確認。
 
-**状態（2026-12-20）**: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 に存置（低優先。LTX 2.3 実測で音声 VAE は 0.17 秒と極小、MiniMax H3 では VRAM 節約のため映像デコーダ解放後に音声デコーダを載せており VRAM とのトレードオフあり）。
+**状態（2026-12-22）**: 候補から外した。音声の復号は LTX 2.3 でも MiniMax H3 でも 1 秒に満たず、得がほとんど無い（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §274.4）。MiniMax H3 では、VRAM 節約のため映像デコーダを解放してから音声デコーダを載せているので、並べるには VRAM も要る。
 
 ### (5) 深度前処理のfp16化
 
@@ -155,9 +165,9 @@ ConvRot形式（アダマール回転を重みへ焼き込んだint8）のtransf
 
 - **逆量子化の1カーネル化は完了した**（上記「検討済み・no-go」の1番。実測短縮25.28秒＝約17.5%）。
 - **次の候補は(2)VAEデコードの単独torch.compile**。土台となる映像VAEデコードは**33.07秒**と大きい。ただし本番は`TORCH_COMPILE_DISABLE=1`固定であり、この制約をどう扱うかが先決である。
-- **その次は後処理の動画エンコード（x264）の36.77秒**。分母としては最大だが、生成そのものではなくファイル書き出しの時間である。
+- **その次は後処理の動画エンコード（x264）の36.77秒**。ただし、この時間は映像VAEデコードの33.07秒を内側に含み、ファイル書き出しの分は残りの約3.7秒である。2026-12-22 に候補から外した（上記「検討済み・no-go」の7番）。
 - (1)プロンプト埋め込みのジョブ間キャッシュ: 土台となるテキストエンコードは**3.81秒**と判明した。全部消せたとしても上限3.8秒で、しかも同一プロンプト運用に限られる。**優先度は下がる**。
 
-**整理サマリー（2026-12-20）**: 上記の 2026-08-04 表および優先順位は LTX 2.3 当時の歴史的計測資料である。現在の台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 に存置する主力は、未実装の NVENC 動画エンコード（全 3 系統共通）と VAE デコード＋動画エンコード並行化（LTX 2.5 は上流 wheel 実装済み、MiniMax H3 と LTX 2.3 は未実装）、および本書の (2) VAEデコードの単独 `torch.compile`・(4) 音声生成と動画VAEデコードの並行化・(8) `int8 ConvRot` 回転の整数化（条件付き存置）である。一方、LTX 固有の (3)・(5)・(6)・(7) は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) `3-53（LTX固有候補のみ）` で未実装クローズし研究資料として本書に保全した。(1) プロンプト埋め込みのジョブ間キャッシュは `keep_text_conditioning` として全 3 系統で実装・クローズ済みである（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-298・1-299）。
+**整理サマリー（2026-12-22）**: 上記の 2026-08-04 表および優先順位は LTX 2.3 当時の歴史的計測資料である。現在の台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 に存置するのは、(2) VAEデコードの単独 `torch.compile` と (8) `int8 ConvRot` 回転の整数化（条件付き存置）の 2 つである。動画エンコードの NVENC 化・復号と書き出しの並行処理（「検討済み・no-go」の7番）と (4) 音声生成と動画VAEデコードの並行化は、候補から外した。一方、LTX 固有の (3)・(5)・(6)・(7) は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) `3-53（LTX固有候補のみ）` で未実装クローズし研究資料として本書に保全した。(1) プロンプト埋め込みのジョブ間キャッシュは `keep_text_conditioning` として全 3 系統で実装・クローズ済みである（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-298・1-299）。
 
 台帳の対応項目: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53（2026-08-04に§4-27から昇格）。

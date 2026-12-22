@@ -1,6 +1,6 @@
 # 未着手タスク台帳
 
-- 作成: 2026-07-15／最終更新: 2026-12-20
+- 作成: 2026-07-15／最終更新: 2026-12-22
 - 位置づけ: **セッション開始時に「次に何をすべきか」を確認するための台帳であり、セッションの入口は本書ただ 1 つである**（引き継ぎ専用の文書＝`NEXT_SESSION_HANDOFF.md`・`NEXT_SESSION_WORKORDER.md`のような役割の重複する文書は、新設しない）。プロジェクト全体（バックエンド `Nz-Videomni` と、フロントエンド `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2`）の課題をここへ一本化している。優先度の高い順に次の4つへ分ける（**運用規則の正本は末尾「本台帳の位置づけ（運用規則）」節**）。
   1. **近日中の改修項目** — 実装・修正の内容が具体的で、まだ着手していないもの。**全項目が片づいて空になったら、本節は見出しごと削除する**（次に着手すべき項目が出た時点で節ごと立て直す）。
   2. **実装済み・ユーザーのテスト待ち** — 実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。書式は**チェックリスト形式**である——各項目を「何を操作して確認するか → どうなれば合格か」の1〜2行にし、`- [ ]`の箇条書きを画面・機能ごとの小見出しでまとめる。テストではなく仕様の是非をオーナーが判断する項目は「オーナー判断待ち」の小見出しへ分ける。**全項目が合格して空になったら、本節は見出しごと削除する**（次に確認待ちの項目が出た時点で節ごと立て直す）。
@@ -10,17 +10,6 @@
 - **旧番号（旧§3-xx・旧§4-xx等）の読み替えと欠番の対応は、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)冒頭の「『旧』ラベルの定義と本書の成り立ち」を参照。**
 
 ---
-
-## 1. 近日中の改修項目
-
-実装・修正の内容が具体的で、まだ着手していないもの。全項目が片づいて空になったら、本節は見出しごと削除する。
-
-### 1-319. 研究に用いたものを別のリポジトリに分ける（起票：2026-12-18）
-
-- **概要**: `Docs/` と `tests/` が肥大化しており、「Nz-Videomni で動画生成をしたいだけの利用者」に不要なものまでダウンロードさせている。これを改める。試験の台本は必要最低限のものを残し、LTX や MiniMax H3 の性質を知るために行った実験や考察は、別のリポジトリに分ける。
-- **状態**: 起票のみ。棚卸し（何を分けるかの洗い出し）には着手していない。
-- **留意**: 利用者は README の手順で `git clone` して取得するので、過去の履歴もまるごとダウンロードされる。いまの版から外すだけでは、履歴の分のダウンロード量は減らない。履歴をどう扱うかも、棚卸しの後に決める。
-- **出典**: オーナーの指示（2026-12-18）。
 
 ## 3. 将来の研究課題
 
@@ -32,16 +21,16 @@
 
 #### 3-53. 生成時間の小粒最適化の積み上げ（起票：2026-08-03）
 
-- **概要**: モデル固有の制約に依らず次世代モデルにも転用可能な小粒〜中粒の生成時間短縮施策を積み上げるテーマ。各候補の詳細・履歴・LTX 2.3 旧計測資料は [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) が正本。
-- **動画エンコードの高速化（NVENC 等：未実装）**: 全 3 系統とも現在は CPU `libx264` で書き出している（LTX 2.3：`engine/pipeline/common.py` の `encode_video_output` → 上流 wheel `ltx_pipelines/utils/media_io.py` の `encode_video`、`preset`/`crf` 未指定・非並行／LTX 2.5：`engine25/ltxcore_compat.py` 経由の上流 wheel `ltx_pipelines/utils/media_io/encode.py` の `encode_video`、`crf=19, preset="veryfast"`・`_encode_chunks_threaded` で並行化済み／MiniMax H3：`engine_h3/media_out.py` の `write_mp4`、`CRF=19, PRESET="veryfast"`・非並行）。NVENC（`h264_nvenc`）は GPU 専用エンコーダ ASIC で動くため CUDA 演算と競合せず、全系統および後発モデル共通の有力候補。
-- **VAE デコードと動画エンコードの並行処理（LTX 2.5 は上流 wheel 実装済み・H3 と LTX 2.3 は未実装）**: MiniMax H3 は `engine_h3/pipeline_h3.py` の `_decode` から `write_mp4` まで直列だが、`H3VideoDecoder._decode_temporal` が時間窓ごとに確定 CPU uint8 片を生成しており並行化の構造余地がある。自前ライタを持つ後発モデルにも転用可能。
-- **その他の転用可能候補**: (2) VAE デコードの単独 `torch.compile`（全 3 系統で `TORCH_COMPILE_DISABLE=1` 固定の共通論点）、(4) 音声生成と動画 VAE デコードの並行化（低優先・H3 では VRAM 節約のため映像デコーダ解放後に音声デコーダを載せており VRAM とのトレードオフあり）、(8) `int8 ConvRot` 回転の整数化（`torch._int_mm`・`engine/sft_quant/dequant.py` 2 分岐・20〜40 行・出自 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-214・詳細は [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (8)。MiniMax H3 の推論ホットパスは `comfy_kitchen` による活性化側回転のため非該当〔`engine_h3/pi_h3.py` の `apply_adapter` によるロード時 CPU 上 1 回のみの素 BF16 層向け呼出を除く〕だが、weight-only dequant 方針の後発モデルへの転用可能性を否定できないため条件付き存置。`torch._int_mm` の Windows／CUDA 実機動作と速度は未確認）。
-- **候補一覧の正本**: [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md)。
+- **概要**: モデル固有の制約に依らず次世代モデルにも転用可能な小粒〜中粒の生成時間短縮施策を積み上げるテーマ。候補の一覧・詳細・履歴の正本は [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md)。残る候補は次の 2 つ。
+  - (2) VAE デコードの単独 `torch.compile`（全 3 系統で `TORCH_COMPILE_DISABLE=1` 固定の共通論点）。元になる時間〔VAE の復号が全体に占める割合〕は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §274.4。どれだけ速くなるかの記録は無い。
+  - (8) `int8 ConvRot` 回転の整数化（`torch._int_mm`・`engine/sft_quant/dequant.py` 2 分岐・20〜40 行・出自 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-214・詳細は [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (8)。MiniMax H3 の推論ホットパスは `comfy_kitchen` による活性化側回転のため非該当〔`engine_h3/pi_h3.py` の `apply_adapter` によるロード時 CPU 上 1 回のみの素 BF16 層向け呼出を除く〕だが、weight-only dequant 方針の後発モデルへの転用可能性を否定できないため条件付き存置。`torch._int_mm` の Windows／CUDA 実機動作と速度は未確認）。
+- **候補にしないもの**: 動画エンコードの NVENC 化・VAE の復号と書き出しの並行処理・音声生成との並行化。縮む時間の上限が小さい（理由と数字は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §274.4）。
 - **状態**: 将来の改修項目（着手はオーナー判断待ち）。
 
 #### 3-149. Toolbox（物体追尾）のマスク形状の変化を滑らかにする（起票：2026-09-14）
 
-- **概要**: 物体追尾は1フレームごとに枠の形状を決めるため、動画によってはマスクの縁が痙攣するようにちらつく。直前の形状から滑らかに変化させる方法を研究する。
+- **概要**: 物体追尾は1フレームごとに枠の形状を決めるため、動画によってはマスクの縁が痙攣するようにちらつく。
+- **進め方**: 枠の位置と大きさを前のフレームと混ぜる処理は起票の前からある（「動きの滑らかさ」、既定 0.3。`track_postprocess.cpp`）。まず、滑らかさを上げる・大きさの追従を切る・中間点の間隔を広げることで足りるかを確かめ、足りない場合だけ別の方法を研究する。
 - **出典**: オーナー発案（Inpainting実機ゲート中の観察）。
 - **状態**: 将来の研究課題（着手時期未定）。
 
@@ -59,29 +48,6 @@
 - **出典**: [`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §11、フロントエンド [`API_REFERENCE.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/API_REFERENCE.md) §5.5。
 - **状態**: 将来の改修項目（着手時期未定）。
 
-#### 3-238. 操作パネルのテストコードの整理と不安定なテストの一掃（起票：2026-10-16）
-
-- **概要**: 操作パネル（`webui`）のテストコードは製品コードより多く、同じ振る舞いを複数の層で重ねて確かめている箇所が多い。全件を繰り返し走らせるたびに、時間の隙間やモックの持ち越しに頼るテストが 1〜2 件ずつ新たに落ちる。不安定なテストは本項に集める（規則は末尾「本台帳の位置づけ（運用規則）」）。**不要なテストコードを減らす作業を、不安定の修正より優先する。**（この優先は本項の中での順序であり、§1 や他の §3 の項目との順位は変えない。） 数と履歴は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §163。
-- **既知の不安定なテスト**: `webui/src/modes/chained/SourceInputPanel.test.tsx` の "dropping a video switches to v2v mode …"（同 §162.4）。
-- **進め方の候補**: 棚卸し（区域・層ごとの件数と所要・確かめている内容・不安定の履歴・重複）→ 削除の基準の確定（オーナー裁定）→ 層ごとに削減 → 全件の繰り返しで確認。基準の候補は同 §163.4。件数を目安に削らず、基準に照らして 1 件ずつ判断する（敵対的レビューで足したテストが退行を捕まえた例があるため）。
-- **既知の不安定なテスト（追記）**: `webui/src/shell/AppShell.minimaxH3.test.tsx` の「code review m-8 (reversed by §1-127): NAG on with an EMPTY body blocks Generate on MiniMax H3 too」が全件実行で 1 回落ち（Generate ボタンが見つからない）、単体と全件の再実行では合格（2026-10-23。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §173.2）。
-- **既知の不安定なテスト（追記）**: `webui/src/modes/single/SingleScreen.reference.test.tsx` の「✒ … right-clicked video opens the accordion」（2026-10-31 に 9 回中 2 回・変更前の HEAD でも 8 回中 1 回。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §187.7・§188.4）と、`AlphaControls.test.tsx` の「from the matte, with no MOV yet …」（全件実行で 1 回。単独では通る。同 §188.4）。
-- **既知の不安定なテスト（追記）**: `webui/src/modes/single/SingleScreen.prefill.test.tsx` の「R1: passes both trim parameters…」が全件実行で 1 回、5 秒の時限切れで落ちた（負荷による）。単独（4 件）と 2 回目の全件実行では合格（2026-11-02。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §193）。
-- **既知の不安定なテスト（追記）**: `webui/src/modes/chained/ChainEndSourcePanel.test.tsx` の「📁 attaches whatever the native dialog returned」が全件実行で 1 回落ち（`getByAltText(t.videoPlaceholderAlt)` が要素を見つけられない）、単独（32 件）と最後の全件実行では合格（2026-11-22。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §218.6）。同じ日のもう 1 回の全件実行でも 1 件落ちたが、落ちたテストの名前は控えていない。
-- **既知の不安定なテスト（追記）**: `webui/src/modes/single/SingleScreen.reference.test.tsx` の「a video truncated to the 15 s total carries max_sec; the shorter one before it does not」（上の「✒ … right-clicked video opens the accordion」とは別のテスト）と、`webui/src/modes/single/SingleScreen.prefill.test.tsx` の「R1: passes both trim parameters…」（2026-11-02 の追記と同じテストの再発）が、同じ全件実行で 1 回ずつ約 5 秒の時限切れで落ちた（負荷による）。単独（2 ファイル・21 件）と 2 回目の全件実行では合格（2026-11-22。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §220.5）。
-- **既知の不安定なテスト（追記）**: `webui/src/shell/AppShell.minimaxH3.test.tsx` の、Chained の右クリックに関する 1 件が、全件実行でまれに落ちる。単独では毎回合格（2026-11-23。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §226.3）。
-- **既知の不安定なテスト（追記）**: `webui/src/modes/single/SingleScreen.reference.test.tsx` の補助の関数 `waitForReady`（`.keyframe-spinner` が消えるのを待つ所）が、全件実行で 1 回、待ちの時限切れで落ちた。どの試験から呼ばれたときかは控えていない。単独と 2 回目の全件実行では合格（2026-12-18。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §264）。
-- **状態**: 未着手（最初の一手は棚卸し）。
-- **範囲**: テストとモックのみ（製品コードは不変）。
-- **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §163（実測と裁定）・§160.5・§162.4（不安定の記録）、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-234・3-236（直した前例）。
-
-#### 3-245. MiniMax H3 のヘッド群（Head group）拡大の再評価（起票：2026-10-21）
-
-- **概要**: VRAM 16GB mode のヘッド群を現行の 8 から 14 または 28 へ広げると 1 ステップが速くなる（A-G5 の実測）が、割り当てが増えて快適上限のフレーム数を下げる可能性がある。再評価して採否を決める。
-- **判断材料**: 20 ステップ換算の短縮と VRAM の増加は研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.2 の表。採用の条件は、快適上限の低下が 20% 以上なら考え直すこと、LTX 2.3〜2.5 と同じ水準のフレーム数を保つことを優先すること、費用対効果は同 §14.6 の基準で見ること。qkv の量子化を 1 ブロック 1 回にした後は、広げる得が同 §14.2 の表より小さくなる見込み（推測。新しい群 8 の速さは [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §177）。利用者向けのつまみは増やさない方針（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §169.7）との兼ね合いも着手時に再検討する（オーナー指示）。
-- **前提**: 現行のヘッド群 8 の快適上限の較正は完了している（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-268。結果は [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §17）。ヘッド群を変えると、配信中の線（同 §1.1）の再較正が要る。
-- **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §169.3（A-G5）・§169.7、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.5（`VRAM16_HEAD_GROUP`）、研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.2。
-
 #### 3-246. MiniMax H3 の INT8 ConvRot カーネル高速化（起票：2026-10-21）
 
 - **概要**: 候補は Bit-exact Triton fusion〔ビット一致を目指した融合カーネル〕・RMSNorm／RoPE／SwiGLU の kernel fusion・INT8 GEMM epilogue fusion〔行列積の後処理の融合〕・AdaLN〔条件づけ用の正規化〕の計算の再利用・Regional Compile〔部分的なコンパイル〕・CUDA Graph〔GPU の呼び出し列を記録して再生する仕組み〕。数値が変わりうる候補は裁定 46 の門つきで扱う。「INT8 ConvRot の回転の整数化（weight-only 逆回転向けのため活性化側回転の H3 推論ホットパスには非該当。LTX／同方針の後発モデル向けとして [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 に条件付き存置）」は本項では扱わない。
@@ -97,7 +63,7 @@
 
 #### 3-253. MiniMax H3 の LoRA 加算の高速化（起票：2026-10-24）
 
-- **概要**: LoRA の加算（FP32）は 1 ステップごとに時間が増え、rank の大きい Turbo で見積もりを大きく上回った。実測は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §176.5。ビット一致（off と VRAM 16GB mode が全組で一致）は保ったまま、次を調べて速くする。(1) `comfy_kitchen.int8_linear` が持つ `residual`／`residual_scale`（行列積のエピローグ〔後処理〕で差分を足す既存の口）で、f32 の受け皿の往復を省けるか（dtype の扱いは未確認）。(2) Turbo の qkv はブロック対角なので、非対角のゼロを計算しない（約 −30% の FLOP）。(3) 小さな行列積の起動回数と、B の f32 化の繰り返しのどちらが効いているかの切り分け。
+- **概要**: LoRA の加算（FP32）は 1 ステップごとに時間が増え、rank の大きい Turbo で見積もりを大きく上回った。実測は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §176.5。1280×768・124 フレームの Turbo では、1 ステップの約 4 分の 1 が LoRA の加算である（LoRA なしの時間を式から出した計算。同 §274.6）。ビット一致（off と VRAM 16GB mode が全組で一致）は保ったまま、次を調べて速くする。(1) `comfy_kitchen.int8_linear` が持つ `residual`／`residual_scale`（行列積のエピローグ〔後処理〕で差分を足す既存の口）で、f32 の受け皿の往復を省けるか。bf16 の出力では丸めが 2 回になるので、そのままでは使えない（f32 で出力して最後に 1 回丸める形は残るが、今の出力とは値が変わる）。(2) Turbo の qkv はブロック対角なので、非対角のゼロを計算しない（約 −30% の FLOP）。(3) 小さな行列積の起動回数と、B の f32 化の繰り返しのどちらが効いているかの切り分け。pi-H3 の差分も同じ加算を通るので (3) の改善は効くが、qkv の差分を持たないので (2) は効かない（v1.0・v1.5 とも。記録簿 §274.6）。
 - **前提**: §1-104 は完了（CLOSED 3-251）。数値の約束（FP32 で足す・丸めは 1 回・off と on の一致）は [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.6 のとおり守ること。
 - **出典**: [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.6（費用）、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §176.5、計画の敵対的レビュー Major 6（`Outputs-archive/h3-lora-2026-10-24/REVIEW_plan.md`）。
 
@@ -105,14 +71,7 @@
 
 - **概要**: 注意の計算で、q・k・v を SageAttention などへ渡す前の `contiguous()`〔メモリ上で詰めて並べ直すコピー〕やレイアウトの変換のうち、要らないものを省いて 1 ステップを短くする。出力の数値は変えないことが目標。
 - **前提**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.5 の「採らないもの」（q と k の strided〔行の刻みが詰まっていない〕な渡し方）と衝突する。そのため、数値の一致（指紋と製品の形の 50 ブロック比較）と VRAM の使用量を検証し直してから扱う。off の経路の SDPA は、系列が長く v が詰まっていないと不正なメモリアクセスになる既知の境界がある（同 §6.5「範囲と既知の限界」）。
-- **出典**: 元は台帳 §1-105 の ④（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-254）。研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.1、事前調査は [`Outputs-archive/h3-speedup-2026-10-24/R1_investigation.md`](Outputs-archive/h3-speedup-2026-10-24/R1_investigation.md) の ① の節（公開 API だけで済ませる代替案の strided な出力の扱い）、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §177。
-
-#### 3-256. MiniMax H3 の出力の音声が映像より約 8.3 ミリ秒短くなる場合がある（起票：2026-10-25）
-
-- **概要**: 音声の潜在数は `A = round(F / 24 × 40)`（`engine_h3/constants.py` の `audio_latents`）で、復号した波形の長さは `A × 800` サンプルである。F = 17n+5 のとき `5F/3` の小数部は 0・1/3・2/3 のどれかなので、`A × 800` と映像の長さ `F × 32000 / 24` の差は n を 3 で割った余りで決まる。余り 1 なら音声が約 266.7 サンプル長く、余り 0 なら約 266.7 サンプル（約 8.3 ミリ秒）短く、余り 2 なら等しい。mp4 の書き出し（`engine_h3/media_out.py` の `audio_keep_samples`）は映像の長さで切り詰めるだけで埋めないので、余り 0 の尺（例: 56 フレーム）では音声が映像より約 8.3 ミリ秒短い mp4 になる。`engine_h3/audio_vae.py` の説明文「最大で半潜在だけ長い」は、短くなる場合を書いていない。
-- **状態**: 計算どおりの不足を実ファイルで確認した（下の観測）。実害は尺の末尾の無音が 1 フレームの 1/5 程度で、目立たない見込み。直すなら、末尾を無音で埋めるか、説明文を直すかを決める。
-- **観測（2026-11-02）**: H3 の 1 本の V2V（クリップ 56 フレーム）でも同じ約 8 ミリ秒の不足を観測（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §193.7 ④）。
-- **出典**: §1-103（H3 の A2V。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-257）の事前調査（2026-10-25）で見つかった副産物。A2V では Strength 1.0 のとき元の波形を映像の長さで切って載せるので、この差は出ない。
+- **出典**: 元は台帳 §1-105 の ④（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-254）。研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.1、事前調査は [`Outputs-archive/h3-speedup-2026-10-24/R1_investigation.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-speedup-2026-10-24/R1_investigation.md) の ① の節（公開 API だけで済ませる代替案の strided な出力の扱い）、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §177。
 
 #### 3-269. MiniMax H3 の V2V の凍結フレーム（入力動画から引き継ぐ文脈）の増量の検討（起票：2026-11-02）
 
@@ -120,31 +79,19 @@
 - **判断材料**: 1 回の試行で、入力の末尾の BGM が続きに引き継がれず、継ぎ目直後はセリフで、BGM は後からフェードインした。コードの不具合は無い（観測とコードの確認は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §193.10）。幾何は `h3_chain_math.py` の `compute_h3_chain_layout(source_video=)` で、22 以外にするなら 17n+5 の格子に乗る長さになり、固定する潜在の数が変わる。LTX の V2V の文脈の既定は 73 フレーム。連結の重なりを選べるようにする案は §4-44。
 - **出典**: オーナー所見 2026-11-02、記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §193.10。
 
-#### 3-273. アーカイブの H3 の VRAM の計測台の `snapshot_error.pickle` が OOM の瞬間の状態ではない件（起票：2026-11-03）
-
-- **概要**: [`Outputs-archive/h3-vram16-2026-10-18/measure_h3_vram.py`](Outputs-archive/h3-vram16-2026-10-18/measure_h3_vram.py) は、メモリ確保の履歴を記録するとき、例外を受けた後に `snapshot_error.pickle` を書きます。その前にノイズ除去の `finally`（上限を外す・受け皿を返す・`empty_cache`）が走るので、書かれるのは OOM の瞬間ではなく後片付けの後の状態です。原本の README（と台本の説明）に注記するか、台本に OOM の observer（割り当て器が OOM を投げる直前に呼ばれる仕組み）を足すかを決めます。
-- **判断材料**: observer を足した写しとの差分は [`Outputs-archive/comfort-calib-h3-ref-2026-11-03/mem_history/harness_copy.diff`](Outputs-archive/comfort-calib-h3-ref-2026-11-03/mem_history/harness_copy.diff)。状態の違いの実例は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §194.14 の 3。
-- **出典**: [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-122（参照つきの快適上限の較正）の仕組みの考察。オーナー指示 2026-11-03。
-
 #### 3-280. 軽微なデバッグ（受け皿）（起票：2026-11-11）
 
 - **概要**: 実害が小さい、または窓が狭いと分かっている既知の不整合を溜め、ある程度の数が溜まったところでまとめて直す受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
-  - (p) 読み込み（`services/pipeline_manager.py` の `load`・`reload`）に失敗したとき、`state = ERROR` を書いてから後片付け（`_cleanup_after_error`）をするので、そのあいだは読み込み中の守り（`_reject_while_loading`）が効かず、動いているジョブも無いので `has_active` の守りも効かない。別々の客（操作パネルと MCP など）が、失敗した読み込みの後片付けの数秒に重ねて読み込みを頼むと、2 つ目の読み込みが後片付けの書く UNLOADED で上書きされうる。直すと state の値 `error` の扱い（仕様書と操作パネルの型にもある）に及ぶ。
-  - (q) `tests/test_mcp_tools_generate.py` の payload_contract の 3 本（本文の鍵の集合を固定するもの）は、試験の handler が `GET /models` に一覧を返さず、省略の Latent anchor が送られないことに頼っていて、壊れやすい。同じ形の handler は同じファイルの 26 本が使っているが、ほかの 23 本は基準の本文と比べるか特定の鍵だけを見るので、偶然には頼っていない見込み。
-  - (r) 操作パネルの Edit の Retake と Inpainting は、プロンプトが空でも生成ボタンを押せて、空の文字列を送る（`webui/src/modes/edit/useRetakeForm.ts`・`useInpaintForm.ts`。`useInpaintForm.test.tsx` が「空文字で送る」を固定）。サーバーは `prompt` に `min_length=1` を置いているので 422 で断る（`api/models.py`。`tests/test_validation.py` が固定。開発用の模擬も同じく断る）。一方、[`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md) は「空欄でも構いません」と書き、サーバーの展開後の空の検査は inpaint と retake を外している（`api/generate.py`・`api/generate_chain.py`）。Gradio の Edit（LTX）・Edit（MiniMax H3）タブはいずれも 3 区画とも空を止める。コードの読みで確かめただけで、実機では流していない。**直す向き（画面で止める／サーバーが空を受ける）は、オーナーの裁定が要る。**
-  - (s) LTX 2.3 の Outpainting と Inpainting は、復号（decode）の段の開始の合図を 2 回送るので（`engine/pipeline/outpaint_pipeline.py`・`engine/pipeline/inpaint_pipeline.py`）、サーバーのログで 2 回目の復号の開始の行が `VAE decode 1/1 steps` と出る。総数は超えず、ログの見た目だけ。直すなら送る側。
-  - (t) 操作パネルの LTX の Outpainting は、Dynamic Prompts がオフのとき、プロンプトの `<lora:…>` タグを取り出さずに文字のまま送る（`webui/src/modes/edit/useOutpaintForm.ts` の LTX の枝。Retake と Inpainting は取り出す）。Gradio は取り出して、固定の LoRA の後ろに足す。コードの読みで確かめただけで、実機では流していない。
-  - (u) Gradio のバッチ A2V の行の警告は、旧い表 `spill_free_frames` の解像度の完全一致のまま（`gradio_ui/manifest.py` の `compute_spill_warnings`）。Generate タブの快適上限の目安の 1 行とは基準が違う。
-  - (v) `H3Shared`・`h3_settings_fields`・`h3_nag_fields` と、それを置く `gradio_ui/h3_shared.py` の説明文は、LTX の区画（Edit（LTX）・Alpha Gen・バッチ i2v・バッチ i2v-long）からも使われていて、名前と実態が合わない。改名は H3 の区画の全部に及ぶ。
-- **前提**: (p) は本文なしの読み込みの守りを設計したとき、(q) は同じ形の Latent anchor の 2 本の試験を直したときに見つけました（2026-12-18。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §264）。(r)・(s) は 2026-12-19 に見つけました（同 §265・§267）。(t)〜(v) も 2026-12-19 に見つけました（同 §268.10）。どれも実害の観測はありません。
+  - (ae) 操作パネルの LTX の Chained のバッチ（バッチ i2v-long）は、「追加プロンプトの扱い」で「プロンプトを置き換える」を選んでいても、Chained 行きの右クリックなどで画面が作り直されると、「プロンプトに追加する」に戻る。`webui/src/modes/batch-i2v-long/useBatchI2vLongForm.ts` の `promptMode` が画面の側の state で、作り直しの後に復元する走行の控え（同じフォルダの `runtime.ts`）に無いため。
+  - (ah) 操作パネルの文（`webui/src/i18n/strings.ts`）が、「Chained」のタブを、いまの画面に無い名前で呼んでいる。Chained の 2 つのバッチの案内は「クリップチェーン」（英語は `Clip Chain`）、編集内容を破棄する確認は「Chain画面」（英語は `Chain screen`）。直すときは、`webui/src/modes/batch-v2v-ref-long/V2vRefLongBody.test.tsx` の期待値も合わせる。
+- **前提**: (ae)・(ah) はコードを読んだだけで、実機では未確認です（2026-12-22。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §275.7・§278）。
 - **留意**: 直すときは [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-279 の原則「終端の状態は後片付けの後に最後に書く」（記録簿 §206.4・§206.5）に揃える。新しい件が見つかったら本項に足し、別番号を立てません。
-- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§264・§265・§267・§268。
+- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§275.7・§278。
 
 #### 3-281. 軽い症状の原因究明（受け皿）（起票：2026-11-11）
 
 - **概要**: 再現はするが実害が小さい症状の原因究明を溜め、ある程度の数が溜まったところでまとめて調べる受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
   - GPU の負荷が高い段（MiniMax H3 のノイズ除去の開始など）で、MCP〔AI エージェント向けの道具の口〕の `wait_for_job` がバックエンドとの接続を失う（`Server disconnected` → `BACKEND_UNREACHABLE`〔接続できない〕）。門の台本は再試行で続き、ジョブ自体は影響を受けません。観測は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §121.10・§205.19・§206.10。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-297 の GPU での確認（2026-11-24）でも、ジョブの実行中に合計 12 回返し、そのあいだサーバーのログにエラーは無く、サーバーへ直接問い合わせるとジョブは running のまま進んでいました（同 §233.13）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-300 の GPU での確認（2026-11-25）でも、ジョブの実行中に 3 回返しました（同 §234.6）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-299 の GPU での確認（2026-11-25。LTX 2.3・LTX 2.5）でも返しました（同 §236）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-318 の MCP の GPU での確認（2026-12-17）の 1 回目でも、重みの読み込み中に 1 回返しました（「Server disconnected without sending a response」。台本に先例と同じ再試行を足して流し直すと、起きませんでした。同 §261.2）。原因は調べていません。
-  - Gradio の試験（`tests/test_gradio_*.py`）の実行中に、試験の既定の向き先（`http://127.0.0.1:8000/api/v1/loras/reload`）への 500 の警告が出る（変更の前からある。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §227.7）。どの試験が実際の通信を出しているかは調べていません。
   - MiniMax H3 の pi-H3 の Retake で、冒頭と末尾の凍結部分に、ちらつくブロックノイズが出た（オーナーの実機での確認 2026-11-23。裁定は「今回は直さず記録する」）。事実と関連の記録は設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.7 の「知られている性質」。原因は調べていません。
   - MiniMax H3 で、ワーカーが立ち上がって最初のジョブのテキストエンコーダーの段に、読み込みと計算の外の約 13 秒が乗ることがある。オーナーが操作パネルで流した連結 2 本（2026-11-26。どちらも、記録の上では立ち上がって最初のジョブ）のうち 1 本で観測し、もう 1 本では起きませんでした。数字は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §240.9。過去の記録にも「起動して最初のジョブでだけ、段が 14〜18 秒長い」という観測があります（調査ノート [`H3_TE_READ_NOTES.md`](H3_TE_READ_NOTES.md) §3）が、同じものかは確かめていません。原因は確かめていません。オーナーの見解（2026-11-29）: resident transformerの構築などの影響で、初回生成時には生成が遅くなることがある。着手する際は、そのような自然な挙動との切り分けから。
 - **前提**: 症状は門の台本（一時サーバーと MCP の stdio クライアント）で繰り返し観測しました。操作パネルや Gradio で同じ症状が出るかは未確認です。
@@ -156,6 +103,14 @@
 - **概要**: VRAM 16GB mode の w4a8 は、qkv をヘッド群の片ごとに計算するたびに、カーネルが入力を 8 ビットに量子化し直す（1 ブロック 21 回）。int8 と fp8 の `scaled` の経路のように 1 ブロック 1 回にすれば、1 ステップの約 1 割の差（int8 比。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210.6・§211.6）が縮む見込み（推測）。
 - **前提**: comfy-kitchen の公開の関数には「量子化済みの入力を受ける w4a8 のカーネル」が無く、公開 API の外の内部を使うことになる。int8 の共有（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5 の例外）と同じく、版と記号の検査・外れたときの戻り道・ComfyUI の経路とのビット一致の確認が要る（裁定 101 ②の忠実さの原則）。
 - **出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5（w4a8）、記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210.6・§211。
+
+#### 3-321. サーバー側の試験を減らす（起票：2026-12-22）
+
+- **概要**: サーバー側の試験（`tests/`、約 107,000 行）には、設定ごとに同じ型を繰り返しているものがある。繰り返しの多い 11 本に絞れば、6,900〜8,800 行減らせる見込み（棚卸しの推定で、未検証）。
+- **対象の 11 本**: `test_gradio_handlers.py`・`test_gradio_ui.py`・`test_gradio_batch_runner.py`・`test_mcp_tools_generate.py`・`test_ltx25_adapter.py`・`test_ltx25_api_guard.py`・`test_ltx_runner_payload.py`・`test_validation.py`・`test_h3_te_combined_api.py`・`test_h3_keep_reference_latents_api.py`・`test_h3_keep_text_conditioning_api.py`。
+- **留意**: ほとんどの試験は、画面では気づけない誤り（計算のずれ・拒否の条件・契約）を守っている。消すのは、同じ振る舞いを確かめる試験が重なっている分だけにし、一番よい 1 本を残す（基準は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §272.2）。
+- **出典**: [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-319 の棚卸し（2026-12-22。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §273.4）。
+- **状態**: 将来の改修項目（着手はオーナー判断待ち）。
 
 ### 研究課題（上の改修項目より優先度が下）
 
@@ -204,8 +159,8 @@
 
 #### 3-41. 入力素材の自動リサイズ（レターボックス）
 
-- **概要**: 生成サイズと縦横比が違う入力素材を、引き伸ばして切り取るのではなく**縦横比を保ったまま余白を足して収める**（レターボックス）方式。`deriveGenerationParams`の継ぎ目に差し込む設計で、β版以降の想定。
-- **土台**: 上流のwheelに`resize_and_reflect_pad`（縦横比を保って縮小し、足りない側を鏡像で埋める関数）と`ResizeMode.REFLECT_PAD`が実在するが、**当方のコード（`api/`・`services/`・`engine/`・`gradio_ui/`）からは一度も呼ばれていない**——つまり使われていないフックが既にある状態。
+- **概要**: 生成サイズと縦横比が違う入力素材を、いまは、縦横比を保ったまま画面を覆う大きさに拡縮し、はみ出した端を中央基準で切り落とす（ゆがみは無いが端が欠ける）。これを、全体が入るように縮めて**余白を足す**方式（レターボックス）も選べるようにする。`deriveGenerationParams`の継ぎ目に差し込む設計で、β版以降の想定。
+- **土台**: 上流の`resize_and_reflect_pad`（縦横比を保って縮小し、足りない側を鏡像で埋める関数）は LTX 2.5 の実行環境と`vendor/LTX-2`にあり、LTX 2.3 の実行環境には無い。**当方のコードからは一度も呼ばれていない**。余白を足して出力で切り戻す先例は、Alpha Gen と MiniMax H3 の Inpainting にある。
 - **出典**: [`DEVELOPMENT_PLAN.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVELOPMENT_PLAN.md)「次セッションへの引き継ぎ」4・第7-5節、`Nz-Videomni/vendor/LTX-2`の`ltx_pipelines/utils/media_io.py`。
 - **状態**: 将来の研究課題（着手時期未定）。
 
@@ -234,9 +189,7 @@
 
 #### 3-87. End sourceのUI/UX調整（起票：2026-08-17）
 
-- **概要**: End source（素材（末尾））のUI/UX調整の置き場。**残っているのは次の2件**である。
-  1. **末尾の凍結フレームを出力mp4から切り落とす改修**（現行は出力に含める・Retakeと同じ重ね置き規律）。着手する場合は、仮オブジェクト（配置系統E＝末尾合わせ）の位置計算と、「予想出力: ≈n秒（m フレーム）」の表示も同時に控除側へ揃える必要がある（切り落とさない現行仕様では、出力＝クリップ長という今の表示が正しい）。**この条件は複数クリップの逆順Chained・ブリッジモードでも同じ**（末尾の凍結フレームは最終クリップの内側にあるため、着手する場合はその2モードの出力計算も同時に控除側へ揃える必要がある）。
-  2. **キーフレーム（`conditioning_images`）×末尾の凍結フレームの重なりを422で拒否する検査**。窓内モードでは凍結フレームがクリップの内側にあるため、キーフレームが静かに上書きされうる。導入時はバックエンドの既存テスト・`api/models.py`のコメント・`VERIFICATION_LOG.md`の「衝突検査は消滅した」記述の3点セットを同時に反転させる必要がある。
+- **概要**: End source（素材（末尾））のUI/UX調整の置き場。残っているのは、**末尾の凍結フレームを出力mp4から切り落とす改修**（現行は出力に含める・Retakeと同じ重ね置き規律）。着手する場合は、仮オブジェクト（配置系統E＝末尾合わせ）の位置計算と、「予想出力: ≈n秒（m フレーム）」の表示も同時に控除側へ揃える必要がある（切り落とさない現行仕様では、出力＝クリップ長という今の表示が正しい）。**この条件は複数クリップの逆順Chained・ブリッジモードでも同じ**（末尾の凍結フレームは最終クリップの内側にあるため、着手する場合はその2モードの出力計算も同時に控除側へ揃える必要がある）。
 - **状態**: 将来の研究課題（着手時期未定）。LTX 2.3・LTX 2.5 の両系統が対象（どちらも同じ現行仕様）。
 - **出典**: [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-84（実用化本体・オーナー裁定によるテーマ完結の記録）・同§3-82、[`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §79。
 
@@ -268,12 +221,6 @@
 - **判断材料**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §151（負荷は生成側＋参照側の合計トークンで効くという見立て）、[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §9.5。
 - **出典**: [`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §6・§16。
 - **状態**: 将来の研究課題（着手時期未定）。
-
-#### 3-230. 操作パネルの WebView2 で、初回より後のトップレベル遷移の防御と失敗時の再読み込み（起票：2026-10-15）
-
-- **概要**: ホスト（`webview_host.cpp`）には `NavigationStarting` が無く、初回の読み込みより後にトップレベルの遷移が起きると、成功すればページ自体が置き換わり（操作パネルが消える）、ダウンロード以外の理由で失敗すれば Chromium のエラーページで止まる（どちらも再読み込みの経路が無い）。いまこの遷移を起こすのは `💾`（透過つき動画のダウンロード。遷移がダウンロードに化けるのでページは残る）だけで、実害は無い。直すなら「初回以外の遷移は取り消す、ただしバックエンドの origin へのダウンロードは通す」と「失敗したら `index.html` へ戻す」の 2 点。
-- **出典**: 第 3 弾の目視 G5 の手直し（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §157.7）。
-- **状態**: 将来の改修項目。
 
 #### 3-248. MiniMax H3 の Cross-step Cache（ステップ間の再利用）の研究（低優先度）（起票：2026-10-21）
 
@@ -308,8 +255,8 @@
 #### 3-287. MiniMax H3 の ControlNet（DWpose・Depth）（起票：2026-11-14。元は §1-108〔2026-10-19 起票〕の内容をそのまま引き継いだもの）
 
 - **概要**: 姿勢（DWpose）と深度（Depth）による制御。
-- **前提**: 事前調査が要る。H3 の「ControlNet」が何者か（参照行で動く IC-LoRA 型か、別の網か、コミュニティの配布物があるか）を一次資料で確かめる。Ref2VA の参照行の仕組み（実装済み。設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.2）に乗る可能性が高い。
-- **出典**: [`OWNER_memo_speedup_longvideo.md`](Outputs-archive/h3-roadmap-2026-10-19/OWNER_memo_speedup_longvideo.md)（未裏取り）。
+- **前提**: 配布物は Alibaba PAI の Fun ControlNet Union（2.0 まで）があり、参照行ではなく本体の 5 か所に付く別の制御の枝である（研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §17.2。重みは H3 Community License、同 §17.7）。残る事前調査は、姿勢と深度の入力の形、重みの大きさと VRAM、VRAM 16GB mode や量子化した重みとの併用。
+- **出典**: [`OWNER_memo_speedup_longvideo.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-roadmap-2026-10-19/OWNER_memo_speedup_longvideo.md)（未裏取り）。
 - **状態**: 将来の研究課題（着手時期未定）。§1-108 は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-108 へ移植済み。
 
 ---
@@ -326,7 +273,7 @@
   - **CFG（`guidance_scale`）と`pipeline`**は、そもそもworkerペイロードへ**未配線**のため、GUIへ露出すること自体が禁止（露出すると「操作できるのに効かない」死んだUIになる）。
 - **例外的な解禁**: **ネガティブプロンプトのみ、NAG（Normalized Attention Guidance。CFGを使わずにネガティブプロンプトを効かせる手法）とVSF（Value Sign Flip）経由で解禁済みで、これはLTX 2.3・LTX 2.5の両エンジンに及ぶ**（`nag_*`に加えて`neg_method`／`vsf_scale`もCFGを迂回してworkerへ配線されている。`services/engines/ltx/adapter.py`・同`ltx25/adapter.py`）。**未配線のまま残っているのは`guidance_scale`と`pipeline`の2つで、`num_steps`は配線済み・系統の規則表による強制だけが塞いでいる**（上記のとおり）。
 - **相互参照**: 上記3点の復活条件は**§4-28**（`two_stage_hq`）と同じで、非蒸留モデルを動かせるハイスペックマシンを用意したとき。
-- **出典**: [`Nz-Videomni/Docs/A2V_DESIGN.md`](A2V_DESIGN.md) §2.5、[`API_REFERENCE.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/API_REFERENCE.md) §7（NAG）。
+- **出典**: [`A2V_DESIGN.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/A2V_DESIGN.md) §2.5、[`API_REFERENCE.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/API_REFERENCE.md) §7（NAG）。
 - **背景知識（着手時の前提）**: transformer を GGUF にしている理由（bf16 は 16GB に入らず、公式のオフロードはコミット量を悪化させ GGUF とも非互換）は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §1〜§2.9・§9.2 と [`note.md`](note.md) が正本。
   - **Windows のコミット（仮想メモリ）制約**（同 §9.1）: 巨大な safetensors をコピーオンライトの mmap で開くと、読む量に関係なくファイルサイズ分のコミットが予約され、巨大なページファイルなしでは落ちる。OS 側にこの予約を止める設定は無い。現行設計はモノリスを開かず、小さな部品ファイルと GGUF（共有読み取り専用の memmap）だけを読むので当たらない。大きな safetensors を直接読む必要が出たら、safetensors 0.8 以降の `backend="pread"`（`.venv-engine-ltx25` の 0.8.0 にはあり、`.venv-engine` の 0.7.0 には無い）か「テンソルを1本ずつ読んで即 GPU へ送る」で収める。
   - **dev モデルの扱い**: dev も同じ 22B 構造なので `Nz-GGUF-Converter-LTX23` で GGUF にでき、読み込み自体は現行の 16GB 機で塞がっていない（前例＝非蒸留の 10Eros を Q4_K_M に変換し読み込みまで確認、Converter の VERIFICATION §6。蒸留 LoRA は `StyleLoRA` から実行時に当てられる。Q6_K への変換も同ツールで可能）。本項の本当のコストは時間で、CFG はステップごとに順伝播が2回になり、ステップ数も 8 ではなく数十になる。2回の順伝播をバッチにすると活性化が倍になり快適上限を割りやすく、逐次にすると時間が伸びる、という設計上の分かれ目がある。「CFG あり・多ステップ」の推論経路は未検証（10Eros は蒸留 LoRA 込みの 8 ステップで確認しただけ）。着手時は、dev チェックポイントのテンソル名・形状が参照 GGUF の型マップと過不足なく一致することの照合から始める。§4-28（`two_stage_hq`＝非量子化の第2段）は bf16 を VRAM に載せる前提なので、本項とは別に塞がったまま。
@@ -335,20 +282,13 @@
 
 - **概要**: `POST /generate/chain` で A2V（LTX の最上位 `source_audio`／MiniMax H3 の `clips[i].source_audio`）と V2V 継続（`source_video`）を同時に指定できるようにする構想。現行は `api/models.py` の `GenerateChainRequest.validate_chain_constraints` が両経路とも 422（`VALIDATION_ERROR`）で排他している（LTX 2.3・LTX 2.5・MiniMax H3 の全 3 系統共通）。
 - **何が塞いでいるか**: 需要が確認できていない。着手する場合は、クリップ 0 先頭の V2V 凍結帯（LTX の `context_frames`／H3 の固定 22 フレーム）における入力動画音声と A2V 音声の優先・接続規則（マスク値・音声窓開始位置・先頭トリム・JOIN 用音声ハンドルの整合）の設計が要る。凍結 API への加算的拡張として排他を緩める形は保たれている。
-- **出典**: `api/models.py`（`GenerateChainRequest.validate_chain_constraints`）、[`A2V_DESIGN.md`](A2V_DESIGN.md) §2.1・§2.5、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.3。
+- **出典**: `api/models.py`（`GenerateChainRequest.validate_chain_constraints`）、[`A2V_DESIGN.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/A2V_DESIGN.md) §2.1・§2.5、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.3。
 
 ### 4-10. 120クリップ級の長尺チェーン構想
 
 - **概要**: クリップ連結の上限をさらに大きく（120クリップ級＝理論上8時間）伸ばす構想。**チェーンは不可分の単一ジョブである**（途中で失敗すると全部やり直し）というリスクがあるため、固定枠を伸ばす形は採らず、上限は24としている。
 - **何が塞いでいるか**: やるとしても「固定枠の拡張」という現行方式ではなく、バッチA2Vと同じ**表＋状態管理のUI＋区間分割生成して繋ぐ再開可能な仕組み**として、別の設計課題で扱うべきものと位置づけられている。
-- **出典**: [`Nz-Videomni/Docs/CHAIN_UI_EXPANSION_WORKORDER.md`](CHAIN_UI_EXPANSION_WORKORDER.md)。
-
-### 4-11. 参照動画まわりの早期バリデーション（1件）
-
-- **概要**: Chain画面で制御系LoRAのタグを手打ちするとGenerateは正しくブロックされるが、そこへ至るまでにソース動画のアップロードは走り終えており**無駄なアップロードになる**。
-- **何が塞いでいるか**: 「動かない」わけではなく、失敗の伝え方が遅いという性質の問題のため優先度が低い。
-- **現行ゲートでの再確認が要る**: いまのゲートは`controlLoraNeedsReference`（制御系LoRAに参照動画の同伴を求める交差検査）である。**無駄なアップロードが起きるのかを、まず実地で確かめること。**
-- **出典**: `webui/src/modes/chained/useChainForm.ts`（`controlLoraNeedsReference`）・`webui/src/lora/controlLoras.ts`、`Nz-Videomni`の`api/generate_chain.py`。
+- **出典**: [`CHAIN_UI_EXPANSION_WORKORDER.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/CHAIN_UI_EXPANSION_WORKORDER.md)。
 
 ### 4-16. Join（V2V結合）の既知の縮退3ケース
 
@@ -407,7 +347,7 @@
 - **概要**: 品質モード`two_stage_hq`は、非量子化モデル向けの高品質パイプライン種別として、API列挙型（`pipeline: Literal["distilled","two_stage_hq"]`）とGradio UIのラジオに**モック（枠）だけ**用意されている機能。現行唯一の実働パイプライン`distilled`も内部的には二段（Stage1半解像度→x2アップスケール→Stage2）だが、**別物なので混同しないこと**。なお LTX 2.5（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-102）と MiniMax H3（`services/engines/h3/adapter.py`）では既定以外の `pipeline` は 422 で断る。
 - **何が塞いでいるか**: **非量子化モデルを動かせるハイスペックマシンをオーナーが所有していないこと**（**§4-1**と同根）。計算コストはステップ増（8→30〜50）とCFGの2回forwardで**約7〜12倍**になり、活性値も増えるためVRAM 16GBでの実測が必須。
 - **着手するときの入口**: ①未配線箇所は`services/engines/ltx/adapter.py`（旧パス`services/ltx_runner.py`は再エクスポートのshim）が組み立てるworkerペイロード——`op: "generate"`の辞書に`pipeline`と`guidance_scale`が無く、常にdistilled経路になる（ステップ数の扱いは§4-1）。②入口となる重みは非蒸留×量子化のGGUFが実在する（`unsloth/LTX-2.3-GGUF`の`ltx-2.3-22b-dev-Q4_K_M.gguf`、約14.3GB）。
-- **出典**: [`WEBVIEW2_PARITY_BACKLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/WEBVIEW2_PARITY_BACKLOG.md) N12、`Nz-Videomni`の`api/models.py`（pipeline列挙型）・`gradio_ui/i18n.py`（「バックエンド未対応」ラベル）・`services/engines/ltx/adapter.py`（generateペイロード）、[`Nz-Videomni/Docs/FEATURE_RESEARCH_2026-07-04.md`](FEATURE_RESEARCH_2026-07-04.md) D節。
+- **出典**: [`WEBVIEW2_PARITY_BACKLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/WEBVIEW2_PARITY_BACKLOG.md) N12、`Nz-Videomni`の`api/models.py`（pipeline列挙型）・`gradio_ui/i18n.py`（「バックエンド未対応」ラベル）・`services/engines/ltx/adapter.py`（generateペイロード）、[`FEATURE_RESEARCH_2026-07-04.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/FEATURE_RESEARCH_2026-07-04.md) D節。
 
 ### 4-31. 失敗ジョブの`metadata.json`が必要になったとき → 失敗経路でも書き出す（起票：2026-08-03）
 
@@ -428,7 +368,7 @@
 - **決定性は「壊れる」のではなく、条件つきで保てる**: 実機重みは `default_num_inference_steps=1`・`model_output_type="x0"` で反復せず、拡散ブロックはデコーダ重みの約2%である。雑音は `torch.Generator` で固定できる。環境によって出力が変わる原因は、**`AUTO_TILING` のタイル表が実行時の空きVRAMから決まること**——1ステップ時の雑音はタイルごとに独立に引かれるため、タイル表が乱数の消費順序を決める。**明示 `TileSizeConfig` と固定 `generator` を組み合わせれば環境非依存になる。** 正本は同 RESULTS.md §5・§6。
 - **natten の現状**: `ltx_core` 1.2.0 の `natten` extra は environment marker が Linux（x86_64／aarch64）限定で、Windows では依存そのものが要求されない。NATTEN 公式も Windows ビルドを experimental と明記し、公式 wheel は Linux 向けのみである。不在時は Triton の `na3d` 経路へフォールバックして動作するが、**公式のメモリ見積り係数は natten 経路を前提にしている**ため、Triton 経路では実測が見積りを大きく上回る（同 RESULTS.md §4・§6.3）。
 - **連結生成の実装が作った前提**: `engine25/chain25.py` の `run_chain` は、素材の潜在化と復号で**同じタイル設定を使い回す**ために、`ensure_tiling_config(AUTO_TILING, ...)` によるタイル解決を**まだモデルを1つも載せていない時点**へ前倒ししてある（関連：`_retake_encode_tiling`）。畳み込みデコーダ版では縦横比だけを見る分岐を通り空きVRAM量を読まないので決定的だが、拡散VAE（`video_vae_kind == "diff"`）は空きVRAMを読む分岐へ入るため、空きが最も楽観的に見える位置で決まることになる（詳細は[`CHAIN_STAGE2_RESEARCH_NOTES.md`](CHAIN_STAGE2_RESEARCH_NOTES.md) 12節末尾）。対処の選択肢（オーナー判断・優劣なし）：A＝拡散VAEのときだけモデル構築後の空きVRAMで決め直す／B＝現状を許容し、上流 `ensure_tiling_config` の `free_bytes=` に固定値を渡して保守的な固定タイルへ倒す。
-- **出典**: 一次記録 `outputs/diffvae-research-2026-09-01/RESULTS.md`（実測8条件・実装コード読解・公式／コミュニティ情報の正本。git 管理外。複写: [`Docs/Outputs-archive/diffvae-research-2026-09-01/RESULTS.md`](Outputs-archive/diffvae-research-2026-09-01/RESULTS.md)）、[`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §10、[`LTX25_RESEARCH_NOTES.md`](LTX25_RESEARCH_NOTES.md)、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §69.8・§69.14・§133・§146、オーナー裁定（2026-09-01）。
+- **出典**: 一次記録 `outputs/diffvae-research-2026-09-01/RESULTS.md`（実測8条件・実装コード読解・公式／コミュニティ情報の正本。git 管理外。複写: [`Docs/Outputs-archive/diffvae-research-2026-09-01/RESULTS.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/diffvae-research-2026-09-01/RESULTS.md)）、[`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §10、[`LTX25_RESEARCH_NOTES.md`](LTX25_RESEARCH_NOTES.md)、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §69.8・§69.14・§133・§146、オーナー裁定（2026-09-01）。
 
 ### 4-34. LTX 2.5の復号が、FHD級×241フレームでVRAMからこぼれる（起票：2026-08-29）
 
@@ -438,7 +378,7 @@
 - **何が塞いでいるか**: 何も塞いでいない。**画角拡張が持ち込んだ問題ではなく、出荷済みの復号経路そのものの性質**であり、画角拡張を使わない普通の生成でも同じ形状なら同じことが起きる。**この形状に到達するのは高解像度×長尺を狙った利用者だけで、そのとき起きるのは失敗ではなく減速である**——直す対象は画角拡張ではなく復号側であり、いま急いで着手する理由が無い、というのが優先度を下げて本節へ置いた理由である。
 - **着手時の入口**: **符号化の側では、同じ形状の膨張が`set_conv3d_memory_format`（重みの並びを変えるだけの処置）で大きく落ちている**（往復の一致度はほぼ不変）。原因は bf16 の3次元畳み込みが im2col 経路へ落ちることなので、**復号側にも同種の余地があるかどうかをまず測ること。** 測る前に実装へ進まないこと——符号化で効いたから復号でも効く、とは限らない。
 - **関連**: 画角拡張の較正で見つかった退避への反転は画角拡張に固有で、本項には帰属しない（[`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §9.1）。ほかに§3-59（画角拡張のチェーン対応）。
-- **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §79.2、`outputs/ltx25-outpaint-prep/RESULTS.md`（複写: [`Outputs-archive/ltx25-outpaint-prep/RESULTS.md`](Outputs-archive/ltx25-outpaint-prep/RESULTS.md)）の G0-d、オーナー裁定（2026-09-03）。
+- **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §79.2、`outputs/ltx25-outpaint-prep/RESULTS.md`（複写: [`Outputs-archive/ltx25-outpaint-prep/RESULTS.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/ltx25-outpaint-prep/RESULTS.md)）の G0-d、オーナー裁定（2026-09-03）。
 
 ### 4-36. 仮オブジェクトの完了時自動置換（`resolveProvisional`配線）
 
@@ -474,7 +414,7 @@
 - **概要**: テキストエンコーダの出力を、int8 ConvRot の計算核と、同じ重みを bf16 に戻した場合とで比べた相対差は、画像 2 枚（先頭＋末尾）のとき画像の行で **0.277** だった。画像 1 枚では 0.013（先頭だけ。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §166 の 2a-G3）・0.010（末尾だけ）で、テキストの行は約 0.022 のまま変わらない。配線の差は 0 で、画像読み取り部の出力は正解データと一致するので、構造は正しく、差は計算の側にある。仮説（推測）: 2 つの視覚ブロックが互いに注意を向け合うとき、画像の行の活性化を行ごとに int8 へ量子化すると精度が落ちる。
 - **前提（何が塞いでいるか）**: 生成した動画の目視は go なので、今は診断しない（オーナー判断）。
 - **再訪条件**: H3 で画像を 2 枚以上置いたときにプロンプトの効きが悪いと分かったとき。または、テキストエンコーダの量子化や int8 の経路を変えるとき。
-- **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §170.7 (a)、保管庫 [`Outputs-archive/h3-keyframes-2026-10-19/`](Outputs-archive/h3-keyframes-2026-10-19/README.md) の `gates/g2_keyframe_parts.json`（`quant_rel_*` の鍵）。
+- **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §170.7 (a)、保管庫 [`Outputs-archive/h3-keyframes-2026-10-19/`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-keyframes-2026-10-19/README.md) の `gates/g2_keyframe_parts.json`（`quant_rel_*` の鍵）。
 
 ### 4-44. MiniMax H3 の連結の重なりを選択可能にする（起票：2026-10-29）
 
@@ -502,7 +442,7 @@
 
 ### 4-49. MiniMax H3 の Chained の総フレーム数の上限（音声復号の一括・主メモリ）（起票：2026-11-08）
 
-- **概要**: H3 の Chained の快適上限マーカーはクリップごとの総行数だけを見る（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-276。快適上限表 [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §19）。これとは別に、連結の全長（総フレーム数）に比例する要求がある。音声の復号は全長を一括で行い（1 潜在あたり約 0.51MB。調査時の見積もり〔計画 §1〕で、実測はない）、主メモリは復号したフレームを uint8 で持つので総長に比例する。クリップ数は DiT〔ノイズ除去の本体〕の山には効かない。どちらも較正していない。
+- **概要**: H3 の Chained の快適上限マーカーはクリップごとの総行数だけを見る（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-276。快適上限表 [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §19）。これとは別に、連結の全長（総フレーム数）に比例する要求がある。音声の復号は全長を一括で行い、主メモリは復号したフレームを uint8 で持つので、どちらも総長に比例する。音声の復号の VRAM は 1 潜在あたり約 0.50MiB＋固定 約 256MiB（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §183.4 の実測。604 潜在まで）で、上限の 11,544 フレームでも外挿で約 9.7GiB。長さで先に効くのは、復号した全フレームを持つ主メモリの見込み（実測は 1,348 フレームまで。計算は同 §274.8）。クリップ数は DiT〔ノイズ除去の本体〕の山には効かない。どちらも較正していない。
 - **前提（何が塞いでいるか）**: 長い動画を作る利用者は珍しく、較正の労力に見合わない（オーナー裁定 2026-11-07）。
 - **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §199.6・監督の計画ファイル `cozy-gliding-pudding`（リポジトリ外）§2 の 1（オーナー裁定 2026-11-07。範囲外として起票）。
 
@@ -520,7 +460,7 @@
 
 - 新たな未着手タスクが判明した場合は、出典を明記のうえ「1. 近日中の改修項目」「3. 将来の研究課題」「4. スコープ外」のいずれかへ追記する。**該当する節が無い場合は、冒頭の「位置づけ」の書式で節を立て直してから追記する。** §3と§4の線引きは、**前提が変われば着手しうるもの＝§3／当面は着手しないと判断済みのもの＝§4**とする。§3の内部はさらに「改修項目（先）＞研究課題（後）」に分かれる（オーナー指定の階層）。
 - **採番（オーナー裁定 2026-11-02）**: 番号は案件ごとに一意である。新規起票は本書と[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)を通して使われていない番号を振り、§1〜§4 から同書へ移すときも番号を変えない（本書 §1-121 → 同書 1-121、本書 §3-xxx → 同書 3-xxx）。クローズ時に同書の次の空き番号を振ることも、重なったら `-02` を付けることもしない。2026-11-02 より前の番号の読み方は同書冒頭を参照。
-- **操作パネルの既存テストの不安定（時間の隙間やモックの持ち越しに頼るテストが全件実行で落ちる型）は、製品の不具合ではないので §1 に個別には起票せず、§3-238「操作パネルのテストコードの整理と不安定なテストの一掃」に追記する**。
+- **操作パネルのテストが全件の実行で時々落ちるとき（時間の隙間やモックの持ち越しに頼る型）は、製品の不具合ではないので、台帳に溜めない。見つけたときに、消すか直すかをその場で決める**（残す・足す基準は操作パネルの [`webui/README.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/README.md) の「Testing」）。
 - **1項目は「見出し＋本文2〜4行＋出典」を上限の目安にする。** 詳細は正本の文書へ置き、台帳は「次に何をすべきか」が読み取れる密度に保つ。**判断材料が他文書に無いときは、先に出典側（研究ノート等）へ書いてから本書を参照に切り替える**——縮約で記録が消えてよいわけではない。
 - **本書には歴史的経緯（クローズ・移動・欠番の来歴を含む）を書かない**（オーナー決定・全節に適用）。**本書に載せてよいのは「これから何をするか」「そのための判断材料」「本台帳の運用規則」の3つだけ**であり、「過去に何があったか」は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)の責任である。本書はオーナーやAIエージェントが「次に何をすべきか」を確認するために読む場所であり、両書を読み比べれば分かることを本書へ書くのは単なる重複で、読む人（とAIエージェント）の時間とトークンの浪費になる。旧番号の欠番はそのままでよい。
 - **クローズした項目の跡地に説明文は残さない**（記録は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)および`DEVLOG.md`等の出典へ移す）。**例外は各節の冒頭に置く「欠番の対応は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)冒頭を参照」という総括の1行だけ**——番号ごとの個別の欠番説明・移動の説明は置かない（同書冒頭が正本）。

@@ -8,10 +8,11 @@ them on a thread with the operation panel's rules
 H3 chain tab. A row's body is the chain tab's body (``h3_chain``) with the
 tab's material swapped for the row's.
 
-Each expectation names the TypeScript test it is copied from. MockTransport
-for the runner; ``three_family_client`` (the mock backend's real routes,
-MiniMax H3 via ``POST /pipeline/load``) for two rows run to the end. Every run
-here is ``sync=True`` (no thread outlives a test). No GPU.
+Each expectation names the TypeScript test it is copied from (tests and line
+numbers as of b485f614, before the panel's test cleanup of 2026-12-22).
+MockTransport for the runner; ``three_family_client`` (the mock backend's real
+routes, MiniMax H3 via ``POST /pipeline/load``) for two rows run to the end.
+Every run here is ``sync=True`` (no thread outlives a test). No GPU.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ import pytest
 import gradio_ui.batch as batch_module
 from gradio_ui import build_ui
 from gradio_ui.api_client import ApiClient
+from gradio_ui.generation_shared import TAIL_LENGTH
 from gradio_ui.h3_batch_chain import (
     H3_BATCH_FIELDS,
     JOIN_BODY,
@@ -64,7 +66,6 @@ from gradio_ui.h3_chain import (
     chain_uploads,
     plan_h3_chain,
 )
-from gradio_ui.h3_shared import TAIL_LENGTH
 from gradio_ui.i18n import LABELS
 from gradio_ui.manifest import STAT_DONE, STAT_FAILED, STAT_SKIP, STAT_WAITING
 from gradio_ui.presets import CHAIN_MAX_CLIPS
@@ -463,7 +464,7 @@ def test_4_the_output_name_and_the_output_folder():
 
 
 def test_4_the_same_name_is_saved_with_2_and_a_blank_output_folder_is_the_out_sibling(tmp_path):
-    """folderRules.test.ts:204-214, runner.test.ts:392-397 (noClobber's _2)."""
+    """folderRules.test.ts:204-214, runner.test.ts:394-399 (noClobber's _2)."""
     start = _dir(tmp_path / "src", "a.mp4", "a.png")
     server = _Server()
     lines, rows = _start(server, _batch(start, joined=False))
@@ -711,7 +712,7 @@ def test_12_an_opening_image_that_is_also_a_picture_is_one_upload(tmp_path):
 
 
 def test_12_an_upload_is_kept_for_the_run_and_a_failed_one_is_not(tmp_path):
-    """runner.test.ts:340-354. The start folder [a.mp4, b.png, c.png] is also
+    """runner.test.ts:348-364. The start folder [a.mp4, b.png, c.png] is also
     clip 1's Picture 1 ([b.png, c.png]): row 1's reference b.png is row 2's
     opening image."""
     s = _dir(tmp_path / "s", "a.mp4", "b.png", "c.png")
@@ -855,7 +856,7 @@ def test_16_three_409s_fail_the_row(tmp_path, monkeypatch):
 
 
 def test_16_an_upload_failure_and_a_failed_job_fail_only_their_row(tmp_path):
-    """runner.test.ts:327-338 and 372-378."""
+    """runner.test.ts:334-346 and 372-378."""
     s = _dir(tmp_path / "s", "a.mp4", "b.mp4", "c.mp4")
     # Row 1 sends nothing, so row 2's job is job-1.
     server = _Server(fail_always={"a.mp4"},

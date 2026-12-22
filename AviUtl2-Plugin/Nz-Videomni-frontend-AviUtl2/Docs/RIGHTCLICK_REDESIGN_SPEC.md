@@ -66,7 +66,7 @@
 
 ## 2. 判定原理（メニューに何を載せるかの設計思想）
 
-出典: [`DEVLOG.md`](DEVLOG.md) §33.11、[`TIMELINE_FEATURE_CANDIDATES.md`](TIMELINE_FEATURE_CANDIDATES.md) 末尾追記（2026-07-19）。
+出典: [`DEVLOG.md`](DEVLOG.md) §33.11、[`TIMELINE_FEATURE_CANDIDATES.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/TIMELINE_FEATURE_CANDIDATES.md) 末尾追記（2026-07-19）。
 
 ある機能を右クリックメニューに載せるべきかどうかは、次の一点で判定します。
 
@@ -316,7 +316,7 @@ AviUtl2が拡張機能に用意しているメニュー登録の仕組み（`reg
 
 ### 3-7. 廃止する旧レイヤー項目
 
-- **Fill the gap（`fillGap`。すき間を埋める）**: 第2段階へ回します。先行調査は完了済みで、[`GAP_FILL_RESEARCH.md`](GAP_FILL_RESEARCH.md)に記録しています（出典: [`DEVLOG.md`](DEVLOG.md) §33.11・§33.13、[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-10-02）。
+- **Fill the gap（`fillGap`。すき間を埋める）**: 第2段階へ回します。先行調査は完了済みで、[`GAP_FILL_RESEARCH.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/GAP_FILL_RESEARCH.md)に記録しています（出典: [`DEVLOG.md`](DEVLOG.md) §33.11・§33.13、[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-10-02）。
 
 ---
 
@@ -420,7 +420,7 @@ AviUtl2が拡張機能に用意しているメニュー登録の仕組み（`reg
 
 本節は UX の流れの正本である。各 RPC の引数・応答・エラー符号は [`BRIDGE_CONTRACT.md`](BRIDGE_CONTRACT.md) §4.25 を参照。
 
-出典: [`TIMELINE_FEATURE_CANDIDATES.md`](TIMELINE_FEATURE_CANDIDATES.md)「生成待ちの仕組み（仮オブジェクト方式）」、[`DEVLOG.md`](DEVLOG.md) §33.3・§33.4、[`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §4-36、現行`webui/src/timeline/provisionalFlow.ts`および`webui/src/bridge/types.ts`の仮オブジェクト系RPC定義。
+出典: [`TIMELINE_FEATURE_CANDIDATES.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/TIMELINE_FEATURE_CANDIDATES.md)「生成待ちの仕組み（仮オブジェクト方式）」、[`DEVLOG.md`](DEVLOG.md) §33.3・§33.4、[`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §4-36、現行`webui/src/timeline/provisionalFlow.ts`および`webui/src/bridge/types.ts`の仮オブジェクト系RPC定義。
 
 この項目は、位置・範囲というタイムライン固有の文脈を扱う、右クリックの最も本領を発揮する機能です。ゆえに設計もいちばん込み入っています。
 
@@ -765,7 +765,7 @@ AviUtl2本体の言語設定を**Default**（本体内蔵の日本語文言を�
 | （新規） | — | `imageToClipChain` | 新設（画像からClip Chain冒頭キーフレームへ） |
 | （新規） | — | `appendText` | 新設（テキスト本文をプロンプト末尾へ追記） |
 | `textToVideoHere` | Create行き（骨組み） | `textToVideoHere` | 継続（仮オブジェクト即時挿入を実装。第5節） |
-| `fillGap` | Create行き（骨組み） | （廃止） | 第2段階へ（[`GAP_FILL_RESEARCH.md`](GAP_FILL_RESEARCH.md)） |
+| `fillGap` | Create行き（骨組み） | （廃止） | 第2段階へ（[`GAP_FILL_RESEARCH.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/GAP_FILL_RESEARCH.md)） |
 | `imageFromCurrentFrame` | Create行き（骨組み） | `imageFromCurrentFrame` | 継続（現在フレーム取り込みを実装。第2段階でframe 0衝突時の置換修正〔§3-6〕、配置基準の精緻化〔§5-1追記3〕を追加） |
 | （新規・第2段階） | — | `addCurrentFrameAsKeyframe` | 新設（現在フレームを取り込み、リマウントせずキーフレーム末尾へ追加。#5の取り込み版） |
 | （新規・第2段階） | — | `currentFrameToClipChain` | 新設（現在フレームを取り込み、Chain画面のClip Chain冒頭キーフレームへ自動設定。#6の取り込み版） |
@@ -888,7 +888,7 @@ G3が不合格の場合は、§5-10のロールバックフラグ`REPLACE_INSERT
 
 | 外した項目 | 現在の管理先（[`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md)） |
 |---|---|
-| Fill the gap（すき間を埋める） | [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-10-02（2026-09-01、オーナー裁定・前提消滅〔素材（末尾）＝End sourceが代替になった／8n+1のグリッド制約で任意長の隙間はそもそも埋まらない〕でクローズ済み。先行調査は[`GAP_FILL_RESEARCH.md`](GAP_FILL_RESEARCH.md)） |
+| Fill the gap（すき間を埋める） | [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-10-02（2026-09-01、オーナー裁定・前提消滅〔素材（末尾）＝End sourceが代替になった／8n+1のグリッド制約で任意長の隙間はそもそも埋まらない〕でクローズ済み。先行調査は[`GAP_FILL_RESEARCH.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/GAP_FILL_RESEARCH.md)） |
 | Regenerate / Replace（作り直す・差し替える） | [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-39-02（2026-09-02、オーナー裁定・実用上不要でクローズ済み） |
 | チェーン投入系（テキスト・画像を構築中のチェーンへ送る） | §3-40 |
 | 範囲切り出し→素材化 | §3-34（2026-07-27決定＝α版では配線しない。判断材料は[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-48）。**2026-08-01追記**: 判断材料③「リボンの範囲選択が無言で無視される」という体験上の不満は、`cutoutRange`（シーン合成をフレーム毎にレンダリングする方式）とは**別方式**で解消済みである——右クリック#1 V2Vと#2 IC-LoRA参照動画は、素材ファイルをリボンの範囲で切り出してアップロードするようになった（[`V2V_RIBBON_TRIM_WORKORDER.md`](V2V_RIBBON_TRIM_WORKORDER.md)、クローズ記録[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-59）。§3-34の残置判断自体は変わらない（機構が違うため） |
@@ -897,4 +897,4 @@ G3が不合格の場合は、§5-10のロールバックフラグ`REPLACE_INSERT
 
 **V2V結合（Join）機能は本一覧から除去しました（2026-07-21に復活実装が完了し、実機ゲートにも合格しているため）。** 誤って将来項目として復活させないよう、ここに明記しておきます（経緯は[`JOIN_FEATURE_RESEARCH.md`](JOIN_FEATURE_RESEARCH.md)と[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-26。残っている既知の縮退3ケースは[`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §4-16、Unjoin表示のリロード揮発は同書§3-16）。**【2026-09-04 追記】このうちUnjoin表示のリロード揮発（§3-16）は、2026-09-03のオーナー裁定「許容」でクローズ済みです**——現在の参照先はバックエンド[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-16-02です（生きた台帳§3を探しても見つかりません）。縮退3ケースの§4-16のほうは引き続き生きています。
 
-出典: [`DEVLOG.md`](DEVLOG.md) §33.3・§33.6・§33.11・§33.13、[`GAP_FILL_RESEARCH.md`](GAP_FILL_RESEARCH.md)。
+出典: [`DEVLOG.md`](DEVLOG.md) §33.3・§33.6・§33.11・§33.13、[`GAP_FILL_RESEARCH.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/GAP_FILL_RESEARCH.md)。

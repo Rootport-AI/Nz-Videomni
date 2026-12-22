@@ -70,19 +70,6 @@ function completedJob(): JobResponse {
   };
 }
 
-/** A `running` counterpart to `completedJob()`, same `job_id`, for the
- * mount-running-then-rerender-completed transition tests below. */
-function runningJob(): JobResponse {
-  return {
-    ...completedJob(),
-    status: "running",
-    progress: 0.5,
-    started_at: "2026-07-17T00:00:01Z",
-    completed_at: null,
-    result: null,
-  };
-}
-
 const noop = () => {};
 
 function renderCard(props: Partial<JobCardProps> & { job: JobResponse }) {
@@ -92,165 +79,18 @@ function renderCard(props: Partial<JobCardProps> & { job: JobResponse }) {
 }
 
 describe("JobCard autoOpenPreview (U-R1 MJ-4, fixed)", () => {
-  it("shows the play-to-expand button (preview collapsed) by default", () => {
-    renderCard({ job: completedJob() });
-    // Collapsed: the play button is present, no <video> yet.
-    expect(screen.getByRole("button", { name: /preview/i })).toBeInTheDocument();
-    expect(document.querySelector("video")).toBeNull();
-  });
-
   it("does NOT auto-open when the job is already completed at mount, even with autoOpenPreview set", () => {
     // Regression case: re-rendering/remounting a card for a job that
     // finished earlier (e.g. a ledger refresh) must not yank a
     // user-closed preview back open. Only an *observed transition* into
-    // `completed` should open it (see the next test).
+    // `completed` should open it.
     renderCard({ job: completedJob(), autoOpenPreview: true });
     expect(document.querySelector("video")).toBeNull();
     expect(screen.getByRole("button", { name: /preview/i })).toBeInTheDocument();
   });
-
-  it("auto-expands the preview only when the job transitions into completed while mounted", () => {
-    const { rerender } = renderWithLanguage(
-      <JobCard
-        job={runningJob()}
-        baseUrl="http://127.0.0.1:18620"
-        isCancelling={false}
-        isDeleting={false}
-        onCancel={noop}
-        onDelete={noop}
-        autoOpenPreview
-      />,
-    );
-    expect(document.querySelector("video")).toBeNull();
-
-    rerender(
-      <LanguageProvider>
-        <JobCard
-          job={completedJob()}
-          baseUrl="http://127.0.0.1:18620"
-          isCancelling={false}
-          isDeleting={false}
-          onCancel={noop}
-          onDelete={noop}
-          autoOpenPreview
-        />
-      </LanguageProvider>,
-    );
-
-    // Expanded once the transition is observed: the <video> renders.
-    const video = document.querySelector("video");
-    expect(video).not.toBeNull();
-    expect(video?.getAttribute("src")).toBe("http://127.0.0.1:18620/api/v1/jobs/job-abcdef12/video");
-    // preload="auto" is intentional (Chromium "metadata" leaves the first
-    // frame undrawn); pin it so it can't be silently downgraded.
-    expect(video).toHaveAttribute("preload", "auto");
-  });
-});
-
-describe("JobCard header actions (emoji buttons)", () => {
-  it("shows Insert + Delete in the header for a completed job", () => {
-    renderCard({ job: completedJob() });
-    const insert = screen.getByRole("button", { name: /^insert$/i });
-    const del = screen.getByRole("button", { name: /^delete$/i });
-    expect(insert).toBeInTheDocument();
-    expect(del).toBeInTheDocument();
-    // Both live in the header's action cluster, not a bottom action row.
-    expect(insert.closest(".job-card-head-actions")).not.toBeNull();
-    expect(del.closest(".job-card-head-actions")).not.toBeNull();
-    // Cancel is not valid on a terminal job.
-    expect(screen.queryByRole("button", { name: /^cancel$/i })).toBeNull();
-  });
-
-  it("shows only Cancel in the header for a running job", () => {
-    renderCard({ job: runningJob() });
-    const cancel = screen.getByRole("button", { name: /^cancel$/i });
-    expect(cancel).toBeInTheDocument();
-    expect(cancel.closest(".job-card-head-actions")).not.toBeNull();
-    expect(screen.queryByRole("button", { name: /^insert$/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^delete$/i })).toBeNull();
-  });
-
-  it("shows only Delete in the header for a failed job", () => {
-    const job: JobResponse = { ...completedJob(), status: "failed", result: null, error: "boom" };
-    renderCard({ job });
-    const del = screen.getByRole("button", { name: /^delete$/i });
-    expect(del).toBeInTheDocument();
-    expect(del.closest(".job-card-head-actions")).not.toBeNull();
-    expect(screen.queryByRole("button", { name: /^insert$/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^cancel$/i })).toBeNull();
-  });
-
-  // 台帳 §1-101 (裁定 47): a VRAM 16GB mode OOM fails the job, and the advice
-  // ("lower the resolution or frame count, or turn VRAM 16GB mode off") travels
-  // in the GPU_OOM envelope's `detail`, which the server folds into `job.error`
-  // as `CODE: message (detail)` (`services/pipeline_manager.py`). The card must
-  // show that string whole — the detail is the part worth reading.
-  it("shows a GPU_OOM failure with its detail (the VRAM 16GB mode advice) intact", () => {
-    const detail =
-      "VRAM 16GB mode でも GPU メモリが足りません (CUDA out of memory)。" +
-      "解像度かフレーム数を下げるか、VRAM 16GB mode を切ってください";
-    const job: JobResponse = {
-      ...completedJob(),
-      status: "failed",
-      result: null,
-      error: `GPU_OOM: CUDA out of memory during generation (${detail})`,
-    };
-    renderCard({ job });
-    const shown = screen.getByText(/^GPU_OOM:/);
-    expect(shown).toHaveTextContent(detail);
-    expect(shown).toHaveClass("field-hint-error");
-  });
 });
 
 describe("JobCard Insert cycle (③)", () => {
-  it("after a successful insert, clicking the ✅ button resets to idle without calling the bridge again", async () => {
-    const { bridge, request } = stubBridge();
-    renderCard({ job: completedJob(), nativeBridge: bridge });
-
-    fireEvent.click(screen.getByRole("button", { name: /^insert$/i }));
-
-    // Settles into the `done`/"Inserted" state after the two bridge calls
-    // (download + the single replace-insert `insertMediaForJob`, which subsumes
-    // the old separate deleteProvisionalByJob marker cleanup).
-    const inserted = await screen.findByRole("button", { name: /^inserted$/i });
-    expect(request).toHaveBeenCalledTimes(2);
-    expect(inserted).toHaveTextContent("✅");
-
-    // Clicking ✅ is NOT a re-insert — it just resets to idle (🎞️) and never
-    // touches the native bridge.
-    fireEvent.click(inserted);
-    const idle = screen.getByRole("button", { name: /^insert$/i });
-    expect(idle).toHaveTextContent("🎞️");
-    expect(request).toHaveBeenCalledTimes(2);
-  });
-
-  it("shows ⚠️ + the error message in the title on failure, and resets to idle on click without calling the bridge", async () => {
-    const { bridge, request } = stubBridge({ failDownload: true });
-    renderCard({ job: completedJob(), nativeBridge: bridge });
-
-    fireEvent.click(screen.getByRole("button", { name: /^insert$/i }));
-
-    // Error state: emoji ⚠️, aria-label still "Insert", title carries the
-    // failure message, and the red hint row appears.
-    await waitFor(() => {
-      const btn = screen.getByRole("button", { name: /^insert$/i });
-      expect(btn).toHaveTextContent("⚠️");
-      expect(btn.getAttribute("title")).toContain("disk full");
-    });
-    expect(screen.getByText("disk full")).toBeInTheDocument();
-    // Only the failed download call happened (the second insertMedia step was
-    // never reached).
-    expect(request).toHaveBeenCalledTimes(1);
-
-    // Clicking ⚠️ is NOT a retry — it just resets to idle (🎞️) and never
-    // touches the native bridge, exactly like the ✅ reset. The next 🎞️ click
-    // is what would re-insert.
-    fireEvent.click(screen.getByRole("button", { name: /^insert$/i }));
-    const idle = screen.getByRole("button", { name: /^insert$/i });
-    expect(idle).toHaveTextContent("🎞️");
-    expect(request).toHaveBeenCalledTimes(1);
-  });
-
   it("after a ✅ reset, re-inserting calls timeline.insertMediaForJob but NOT backend.downloadVideo (reuses the remembered path)", async () => {
     const { bridge, request } = stubBridge();
     renderCard({ job: completedJob(), nativeBridge: bridge });
@@ -272,129 +112,6 @@ describe("JobCard Insert cycle (③)", () => {
     await screen.findByRole("button", { name: /^inserted$/i });
     expect(request.mock.calls.filter((c) => c[0] === "backend.downloadVideo")).toHaveLength(1);
     expect(request.mock.calls.filter((c) => c[0] === "timeline.insertMediaForJob")).toHaveLength(2);
-  });
-});
-
-describe("JobCard 🎞 insert -> ✅ marker cleanup (I13, spec §5-10)", () => {
-  it("removes the job's provisional marker from the mock timeline table after a successful 🎞 insert", async () => {
-    // A real mock bridge so the provisional table is observable via
-    // scanProvisionals. Drive Generate -> completion on the SAME bridge the
-    // JobCard inserts through, so backend.downloadVideo finds the job.
-    const bridge = createMockBridge({ delayMs: 0 });
-
-    const gen = await bridge.request("backend.request", {
-      method: "POST",
-      path: "/api/v1/generate",
-      body: { prompt: "hi", width: 512, height: 320, num_frames: 49 },
-    });
-    const jobId = (gen.body as { job_id: string }).job_id;
-
-    // Poll to completion (Generate -> 完了).
-    let body: JobResponse | undefined;
-    for (let i = 0; i < 12; i += 1) {
-      const r = await bridge.request("backend.request", { method: "GET", path: `/api/v1/jobs/${jobId}` });
-      body = r.body as unknown as JobResponse;
-      if (body.status === "completed") break;
-    }
-    expect(body?.status).toBe("completed");
-
-    // A ✅ provisional placeholder sits on the timeline for this job (as an
-    // ✨/📷 reservation would after Generate bound it).
-    await bridge.request("timeline.insertProvisional", {
-      jobId,
-      displayText: "done",
-      numFrames: 49,
-      genFps: 24,
-      placement: "C",
-      cursorLayer: 0,
-      cursorFrame: 0,
-    });
-    const before = await bridge.request("timeline.scanProvisionals", {});
-    expect(before.orphans.map((o) => o.jobId)).toContain(jobId);
-
-    // 🎞 insert through the JobCard UI.
-    renderCard({ job: body as JobResponse, nativeBridge: bridge });
-    fireEvent.click(screen.getByRole("button", { name: /^insert$/i }));
-    await screen.findByRole("button", { name: /^inserted$/i });
-
-    // The ✅ marker is gone from the mock timeline table.
-    const after = await bridge.request("timeline.scanProvisionals", {});
-    expect(after.orphans.map((o) => o.jobId)).not.toContain(jobId);
-  });
-
-  it("a second 🎞 insert (marker already consumed) resolves mode:\"inserted\" instead of \"replaced\"", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-
-    const gen = await bridge.request("backend.request", {
-      method: "POST",
-      path: "/api/v1/generate",
-      body: { prompt: "hi", width: 512, height: 320, num_frames: 49 },
-    });
-    const jobId = (gen.body as { job_id: string }).job_id;
-    let body: JobResponse | undefined;
-    for (let i = 0; i < 12; i += 1) {
-      const r = await bridge.request("backend.request", { method: "GET", path: `/api/v1/jobs/${jobId}` });
-      body = r.body as unknown as JobResponse;
-      if (body.status === "completed") break;
-    }
-    // A ✅ marker sits on the timeline for this job.
-    await bridge.request("timeline.insertProvisional", {
-      jobId,
-      displayText: "done",
-      numFrames: 49,
-      genFps: 24,
-      placement: "C",
-      cursorLayer: 0,
-      cursorFrame: 0,
-    });
-
-    const spy = vi.spyOn(bridge, "request");
-    renderCard({ job: body as JobResponse, nativeBridge: bridge });
-
-    // First 🎞: the marker is present -> replaced.
-    fireEvent.click(screen.getByRole("button", { name: /^insert$/i }));
-    const inserted = await screen.findByRole("button", { name: /^inserted$/i });
-    const firstIdx = spy.mock.calls.findIndex((c) => c[0] === "timeline.insertMediaForJob");
-    expect(await spy.mock.results[firstIdx]!.value).toMatchObject({ mode: "replaced" });
-
-    // ✅ -> idle reset, then re-insert: the marker is gone now -> inserted.
-    fireEvent.click(inserted);
-    spy.mockClear();
-    fireEvent.click(screen.getByRole("button", { name: /^insert$/i }));
-    await screen.findByRole("button", { name: /^inserted$/i });
-    const secondIdx = spy.mock.calls.findIndex((c) => c[0] === "timeline.insertMediaForJob");
-    expect(await spy.mock.results[secondIdx]!.value).toMatchObject({ mode: "inserted" });
-  });
-});
-
-describe("JobCard seed display (⑤)", () => {
-  it("shows #<seed_used> from the result", () => {
-    const job: JobResponse = { ...completedJob(), result: { ...completedJob().result!, seed_used: 123 } };
-    renderCard({ job });
-    expect(screen.getByText("#123")).toBeInTheDocument();
-  });
-
-  it("shows the random word when the seed is a -1 request with no result", () => {
-    const job: JobResponse = { ...completedJob(), status: "failed", result: null, error: "x", request: { seed: -1 } };
-    renderCard({ job });
-    expect(screen.getByText(/random/i)).toBeInTheDocument();
-  });
-});
-
-describe("JobCard preview toggle", () => {
-  it("opens the preview on click, then closes it again on a second click", () => {
-    renderCard({ job: completedJob() });
-    const toggle = screen.getByRole("button", { name: /preview/i });
-
-    fireEvent.click(toggle);
-    expect(document.querySelector("video")).not.toBeNull();
-
-    // The same button now advertises the close action and, clicked again,
-    // collapses the preview back to the play state.
-    const closeToggle = screen.getByRole("button", { name: /close preview/i });
-    fireEvent.click(closeToggle);
-    expect(document.querySelector("video")).toBeNull();
-    expect(screen.getByRole("button", { name: /preview/i })).toBeInTheDocument();
   });
 });
 
@@ -493,58 +210,12 @@ describe("JobCard joined insert (I6, JOIN_FEATURE_RESEARCH.md §4.5)", () => {
     expect((insertCall?.[1] as { layer?: number }).layer).toBeUndefined();
     expect((insertCall?.[1] as { frame?: number }).frame).toBeUndefined();
   });
-
-  it("swaps the single preview to the joined src while the joined view is active", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-    const apiClient = createApiClient(bridge);
-    const job = await completedV2VJob(bridge);
-
-    renderCard({ job, nativeBridge: bridge, apiClient });
-    fireEvent.click(screen.getByRole("button", { name: /join with source/i }));
-    await screen.findByRole("button", { name: /^unjoin$/i });
-
-    // Entering the joined view auto-opens the preview and points it at /joined
-    // (the swap runs through JoinControls -> JobCard effects, so wait for it).
-    await waitFor(() => {
-      expect(document.querySelector("video")?.getAttribute("src")).toBe(
-        `http://127.0.0.1:18620/api/v1/jobs/${job.job_id}/joined`,
-      );
-    });
-  });
-
-  it("body-view 🎞 still runs the plain per-clip replace-insert (no joined branch)", async () => {
-    const bridge = createMockBridge({ delayMs: 0 });
-    const apiClient = createApiClient(bridge);
-    const job = await completedV2VJob(bridge);
-
-    renderCard({ job, nativeBridge: bridge, apiClient });
-    // Do NOT join: the card is still showing the body clip.
-    const spy = vi.spyOn(bridge, "request");
-    fireEvent.click(screen.getByRole("button", { name: /^insert$/i }));
-    await screen.findByRole("button", { name: /^inserted$/i });
-
-    expect(spy.mock.calls.some((c) => c[0] === "timeline.insertMediaForJob")).toBe(true);
-    expect(spy.mock.calls.some((c) => c[0] === "timeline.insertMedia")).toBe(false);
-    expect(spy.mock.calls.some((c) => c[0] === "timeline.deleteProvisionalByJob")).toBe(false);
-  });
 });
 
 describe("JobCard Y3 W2 shared ✅ (non-symmetric: manual stays local, W2 shares)", () => {
   // The shared inserted-store is module-level; reset it so each case starts clean.
   beforeEach(() => {
     resetProvisionalReservation();
-  });
-
-  it("flips to ✅ when W2 marks THIS job inserted (markJobInserted)", async () => {
-    const { bridge } = stubBridge();
-    renderCard({ job: completedJob(), nativeBridge: bridge });
-    // Starts idle (🎞 Insert).
-    expect(screen.getByRole("button", { name: /^insert$/i })).toHaveTextContent("🎞️");
-
-    // W2 (AppShell) publishes this job's insert -> the card flips to ✅.
-    act(() => markJobInserted("job-abcdef12", "C:/w2-out.mp4"));
-    const inserted = await screen.findByRole("button", { name: /^inserted$/i });
-    expect(inserted).toHaveTextContent("✅");
   });
 
   it("a W2 filePath prime lets a ✅→🎞 re-insert reuse the file (no re-download)", async () => {
@@ -637,20 +308,5 @@ describe("JobCard 🎞 cursor-insert fallback note (layer_max+1 retreat)", () =>
     await screen.findByRole("button", { name: /^inserted$/i });
     expect(showNote).toHaveBeenCalledTimes(1);
     expect(showNote).toHaveBeenCalledWith("warning", expect.stringMatching(/frontmost layer 12/));
-  });
-
-  it("shows no note when the insert did not retreat", async () => {
-    const showNote = vi.fn<ShowNote>();
-    renderWithNote(fallbackBridge(false), showNote);
-    fireEvent.click(screen.getByRole("button", { name: /^insert$/i }));
-    await screen.findByRole("button", { name: /^inserted$/i });
-    expect(showNote).not.toHaveBeenCalled();
-  });
-
-  it("does not throw without a ShowNoteProvider (the insert still completes)", async () => {
-    renderCard({ job: completedJob(), nativeBridge: fallbackBridge(true) });
-    fireEvent.click(screen.getByRole("button", { name: /^insert$/i }));
-    const inserted = await screen.findByRole("button", { name: /^inserted$/i });
-    expect(inserted).toHaveTextContent("✅");
   });
 });

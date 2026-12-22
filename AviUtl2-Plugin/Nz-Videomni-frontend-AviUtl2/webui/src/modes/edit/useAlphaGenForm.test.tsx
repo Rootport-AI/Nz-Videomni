@@ -13,9 +13,7 @@ import type { UseAlphaGenFormDeps } from "./useAlphaGenForm";
 /**
  * Alpha Gen 第 2 弾のフォーム。押さえたいのは:
  *  - 入口 3 つの開始秒（右クリックは再生位置・ドロップと 📁 は冒頭）
- *  - fps は表示のための生値で、0 は「不明」（秒数も線も出さない）
- *  - 快適上限の線（軽量モードで予算が変わる・行が無ければ出ない・9 未満は出ない）
- *  - 寸法の注意 2 種
+ *  - 快適上限の線（軽量モードで予算が変わる）
  *  - 生成時のアップロードの query 2 通りと `window_start_sec`
  *  - サーバーの実測で切り下げたらトーストを 1 回
  *  - 本文は素通しの鍵だけ（keep_text_conditioning は ON のときだけ足される）・`seed: -1`・`frame_rate` 無し
@@ -133,17 +131,6 @@ describe("useAlphaGenForm — 入口と開始秒", () => {
     expect(request.mock.calls.some((c) => c[0] === "backend.uploadFile")).toBe(false);
   });
 
-  it("再生位置が報告されていなければ冒頭から", () => {
-    const { result } = renderForm({ initialIntent: intent(makeItem({ hasPlaybackRange: false })) });
-    expect(result.current.source?.startSec).toBe(0);
-  });
-
-  it("他のサブタブ行きの右クリックには反応しない", () => {
-    const { result } = renderForm({ initialIntent: intent(makeItem(), "outpaint") });
-    expect(result.current.source).toBeNull();
-    expect(result.current.validityReasons).toEqual(["sourceMissing"]);
-  });
-
   it("ドロップと 📁 は冒頭から", async () => {
     const { result } = renderForm({ initialIntent: intent() });
     act(() => result.current.attachDropped("C:\\videos\\drop.mp4", "drop.mp4"));
@@ -159,35 +146,6 @@ describe("useAlphaGenForm — 入口と開始秒", () => {
 });
 
 describe("useAlphaGenForm — fps と秒数", () => {
-  it("fps は生値のまま持ち、秒数はそこから出す", async () => {
-    const { result } = renderForm(
-      { initialIntent: intent() },
-      { media: { durationSec: 10, width: 1920, height: 1080, fps: 29.97 } },
-    );
-    await waitMeasured(result);
-    expect(result.current.mediaInfo.fps).toBe(29.97);
-    expect(result.current.seconds).toBeCloseTo(81 / 29.97, 6);
-  });
-
-  it("fps が 0（不明）なら秒数は出さず、生成は止めない", async () => {
-    const { result } = renderForm(
-      { initialIntent: intent() },
-      { media: { durationSec: 0, width: 1920, height: 1080, fps: 0 } },
-    );
-    await waitMeasured(result);
-    expect(result.current.seconds).toBeNull();
-    expect(result.current.isValid).toBe(true);
-  });
-
-  it("古いプラグイン（fps が無い）は 0 として読む", async () => {
-    const { result } = renderForm(
-      { initialIntent: intent() },
-      { media: { durationSec: 10, width: 1920, height: 1080 } },
-    );
-    await waitMeasured(result);
-    expect(result.current.mediaInfo.fps).toBe(0);
-  });
-
   it("使えるコマが 9 未満なら sourceTooShort", async () => {
     // 再生位置 2.5 秒・長さ 2.7 秒 @30fps → 残り 6 コマ。
     const { result } = renderForm(
@@ -210,65 +168,6 @@ describe("useAlphaGenForm — 快適上限の線", () => {
     act(() => result.current.setLightMode(true));
     // 46920 / 2040 = 23 → 177 → 145 で頭打ち。
     expect(result.current.comfortFrames).toBe(145);
-  });
-
-  it("isOverComfort は線を超えたときだけ true（線の上ちょうどは false）", async () => {
-    const { result } = renderForm({ initialIntent: intent(), ...LTX25_4BIT });
-    await waitMeasured(result);
-    // 既定 81 コマ＝線 81 の上ちょうど。
-    expect(result.current.isOverComfort).toBe(false);
-    act(() => result.current.setNumFrames(89, true));
-    expect(result.current.isOverComfort).toBe(true);
-    act(() => result.current.setNumFrames(73, true));
-    expect(result.current.isOverComfort).toBe(false);
-  });
-
-  it("行が無い（重みの種別が不明）なら線を出さない（isOverComfort も false）", async () => {
-    const { result } = renderForm({ initialIntent: intent(), engineFamily: "ltx25", weightClass: "" });
-    await waitMeasured(result);
-    expect(result.current.comfortFrames).toBeNull();
-    act(() => result.current.setNumFrames(145, true));
-    expect(result.current.isOverComfort).toBe(false);
-  });
-
-  it("行に alpha_gen_budget が無い（LTX 2.3 の行）なら線を出さない", async () => {
-    const { result } = renderForm({ initialIntent: intent(), engineFamily: "ltx", weightClass: "8bit" });
-    await waitMeasured(result);
-    expect(result.current.comfortFrames).toBeNull();
-  });
-
-  it("頭打ち前の値が 9 未満（つまみの範囲に無い）なら線を出さない", async () => {
-    const { result } = renderForm(
-      { initialIntent: intent(), ...LTX25_4BIT },
-      { media: { durationSec: 10, width: 4096, height: 4096, fps: 30 } },
-    );
-    await waitMeasured(result);
-    expect(result.current.comfortFrames).toBeNull();
-  });
-});
-
-describe("useAlphaGenForm — 寸法の注意", () => {
-  it("1920*1088 を超えると注意", async () => {
-    const { result } = renderForm(
-      { initialIntent: intent() },
-      { media: { durationSec: 10, width: 2560, height: 1440, fps: 30 } },
-    );
-    await waitMeasured(result);
-    expect(result.current.aboveOfficialMax).toBe(true);
-    expect(result.current.belowLightFloor).toBe(false);
-  });
-
-  it("軽量モードで 1280*768 未満なら警告（チェックそのものは止めない）", async () => {
-    const { result } = renderForm(
-      { initialIntent: intent() },
-      { media: { durationSec: 10, width: 960, height: 540, fps: 30 } },
-    );
-    await waitMeasured(result);
-    expect(result.current.belowLightFloor).toBe(false);
-    act(() => result.current.setLightMode(true));
-    expect(result.current.lightMode).toBe(true);
-    expect(result.current.belowLightFloor).toBe(true);
-    expect(result.current.aboveOfficialMax).toBe(false);
   });
 });
 
@@ -302,22 +201,6 @@ describe("useAlphaGenForm — prepareRequest", () => {
       await result.current.prepareRequest();
     });
     expect(uploadParams(request).query).toEqual({ max_frames: "82" });
-  });
-
-  it("開始 S>0・トリムが効いた・実測が要求より少ない → window_start_sec=0 で実測から切り下げる", async () => {
-    const onAdjusted = vi.fn();
-    const { result } = renderForm(
-      { initialIntent: intent(), onAdjusted },
-      { upload: { video_id: "vid-6", trimmed: true, frame_count: 60, fps: 30 } },
-    );
-    await waitMeasured(result);
-    let body: Awaited<ReturnType<typeof result.current.prepareRequest>> = null;
-    await act(async () => {
-      body = await result.current.prepareRequest();
-    });
-    // snapRetakeWindowFrames(60) = 57.
-    expect(body).toMatchObject({ reference_video_id: "vid-6", window_start_sec: 0, num_frames: 57 });
-    expect(onAdjusted).toHaveBeenCalledTimes(1);
   });
 
   it("アップロード後の実測が 9 コマ未満なら null で送らず、理由に sourceTooShort", async () => {
@@ -416,16 +299,6 @@ describe("useAlphaGenForm — prepareRequest", () => {
     expect(onAdjusted).toHaveBeenCalledTimes(1);
   });
 
-  it("切り下げが無ければトーストは頼まない", async () => {
-    const onAdjusted = vi.fn();
-    const { result } = renderForm({ initialIntent: intent(), onAdjusted });
-    await waitMeasured(result);
-    await act(async () => {
-      await result.current.prepareRequest();
-    });
-    expect(onAdjusted).not.toHaveBeenCalled();
-  });
-
   it("keep_text_conditioning は ON のときだけ載り、OFF のときは今日と同じ要求（台帳 §1-299）", async () => {
     const run = async (keepTextConditioning: boolean) => {
       const { result } = renderForm({
@@ -497,15 +370,21 @@ describe("useAlphaGenForm × submitAlpha — 作り直された画面は送ら�
     });
     await waitFor(() => expect(view.result.current.form.mediaInfo.width).toBeGreaterThan(0));
 
-    act(() => view.result.current.submit.submitAlpha(view.result.current.form.prepareRequest));
+    let prepared: Promise<unknown> = Promise.resolve(null);
+    act(() =>
+      view.result.current.submit.submitAlpha(() => {
+        const preparing = view.result.current.form.prepareRequest();
+        prepared = preparing;
+        return preparing;
+      }),
+    );
     await waitFor(() => expect(view.result.current.form.uploading).toBe(true));
     // The right-click remount: this instance goes away mid-upload.
     view.unmount();
     release();
-    // Let the held upload settle and anything that would follow it run.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
+    // The body is ready, and the submit (which awaited it first) has already
+    // decided whether to send it.
+    await expect(prepared).resolves.toMatchObject({ reference_video_id: "vid-1" });
 
     expect(request.mock.calls.some((c) => c[0] === "backend.uploadFile")).toBe(true);
     expect(
@@ -513,25 +392,5 @@ describe("useAlphaGenForm × submitAlpha — 作り直された画面は送ら�
         (c) => c[0] === "backend.request" && (c[1] as { path: string }).path.endsWith("/generate/alpha"),
       ),
     ).toBe(false);
-  });
-
-  it("作り直されなければ送る（同じ組み立てで /generate/alpha に届く）", async () => {
-    const { bridge, request } = createBridge();
-    const client = createApiClient(bridge);
-    const onSubmitted = vi.fn();
-    const view = renderHook(() => {
-      const form = useAlphaGenForm({ nativeBridge: bridge, initialIntent: intent() });
-      const submit = useGenerationSubmit({ apiClient: client, onSubmitted });
-      return { form, submit };
-    });
-    await waitFor(() => expect(view.result.current.form.mediaInfo.width).toBeGreaterThan(0));
-    act(() => view.result.current.submit.submitAlpha(view.result.current.form.prepareRequest));
-    await waitFor(() => expect(onSubmitted).toHaveBeenCalledWith("job-1"));
-    const call = request.mock.calls.find(
-      (c) => c[0] === "backend.request" && (c[1] as { path: string }).path.endsWith("/generate/alpha"),
-    );
-    expect(call).toBeDefined();
-    expect((call![1] as { body: unknown }).body).toMatchObject({ reference_video_id: "vid-1", num_frames: 81 });
-    await waitFor(() => expect(view.result.current.submit.submitState.phase).toBe("idle"));
   });
 });

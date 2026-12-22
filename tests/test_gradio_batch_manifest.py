@@ -228,17 +228,36 @@ def test_allowed_audio_extensions_matches_config_set():
 def test_compute_spill_warnings_flags_rows_over_threshold():
     rows = [
         BatchRow(queue=1, wav="a.wav", frames=300, stat=STAT_WAITING),
-        BatchRow(queue=2, wav="b.wav", frames=100, stat=STAT_WAITING),
-        BatchRow(queue=3, wav="c.wav", frames=999, stat=STAT_SKIP, skip_reason="over-cap"),
+        BatchRow(queue=2, wav="at_limit.wav", frames=257, stat=STAT_WAITING),
+        BatchRow(queue=3, wav="b.wav", frames=100, stat=STAT_WAITING),
+        BatchRow(queue=4, wav="c.wav", frames=999, stat=STAT_SKIP, skip_reason="over-cap"),
     ]
-    warnings = compute_spill_warnings(rows, 1280, 768, {"1280x768": 257})
-    assert len(warnings) == 1
-    assert "a.wav" in warnings[0]
+    warnings = compute_spill_warnings(rows, 1280, 768, 257)
+    assert warnings == ["a.wav: 300f > 257f (1280x768)"]
 
 
-def test_compute_spill_warnings_unknown_resolution_is_empty():
-    rows = [BatchRow(queue=1, wav="a.wav", frames=300)]
-    assert compute_spill_warnings(rows, 999, 999, {"1280x768": 257}) == []
+@pytest.mark.parametrize("threshold", [None, 0, -1, -257, True, False])
+def test_compute_spill_warnings_none_non_positive_or_bool_threshold_is_empty(threshold):
+    rows = [BatchRow(queue=1, wav="a.wav", frames=300, stat=STAT_WAITING)]
+    assert compute_spill_warnings(rows, 1280, 768, threshold) == []
+
+
+@pytest.mark.parametrize("width,height", [
+    (0, 768),
+    (1280, 0),
+    (-64, 768),
+    (1280, -64),
+    (-64, -64),
+    (True, 768),
+    (1280, False),
+    (None, 768),
+    ("", 768),
+    ("abc", 768),
+    (float("inf"), 768),
+])
+def test_compute_spill_warnings_invalid_dimensions_is_empty(width, height):
+    rows = [BatchRow(queue=1, wav="a.wav", frames=300, stat=STAT_WAITING)]
+    assert compute_spill_warnings(rows, width, height, 257) == []
 
 
 # --------------------------------------------------------------------------- #

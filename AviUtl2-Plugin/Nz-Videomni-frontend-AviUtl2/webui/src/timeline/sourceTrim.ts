@@ -263,8 +263,9 @@ export function formatTrimSeconds(sec: number): string {
  * `undefined` (not `{}`) is load-bearing: the caller spreads it as
  * `...(query ? { query } : {})`, so a no-trim upload's request params are
  * byte-identical to the pre-§1-6 ones — no `query` key is even present. That
- * identity is machine-checked by `ChainedScreen.prefill.test.tsx`'s strict
- * `toHaveBeenCalledWith` assertion.
+ * identity is machine-checked in two halves: `sourceTrim.test.ts` (an
+ * untouched ribbon answers `undefined`) and `useSourceUpload.test.ts` (no
+ * `query` handed in, none sent).
  */
 export function trimQuery(decision: SourceTrimDecision): Record<string, string> | undefined {
   if (!decision.trim) return undefined;

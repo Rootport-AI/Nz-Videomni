@@ -47,11 +47,9 @@ CPU-only and model-free. Every function under test is arithmetic over tensors,
 floats and dicts; the one that touches a decoder takes it through the module
 global the test monkeypatches.
 
-Run with ``.venv-engine-ltx25`` and ``--noconftest`` (the app conftest builds a
-FastAPI app that venv does not have)::
+Run with ``.venv-engine-ltx25`` through the runner (that venv has no pytest)::
 
-    PYTHONPATH=. .venv-engine-ltx25/Scripts/python.exe -m pytest \\
-        tests/test_ltx25_outpaint.py --noconftest -q
+    .venv-engine-ltx25/Scripts/python.exe scripts/run_ltx25_pytest.py tests/test_ltx25_outpaint.py
 """
 
 from __future__ import annotations
@@ -77,6 +75,7 @@ from engine25.outpaint25 import (  # noqa: E402
     OutpaintResult,
     _audio_freeze,
     _canvas_u8,
+    _decoded_to_u8,
     _encode_chunk_count,
     _encode_input_from_u8,
     _freeze_proof,
@@ -85,7 +84,7 @@ from engine25.outpaint25 import (  # noqa: E402
     _resolve_stage2_sigmas,
     _upscale_u8,
 )
-from engine25.pipeline25 import GenerationResult  # noqa: E402
+from engine25.pipeline25 import STAGE_DECODE, GenerationResult  # noqa: E402
 
 CPU = torch.device("cpu")
 
@@ -358,6 +357,54 @@ def test_the_vae_encode_input_is_minus_one_to_one_in_the_wheels_layout() -> None
     assert encoded.device.type == "cpu"                      # tiled_encode moves tiles itself
     assert float(encoded[0, 0].max()) == pytest.approx(1.0, abs=1e-2)
     assert float(encoded[0, 1].min()) == pytest.approx(-1.0, abs=1e-2)
+
+
+def test_decoded_to_u8_progress_none_emits_no_events() -> None:
+    """Boundary (1) (§3-280). Stage 1's intermediate decode calls
+    ``_decoded_to_u8`` without ``progress`` (``progress=None`` default): it
+    quantises float ``[0, 1]`` chunks to ``(F, H, W, 3)`` uint8 on CPU and
+    does not invoke a progress callback."""
+    assert inspect.signature(_decoded_to_u8).parameters["progress"].default is None
+    chunks = [
+        torch.full((2, 4, 6, 3), val / 255.0, dtype=torch.float32)
+        for val in (0, 120, 255)
+    ]
+
+    out_default = _decoded_to_u8(iter(chunks))
+    out_none = _decoded_to_u8(iter(chunks), progress=None, chunks=3)
+
+    assert out_default.dtype is torch.uint8
+    assert out_default.device.type == "cpu"
+    assert tuple(out_default.shape) == (6, 4, 6, 3)
+    assert torch.equal(out_default, out_none)
+    assert int(out_none[0].min()) == int(out_none[0].max()) == 0
+    assert int(out_none[2].min()) == int(out_none[2].max()) == 120
+    assert int(out_none[4].min()) == int(out_none[4].max()) == 255
+
+
+@pytest.mark.parametrize("num_chunks", [1, 3])
+def test_decoded_to_u8_progress_sink_emits_zero_based_stage_decode_events(
+    num_chunks: int,
+) -> None:
+    """Boundary (1) (§3-280). Stage 2's final decode passes ``progress=sink``
+    and ``chunks=N``: ``_decoded_to_u8`` emits ``(STAGE_DECODE, 0..N-1, N)``
+    once per decoded chunk."""
+    events: list[tuple[str, int, int]] = []
+    chunks = [
+        torch.full((2, 4, 6, 3), (i + 1) * 50 / 255.0, dtype=torch.float32)
+        for i in range(num_chunks)
+    ]
+
+    out = _decoded_to_u8(
+        iter(chunks),
+        progress=lambda stage, idx, total: events.append((stage, idx, total)),
+        chunks=num_chunks,
+    )
+
+    assert out.dtype is torch.uint8
+    assert out.device.type == "cpu"
+    assert tuple(out.shape) == (2 * num_chunks, 4, 6, 3)
+    assert events == [(STAGE_DECODE, i, num_chunks) for i in range(num_chunks)]
 
 
 def test_the_upscale_is_byte_identical_at_two_chunk_sizes() -> None:

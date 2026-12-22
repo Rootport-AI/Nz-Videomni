@@ -490,8 +490,7 @@ def run_outpaint(
     # call: the wheel upsamples in LATENT space between the stages, and the
     # blend has to happen on pixels.
     progress_shim.end_op()
-    if progress:
-        progress("decode", 0, 1)
+    logger.info("outpaint: decoding stage-1 latent")
     gen = torch.Generator(device=device).manual_seed(int(seed))
     stage1_pixels = _decoded_to_u8(
         vae_decode_video(stage1_latent, ledger.video_decoder(), tiling_cfg, gen)

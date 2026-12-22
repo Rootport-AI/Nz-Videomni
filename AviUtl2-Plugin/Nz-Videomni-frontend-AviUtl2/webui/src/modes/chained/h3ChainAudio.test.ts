@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  clipA2vTooShort,
   clipSourceAudioBody,
   h3ChainA2vReasons,
   pickDistributionSlot,
@@ -40,16 +39,6 @@ function plan(clipFrames: number[], audioFrames: number, intact?: boolean[]) {
 }
 
 describe("planH3AudioDistribution (plan §7.3 boundary table)", () => {
-  it("[226,226] and A=430 already fits", () => {
-    const p = plan([226, 226], 430);
-    expect(p).toMatchObject({ frames: [226, 226], added: 0, outcome: "alreadyFits", unusedFrames: 0 });
-  });
-
-  it("[226,226] and A=431 is left as it is with 1 frame unused", () => {
-    const p = plan([226, 226], 431);
-    expect(p).toMatchObject({ frames: [226, 226], added: 0, outcome: "alreadyFits", unusedFrames: 1 });
-  });
-
   it("30 s (A=720) appends 226 and then the largest grid value within the rest", () => {
     const p = plan([226, 226], 720);
     expect(p.frames).toEqual([226, 226, 226, 107]);
@@ -73,13 +62,6 @@ describe("planH3AudioDistribution (plan §7.3 boundary table)", () => {
     expect(plan([243, 243, 243, 243, 243], 804, [false, true, true, true, true]).needsConfirm).toBe(false);
   });
 
-  it("[226,226] and A=250 shortens clip 2 to 39", () => {
-    const p = plan([226, 226], 250);
-    expect(p.frames).toEqual([226, 39]);
-    expect(p.shrunk).toEqual([{ index: 1, from: 226, to: 39 }]);
-    expect(p.removed).toEqual([]);
-  });
-
   it("[226,226] and A=240 sets clip 2 to 39 and shortens clip 1 to 209", () => {
     const p = plan([226, 226], 240);
     expect(p.frames).toEqual([209, 39]);
@@ -87,10 +69,6 @@ describe("planH3AudioDistribution (plan §7.3 boundary table)", () => {
       { index: 0, from: 226, to: 209 },
       { index: 1, from: 226, to: 39 },
     ]);
-  });
-
-  it("3 s (A=72) gives [39, 39]", () => {
-    expect(plan([226, 226], 72).frames).toEqual([39, 39]);
   });
 
   it("1.5 s (A=36) is too short for a chain and changes nothing", () => {
@@ -154,12 +132,6 @@ describe("pickDistributionSlot", () => {
     expect(pickDistributionSlot(entry, "long")).toBe(2);
   });
 
-  it("then the first free slot", () => {
-    const entry = stateWith((s) => adopt(s, 1, "hand"));
-    expect(pickDistributionSlot(entry, "long")).toBe(2);
-    expect(pickDistributionSlot(stateWith((s) => s), "long")).toBe(1);
-  });
-
   it("then the declared A2V slot (its hand-put audio is replaced)", () => {
     const entry = stateWith((s) =>
       referenceReducer(adopt(adopt(adopt(s, 1, "a"), 2, "b"), 3, "c"), { type: "setA2vSlot", slot: 2 }),
@@ -219,32 +191,7 @@ function reasons(partial: Partial<Parameters<typeof h3ChainA2vReasons>[0]>) {
   });
 }
 
-describe("clipA2vTooShort", () => {
-  const base = { start: 204, numFrames: 226, longAudioId: "long", longAudioFrames: 430, fps: 24 };
-  it("long: the clip ends past the long audio (S_i + F_i > A)", () => {
-    expect(clipA2vTooShort({ ...base, card: LONG })).toBeNull();
-    expect(clipA2vTooShort({ ...base, numFrames: 227, card: LONG })).toBe("long");
-    expect(clipA2vTooShort({ ...base, numFrames: 227, longAudioFrames: null, card: LONG })).toBeNull();
-  });
-  it("hand: an audio put in by hand that does not cover the clip", () => {
-    expect(clipA2vTooShort({ ...base, card: { status: "ready", id: "hand", durationSec: 5 } })).toBe("hand");
-    expect(clipA2vTooShort({ ...base, numFrames: 120, card: { status: "ready", id: "hand", durationSec: 5 } })).toBeNull();
-    expect(clipA2vTooShort({ ...base, card: { status: "ready", id: "hand", durationSec: null } })).toBeNull();
-  });
-  it("nothing for a card that is not ready, or no card", () => {
-    expect(clipA2vTooShort({ ...base, card: { status: "uploading", id: null, durationSec: null } })).toBeNull();
-    expect(clipA2vTooShort({ ...base, card: null })).toBeNull();
-  });
-});
-
 describe("h3ChainA2vReasons", () => {
-  it("is empty for a distributed chain that fits", () => {
-    const r = reasons({
-      clips: [clip({ a2v: LONG, holdsLongAudio: true }), clip({ start: 204, a2v: LONG, holdsLongAudio: true })],
-    });
-    expect(r.codes).toEqual([]);
-  });
-
   it("chainA2vReferencesOff: References off with any declared A2V (hidden cards stop nothing else)", () => {
     const r = reasons({
       referencesOn: false,

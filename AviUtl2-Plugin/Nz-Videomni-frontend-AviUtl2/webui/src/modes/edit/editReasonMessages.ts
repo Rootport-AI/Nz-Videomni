@@ -2,16 +2,16 @@
  * Edit タブの各サブタブの「なぜ生成ボタンが押せないのか」文言マップ。
  *
  * Deliberately the same shape as `modes/chained/generateReasonMessages.ts`'s
- * `buildChainReasonMessages(strings, opts) -> Record<string, string>`: the
+ * `buildChainReasonMessages(strings, opts) -> Record<reason code, string>`: the
  * renderer on the other end is the very same component
  * (`modes/single/GenerateReasonsNote.tsx`), which takes a list of codes plus a
- * code→sentence map and skips any code it has no entry for. Keeping the two
- * builders structurally identical means a reader who has seen one already knows
- * this one.
+ * code→sentence map and skips any code it has no entry for — which is why each
+ * map is keyed by its form's reason type. Keeping the two builders structurally
+ * identical means a reader who has seen one already knows this one.
  *
- * Kept dependency-light for the same reason as Chain's: the i18n dictionary type
- * and nothing else. No React, no hooks — the caller passes the `useStrings()`
- * result in.
+ * Kept dependency-light for the same reason as Chain's: types and two pure
+ * constants. No React, no hooks — the caller passes the `useStrings()` result
+ * in.
  *
  * NOTE — there is deliberately NO token-budget code here. 快適上限 (設計方針書
  * §4-5) is surfaced as a non-blocking warning banner inside the panel, not as a
@@ -19,11 +19,14 @@
  * territory.
  */
 import type { Strings } from "../../i18n/strings";
-import { CANVAS_MULTIPLE, MIN_INNER_SIDE } from "./outpaintGeometry";
+import { CANVAS_MULTIPLE, MIN_INNER_SIDE, type OutpaintReasonCode } from "./outpaintGeometry";
+import type { AlphaGenReasonCode } from "./useAlphaGenForm";
+import type { InpaintReasonCode } from "./useInpaintForm";
+import type { RetakeReasonCode } from "./useRetakeForm";
 
 /** The one runtime value two of the lines interpolate. Taken as a parameter
  * object (rather than read off the form hook's result) so this module has no
- * dependency on `useOutpaintForm`'s own type. */
+ * dependency on `useOutpaintForm`'s result type. */
 export interface OutpaintReasonMessageParams {
   /** The control LoRA the panel pins (`lora/controlLoras.OUTPAINT_LORA_NAME`,
    * `"in-outpainting"`), named in the `loraMissing` line so the user knows
@@ -46,15 +49,11 @@ export interface OutpaintReasonMessageParams {
  * `nagNegativeEmpty`) borrow Create's lines under
  * `strings.single.generateReasons`; the rest is Outpainting-specific copy under
  * `strings.edit.outpainting.generateReasons`.
- *
- * The return type is the loose `Record<string, string>` the note expects, not a
- * `Record<OutpaintReasonCode, string>` — the note takes a plain map and a caller
- * may merge extra codes in.
  */
 export function buildOutpaintReasonMessages(
   strings: Strings,
   { loraName, minInnerSide = MIN_INNER_SIDE, canvasMultiple = CANVAS_MULTIPLE }: OutpaintReasonMessageParams,
-): Record<string, string> {
+): Record<OutpaintReasonCode, string> {
   const t = strings.edit.outpainting.generateReasons;
   return {
     promptEmpty: strings.single.generateReasons.promptEmpty,
@@ -91,13 +90,14 @@ export function buildOutpaintReasonMessages(
  * §1-17 Retake 版。`buildOutpaintReasonMessages` と同じ形（strings を受けて
  * `code -> 一文` の表を返すだけ）で、同じ `GenerateReasonsNote` が描く。
  *
- * Outpainting と違って `promptEmpty` は入っていない —— 撮り直しは「同じものを
- * もう一度」も正当な使い方なので、プロンプト空欄はブロック理由にしない
- * （`useRetakeForm` の `validityReasons` にもそのコードは存在しない）。
+ * 台帳 §3-280: LTX は「同じものをもう一度」のためにプロンプト空欄を許容する一方、
+ * MiniMax H3 は必須のため `useRetakeForm` が H3 のみ `promptEmpty` を積む。
+ * 文言は Create / Outpainting と同じ `strings.single.generateReasons.promptEmpty` を借りる。
  */
-export function buildRetakeReasonMessages(strings: Strings): Record<string, string> {
+export function buildRetakeReasonMessages(strings: Strings): Record<RetakeReasonCode, string> {
   const t = strings.edit.retake.generateReasons;
   return {
+    promptEmpty: strings.single.generateReasons.promptEmpty,
     sourceMissing: t.sourceMissing,
     sourceUploading: t.sourceUploading,
     sourceUploadFailed: t.sourceUploadFailed,
@@ -116,7 +116,7 @@ export function buildRetakeReasonMessages(strings: Strings): Record<string, stri
  * 実測値（オーナー裁定 D5 の文面には 4 つの数字が入る）。
  *
  * 引数オブジェクトで受けるのは `buildOutpaintReasonMessages` と同じ理由 ——
- * このモジュールが `useInpaintForm` の型に依存しないようにするため。素材寸が
+ * このモジュールが `useInpaintForm` の結果の型に依存しないようにするため。素材寸が
  * 読めていないときは `0` が来るが、そのときは `mediaInfoUnknown` が先に立つので
  * この行は出ない（`GenerateReasonsNote` は理由コードに載った行しか描かない）。 */
 export interface InpaintReasonMessageParams {
@@ -132,16 +132,17 @@ export interface InpaintReasonMessageParams {
  * 台帳 §3-55 Inpainting 版。上の 2 つとまったく同じ形（strings と実測値を受けて
  * `code -> 一文` の表を返すだけ）で、同じ `GenerateReasonsNote` が描く。
  *
- * `promptEmpty` は入っていない —— プロンプト空欄は正当な使い方（物体を消すだけ
- * なら書くことが無い）で、監督が置いた既定のとおりブロック理由にしない。
- * `useInpaintForm` の `validityReasons` にもそのコードは存在しない。
+ * 台帳 §3-280: LTX は物体消去などのためプロンプト空欄を許容する一方、MiniMax H3 は
+ * 必須のため `useInpaintForm` が H3 のみ `promptEmpty` を積む。文言は Create /
+ * Outpainting と同じ `strings.single.generateReasons.promptEmpty` を借りる。
  */
 export function buildInpaintReasonMessages(
   strings: Strings,
   { filterWidth, filterHeight, targetWidth, targetHeight }: InpaintReasonMessageParams,
-): Record<string, string> {
+): Record<InpaintReasonCode, string> {
   const t = strings.edit.inpainting.generateReasons;
   return {
+    promptEmpty: strings.single.generateReasons.promptEmpty,
     partialFilterMissing: t.partialFilterMissing,
     targetMissing: t.targetMissing,
     sourceUploading: t.sourceUploading,
@@ -161,7 +162,7 @@ export function buildInpaintReasonMessages(
  * 返すだけ）で、同じ `GenerateReasonsNote` が描く。`useAlphaGenForm` の
  * `validityReasons` の 3 コードに 1 行ずつ。
  */
-export function buildAlphaGenReasonMessages(strings: Strings): Record<string, string> {
+export function buildAlphaGenReasonMessages(strings: Strings): Record<AlphaGenReasonCode, string> {
   const t = strings.edit.alphaGen.reasons;
   return {
     sourceMissing: t.sourceMissing,

@@ -407,6 +407,27 @@ TEST_CASE("BuildBackendUrl appends the already-prefixed path and query") {
               .find("/api/v1/api/v1") == std::string::npos);
 }
 
+TEST_CASE("IsBackendApiUrl accepts the API path under any base URL") {
+    using nzvideomni::IsBackendApiUrl;
+    CHECK(IsBackendApiUrl(
+        "http://127.0.0.1:18620/api/v1/jobs/123/alpha/rgba?v=10-245"));
+    CHECK(IsBackendApiUrl("http://192.168.0.10:19999/api/v1/jobs/123/video"));
+    CHECK(IsBackendApiUrl("https://backend.example.com/api/v1/jobs/123/video"));
+    CHECK(IsBackendApiUrl("http://backend.example.com/prefix/api/v1/jobs/123/video"));
+}
+
+TEST_CASE("IsBackendApiUrl rejects everything whose path is not under the API") {
+    using nzvideomni::IsBackendApiUrl;
+    CHECK_FALSE(IsBackendApiUrl("https://app.nzvideomni.local/index.html"));
+    CHECK_FALSE(IsBackendApiUrl("https://app.nzvideomni.local/?u=/api/v1/jobs"));
+    CHECK_FALSE(IsBackendApiUrl("https://app.nzvideomni.local?u=/api/v1/jobs"));
+    CHECK_FALSE(IsBackendApiUrl("https://app.nzvideomni.local#/api/v1/jobs"));
+    CHECK_FALSE(IsBackendApiUrl("http://127.0.0.1:18620/api/v10/jobs"));
+    CHECK_FALSE(IsBackendApiUrl("http://127.0.0.1:18620/api/v1"));
+    CHECK_FALSE(IsBackendApiUrl("http://127.0.0.1:18620"));
+    CHECK_FALSE(IsBackendApiUrl(""));
+}
+
 TEST_CASE("MakeBackendRequestResult parses JSON bodies and passes through status") {
     json r = nzvideomni::MakeBackendRequestResult(202, R"({"job_id": "abc"})");
     CHECK(r["status"] == 202);

@@ -26,10 +26,6 @@ import { SingleScreen } from "./SingleScreen";
 // `referenceVideo.uploadPath` のクエリとして渡していることを、実際の
 // `SingleScreen` レンダリング越しに固定する。判定そのものの網羅は
 // `timeline/sourceTrim.test.ts`（純関数）側。
-//
-// R2 is the Create-side twin of `ChainedScreen.prefill.test.tsx`'s T24: a strict
-// `toHaveBeenCalledWith` on the WHOLE params object, so a stray `query` key
-// (even an empty or `undefined` one) fails here rather than in the field.
 
 function Providers({ children, nativeBridge }: { children: ReactNode; nativeBridge: ReturnType<typeof createMockBridge> }) {
   return (
@@ -47,8 +43,7 @@ function Providers({ children, nativeBridge }: { children: ReactNode; nativeBrid
 
 /** A #2 selection whose ribbon covers the WHOLE backing file: 121 inclusive
  * frames @30fps ≈ 4.033s of a 4s file, and no playback range reported. Every
- * `decideSourceTrim` guard resolves to "no trim", so the upload must stay
- * byte-identical to the pre-§1-6 one. */
+ * `decideSourceTrim` guard resolves to "no trim". */
 function selectionWholeFile(filePath: string): TimelineSelection {
   return {
     hasRange: true,
@@ -106,10 +101,13 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-/** Renders Create and waits until its body (and so its live-command
- * subscription) is mounted — `SingleScreen` shows a loading hint until
- * `/config` resolves. */
-async function renderCreate() {
+/** Waits until Create's body is mounted (`SingleScreen` shows a loading hint
+ * until `/config` resolves). */
+async function waitForCreate() {
+  await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
+}
+
+function mountCreate(options: { reactStrictMode?: boolean } = {}) {
   const nativeBridge = createMockBridge({ delayMs: 0 });
   const requestSpy = vi.spyOn(nativeBridge, "request");
   const rendered = render(
@@ -125,9 +123,15 @@ async function renderCreate() {
         controlLoraNames={new Set()}
       />
     </Providers>,
+    options,
   );
-  await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
   return { ...rendered, nativeBridge, requestSpy };
+}
+
+async function renderCreate() {
+  const rendered = mountCreate();
+  await waitForCreate();
+  return rendered;
 }
 
 function prefillReferenceVideo(selection: TimelineSelection) {
@@ -154,20 +158,18 @@ describe("SingleScreen — #2 reference-video ribbon trim (§1-6 拡張)", () =>
       query: { trim_start_sec: "1.000", trim_duration_sec: "3.000" },
     });
   });
+});
 
-  it("R2: sends the exact pre-§1-6 params (no `query` key at all) when no trim applies", async () => {
-    const { requestSpy } = await renderCreate();
-    prefillReferenceVideo(selectionWholeFile("C:\\v\\ref.mp4"));
+describe("SingleScreen — a command sent while /config is still loading", () => {
+  it("is kept and applied exactly once when Create mounts", async () => {
+    // Strict Mode subscribes twice; the kept command must reach only the first.
+    const { requestSpy } = mountCreate({ reactStrictMode: true });
+    expect(screen.queryByRole("button", { name: /^generate$/i })).not.toBeInTheDocument();
+    prefillReferenceVideo(selectionWholeFile("C:\\v\\early.mp4"));
 
-    await waitFor(() => expect(uploadCalls(requestSpy).length).toBeGreaterThan(0), { timeout: 5_000 });
-    expect(requestSpy).toHaveBeenCalledWith("backend.uploadFile", {
-      kind: "video",
-      filePath: "C:\\v\\ref.mp4",
-    });
-    // …and no upload carried a query, however shaped.
-    for (const [, params] of uploadCalls(requestSpy)) {
-      expect(Object.keys(params as object).sort()).toEqual(["filePath", "kind"]);
-    }
+    await waitForCreate();
+    await waitFor(() => expect(uploadCalls(requestSpy)).toHaveLength(1), { timeout: 5_000 });
+    expect(uploadCalls(requestSpy)[0]![1]).toMatchObject({ kind: "video", filePath: "C:\\v\\early.mp4" });
   });
 });
 
@@ -193,8 +195,8 @@ describe("SingleScreen — right-click shrink confirmation wording (§1-114 G-7)
     const frames = () => document.querySelector<HTMLInputElement>("input[type=number][step='8']")!;
     const framesBefore = frames().value;
 
-    // Two keyframes: the first at 0, the second later on the timeline (see
-    // `KeyframesPanel.test.tsx`'s "second add lands at the rounded midpoint").
+    // Two keyframes: the first at 0, the second at the rounded midpoint of
+    // the timeline.
     fireEvent.click(screen.getByRole("button", { name: /add keyframe/i }));
     fireEvent.click(screen.getByRole("button", { name: /add keyframe/i }));
 
@@ -246,13 +248,14 @@ describe("SingleScreen — prefillMaterial `project` overwrite (台帳 §1-114)"
         />
       </Providers>,
     );
-    await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
+    await waitForCreate();
     const width = () => (within(document.body).getByRole("slider", { name: /width/i }) as HTMLInputElement).value;
 
     const selection = selectionWholeFile("C:\\i\\a.png");
     act(() => {
       dispatchCreateCommand({ type: "prefillMaterial", intent: "image-to-video", selection });
     });
+    await waitFor(() => expect(pending).toHaveLength(1));
     act(() => {
       dispatchCreateCommand({ type: "prefillMaterial", intent: "image-to-video", selection });
     });

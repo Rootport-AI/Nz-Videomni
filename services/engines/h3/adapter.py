@@ -756,6 +756,15 @@ def validate_chain(request: GenerateChainRequest) -> None:
         )
         if message is not None:
             raise ValueError(message)
+    if request.retake is not None:
+        if not request.clip_prompt(0):
+            raise ValueError("prompt must not be empty on MiniMax H3")
+    else:
+        for i in range(len(request.clips)):
+            if not request.clip_prompt(i):
+                if not request.prompt.strip():
+                    raise ValueError("prompt must not be empty on MiniMax H3")
+                raise ValueError(f"clips[{i}]: prompt must not be empty on MiniMax H3")
     # The input video's context is the chain's fixed 22-frame overlap: omitted
     # means 22 (written back, so the app's tail cut and preflight run on 22);
     # an explicit other value is refused rather than silently replaced.
@@ -867,6 +876,8 @@ def validate_request(request: GenerateRequest) -> None:
     log line (H3 has one stage; a nested field, so :func:`_log_ignored` cannot
     name it).
     """
+    if not request.prompt.strip():
+        raise ValueError("prompt must not be empty on MiniMax H3")
     _validate_inpaint(request)
     op = request.outpaint
     if op is None:

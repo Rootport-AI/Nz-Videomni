@@ -8,7 +8,7 @@ start is sent as ``window_start_sec`` (the panel uploads the window alone; the
 server cuts the same window), and ``seed`` is the tab's (the panel always sends
 -1). The prompt, the LoRA, the fps and the size are the server's; of the
 Settings values only the six keys ``AlphaGenRequest`` passes through ride, each
-on the condition every Gradio send uses (``h3_settings_fields``).
+on the condition every Gradio send uses (``generation_settings_fields``).
 
 The exits are the operation panel's job-card controls (``jobs/AlphaControls.tsx``)
 on the job in the tab's Job ID: ``POST /jobs/{id}/alpha/rgba`` (then the
@@ -31,8 +31,8 @@ import httpx
 from .api_client import ApiClient
 from .constraints import scope_constraints
 from .formatting import format_api_error
+from .generation_shared import generation_settings_fields, read_tail
 from .h3_edit import _float_or, _int_or
-from .h3_shared import h3_settings_fields, read_tail
 from .handlers import _poll_job_until_done, _precheck_reject, _resolve_poll
 from .i18n import L, _DEFAULT_LANG
 
@@ -73,7 +73,7 @@ _MODE = "Alpha Gen"
 
 def read_ltx_alpha_form(values: Sequence) -> dict:
     """The generate wiring's values by name: :data:`LTX_ALPHA_COMMON_FIELDS`,
-    :data:`LTX_ALPHA_FIELDS`, the tail (``h3_shared.read_tail``) and
+    :data:`LTX_ALPHA_FIELDS`, the tail (``generation_shared.read_tail``) and
     ``"constraints"`` (the loaded base model's, from the scope State)."""
     values = list(values)
     names = LTX_ALPHA_COMMON_FIELDS + LTX_ALPHA_FIELDS
@@ -87,7 +87,7 @@ def build_ltx_alpha_payload(form: Mapping, video_id: str) -> dict:
     the seed, light mode and the Settings keys of :data:`ALPHA_SETTINGS_KEYS`
     that differ from the server's defaults. An unreadable frame count is sent
     as 0 and the server's 422 judges it."""
-    settings = h3_settings_fields(form["constraints"], form["settings"])
+    settings = generation_settings_fields(form["constraints"], form["settings"])
     return {
         "reference_video_id": video_id,
         "window_start_sec": _float_or(form.get("start_sec"), 0.0),
@@ -145,7 +145,7 @@ def _made(resp: httpx.Response) -> dict:
 
 def make_ltx_alpha_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
     """The generate button's handler. Takes the wiring's values (``[seed,
-    *the area's controls, *H3Shared.tail_inputs()]``) and yields ``(progress,
+    *the area's controls, *GenerationShared.tail_inputs()]``) and yields ``(progress,
     job_id, video_path)``; the video is the job's ``output.mp4`` (the matte's
     preview). Refuses before any call only a missing source video."""
     default_lang = lang

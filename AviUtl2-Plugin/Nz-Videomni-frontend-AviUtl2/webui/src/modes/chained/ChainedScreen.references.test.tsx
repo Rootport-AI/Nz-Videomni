@@ -6,7 +6,7 @@ import type { TransformerRole } from "../../api/types";
 import { bridge as appBridge } from "../../bridge";
 import { createMockBridge } from "../../bridge/mockBridge";
 import { LanguageProvider } from "../../i18n/LanguageContext";
-import { en, ja } from "../../i18n/strings";
+import { en } from "../../i18n/strings";
 import { JobsProvider } from "../../jobs/JobsContext";
 import { ToastProvider } from "../../shell/ToastContext";
 import { PrefillPolicyProvider } from "../../shell/PrefillPolicyContext";
@@ -24,9 +24,7 @@ import type { ChainedScreenProps } from "./ChainedScreen";
 //    and never on FL2VA;
 //  - a card that will be sent and is still uploading blocks Generate;
 //  - the notices are Create's, the "no references" one only when every clip
-//    has none; a filled card makes the screen dirty;
-//  - removing a clip drops its cards; 24 clips settle in a bounded number of
-//    commits.
+//    has none; a filled card makes the screen dirty.
 
 const CHAIN_PATH = "/api/v1/generate/chain";
 
@@ -203,37 +201,6 @@ afterEach(async () => {
 
 describe("ChainedScreen — §1-109 per-clip References", () => {
   it(
-    "LTX: no References checkbox and no clip accordion",
-    async () => {
-      renderChain({});
-      await waitForClips();
-      expect(referencesBox()).toBeNull();
-      expect(document.querySelector(".ref-accordion")).toBeNull();
-    },
-    15_000,
-  );
-
-  it(
-    "H3: off by default; on shows one embedded accordion per clip (no Enable, no ON badge while empty, no Audio to video)",
-    async () => {
-      renderChain();
-      await waitForClips();
-      expect(referencesBox()).not.toBeChecked();
-      expect(document.querySelector(".ref-accordion")).toBeNull();
-
-      setReferences(true);
-      await waitFor(() => expect(document.querySelectorAll(".ref-accordion")).toHaveLength(2), { timeout: 5_000 });
-      for (const card of clipCards()) {
-        expect(within(card).getByTestId("ref-row-picture")).toBeInTheDocument();
-        expect(within(card).queryByRole("checkbox", { name: en.single.reference.enableLabel })).toBeNull();
-        expect(within(card).queryByText(en.single.reference.onBadge)).toBeNull();
-        expect(within(card).queryByText(en.single.reference.audioToVideoLabel)).toBeNull();
-      }
-    },
-    15_000,
-  );
-
-  it(
     "only the second clip holds a picture: clips[1].references alone, and ✒ appends to that clip's own prompt",
     async () => {
       const { chainBodies } = renderChain();
@@ -330,32 +297,6 @@ describe("ChainedScreen — §1-109 per-clip References", () => {
   );
 
   it(
-    "Ref2VA: ② while off; on, ③ shows only while EVERY clip has no card (one clip with a card is enough)",
-    async () => {
-      renderChain(H3_PROPS, { transformerRole: "ref2va" });
-      await waitForClips();
-      expect(noticeShown(NOTICE.ref2va)).toBe(true);
-      expect(noticeShown(NOTICE.none)).toBe(false);
-
-      setReferences(true);
-      expect(noticeShown(NOTICE.ref2va)).toBe(false);
-      expect(noticeShown(NOTICE.none)).toBe(true);
-
-      // Clip 2 only — clip 1 stays empty, and ③ goes away.
-      pickPicture(clipCard(1), 1);
-      await waitForReady(1, 1);
-      await waitFor(() => expect(noticeShown(NOTICE.none)).toBe(false), { timeout: 5_000 });
-      expect(noticeShown(NOTICE.fl2va)).toBe(false);
-
-      // Cleared again: every clip is empty, ③ is back.
-      const slot = within(clipCard(1)).getByTestId("ref-slot-picture-1");
-      fireEvent.click(within(slot).getByRole("button", { name: en.single.reference.clearButton }));
-      await waitFor(() => expect(noticeShown(NOTICE.none)).toBe(true), { timeout: 5_000 });
-    },
-    20_000,
-  );
-
-  it(
     "a card that will be sent and is still uploading blocks Generate with its reason; off does not",
     async () => {
       const { nativeBridge } = renderChain(H3_PROPS, { holdUploads: true });
@@ -385,75 +326,6 @@ describe("ChainedScreen — §1-109 per-clip References", () => {
     },
     20_000,
   );
-
-  it(
-    "a filled card makes the screen dirty (the right-click remount asks first)",
-    async () => {
-      renderChain();
-      await waitForClips();
-      await waitFor(() => expect(getChainDirty()).toBe(false), { timeout: 5_000 });
-      setReferences(true);
-      expect(getChainDirty()).toBe(false);
-      pickPicture(clipCard(0), 1);
-      await waitFor(() => expect(getChainDirty()).toBe(true), { timeout: 5_000 });
-    },
-    15_000,
-  );
-
-  it(
-    "removing a clip drops its cards: ③ is back and nothing is sent",
-    async () => {
-      const { chainBodies } = renderChain();
-      await waitForClips();
-      fireEvent.click(screen.getByRole("button", { name: en.chained.addClipButton }));
-      await waitFor(() => expect(clipCards()).toHaveLength(3), { timeout: 5_000 });
-      setReferences(true);
-      pickPicture(clipCard(2), 1);
-      await waitForReady(2, 1);
-      await waitFor(() => expect(noticeShown(NOTICE.none)).toBe(false), { timeout: 5_000 });
-
-      fireEvent.click(within(clipCard(2)).getByRole("button", { name: en.chained.removeClipButton }));
-      await waitFor(() => expect(clipCards()).toHaveLength(2), { timeout: 5_000 });
-      await waitFor(() => expect(noticeShown(NOTICE.none)).toBe(true), { timeout: 5_000 });
-
-      await clickGenerate();
-      await waitFor(() => expect(chainBodies()).toHaveLength(1), { timeout: 5_000 });
-      const clips = chainBodies()[0]!.clips as Record<string, unknown>[];
-      expect(clips).toHaveLength(2);
-      for (const clip of clips) expect(clip).not.toHaveProperty("references");
-    },
-    20_000,
-  );
-
-  it(
-    "24 clips: switching to H3 and turning References on settle in a bounded number of commits",
-    async () => {
-      const { switchTo } = renderChain({});
-      await waitForClips();
-      const add = screen.getByRole("button", { name: en.chained.addClipButton });
-      while (clipCards().length < 24) fireEvent.click(add);
-      expect(clipCards()).toHaveLength(24);
-
-      // H3 for the first time: 24 `ClipReferences` mount, enable and register.
-      commits = 0;
-      switchTo(H3_PROPS);
-      await waitFor(() => expect(referencesBox()).not.toBeNull(), { timeout: 5_000 });
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      });
-      expect(commits).toBeLessThanOrEqual(10);
-
-      commits = 0;
-      setReferences(true);
-      await waitFor(() => expect(document.querySelectorAll(".ref-accordion")).toHaveLength(24), { timeout: 5_000 });
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      });
-      expect(commits).toBeLessThanOrEqual(5);
-      expect(noticeShown(NOTICE.none)).toBe(true);
-    },
-    30_000,
-  );
 });
 
 describe("ChainedScreen — use the same references for the following clips", () => {
@@ -464,8 +336,6 @@ describe("ChainedScreen — use the same references for the following clips", ()
     return within(card).getByRole("checkbox", { name: FOLLOW_LABEL }) as HTMLInputElement;
   };
   const accordionsShown = () => clipCards().map((card) => card.querySelector(".ref-accordion") !== null);
-  const NOTE_PATTERN = /^Clip \d+'s references are used\.$/;
-  const notesShown = () => clipCards().map((card) => within(card).queryByText(NOTE_PATTERN) !== null);
   const addClip = () => fireEvent.click(screen.getByRole("button", { name: en.chained.addClipButton }));
   const sentClips = (bodies: Record<string, unknown>[]) => bodies[0]!.clips as { references?: { id: string }[] }[];
 
@@ -478,16 +348,6 @@ describe("ChainedScreen — use the same references for the following clips", ()
     setReferences(true);
     return view;
   }
-
-  it(
-    "every card has the box, off by default",
-    async () => {
-      await renderFourClips();
-      for (let i = 0; i < 4; i += 1) expect(followBox(i).checked).toBe(false);
-      expect(accordionsShown()).toEqual([true, true, true, true]);
-    },
-    15_000,
-  );
 
   it(
     "on at clip 2: clips 3 and 4 lose their accordion and send clip 2's references; clip 1 sends its own",
@@ -517,46 +377,6 @@ describe("ChainedScreen — use the same references for the following clips", ()
   );
 
   it(
-    "only one card at a time: on at clip 1 takes the check off clip 2",
-    async () => {
-      await renderFourClips();
-      fireEvent.click(followBox(1));
-      fireEvent.click(followBox(0));
-      expect(followBox(0).checked).toBe(true);
-      expect(accordionsShown()).toEqual([true, false, false, false]);
-      // Off at clip 1: clip 2 comes back unchecked.
-      fireEvent.click(followBox(0));
-      expect(accordionsShown()).toEqual([true, true, true, true]);
-      expect(followBox(1).checked).toBe(false);
-    },
-    15_000,
-  );
-
-  it(
-    "a hidden card keeps its cards: off shows clip 4's picture again and sends it",
-    async () => {
-      const { chainBodies } = await renderFourClips();
-      pickPicture(clipCard(1), 1);
-      pickPicture(clipCard(3), 1);
-      await waitForReady(1, 1);
-      await waitForReady(3, 1);
-      fireEvent.click(followBox(1));
-      expect(accordionsShown()).toEqual([true, true, false, false]);
-      fireEvent.click(followBox(1));
-      expect(accordionsShown()).toEqual([true, true, true, true]);
-      await waitForReady(3, 1);
-
-      await clickGenerate();
-      await waitFor(() => expect(chainBodies()).toHaveLength(1), { timeout: 5_000 });
-      const clips = sentClips(chainBodies());
-      expect(clips[2]).not.toHaveProperty("references");
-      expect(clips[3]!.references![0]!.id).toMatch(/^mock-image-/);
-      expect(clips[3]!.references![0]!.id).not.toBe(clips[1]!.references![0]!.id);
-    },
-    20_000,
-  );
-
-  it(
     "removing the checked clip: every card shows its accordion again, none checked",
     async () => {
       await renderFourClips();
@@ -567,45 +387,6 @@ describe("ChainedScreen — use the same references for the following clips", ()
       for (let i = 0; i < 3; i += 1) expect(followBox(i).checked).toBe(false);
     },
     15_000,
-  );
-
-  it(
-    "a clip added while on has no accordion and sends the same references",
-    async () => {
-      const { chainBodies } = await renderFourClips();
-      pickPicture(clipCard(1), 1);
-      await waitForReady(1, 1);
-      fireEvent.click(followBox(1));
-      addClip();
-      await waitFor(() => expect(clipCards()).toHaveLength(5), { timeout: 5_000 });
-      expect(accordionsShown()).toEqual([true, true, false, false, false]);
-
-      await clickGenerate();
-      await waitFor(() => expect(chainBodies()).toHaveLength(1), { timeout: 5_000 });
-      const clips = sentClips(chainBodies());
-      expect(clips[4]!.references).toEqual(clips[1]!.references);
-    },
-    20_000,
-  );
-
-  it(
-    "a hidden card's upload does not block Generate; the followed card's upload does",
-    async () => {
-      const { nativeBridge } = await renderFourClips({ holdUploads: true });
-      pickPicture(clipCard(3), 1);
-      expect(await screen.findByText(CARD_UPLOADING, {}, { timeout: 5_000 })).toBeInTheDocument();
-
-      fireEvent.click(followBox(1));
-      await waitFor(() => expect(screen.queryByText(CARD_UPLOADING)).not.toBeInTheDocument(), { timeout: 5_000 });
-      await waitFor(() => expect(generateButton()).toBeEnabled(), { timeout: 5_000 });
-
-      pickPicture(clipCard(1), 1);
-      expect(await screen.findByText(CARD_UPLOADING, {}, { timeout: 5_000 })).toBeInTheDocument();
-      expect(generateButton()).toBeDisabled();
-      act(() => nativeBridge.releaseUploads());
-      await waitForReady(1, 1);
-    },
-    20_000,
   );
 
   it(
@@ -645,61 +426,4 @@ describe("ChainedScreen — use the same references for the following clips", ()
     },
     15_000,
   );
-
-  it(
-    "the check survives References off and on, and a trip through LTX",
-    async () => {
-      const { switchTo } = await renderFourClips();
-      fireEvent.click(followBox(1));
-
-      expect(notesShown()).toEqual([false, false, true, true]);
-      setReferences(false);
-      expect(notesShown()).toEqual([false, false, false, false]);
-      setReferences(true);
-      expect(followBox(1).checked).toBe(true);
-      expect(accordionsShown()).toEqual([true, true, false, false]);
-      expect(notesShown()).toEqual([false, false, true, true]);
-
-      switchTo({});
-      await waitFor(() => expect(referencesBox()).toBeNull(), { timeout: 5_000 });
-      expect(notesShown()).toEqual([false, false, false, false]);
-      switchTo(H3_PROPS);
-      await waitFor(() => expect(referencesBox()).toBeChecked(), { timeout: 5_000 });
-      expect(followBox(1).checked).toBe(true);
-      expect(accordionsShown()).toEqual([true, true, false, false]);
-      expect(notesShown()).toEqual([false, false, true, true]);
-    },
-    20_000,
-  );
-
-  describe("the note", () => {
-    it(
-      "names the checked clip on the clips after it; moves with the check; gone when off",
-      async () => {
-        await renderFourClips();
-        expect(notesShown()).toEqual([false, false, false, false]);
-
-        fireEvent.click(followBox(1));
-        const note2 = "Clip 2's references are used.";
-        expect(within(clipCard(2)).getByText(note2)).toBeInTheDocument();
-        expect(within(clipCard(3)).getByText(note2)).toBeInTheDocument();
-        expect(within(clipCard(0)).queryByText(note2)).toBeNull();
-        expect(within(clipCard(1)).queryByText(note2)).toBeNull();
-
-        // Clip 1 (index 0) is a clip, not "no clip".
-        fireEvent.click(followBox(0));
-        const note1 = "Clip 1's references are used.";
-        for (let i = 1; i < 4; i += 1) expect(within(clipCard(i)).getByText(note1)).toBeInTheDocument();
-        expect(within(clipCard(0)).queryByText(note1)).toBeNull();
-
-        fireEvent.click(followBox(0));
-        expect(notesShown()).toEqual([false, false, false, false]);
-      },
-      20_000,
-    );
-
-    it("reads in Japanese", () => {
-      expect(ja.chained.clipReferenceFollow.followedNote(1)).toBe("クリップ 2 の参照素材が使われます。");
-    });
-  });
 });

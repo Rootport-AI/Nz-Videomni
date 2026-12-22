@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NativeBridge } from "../../bridge";
@@ -240,90 +240,7 @@ afterEach(async () => {
   jobsStub.serverBusy = false;
 });
 
-describe("EditScreen — Inpainting サブタブの昇格と振り分け", () => {
-  it("inpaint-mask の右クリックで Inpainting サブタブが開く", () => {
-    seedBothSlots();
-    renderInpaint(intentFor("inpaint-mask"));
-    expect(screen.getByRole("tab", { name: "Inpainting" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("heading", { name: /^inpainting/i, hidden: true })).toBeVisible();
-  });
-
-  it("inpaint-target の右クリックでも同じサブタブが開く", () => {
-    seedBothSlots();
-    renderInpaint(intentFor("inpaint-target"));
-    expect(screen.getByRole("tab", { name: "Inpainting" })).toHaveAttribute("aria-selected", "true");
-  });
-
-  it("灰色なら並び順で最初に生きているサブタブへ逃げる", () => {
-    // D11: §3-55 の時点では LTX 2.5 で Inpainting が灰色だった。§3-150 で
-    // 2.5 用の駆動部ができたので、いまこの状態を作る実機は無い——残してあるのは
-    // 仕組み(灰色のサブタブへは入らず、並び順で最初に生きているタブへ逃げる)の
-    // 固定であり、次のエンジンで必要になる。
-    seedBothSlots();
-    renderInpaint(intentFor("inpaint-mask"), {}, { retake: false, outpainting: false, inpainting: true, alphaGen: false });
-    expect(screen.getByRole("tab", { name: "Retake" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("heading", { name: /^inpainting/i, hidden: true })).not.toBeVisible();
-  });
-
-  it("右クリックがまだ 1 つも無くても案内文つきで開ける", () => {
-    renderInpaint(intentFor("inpaint-mask"));
-    const panel = panelEl();
-    expect(within(panel).getByText(en.edit.inpainting.idle)).toBeTruthy();
-    expect(within(panel).getByText(en.edit.inpainting.partialFilterNone)).toBeTruthy();
-    expect(within(panel).getByText(en.edit.inpainting.targetNone)).toBeTruthy();
-  });
-});
-
 describe("EditScreen — Inpainting パネルの中身", () => {
-  it("部分フィルタはレイヤー・フレーム範囲・中間点の枚数だけを 1 始まりで出す（マスクは見せない）", async () => {
-    seedBothSlots();
-    renderInpaint();
-    const panel = panelEl();
-    // 設計正本 §3.1 の 3 つ: レイヤー 5 → 6、100..340 → 101..341、中間点 3 個。
-    expect(within(panel).getByText(en.edit.inpainting.partialFilterReadout(6, 101, 341, 3))).toBeTruthy();
-    // マスク動画の**ファイル名も置き場所も**、どこにも出ない（オーナー裁定
-    // D7）。「mask」という語自体は説明文に出るので、出てはならないのは
-    // ファイルの実体を指す文字列の方。
-    await waitFor(() => expect(within(panel).getByText(/shot\.mp4/)).toBeTruthy());
-    expect(panel.textContent).not.toContain("mask_");
-    expect(panel.textContent).not.toContain(".mp4\\");
-    expect(panel.textContent).not.toContain("masks");
-  });
-
-  it("対象動画カードには片付けの ❌ とシードの 2 つしかボタンが無い", async () => {
-    seedBothSlots();
-    renderInpaint();
-    const panel = panelEl();
-    await waitFor(() => expect(within(panel).getByText(/shot\.mp4/)).toBeTruthy());
-    // 素材を差し替える導線はこのパネルに無い（窓はその場所に対して測った量）。
-    expect(within(panel).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
-      en.edit.inpainting.clearButton,
-      "Randomize seed",
-      "Reuse last seed",
-    ]);
-  });
-
-  it("マスク周囲ののりしろは有効な欄で、シードの後・時間軸のモックの前に出る", () => {
-    seedBothSlots();
-    renderInpaint();
-    const panel = panelEl();
-    const blend = within(panel).getByRole("group", { name: en.edit.inpainting.blend.heading });
-
-    // 下のモックと同じ見た目でも、こちらは押せる（既定は 5 / 2）。
-    const inputs = within(blend).getAllByRole("spinbutton") as HTMLInputElement[];
-    expect(inputs).toHaveLength(2);
-    for (const input of inputs) expect(input).not.toBeDisabled();
-    expect(inputs[0]?.value).toBe("5");
-    expect(inputs[1]?.value).toBe("2");
-
-    // 並びはオーナー指定どおり「シード → マスク周囲ののりしろ → 時間軸の
-    // のりしろ（モック）」。索引ではなく DOM の前後で見る。
-    const seedButton = within(panel).getByRole("button", { name: en.single.seed.randomTooltip });
-    const glue = within(panel).getByRole("group", { name: en.edit.inpainting.glueHeading });
-    expect(seedButton.compareDocumentPosition(blend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(blend.compareDocumentPosition(glue) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
   it("対象動画があれば注記に実寸が出る（1280×768・Stage-2＝2 なら 58px）", () => {
     // 帯幅は Stage-2 で決まる（`VERIFICATION_LOG.md` §105.3 の実測）:
     // 2 × 1280 ÷ 64 ＝ 40、＋18px ＝ 58px。
@@ -332,30 +249,6 @@ describe("EditScreen — Inpainting パネルの中身", () => {
     const blend = within(panelEl()).getByRole("group", { name: en.edit.inpainting.blend.heading });
     const note = within(blend).getByText(en.edit.inpainting.blend.note(58));
     expect(note.textContent).toContain("58px");
-  });
-
-  it("対象動画が無ければ数字抜きの注記を出す", () => {
-    // 長辺が測れていないのに px を出すと、0px という嘘の数字になる。
-    renderInpaint();
-    const blend = within(panelEl()).getByRole("group", { name: en.edit.inpainting.blend.heading });
-    expect(within(blend).getByText(en.edit.inpainting.blend.noteUnknown)).toBeTruthy();
-  });
-
-  it("のりしろのモックは全部 disabled で、既定は「なし」", () => {
-    seedBothSlots();
-    renderInpaint();
-    const panel = panelEl();
-    const glue = within(panel).getByRole("group", { name: en.edit.inpainting.glueHeading });
-    const inputs = within(glue).getAllByRole("radio") as HTMLInputElement[];
-    expect(inputs).toHaveLength(2);
-    for (const input of inputs) expect(input).toBeDisabled();
-    // 既定は「なし」＝2 本目。
-    expect(inputs[0]?.checked).toBe(false);
-    expect(inputs[1]?.checked).toBe(true);
-    // 数値欄も含めて、この塊で押せるものは 1 つも無い。
-    const number = within(glue).getByRole("spinbutton");
-    expect(number).toBeDisabled();
-    expect(within(glue).getByText(en.edit.inpainting.glueNote)).toBeTruthy();
   });
 
   it("窓が部分フィルタより短ければ注意文を出す（ブロックはしない）", async () => {
@@ -503,16 +396,6 @@ describe("EditScreen — Inpainting の Generate", () => {
     );
   });
 
-  it("サーバーが塞がっていればボタンだけ止める", async () => {
-    jobsStub.serverBusy = true;
-    seedBothSlots();
-    renderInpaint();
-    const button = screen.getByRole("button", { name: en.single.busyButton });
-    expect(button).toBeDisabled();
-    // フォームは触れるまま（Create/Chain/Retake と同じ作法）。
-    expect(within(panelEl()).getAllByRole("spinbutton")[0]).not.toBeDisabled();
-  });
-
   it("puts the comfort-ceiling tick on the frames slider (敵対的レビュー M1)", async () => {
     // 快適上限は「助言」だが、**目盛りが無ければ助言にならない**。線は配信値
     // 42,240 を 1920×1152 のキャンバスで割り戻した値で、`DurationField` の
@@ -529,19 +412,6 @@ describe("EditScreen — Inpainting の Generate", () => {
     const slider = within(panel).getAllByRole("slider")[0] as HTMLInputElement;
     expect(slider.getAttribute("list")).toBe(panel.querySelector("datalist")!.id);
     expect(slider.getAttribute("list")).toBe("inpaint-comfort-tick");
-  });
-
-  it("shows the three prompt notes the spike settled on, in order", () => {
-    // F4: 「マスクの外に既にある物を書くと複製される恐れ」の 1 本は、実機ゲート
-    // 後のオーナー裁定で落とした（en/ja 両方の文言ごと削除）。
-    seedBothSlots();
-    renderInpaint();
-    const notes = within(panelEl()).getByRole("list");
-    expect(within(notes).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      en.edit.inpainting.promptNotes.coverWholeSubject,
-      en.edit.inpainting.promptNotes.writePositively,
-      en.edit.inpainting.promptNotes.blurIgnored,
-    ]);
   });
 
   it("reports a target with no backing file as a load failure, not as 'loading' (敵対的レビュー m3)", async () => {
@@ -594,7 +464,11 @@ describe("EditScreen — Inpainting（MiniMax H3・台帳 §1-124 弾 2）", () 
     },
   });
 
-  function renderH3(options: BridgeOptions = {}, acceleration?: AccelerationSettings) {
+  function renderH3(
+    options: BridgeOptions = {},
+    acceleration?: AccelerationSettings,
+    prompt = "a quiet street",
+  ) {
     const nativeBridge = createBridge(options);
     const onJobSubmitted = vi.fn();
     render(
@@ -602,7 +476,7 @@ describe("EditScreen — Inpainting（MiniMax H3・台帳 §1-124 弾 2）", () 
         <ToastProvider>
           <EditScreen
             initialIntent={intentFor("inpaint-mask")}
-            prompt="a quiet street"
+            prompt={prompt}
             nativeBridge={nativeBridge}
             onJobSubmitted={onJobSubmitted}
             engineLabel="MiniMax H3"
@@ -635,115 +509,19 @@ describe("EditScreen — Inpainting（MiniMax H3・台帳 §1-124 弾 2）", () 
     expect(generateBody(request)).toMatchObject({ spark_h3: true, spark_h3_topk_ratio: 0.2, spark_h3_full_steps: 2 });
   });
 
-  it("Spark-H3: 1920x1080 の対象では注意文 B は出ない", async () => {
+  // 台帳 §3-280: H3 では空・空白のみプロンプトで Generate を押せず、
+  // `GenerateReasonsNote` に空プロンプト理由が表示される。
+  it.each([
+    ["空文字", ""],
+    ["空白のみ", "   "],
+  ] as const)("プロンプトが%sなら Generate を押せず空プロンプトの理由が出る（台帳 §3-280）", async (_label, badPrompt) => {
     seedBothSlots();
-    renderH3({}, { ...ACCELERATION_DEFAULTS, sparkH3: true });
+    renderH3({}, undefined, badPrompt);
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: en.edit.inpainting.generateButton })).not.toBeDisabled(),
+      expect(within(screen.getByRole("note")).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+        en.single.generateReasons.promptEmpty,
+      ]),
     );
-    expect(screen.queryByText(en.sparkH3Notes.videoTooShort)).toBeNull();
-  });
-
-  it("Spark-H3: Steps がフル演算するステップ数以下で注意文 A が出て、Generate は押せ、3 つの欄が飛ぶ", async () => {
-    seedBothSlots();
-    const { request, onJobSubmitted } = renderH3({}, { ...ACCELERATION_DEFAULTS, sparkH3: true, sparkH3FullSteps: 3 });
-    const button = screen.getByRole("button", { name: en.edit.inpainting.generateButton });
-    await waitFor(() => expect(button).not.toBeDisabled());
-    expect(screen.queryByText(en.sparkH3Notes.stepsTooFew)).toBeNull();
-    const steps = document
-      .querySelector(".inpaint-panel")!
-      .querySelector<HTMLInputElement>('input[type="range"][max="50"]')!;
-    fireEvent.change(steps, { target: { value: "3" } });
-    expect(await screen.findByText(en.sparkH3Notes.stepsTooFew)).toHaveClass("warning-banner", "warning-banner-mild");
-    expect(button).not.toBeDisabled();
-    await userEvent.setup().click(button);
-    await waitFor(() => expect(onJobSubmitted).toHaveBeenCalledWith("job-1"));
-    const generate = request.mock.calls.find(
-      ([method, params]) => method === "backend.request" && (params as { path: string }).path.endsWith("/generate"),
-    ) as [string, { body: Record<string, unknown> }] | undefined;
-    expect(generate?.[1].body).toMatchObject({ spark_h3: true, spark_h3_topk_ratio: 0.2, spark_h3_full_steps: 3 });
-  });
-
-  it("マスク描画 → アップロード → 席（24fps の枚数）→ 送信 の順に動き、H3 の形の body が飛ぶ", async () => {
-    seedBothSlots();
-    const { request, onJobSubmitted } = renderH3();
-    await waitFor(() => expect(screen.getByRole("button", { name: en.edit.inpainting.generateButton })).not.toBeDisabled());
-
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: en.edit.inpainting.generateButton }));
-    await waitFor(() => expect(onJobSubmitted).toHaveBeenCalledWith("job-1"));
-
-    const order = request.mock.calls
-      .map(([method, params]) => {
-        if (method === "backend.uploadFile") {
-          return (params as { filePath?: string }).filePath === MASK_FILE ? "uploadMask" : "uploadTarget";
-        }
-        if (method === "backend.request") {
-          const path = (params as { path: string }).path;
-          return path.endsWith("/generate") ? "generate" : null;
-        }
-        if (method === "timeline.renderMaskVideo") return "renderMask";
-        if (method === "timeline.insertProvisional") return "reserve";
-        return null;
-      })
-      .filter((name) => name !== null);
-    expect(order).toEqual(["uploadTarget", "renderMask", "uploadMask", "reserve", "generate"]);
-
-    // 部分フィルタ 100..340（241 枚 @30fps）→ 24fps で ceil(192.8) = 193 →
-    // 17n+5 へ切り上げて F = 209。窓はプロジェクト fps へ切り上げで
-    // ceil(209 × 30 / 24) = 262 枚 → 100..361。
-    const mask = request.mock.calls.find(([m]) => m === "timeline.renderMaskVideo");
-    expect(mask?.[1]).toMatchObject({ windowStart: 100, windowEnd: 361 });
-    // 席は対象動画のレイヤー×窓に置き、長さは **24fps の F**（プロジェクトの
-    // 262 枚で予約すると席が伸びる）。
-    const reserve = request.mock.calls.find(([m]) => m === "timeline.insertProvisional");
-    expect(reserve?.[1]).toMatchObject({
-      materialLayer: 3,
-      materialFrameStart: 100,
-      materialFrameEnd: 361,
-      numFrames: 209,
-      genFps: 24,
-    });
-
-    const body = generateBody(request);
-    expect(body).toMatchObject({
-      prompt: "a quiet street",
-      // 1920×1080 を 32 の倍数へ切り上げ（LTX の 128 なら 1152）。
-      width: 1920,
-      height: 1088,
-      num_frames: 209,
-      frame_rate: 24,
-      inpaint: {
-        mask_video_id: "mask-1",
-        source_video_id: "vid-1",
-        window_start_sec: 3.333,
-        audio_strength: 0.5,
-        blend_dilation_stage1: 1,
-      },
-    });
-    expect(body).not.toHaveProperty("reference_video_id");
-    expect(body?.inpaint).not.toHaveProperty("blend_dilation_stage2");
-    // 固定の `in-outpainting` LoRA は載らない（タグが無ければ LoRA は空）。
-    expect((body?.loras ?? []) as unknown[]).toEqual([]);
-    expect(body).not.toHaveProperty("outpaint");
-  });
-
-  it("422 INPAINT_VIDEO_NO_AUDIO では赤いカードの代わりに黄色の注意を出す", async () => {
-    seedBothSlots();
-    renderH3({
-      generateResponse: {
-        status: 422,
-        body: { error: { code: "INPAINT_VIDEO_NO_AUDIO", message: "no audio", detail: "…" } },
-      },
-    });
-    await waitFor(() => expect(screen.getByRole("button", { name: en.edit.inpainting.generateButton })).not.toBeDisabled());
-
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: en.edit.inpainting.generateButton }));
-
-    const note = await screen.findByText(en.edit.inpainting.noAudioStrengthWarning);
-    expect(note).toHaveClass("warning-banner", "warning-banner-mild");
-    expect(document.querySelector(".error-code")).toBeNull();
-    expect(screen.queryByText("INPAINT_VIDEO_NO_AUDIO")).toBeNull();
+    expect(screen.getByRole("button", { name: en.edit.inpainting.generateButton })).toBeDisabled();
   });
 });

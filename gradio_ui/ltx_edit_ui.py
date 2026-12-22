@@ -34,9 +34,9 @@ from ltx_client_math import DEFAULT_BLEND_DILATION_STAGE1, DEFAULT_BLEND_DILATIO
 
 from .comfort import STAGE2_WINDOW_DEFAULT, build_stage2_window_choices, stage2_window_choices_for
 from .constraints import LTX_CONSTRAINTS, scope_constraints
+from .generation_shared import GENERATION_SETTINGS_FIELDS, GenerationShared
 from .h3_edit import EDIT_KINDS, PAD_FIELDS
 from .h3_requests import takes
-from .h3_shared import H3_SETTINGS_FIELDS, H3Shared
 from .i18n import L, _DEFAULT_LANG
 from .ltx_alpha import (
     ALPHA_CHROMA_COLOR_DEFAULT,
@@ -313,14 +313,14 @@ def build_ltx_edit_tab(reg) -> LtxEditControls:
         progress=progress, job=job, video=video)
 
 
-def wire_ltx_edit(controls: LtxEditControls, shared: H3Shared,
+def wire_ltx_edit(controls: LtxEditControls, shared: GenerationShared,
                   chain_engine_state: gr.State) -> None:
     """Wire the tab. ``chain_engine_state`` is the LTX Clip Chain tab's engine
     State (``ui.py``), which Retake's Stage-2 choices are labelled from, as the
     chain tab's are. Every wiring a State drives hides its progress
     (VERIFICATION_LOG §35)."""
     c = controls
-    accel = dict(zip(H3_SETTINGS_FIELDS, shared.settings))
+    accel = dict(zip(GENERATION_SETTINGS_FIELDS, shared.settings))
     accel_inputs = [accel[name] for name in _ACCEL_FIELDS]
 
     # 1) The loaded base model: the tab and the three accordions, each shown

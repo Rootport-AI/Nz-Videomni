@@ -22,6 +22,12 @@ from dataclasses import dataclass, field
 import gradio as gr
 
 from .constraints import scope_constraints
+from .generation_shared import (
+    GenerationShared,
+    SamplingRow,
+    build_sampling_row,
+    wire_sampling_row,
+)
 from .h3_edit import (
     EDIT_KINDS,
     H3_EDIT_FIELDS,
@@ -33,7 +39,6 @@ from .h3_edit import (
     read_h3_edit_form,
 )
 from .h3_requests import takes
-from .h3_shared import H3Shared, SamplingRow, build_sampling_row, wire_sampling_row
 from .i18n import L, _DEFAULT_LANG
 
 #: The default frame count of the three areas (a 17n+5 value; the server
@@ -213,7 +218,7 @@ _SERVED_SLIDERS: tuple[tuple[str, str, str], ...] = (
 )
 
 
-def wire_h3_edit(controls: H3EditControls, shared: H3Shared) -> None:
+def wire_h3_edit(controls: H3EditControls, shared: GenerationShared) -> None:
     """Wire the tab. Every wiring the scope State drives hides its progress
     (VERIFICATION_LOG §35)."""
     c = controls

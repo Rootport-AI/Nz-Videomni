@@ -52,10 +52,10 @@ from dataclasses import dataclass
 from .adapters import ADAPTER_NONE
 from .batch import STATE_IDLE, STATE_RUNNING, BatchRunner, _summarize_exc, row_image_strength
 from .constraints import scope_constraints, single_shape_error, split_fast_vae
+from .generation_shared import TAIL_LENGTH, read_tail, strip_prompt_loras
 from .h3_batch_chain import list_folder
 from .h3_edit import _float_or, _int_or
 from .h3_requests import takes
-from .h3_shared import TAIL_LENGTH, read_tail, strip_prompt_loras
 from .handlers import (
     MODE_A2V,
     MODE_V2V,
@@ -86,13 +86,13 @@ GENERATE_FIELDS: tuple[str, ...] = (
 #: The values of the Generate tab's keyframe slots.
 KEYFRAME_VALUES = 4 * KF_MAX_SLOTS
 
-#: The batch's own controls in wiring order (after ``H3Shared.tail_inputs()``).
+#: The batch's own controls in wiring order (after ``GenerationShared.tail_inputs()``).
 BATCH_I2V_FIELDS: tuple[str, ...] = ("img_dir", "out_dir")
 
 
 def read_batch_i2v_form(values: Sequence) -> dict:
     """The Start wiring's values by name: ``"prompt"``, :data:`GENERATE_FIELDS`,
-    ``"keyframes"`` (the slots as tuples), the tail (``h3_shared.read_tail``),
+    ``"keyframes"`` (the slots as tuples), the tail (``generation_shared.read_tail``),
     :data:`BATCH_I2V_FIELDS`, ``"config"`` (the last value) and
     ``"constraints"`` (the loaded base model's, from the scope State)."""
     values = list(values)
@@ -438,7 +438,7 @@ def make_batch_i2v_scan(suffix: str = I2V_OUT_SUFFIX):
 
 def make_batch_i2v_start(api, *, runner: ImageBatchRunner | None = None, sync: bool = False):
     """Start. Takes ``[prompt, *GENERATE_FIELDS, *the keyframe slots,
-    *H3Shared.tail_inputs(), *BATCH_I2V_FIELDS, config]`` and returns
+    *GenerationShared.tail_inputs(), *BATCH_I2V_FIELDS, config]`` and returns
     ``(lines, rows | None, lang)`` (``None``: refused before the scan).
     Refuses, with no upload and no send: a run already going, an empty
     prompt, Negative on with no text, the size or the frame count off the
@@ -519,7 +519,7 @@ def read_batch_i2v_long_form(values: Sequence) -> dict:
     way); beside it ``"settings"`` / ``"lang"`` / ``"poll_interval"`` /
     ``"poll_timeout"`` (the tail), :data:`BATCH_I2V_FIELDS` and ``"config"``.
     Takes ``[prompt, *CHAIN_TAB_FIELDS, *the clip slots, *the tab's
-    CHAIN_EXTRA_DEFAULTS controls, *H3Shared.tail_inputs(), *BATCH_I2V_FIELDS,
+    CHAIN_EXTRA_DEFAULTS controls, *GenerationShared.tail_inputs(), *BATCH_I2V_FIELDS,
     config]``."""
     values = list(values)
     n_head = 1 + len(CHAIN_TAB_FIELDS)

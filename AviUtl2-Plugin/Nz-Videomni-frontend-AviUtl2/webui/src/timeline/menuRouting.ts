@@ -433,11 +433,6 @@ export function routeMenuAction(action: string): MenuRoute | null {
   return { action, ...info };
 }
 
-/** All action identifiers the table knows about (handy for tests/UI menus). */
-export function knownMenuActions(): string[] {
-  return Object.keys(MENU_ROUTING_TABLE);
-}
-
 /** Reverse index of {@link MENU_ROUTING_TABLE}, keyed on `intent`. Every intent
  * string appears on exactly ONE row, so the reverse direction is a function —
  * built once at module load rather than re-scanned per lookup. */

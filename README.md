@@ -50,8 +50,10 @@ gitのインストールページ（ https://git-scm.com/install/windows ） か
   
 **2-3. 黒い画面（コマンドプロンプト）が開くので、以下のコマンドを打ちこむ。**  
 ```  
-git clone https://github.com/Rootport-AI/Nz-Videomni.git  
+git clone --filter=blob:none https://github.com/Rootport-AI/Nz-Videomni.git  
 ```  
+※`--filter=blob:none`は、古い版のファイルを省いて、ダウンロードの量を減らすための指定です。  
+※この先の2枚の図に写っているのは、以前のコマンドです。上のコマンドを使ってください。  
 ![コマンドプロンプトの図](https://github.com/Rootport-AI/Nz-Videomni/blob/main/images/git-clone-005.jpg)  
 　※この状態でエンターキーを押す。  
   
@@ -143,6 +145,8 @@ git clone https://github.com/Rootport-AI/Nz-Videomni.git
 > | `Docs/` | プロジェクト全体の文書 |
 > | `wildcards/` | Dynamic Prompts 用のワイルドカード（`.txt` / `.yaml` / `.yml`）置き場（案内ファイル `put_Wildcards_here.txt` のみ git 追跡、自分で置いたファイルは `.gitignore` 除外） |
 > | `images/` | 本 README へ貼るための画像素材 |
+>
+> 開発で行った実験の記録と、役目を終えた文書は、別のリポジトリ [Nz-Videomni-Research](https://github.com/Rootport-AI/Nz-Videomni-Research) にあります。動画を生成するだけなら、要りません。
 
 **Nz-Videomni は製品の名前、LTX 2.3 はベースモデルの名前**です。API 契約・スキーマの詳細仕様は [`Videomni_Backend_Specification.md`](Videomni_Backend_Specification.md) を参照してください。
 
@@ -447,7 +451,7 @@ models/
 
 **先に `setup.bat` を済ませてください。** `install-LTX25.bat` は重みファイルを取ってくるだけのもので、Python 環境とダウンロード道具は `setup.bat` が用意します（済んでいないときは、その場でそう案内して止まります）。
 
-準備ができたら、**リポジトリ直下の `install-LTX25.bat` をダブルクリックしてください。** 下表の 6 ファイルが `models/LTX25/` の下の各フォルダへ自動で置かれ、そのあと `run.bat` で画面を開き直せば、ヘッダーのベースモデル一覧から「LTX 2.5」を選べるようになります（**画面を開いたままだと未導入のままに見えます**——一覧は画面を開いたときにしか読み直さないためです）。
+準備ができたら、**リポジトリ直下の `install-LTX25.bat` をダブルクリックしてください。** 下表の 6 ファイルが `models/LTX25/` の下の各フォルダへ自動で置かれます。終わったら、画面上部のベースモデルの一覧から「LTX 2.5」を選べるようになります。**AviUtl2 で使う場合は AviUtl2 を再起動してください**（操作パネルを開いたままだと、未導入のままに見えます）。ブラウザの画面（Gradio UI）で使う場合は、ページを開き直してください。
 
 - **ダウンロードの量はおよそ 26 GB**（必要な空き容量として上の「ハードウェア要件の詳細」に載せている約 30GB は、これに安全側の余裕を足した値）で、回線によっては1〜2時間かかります。途中でスリープしない設定にしておくと確実です（**バッチ自身も実行前に必要な空き容量を表示します**）。
 - **揃っているファイルは取り直しません。** 途中で失敗しても、もう一度ダブルクリックすれば続きから再開します。`setup.bat` と続けて実行しても二重取得は起きません。

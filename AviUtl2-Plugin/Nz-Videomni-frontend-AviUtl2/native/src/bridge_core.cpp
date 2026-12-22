@@ -724,6 +724,11 @@ bool ParseBackendRequest(const json& params, BackendRequest* out,
     return true;
 }
 
+bool IsBackendApiUrl(const std::string& url) {
+    const std::string path = url.substr(0, url.find_first_of("?#"));
+    return path.find(std::string(kBackendApiPrefix) + "/") != std::string::npos;
+}
+
 std::string BuildBackendUrl(const std::string& base_url, const BackendRequest& req) {
     // AppendQueryToUrl is the single place that knows "empty query => URL
     // unchanged"; this function is only the base_url + path concatenation.

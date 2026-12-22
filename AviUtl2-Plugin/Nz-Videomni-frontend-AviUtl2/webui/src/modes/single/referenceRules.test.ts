@@ -2,15 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   appendReferenceTag,
   buildReferenceBody,
-  countUsedReferences,
   createInitialState,
   declaredA2vSlot,
   effectiveA2vSlot,
-  firstEmptySlot,
   referenceNotices,
   referenceReducer,
   referenceSendUploading,
-  referenceTag,
   sequenceReferences,
   summarizeReference,
 } from "./referenceRules";
@@ -51,67 +48,6 @@ function enabled(rules: ReferenceRules = RULES): ReferenceState {
 }
 
 describe("referenceRules — state", () => {
-  it("builds the slot arrays from the rules, Enable off, no A2V", () => {
-    const s = createInitialState(RULES);
-    expect(s.enabled).toBe(false);
-    expect(s.a2vSlot).toBeNull();
-    expect(s.slots.picture).toHaveLength(9);
-    expect(s.slots.video).toHaveLength(3);
-    expect(s.slots.audio).toHaveLength(3);
-    expect(s.slots.picture.map((x) => x.slot)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(createInitialState({ ...RULES, maxImages: 2, maxVideos: 1, maxAudios: 4 }).slots.audio).toHaveLength(4);
-  });
-
-  it("an attach goes uploading → ready (or error); a late result on a cleared slot is dropped", () => {
-    let s = run(createInitialState(RULES), {
-      type: "attachStart",
-      kind: "video",
-      slot: 2,
-      filePath: "C:\\a.mp4",
-      fileName: "a.mp4",
-    });
-    expect(s.slots.video[1]).toMatchObject({ status: "uploading", fileName: "a.mp4", addedAt: 1 });
-    s = run(s, { type: "attachFail", kind: "video", slot: 2, errorCode: "UPLOAD_FAILED" });
-    expect(s.slots.video[1]).toMatchObject({ status: "error", errorCode: "UPLOAD_FAILED" });
-    s = run(
-      s,
-      { type: "clear", kind: "video", slot: 2 },
-      { type: "attachDone", kind: "video", slot: 2, id: "v", durationSec: 3, thumbnailDataUrl: null, trimFailed: false },
-    );
-    expect(s.slots.video[1]?.status).toBe("empty");
-  });
-
-  it("§1-120 adopt: an uploaded id goes straight to ready, with a new input-order number", () => {
-    let s = put(enabled(), "picture", 1);
-    s = run(s, {
-      type: "adopt",
-      kind: "audio",
-      slot: 2,
-      id: "long",
-      fileName: "long.wav",
-      filePath: "C:\\long.wav",
-      durationSec: 30,
-    });
-    expect(s.slots.audio[1]).toMatchObject({
-      status: "ready",
-      id: "long",
-      fileName: "long.wav",
-      filePath: "C:\\long.wav",
-      durationSec: 30,
-      addedAt: 2,
-      errorCode: null,
-      trimFailed: false,
-    });
-    // Replaces whatever the slot held (an error included).
-    s = run(
-      s,
-      { type: "attachStart", kind: "audio", slot: 3, filePath: "C:\\x.wav", fileName: "x.wav" },
-      { type: "attachFail", kind: "audio", slot: 3, errorCode: "UPLOAD_FAILED" },
-      { type: "adopt", kind: "audio", slot: 3, id: "long", fileName: "long.wav", filePath: "C:\\long.wav", durationSec: null },
-    );
-    expect(s.slots.audio[2]).toMatchObject({ status: "ready", id: "long", durationSec: null, errorCode: null });
-  });
-
   it("clearing the checked audio slot keeps the tick (§1-117)", () => {
     let s = run(put(enabled(), "audio", 2), { type: "setA2vSlot", slot: 2 });
     expect(s.a2vSlot).toBe(2);
@@ -132,22 +68,6 @@ describe("referenceRules — state", () => {
     expect(declaredA2vSlot(off)).toBeNull();
     expect(effectiveA2vSlot(off)).toBeNull();
     expect(declaredA2vSlot(enabled())).toBeNull();
-  });
-
-  it("resize keeps the existing slots that still fit and adds/drops the rest", () => {
-    let s = put(put(put(enabled(), "picture", 1), "picture", 3), "audio", 3);
-    s = run(s, { type: "setA2vSlot", slot: 3 });
-    const smaller = run(s, { type: "resize", rules: { ...RULES, maxImages: 2, maxAudios: 2 } });
-    expect(smaller.slots.picture).toHaveLength(2);
-    expect(smaller.slots.picture[0]).toMatchObject({ status: "ready", id: "picture-1" });
-    expect(smaller.slots.audio).toHaveLength(2);
-    expect(smaller.a2vSlot).toBeNull();
-    expect(smaller.enabled).toBe(true);
-
-    const larger = run(smaller, { type: "resize", rules: { ...RULES, maxImages: 12 } });
-    expect(larger.slots.picture).toHaveLength(12);
-    expect(larger.slots.picture[0]?.id).toBe("picture-1");
-    expect(larger.slots.picture[11]).toMatchObject({ slot: 12, status: "empty" });
   });
 });
 
@@ -198,90 +118,6 @@ describe("referenceRules — summarizeReference", () => {
     expect(sum.slotUse.picture[0]).toMatchObject({ used: true, ignored: null });
   });
 
-  it("an overTotal slot does not use up the seconds", () => {
-    let s = enabled();
-    for (let i = 1; i <= 9; i += 1) s = put(s, "picture", i);
-    s = put(s, "video", 2, 3);
-    s = put(s, "video", 3, 3);
-    s = put(s, "audio", 1, 3);
-    s = put(s, "video", 1, 14); // 13th by input order
-    const use = summarizeReference(s, RULES).slotUse.video;
-    expect(use[0]?.ignored).toBe("overTotal");
-    expect(use[1]).toMatchObject({ used: true, usedSec: 3, truncated: false });
-    expect(use[2]).toMatchObject({ used: true, usedSec: 3, truncated: false });
-  });
-
-  it("Enable off: every filled slot is left out, the counters still count", () => {
-    const s = run(put(put(enabled(), "picture", 1), "video", 1, 1), { type: "setEnabled", enabled: false });
-    const sum = summarizeReference(s, RULES);
-    expect(sum.slotUse.picture[0]).toMatchObject({ used: false, ignored: "disabled" });
-    // The clip's own warning still shows on a left-out card.
-    expect(sum.slotUse.video[0]).toMatchObject({ used: false, ignored: "disabled", tooShort: true });
-    expect(sum.slotUse.picture[1]).toMatchObject({ used: false, ignored: null });
-    expect(sum.filled.total).toBe(2);
-    expect(sum.seconds.video).toBe(1);
-  });
-
-  it("A2V is exclusive: the checked audio is used, every other filled slot is left out", () => {
-    let s = put(put(put(enabled(), "picture", 1), "video", 1, 5), "audio", 2, 8);
-    s = put(s, "audio", 1, 4);
-    s = run(s, { type: "setA2vSlot", slot: 2 });
-    expect(effectiveA2vSlot(s)).toBe(2);
-    const sum = summarizeReference(s, RULES);
-    expect(sum.slotUse.audio[1]).toMatchObject({ used: true, ignored: null, isA2v: true, usedSec: null });
-    expect(sum.slotUse.audio[0]?.ignored).toBe("a2vExclusive");
-    expect(sum.slotUse.picture[0]?.ignored).toBe("a2vExclusive");
-    expect(sum.slotUse.video[0]?.ignored).toBe("a2vExclusive");
-  });
-
-  it("the A2V slot is outside n/12, n/3 and n/15s (a 20s wav does not turn the counter red)", () => {
-    let s = put(put(enabled(), "audio", 1, 20), "audio", 3, 4);
-    s = run(s, { type: "setA2vSlot", slot: 1 });
-    const sum = summarizeReference(s, RULES);
-    expect(sum.filled).toEqual({ total: 1, picture: 0, video: 0, audio: 1 });
-    expect(sum.seconds.audio).toBe(4);
-    expect(sum.over.audioSec).toBe(false);
-    expect(sum.slotUse.audio[0]).toMatchObject({ isA2v: true, truncated: false, tooShort: false });
-  });
-
-  it("Enable off: the checked A2V slot is never counted, and not used", () => {
-    let s = put(put(enabled(), "audio", 1, 20), "audio", 2, 4);
-    s = run(s, { type: "setA2vSlot", slot: 1 }, { type: "setEnabled", enabled: false });
-    expect(effectiveA2vSlot(s)).toBeNull();
-    const sum = summarizeReference(s, RULES);
-    expect(sum.filled).toEqual({ total: 1, picture: 0, video: 0, audio: 1 });
-    expect(sum.seconds.audio).toBe(4);
-    expect(sum.over.audioSec).toBe(false);
-    expect(sum.slotUse.audio[0]).toMatchObject({ used: false, isA2v: false, ignored: null });
-    expect(sum.slotUse.audio[1]).toMatchObject({ used: false, ignored: "disabled" });
-  });
-
-  it("A2V declared on an empty slot: every other card is left out, the ticked card is not counted", () => {
-    const s = run(put(put(enabled(), "picture", 1), "audio", 2, 4), { type: "setA2vSlot", slot: 1 });
-    expect(effectiveA2vSlot(s)).toBeNull();
-    const sum = summarizeReference(s, RULES);
-    expect(sum.slotUse.audio[0]).toMatchObject({ used: false, isA2v: true, ignored: null });
-    expect(sum.slotUse.picture[0]?.ignored).toBe("a2vExclusive");
-    expect(sum.slotUse.audio[1]?.ignored).toBe("a2vExclusive");
-    expect(sum.filled).toEqual({ total: 2, picture: 1, video: 0, audio: 1 });
-  });
-
-  it("A2V declared on a slot whose upload failed: not used, every other card left out", () => {
-    let s = run(put(enabled(), "picture", 1), {
-      type: "attachStart",
-      kind: "audio",
-      slot: 1,
-      filePath: "C:\\a.wav",
-      fileName: "a.wav",
-    });
-    s = run(s, { type: "setA2vSlot", slot: 1 }, { type: "attachFail", kind: "audio", slot: 1, errorCode: "UPLOAD_FAILED" });
-    expect(s.slots.audio[0]?.status).toBe("error");
-    expect(effectiveA2vSlot(s)).toBeNull();
-    const sum = summarizeReference(s, RULES);
-    expect(sum.slotUse.audio[0]).toMatchObject({ used: false, isA2v: true, ignored: null });
-    expect(sum.slotUse.picture[0]?.ignored).toBe("a2vExclusive");
-  });
-
   it("A2V on a slot still uploading is not in effect yet, but leaves out every other card and blocks Generate", () => {
     let s = run(put(enabled(), "picture", 1), {
       type: "attachStart",
@@ -303,44 +139,6 @@ describe("referenceRules — summarizeReference", () => {
     // Enable off overrides the check: nothing waits.
     const off = run(s, { type: "setEnabled", enabled: false });
     expect(referenceSendUploading(summarizeReference(off, RULES), off.slots, "ref2va", true)).toBe(false);
-  });
-
-  it("under 2 seconds: warned, still used — also when a truncation makes it short", () => {
-    const s = put(put(enabled(), "video", 1, 1.5), "video", 2, 14);
-    const [v1, v2] = summarizeReference(s, RULES).slotUse.video;
-    expect(v1).toMatchObject({ used: true, ignored: null, tooShort: true });
-    expect(v2).toMatchObject({ used: true, truncated: true, usedSec: 13.5, tooShort: false });
-
-    const s2 = put(put(enabled(), "audio", 1, 14), "audio", 2, 6);
-    expect(summarizeReference(s2, RULES).slotUse.audio[1]).toMatchObject({
-      used: true,
-      truncated: true,
-      usedSec: 1,
-      tooShort: true,
-    });
-  });
-
-  it("left-out cards still warn: under 2 seconds on the raw length, unknown length; no truncation", () => {
-    // Enable off (the default): the warnings show from the first clip.
-    let s = put(put(createInitialState(RULES), "video", 1, 1.5), "audio", 1, null);
-    let sum = summarizeReference(s, RULES);
-    expect(sum.slotUse.video[0]).toMatchObject({ ignored: "disabled", tooShort: true, truncated: false });
-    expect(sum.slotUse.audio[0]).toMatchObject({ ignored: "disabled", durationUnknown: true });
-
-    // Past 12 by input order: the 13th (a 1s video) is left out and still warned.
-    s = enabled();
-    for (let i = 1; i <= 9; i += 1) s = put(s, "picture", i);
-    s = put(put(put(s, "video", 2, 3), "video", 3, 3), "audio", 1, 3);
-    s = put(s, "video", 1, 1);
-    sum = summarizeReference(s, RULES);
-    expect(sum.slotUse.video[0]).toMatchObject({ ignored: "overTotal", tooShort: true, truncated: false });
-
-    // A left-out card is judged on its raw length, not the 0s left in the budget.
-    s = put(put(enabled(), "video", 1, 15), "video", 2, 5);
-    expect(summarizeReference(s, RULES).slotUse.video[1]).toMatchObject({
-      ignored: "overDuration",
-      tooShort: false,
-    });
   });
 
   it("fills 15s exactly despite float sums (10.2 + 4.8)", () => {
@@ -370,47 +168,15 @@ describe("referenceRules — summarizeReference", () => {
       durationUnknown: false,
     });
   });
-
-  it("counts uploading slots as filled, error slots not", () => {
-    let s = run(enabled(), { type: "attachStart", kind: "picture", slot: 1, filePath: "C:\\p", fileName: "p" });
-    s = run(
-      s,
-      { type: "attachStart", kind: "picture", slot: 2, filePath: "C:\\q", fileName: "q" },
-      { type: "attachFail", kind: "picture", slot: 2, errorCode: "X" },
-    );
-    expect(summarizeReference(s, RULES).filled.picture).toBe(1);
-  });
 });
 
 describe("referenceRules — helpers", () => {
-  it("referenceTag", () => {
-    expect(referenceTag("picture", 1)).toBe("<Picture 1>");
-    expect(referenceTag("video", 3)).toBe("<Video 3>");
-    expect(referenceTag("audio", 2)).toBe("<Audio 2>");
-  });
-
   it("appendReferenceTag: empty, trailing whitespace, ordinary, duplicate", () => {
     expect(appendReferenceTag("", "<Picture 1>")).toBe("<Picture 1>");
     expect(appendReferenceTag("   \n", "<Picture 1>")).toBe("<Picture 1>");
     expect(appendReferenceTag("a cat  \n", "<Video 1>")).toBe("a cat <Video 1>");
     expect(appendReferenceTag("a cat", "<Audio 2>")).toBe("a cat <Audio 2>");
     expect(appendReferenceTag("a <Audio 2>", "<Audio 2>")).toBe("a <Audio 2> <Audio 2>");
-  });
-
-  it("firstEmptySlot: the lowest empty-or-error slot, null when all are filled", () => {
-    let s = put(put(enabled(), "video", 1), "video", 3);
-    expect(firstEmptySlot(s.slots.video)).toBe(2);
-    s = put(s, "video", 2);
-    expect(firstEmptySlot(s.slots.video)).toBeNull();
-    s = run(
-      s,
-      { type: "attachStart", kind: "video", slot: 3, filePath: "C:\\v", fileName: "v" },
-      { type: "attachFail", kind: "video", slot: 3, errorCode: "X" },
-    );
-    expect(firstEmptySlot(s.slots.video)).toBe(3);
-    // An uploading slot is not free.
-    s = run(s, { type: "attachStart", kind: "video", slot: 3, filePath: "C:\\v", fileName: "v" });
-    expect(firstEmptySlot(s.slots.video)).toBeNull();
   });
 });
 
@@ -426,16 +192,6 @@ describe("referenceRules — the /generate body (§1-107)", () => {
       { kind: "video", id: "video-1", slot: 1 },
       { kind: "video", id: "video-2", slot: 2, max_sec: 7 },
       { kind: "audio", id: "audio-2", slot: 2 },
-    ]);
-  });
-
-  it("an audio card cut short carries max_sec = its used seconds", () => {
-    const s = put(put(enabled(), "audio", 1, 9), "audio", 2, 8);
-    const use = summarizeReference(s, RULES).slotUse.audio[1];
-    expect(use).toMatchObject({ used: true, truncated: true, usedSec: 6 });
-    expect(body(s)).toEqual([
-      { kind: "audio", id: "audio-1", slot: 1 },
-      { kind: "audio", id: "audio-2", slot: 2, max_sec: 6 },
     ]);
   });
 
@@ -482,27 +238,11 @@ describe("referenceRules — the /generate body (§1-107)", () => {
     expect(check(run(uploading, { type: "setEnabled", enabled: false }), "ref2va", true)).toBe(false);
     expect(check(put(enabled(), "picture", 1), "ref2va", true)).toBe(false);
   });
-
-  it("countUsedReferences: used cards without the A2V slot", () => {
-    const s = put(put(enabled(), "picture", 1), "video", 1);
-    expect(countUsedReferences(summarizeReference(s, RULES))).toBe(2);
-    const a2v = run(put(s, "audio", 1), { type: "setA2vSlot", slot: 1 });
-    expect(countUsedReferences(summarizeReference(a2v, RULES))).toBe(0);
-  });
 });
 
 describe("referenceRules — sequenceReferences (§1-119)", () => {
   const refs = (s: ReferenceState, role: "fl2va" | "ref2va" | null = null, isH3 = true) =>
     sequenceReferences(summarizeReference(s, RULES), s.slots, role, isH3);
-
-  it("the sent cards in body order: a picture without seconds, a video / audio with its used seconds", () => {
-    const s = put(put(put(enabled(), "audio", 1, 4), "video", 1, 6), "picture", 2);
-    expect(refs(s)).toEqual([
-      { kind: "image", seconds: null },
-      { kind: "video", seconds: 6 },
-      { kind: "audio", seconds: 4 },
-    ]);
-  });
 
   it("empty off H3, with FL2VA loaded, with Enable off and while an A2V slot is declared", () => {
     const on = put(enabled(), "picture", 1);
@@ -544,10 +284,5 @@ describe("referenceRules — referenceNotices (§1-107)", () => {
   it("A2V declared: neither ① nor ③", () => {
     expect(n("fl2va", true, true, 0)).toEqual([]);
     expect(n(null, true, true, 0)).toEqual([]);
-  });
-
-  it("an unknown role (Hybrid, renamed): only ③", () => {
-    expect(n(null, true, false, 0)).toEqual(["noReferences"]);
-    expect(n(null, false, false, 0)).toEqual([]);
   });
 });

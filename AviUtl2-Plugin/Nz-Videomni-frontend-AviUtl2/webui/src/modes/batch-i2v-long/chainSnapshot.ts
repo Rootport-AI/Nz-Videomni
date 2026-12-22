@@ -11,8 +11,8 @@
  * `UseChainFormResult` (`modes/chained/useChainForm.ts`) is structurally
  * assignable to this type; that assignability is pinned by a compile-time
  * assertion in `buildI2vLongPayload.test.ts` so a future Chain refactor that
- * renames/retypes any of these fields fails the type check instead of
- * silently breaking the batch at runtime.
+ * renames a required field, or retypes any field, fails the type check instead
+ * of silently breaking the batch at runtime.
  */
 import type { GenerateChainRequest } from "../../api/types";
 

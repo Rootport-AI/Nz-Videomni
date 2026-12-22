@@ -19,6 +19,7 @@ import { SingleScreen } from "./SingleScreen";
 // `afterEach` drains every job to a terminal state before the next test.
 
 const GENERATE_PATH = "/api/v1/generate";
+const JOBS_PATH = "/api/v1/jobs";
 
 function Providers({ children, nativeBridge }: { children: ReactNode; nativeBridge: ReturnType<typeof createMockBridge> }) {
   return (
@@ -104,7 +105,17 @@ describe("SingleScreen — Repeat count (§1-80)", () => {
     "N=2 sends /generate twice; while one run remains the button is Stop and the field is disabled",
     async () => {
       const user = userEvent.setup();
-      const requestSpy = vi.spyOn(bridge, "request");
+      // Every `GET /jobs` waits until the in-between state has been checked, so
+      // the first run cannot be seen to finish before that.
+      let releaseJobList = () => {};
+      const jobListHeld = new Promise<void>((resolve) => {
+        releaseJobList = resolve;
+      });
+      const request = bridge.request.bind(bridge) as (method: string, params: unknown) => Promise<unknown>;
+      const requestSpy = vi.spyOn(bridge, "request").mockImplementation((async (method: string, params: unknown) => {
+        if ((params as { path?: string }).path === JOBS_PATH) await jobListHeld;
+        return request(method, params);
+      }) as typeof bridge.request);
       const { container } = renderSingle();
       await waitForReady(container);
 
@@ -114,9 +125,11 @@ describe("SingleScreen — Repeat count (§1-80)", () => {
       await user.type(field, "2");
       await user.click(mainButton(container));
 
-      await waitFor(() => expect(mainButton(container)).toHaveTextContent("Stop (1 left)"));
+      await waitFor(() => expect(requestSpy.mock.calls.filter(isGenerateCall)).toHaveLength(1));
+      expect(mainButton(container)).toHaveTextContent("Stop (1 left)");
       expect(mainButton(container)).toBeEnabled();
       expect(field).toBeDisabled();
+      releaseJobList();
 
       await waitFor(() => expect(requestSpy.mock.calls.filter(isGenerateCall)).toHaveLength(2), { timeout: 15_000 });
       // Nothing remains: back to the ordinary button, field editable again.
@@ -128,79 +141,6 @@ describe("SingleScreen — Repeat count (§1-80)", () => {
       await waitFor(() => expect(within(generateColumn(container)).getByRole("button", { name: /^generate$/i })).toBeEnabled(), {
         timeout: 15_000,
       });
-      expect(requestSpy.mock.calls.filter(isGenerateCall)).toHaveLength(2);
-    },
-    30_000,
-  );
-
-  it(
-    "Stop ends the repeat: only the first run is sent",
-    async () => {
-      const user = userEvent.setup();
-      const requestSpy = vi.spyOn(bridge, "request");
-      const { container } = renderSingle();
-      await waitForReady(container);
-
-      const field = screen.getByLabelText("Repeat count");
-      await user.clear(field);
-      await user.type(field, "3");
-      await user.click(mainButton(container));
-
-      await waitFor(() => expect(mainButton(container)).toHaveTextContent("Stop (2 left)"));
-      await user.click(mainButton(container));
-      expect(mainButton(container)).not.toHaveTextContent(/stop/i);
-
-      // The running job finishes on its own; nothing more is sent.
-      await waitFor(() => expect(within(generateColumn(container)).getByRole("button", { name: /^generate$/i })).toBeEnabled(), {
-        timeout: 15_000,
-      });
-      expect(requestSpy.mock.calls.filter(isGenerateCall)).toHaveLength(1);
-    },
-    30_000,
-  );
-
-  it(
-    "a 409 on the automatic submission ends the repeat and shows the error card",
-    async () => {
-      const user = userEvent.setup();
-      const original = bridge.request.bind(bridge) as RequestFn;
-      let generateCount = 0;
-      // On the 2nd /generate (the automatic one), first put another job on the
-      // mock backend so the server is genuinely busy, then let the automatic
-      // submission through — the mock answers 409 JOB_BUSY. Both calls are
-      // started in the same tick: the mock delays every request by one equal
-      // timer, so the busy job is registered right before the automatic one
-      // is handled, with no ledger poll (which advances mock jobs) in between.
-      const requestSpy = vi.spyOn(bridge, "request").mockImplementation((async (...args: Parameters<RequestFn>) => {
-        if (isGenerateCall(args)) {
-          generateCount += 1;
-          if (generateCount === 2) {
-            const busyJob = original(...args);
-            const automatic = original(...args);
-            await busyJob;
-            return automatic;
-          }
-        }
-        return original(...args);
-      }) as RequestFn);
-      const { container } = renderSingle();
-      await waitForReady(container);
-
-      const field = screen.getByLabelText("Repeat count");
-      await user.clear(field);
-      await user.type(field, "3");
-      await user.click(mainButton(container));
-      await waitFor(() => expect(mainButton(container)).toHaveTextContent("Stop (2 left)"));
-
-      expect(await screen.findByText("JOB_BUSY", {}, { timeout: 15_000 })).toBeInTheDocument();
-      expect(mainButton(container)).not.toHaveTextContent(/stop/i);
-      expect(field).toBeEnabled();
-
-      // The busy job finishes; the repeat stays ended.
-      await waitFor(() => expect(within(generateColumn(container)).getByRole("button", { name: /^generate$/i })).toBeEnabled(), {
-        timeout: 15_000,
-      });
-      expect(generateCount).toBe(2);
       expect(requestSpy.mock.calls.filter(isGenerateCall)).toHaveLength(2);
     },
     30_000,

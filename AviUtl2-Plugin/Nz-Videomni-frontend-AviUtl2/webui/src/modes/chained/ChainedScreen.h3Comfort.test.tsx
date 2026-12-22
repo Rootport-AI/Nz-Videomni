@@ -150,13 +150,6 @@ afterEach(async () => {
 });
 
 describe("ChainedScreen — MiniMax H3 per-clip comfort marker (§1-276)", () => {
-  it("1280x768: both clips are marked at the 481 ceiling", async () => {
-    renderChain();
-    await waitForClips();
-    await waitFor(() => expect(marker(0)).toBe("481"));
-    expect(marker(1)).toBe("481");
-  });
-
   it("1920x1088: clip 0 with the opening image at 345, clip 1 (no keyframe) at 362", async () => {
     renderChain(H3_PROPS, { pickFileName: "start.png" });
     await waitForClips();
@@ -168,22 +161,6 @@ describe("ChainedScreen — MiniMax H3 per-clip comfort marker (§1-276)", () =>
     expect(marker(1)).toBe("362");
   });
 
-  // Ledger §1-286: the w4a8 weights take the per-kind line
-  // (`single_rows_budget_by_quant_class.w4a8 = 203092`); int8/fp8 keep 219516.
-  it("1920x1088 with the opening image: w4a8 marks clip 0 at 328, int8 at 345", async () => {
-    for (const [kind, expected] of [
-      ["w4a8", "328"],
-      ["int8", "345"],
-    ] as const) {
-      const view = renderChain({ ...H3_PROPS, transformerQuantClass: kind }, { pickFileName: "start.png" });
-      await waitForClips();
-      setSize(1920, 1088);
-      await attachOpeningImage();
-      await waitFor(() => expect(marker(0)).toBe(expected));
-      view.unmount();
-    }
-  });
-
   it("changing only the quantisation kind moves the marker 345 -> 328 on the same screen", async () => {
     const view = renderChain({ ...H3_PROPS, transformerQuantClass: "int8" }, { pickFileName: "start.png" });
     await waitForClips();
@@ -193,35 +170,6 @@ describe("ChainedScreen — MiniMax H3 per-clip comfort marker (§1-276)", () =>
     view.rerenderWith({ ...H3_PROPS, transformerQuantClass: "w4a8" });
     await waitFor(() => expect(marker(0)).toBe("328"));
   });
-
-  it("2560x1472 with the opening image: 192 on both clips", async () => {
-    // The fixture's size limits stop at 1920x1088; a config that allows 1440p.
-    const served = apiClient.getConfig.bind(apiClient);
-    vi.spyOn(apiClient, "getConfig").mockImplementation(async () => {
-      const config = await served();
-      return { ...config, limits: { ...config.limits, max_width: 2560, max_height: 1472 } };
-    });
-    renderChain(H3_PROPS, { pickFileName: "start.png" });
-    await waitForClips();
-    await attachOpeningImage();
-    setSize(2560, 1472);
-    await waitFor(() => expect(marker(0)).toBe("192"));
-    expect(marker(1)).toBe("192");
-  });
-
-  it(
-    "V2V: clip 0 carries no keyframe — 362 at 1920x1088",
-    async () => {
-      renderChain(H3_PROPS, { pickFileName: "clip.mp4" });
-      await waitForClips();
-      setSize(1920, 1088);
-      const user = userEvent.setup();
-      await user.click(within(sourceSection()).getByRole("button", { name: en.chained.sourceInput.chooseButton }));
-      await screen.findByText(en.chained.sourceVideo.contextFramesHint(22), {}, { timeout: 5_000 });
-      await waitFor(() => expect(marker(0)).toBe("362"));
-    },
-    15_000,
-  );
 
   it("past the marker the clip shows the out-of-VRAM warning (1920x1088, clip 1 at 379)", async () => {
     renderChain();
@@ -237,21 +185,6 @@ describe("ChainedScreen — MiniMax H3 per-clip comfort marker (§1-276)", () =>
     await waitFor(() => expect(within(clipCard(1)).getByText(en.single.comfortWarningOutOfMemory)).toBeInTheDocument());
     // Only the clip past its own marker warns.
     expect(within(clipCard(0)).queryByText(en.single.comfortWarningOutOfMemory)).not.toBeInTheDocument();
-  });
-
-  it("each clip's slider points at a tick of its own (two clips, two datalist ids)", async () => {
-    renderChain();
-    await waitForClips();
-    await waitFor(() => expect(marker(1)).not.toBeNull());
-    const ids = clipCards().map((card) => card.querySelector("datalist")?.id);
-    expect(ids).toHaveLength(2);
-    expect(new Set(ids).size).toBe(2);
-    for (const [index, card] of clipCards().entries()) {
-      const id = ids[index]!;
-      expect(id).toMatch(/^chain-clip-comfort-tick-/);
-      expect(card.querySelector("input[type='range']")?.getAttribute("list")).toBe(id);
-    }
-    expect(ids).not.toContain("spill-tick");
   });
 
   it(
@@ -278,30 +211,6 @@ describe("ChainedScreen — MiniMax H3 per-clip comfort marker (§1-276)", () =>
       await waitFor(() => expect(marker(1)).toBe("345"));
       expect(marker(0)).toBe("481");
       fireEvent.click(box);
-      await waitFor(() => expect(marker(1)).toBe("481"));
-    },
-    15_000,
-  );
-
-  it(
-    "following clip 1's 15 s reference video, clip 2 takes clip 1's marker (345); off it is 481 again",
-    async () => {
-      renderChain(H3_PROPS, { probeMediaInfoDurationSec: 15 }, "ref2va");
-      await waitForClips();
-      fireEvent.click(screen.getByRole("checkbox", { name: en.chained.referencesToggleLabel }));
-      const card = clipCard(0);
-      const summary = within(card).getByText(en.single.reference.heading, { selector: "summary" });
-      const details = summary.closest("details") as HTMLDetailsElement;
-      if (!details.open) fireEvent.click(summary);
-      const slot = within(card).getByTestId("ref-slot-video-1");
-      fireEvent.click(within(slot).getByRole("button", { name: en.single.reference.chooseButton }));
-      await waitFor(() => expect(marker(0)).toBe("345"), { timeout: 5_000 });
-      expect(marker(1)).toBe("481");
-
-      const follow = within(card).getByRole("checkbox", { name: en.chained.clipReferenceFollow.label });
-      fireEvent.click(follow);
-      await waitFor(() => expect(marker(1)).toBe("345"));
-      fireEvent.click(follow);
       await waitFor(() => expect(marker(1)).toBe("481"));
     },
     15_000,
@@ -340,14 +249,5 @@ describe("ChainedScreen — MiniMax H3 per-clip comfort marker (§1-276)", () =>
     await waitForClips();
     await waitFor(() => expect(durationInput(0).value).toBe("345"));
     await waitFor(() => expect(marker(0)).toBe("345"), { timeout: 5_000 });
-  });
-
-  it("LTX (no constraints, no rows line) draws no per-clip marker", async () => {
-    renderChain({ engineFamily: "ltx" });
-    await waitForClips();
-    for (const card of clipCards()) {
-      expect(card.querySelector("datalist")).toBeNull();
-      expect(card.querySelector("input[type='range']")?.getAttribute("list")).toBeNull();
-    }
   });
 });

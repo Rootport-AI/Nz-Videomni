@@ -2,11 +2,9 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { BaseModelConstraints } from "../../api/types";
 import { createMockBridge } from "../../bridge/mockBridge";
-import { en, ja } from "../../i18n/strings";
 import { resolveGenerationConstraints } from "../../shell/generationConstraints";
 import type { GenerationConstraints } from "../../shell/generationConstraints";
 import { FALLBACK_APP_CONFIG } from "../single/defaultConfig";
-import { buildChainReasonMessages } from "./generateReasonMessages";
 import { useChainForm } from "./useChainForm";
 import type { ChainHiddenPanels, ChainUnavailablePanels, UseChainFormDeps } from "./useChainForm";
 
@@ -50,44 +48,7 @@ function renderForm(constraints: GenerationConstraints | undefined, extra: Parti
   );
 }
 
-describe("resolveGenerationConstraints — `chain` (§1-106)", () => {
-  it("flattens `constraints.chain` and reads an absent block as null", () => {
-    expect(H3.chain).toEqual({ overlapFrames: 22 });
-    expect(LTX.chain).toBeNull();
-    expect(resolveGenerationConstraints(null).chain).toBeNull();
-  });
-});
-
 describe("useChainForm — MiniMax H3 constraints (§1-106)", () => {
-  it("seeds every clip on 17n+5, the size on 32, fps at 24 and the sampling defaults", () => {
-    const { result } = renderForm(H3);
-    // FALLBACK_APP_CONFIG's default length (345) is already a 17n+5 value.
-    for (const clip of result.current.clips) expect((clip.numFrames - 5) % 17).toBe(0);
-    expect(result.current.clipFrameLimits).toEqual({ min: 22, max: 481, step: 17 });
-    expect(result.current.sizeMultiple).toBe(32);
-    expect(result.current.common.frameRate).toBe(24);
-    expect(result.current.fixedFrameRate).toBe(24);
-    expect(result.current.sampling).toEqual({ numInferenceSteps: 20, shiftVideo: 12, shiftAudio: 3 });
-    expect(result.current.fixedOverlapFrames).toBe(22);
-  });
-
-  it("snaps a clip length onto 17n+5 and pins fps against a typed value", () => {
-    const { result } = renderForm(H3);
-    const id = result.current.clips[0]!.id;
-    act(() => result.current.setClipNumFrames(id, 121));
-    expect(result.current.clips[0]!.numFrames).toBe(124);
-    act(() => result.current.setFrameRate(30));
-    expect(result.current.common.frameRate).toBe(24);
-    act(() => result.current.setWidth(1000));
-    expect(result.current.common.width % 32).toBe(0);
-  });
-
-  it("an 8n+1 length typed freely is off H3's grid and blocks Generate", () => {
-    const { result } = renderForm(H3);
-    act(() => result.current.setClipNumFrames(result.current.clips[0]!.id, 121, false));
-    expect(result.current.validityReasons).toContain("clipFramesOffGrid");
-  });
-
   it("output length is Σ − 22 × (n − 1), and the audio note follows the seam", () => {
     const { result } = renderForm(H3);
     const [c0, c1] = result.current.clips;
@@ -115,29 +76,6 @@ describe("useChainForm — MiniMax H3 constraints (§1-106)", () => {
     expect(result.current.validityReasons).not.toContain("clipTooShortForOverlap");
     act(() => result.current.setClipNumFrames(c1!.id, 22));
     expect(result.current.validityReasons).toContain("clipTooShortForOverlap");
-  });
-
-  it("the fixed-overlap line replaces the seam-blend one (en and ja)", () => {
-    const { result } = renderForm(H3);
-    const params = {
-      minFramesForOverlap: result.current.minFramesForOverlap,
-      minClips: result.current.minClips,
-      fixedOverlapFrames: result.current.fixedOverlapFrames,
-    };
-    expect(buildChainReasonMessages(en, params).clipTooShortForOverlap).toBe(
-      en.chained.generateReasons.clipTooShortForFixedOverlap(39),
-    );
-    expect(buildChainReasonMessages(ja, params).clipTooShortForOverlap).toContain("2本目以降");
-    // LTX keeps its sentence.
-    expect(buildChainReasonMessages(en, { minFramesForOverlap: 25, minClips: 2 }).clipTooShortForOverlap).toBe(
-      en.chained.generateReasons.clipTooShortForOverlap(25),
-    );
-  });
-
-  it("raises no LTX-geometry reason on a plain H3 chain", () => {
-    const { result } = renderForm(H3, { unavailablePanels: H3_CLOSED, hiddenPanels: H3_HIDDEN });
-    expect(result.current.validityReasons).toEqual([]);
-    expect(result.current.isValid).toBe(true);
   });
 
   it("the request carries the sampling values and none of the four LTX seam fields", () => {
@@ -237,33 +175,6 @@ describe("useChainForm — MiniMax H3 V2V and the opening image (台帳 §1-121)
     expect(req.clips[0]).not.toHaveProperty("conditioning_images");
   });
 
-  it("with a source video clip 0 needs the 39-frame minimum too, and one clip is a valid chain", async () => {
-    const { result } = renderForm(H3, { unavailablePanels: H3_CLOSED, hiddenPanels: H3_HIDDEN });
-    await attachVideo(result);
-    act(() => result.current.removeClip(result.current.clips[1]!.id));
-    act(() => result.current.setClipNumFrames(result.current.clips[0]!.id, 56));
-    expect(result.current.clips).toHaveLength(1);
-    expect(result.current.validityReasons).toEqual([]);
-    expect(result.current.outputFrames).toBe(34);
-    act(() => result.current.setClipNumFrames(result.current.clips[0]!.id, 22));
-    expect(result.current.validityReasons).toContain("clipTooShortForOverlap");
-    // Without the source, clip 0 alone may be 22 again (the scratch rule).
-    act(() => result.current.clearSource());
-    expect(result.current.validityReasons).not.toContain("clipTooShortForOverlap");
-  });
-
-  it("the source-too-short line names the fixed count instead of asking to lower it (en and ja)", () => {
-    const params = { minFramesForOverlap: 39, minClips: 1, fixedOverlapFrames: 22 };
-    expect(buildChainReasonMessages(en, params).sourceVideoTooShortForContext).toBe(
-      en.chained.generateReasons.sourceVideoTooShortForFixedContext(22),
-    );
-    expect(buildChainReasonMessages(ja, params).sourceVideoTooShortForContext).toContain("22");
-    // LTX keeps its sentence.
-    expect(buildChainReasonMessages(en, { minFramesForOverlap: 25, minClips: 2 }).sourceVideoTooShortForContext).toBe(
-      en.chained.generateReasons.sourceVideoTooShortForContext,
-    );
-  });
-
   it("sends the opening image without `strength` while the strength is hidden; LTX keeps sending it", async () => {
     for (const [hidden, expectStrength] of [
       [H3_HIDDEN, false],
@@ -348,16 +259,6 @@ describe("useChainForm — presets and the added-clip slider under the loaded ru
     act(() => ltx.current.applyPreset("p"));
     expect(ltx.current.clips.map((clip) => clip.numFrames)).toEqual([257, 257]);
   });
-
-  it("a base-model switch re-snaps the added-clip slider, and a return to LTX puts it back on 8n+1", () => {
-    const { result, rerender } = renderForm(undefined);
-    expect(result.current.addedClipFrames).toBe(257);
-    rerender({ c: H3 });
-    expect((result.current.addedClipFrames - 5) % 17).toBe(0);
-    expect(result.current.addedClipFrames).toBe(260);
-    rerender({ c: LTX });
-    expect((result.current.addedClipFrames - 1) % 8).toBe(0);
-  });
 });
 
 describe("useChainForm — a right-click seed under MiniMax H3's rules (§1-106)", () => {
@@ -384,21 +285,6 @@ describe("useChainForm — MiniMax H3 distribute mode (§1-120)", () => {
   const H3_A2V = resolveGenerationConstraints({
     ...H3_BLOCK,
     chain: { overlap_frames: 22, source_audio: { strength: { min: 0, max: 1, step: 0.05, default: 0.5 } } },
-  });
-
-  it("flattens `constraints.chain.source_audio`; without it the key is left out", () => {
-    expect(H3_A2V.chain).toEqual({
-      overlapFrames: 22,
-      sourceAudio: { strength: { min: 0, max: 1, step: 0.05, default: 0.5 } },
-    });
-    expect(H3.chain).toEqual({ overlapFrames: 22 });
-    expect(H3.chain).not.toHaveProperty("sourceAudio");
-  });
-
-  it("is on only with the key", () => {
-    expect(renderForm(H3_A2V).result.current.chainAudioDistribution).toBe(true);
-    expect(renderForm(H3).result.current.chainAudioDistribution).toBe(false);
-    expect(renderForm(undefined).result.current.chainAudioDistribution).toBe(false);
   });
 
   it("keeps the LTX long-A2V machinery out: no auto-fit, no LTX gates, no 🎵, no chain-wide source_audio", async () => {

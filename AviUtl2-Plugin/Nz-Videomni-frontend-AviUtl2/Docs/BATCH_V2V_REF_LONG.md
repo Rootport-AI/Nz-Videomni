@@ -158,7 +158,7 @@
 | 🔁 | 完了・失敗の行を待機中に戻す |
 
 - 3 列目の見出しは基準フォルダに合わせ、「冒頭素材のファイル名」「`<Picture 1>`のファイル名」（クリップ 1 の欄）「クリップ 2 `<Picture 1>`のファイル名」（クリップ 2 以降の欄）の形です。
-- **「*2V」の列見出しにマウスを載せると、「🎬＝v2v、動画の続きを生成／🖼＝i2v、画像から動画を生成」と出ます**（オーナーの逐語。`table.v2vTitle`）。セルは行の冒頭素材の種類から 1 つの表で引きます（`V2vRefLongTable.tsx`）。🖼 には異体字セレクタ（U+FE0F）を付けた定数 `OPENING_IMAGE_ICON`（`i18n/strings.ts`。U+1F5BC U+FE0F）を使い、表のセル・見出しのホバー・テストで同じものを使います。WebView2 で色付きの絵文字として出すためで、付けないと単色の記号で出ることがあります。
+- **「*2V」の列見出しにマウスを載せると、「🎬＝v2v、動画の続きを生成／🖼＝i2v、画像から動画を生成」と出ます**（オーナーの逐語。`table.v2vTitle`）。セルは行の冒頭素材の種類から 1 つの表で引きます（`V2vRefLongTable.tsx`）。🖼 には異体字セレクタ（U+FE0F）を付けた定数 `OPENING_IMAGE_ICON`（`i18n/strings.ts`。U+1F5BC U+FE0F）を使い、表のセルと見出しのホバーで同じものを使います。WebView2 で色付きの絵文字として出すためで、付けないと単色の記号で出ることがあります。
 - 📝 は、Chained 画面の共通プロンプト（LoRA の札を取り除いたもの）をその行の入力欄へ写します。
 - **行を開くと、表の行の下に全幅の行を足し、クリップカードを横に並べます。** カードには「クリップ N」・個別プロンプトの「追加／置換」・入力欄・「▶Reference n/12」のボタン（n は入っているカードの数、12 は合計の上限）があります。フレーム数の欄はありません。カードの並びは行の中で横にスクロールし、表を横に押し広げません。
 - **「▶Reference」を押すと、そのカードが上の段に全幅で出て、Reference アコーディオンが開いた状態で出ます。** ほかのカードは下の段に並びます。同時に開けるのは 1 枚で、別のカードのボタンを押すと先のカードは下の段に戻ります。アコーディオンを閉じても戻ります。クリップ数が減って開いていたクリップがはみ出したときも閉じます。
@@ -291,7 +291,7 @@
 
 ## 12. ファイルの一覧と役割
 
-置き場所は `webui/src/modes/batch-v2v-ref-long/`（フォルダ名は旧称のまま）。各ファイルに同じ名前のテスト（`*.test.ts(x)`）が並び、`fakeForm.testSupport.ts` は画面のテスト用の偽の値です。
+置き場所は `webui/src/modes/batch-v2v-ref-long/`（フォルダ名は旧称のまま）。テスト（`*.test.ts(x)`）も同じ場所にあり、`fakeForm.testSupport.ts` は画面のテスト用の偽の値です。
 
 | ファイル | 役割 |
 |---|---|
@@ -350,9 +350,9 @@
 
 ## 15. 確かめ方
 
-- 操作パネル（`webui/`）: `npm run typecheck`、`npm run lint`、`npx vitest run --exclude "**/backend.integration.test.ts"`（実物のサーバーに触るテストは除く）。本機能のテストは `modes/batch-v2v-ref-long/` の各テストと、`modes/chained/ChainedScreen.batchSection.test.tsx`・`modes/single/ReferenceAccordion.test.tsx`・`shell/runLock.test.ts` の追加分と、バッチのきっかけでクリップを減らせる下限を確かめる `modes/chained/useChainForm.batchFloor.test.ts`・`modes/chained/ChainedScreen.batchClipFloor.test.tsx` です。バッチ i2v-long との統合（§24）では、H3 でこの区画だけが出ることを `modes/chained/ChainedScreen.batchSection.test.tsx`・`shell/AppShell.minimaxH3.test.tsx` で、参照の規約を配らない H3 ではこの区画が出ずバッチ i2v-long が出ることを `modes/chained/ChainedScreen.h3.test.tsx` で、オーナーが逐語で決めた文を `i18n/strings.test.ts` で確かめています（足したテストの一覧は [`DEVLOG.md`](DEVLOG.md) §197.5、機械の門は §197.6）。
+- 操作パネル（`webui/`）: `npm run typecheck`、`npm run lint`、`npm test`。本機能のテストは `modes/batch-v2v-ref-long/` の各テストと、H3 ではこの区画だけが出てバッチ i2v-long が出ないこと（§24）を確かめる `shell/AppShell.minimaxH3.test.tsx`、バッチのきっかけでクリップを減らせる下限を確かめる `modes/chained/useChainForm.batchFloor.test.ts`・`modes/chained/ChainedScreen.batchClipFloor.test.tsx` です（統合のときに足したテストの一覧は [`DEVLOG.md`](DEVLOG.md) §197.5、機械の門は §197.6。その後に整理したので、いまは無いものがあります）。
 - プラグイン: `scripts/build.ps1 -RunTests` で操作パネルを埋め込んで再ビルドします。実機への配置は AviUtl2 を閉じてから `scripts/deploy.ps1` で行います。
-- オーナーの実機確認は 2026-11-22 に全項目合格しました。クローズの記録は [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 1-288、各回の結果は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §216.2・§217.2・§218.2・§218.9 です。そのあとの参照素材フォルダの枠を横に並べた変更（§23）は、枠の並びとボタンの位置、増えたときの右端へのスクロールを `FolderInputs.test.tsx` で確かめています。枠の幅と横スクロールの見え方はテストの疑似ブラウザが幅を計算しないので確かめられず、実機確認に回して 2026-11-22 に全項目合格しました（[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 1-289、記録簿 §220.8）。
+- オーナーの実機確認は 2026-11-22 に全項目合格しました。クローズの記録は [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 1-288、各回の結果は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §216.2・§217.2・§218.2・§218.9 です。そのあとの参照素材フォルダの枠を横に並べた変更（§23）は、枠の並びとボタンの位置、増えたときの右端へのスクロールを、当時の `FolderInputs.test.tsx` で確かめました。枠の幅と横スクロールの見え方はテストの疑似ブラウザが幅を計算しないので確かめられず、実機確認に回して 2026-11-22 に全項目合格しました（[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 1-289、記録簿 §220.8）。
 
 ---
 

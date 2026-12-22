@@ -76,7 +76,6 @@ export interface UseGenerationSubmitResult {
    * running (a right-click remount), the old instance sends nothing — the
    * same `mountedRef` guard every other path here uses. */
   submitAlpha: (prepare: () => Promise<AlphaGenRequestBody | null>) => void;
-  reset: () => void;
 }
 
 /** `deps` lets tests bind a purpose-configured mock bridge/client instead of
@@ -173,7 +172,5 @@ export function useGenerationSubmit(deps: UseGenerationSubmitDeps = {}): UseGene
     [begin, client],
   );
 
-  const reset = useCallback(() => setSubmitState({ phase: "idle" }), []);
-
-  return { submitState, submit, submitChain, submitAlpha, reset };
+  return { submitState, submit, submitChain, submitAlpha };
 }

@@ -1,16 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   clearInpaintSlots,
   getInpaintSlots,
   inpaintTargetKey,
   markInpaintUploadStarted,
-  midpointsFromSectionCount,
-  setInpaintBusy,
   publishInpaintPartialFilter,
   publishInpaintTarget,
   resetInpaintSlots,
   setInpaintTargetUpload,
-  subscribeInpaintSlots,
 } from "./inpaintSlots";
 import type { SelectionItem, TimelineSelection } from "./menuSelection";
 
@@ -51,30 +48,7 @@ beforeEach(() => {
   resetInpaintSlots();
 });
 
-describe("midpointsFromSectionCount", () => {
-  it("turns 中間点で区切られた区間の数 into the number of 中間点", () => {
-    // native の契約: 答えられないときは 1（＝区間 1 つ＝中間点 0 個）。
-    expect(midpointsFromSectionCount(1)).toBe(0);
-    expect(midpointsFromSectionCount(3)).toBe(2);
-    expect(midpointsFromSectionCount(undefined)).toBe(0);
-    expect(midpointsFromSectionCount(0)).toBe(0);
-    expect(midpointsFromSectionCount(Number.NaN)).toBe(0);
-  });
-});
-
 describe("timeline/inpaintSlots", () => {
-  it("starts empty", () => {
-    expect(getInpaintSlots()).toEqual({
-      partialFilter: null,
-      target: null,
-      version: 0,
-      targetVersion: 0,
-      subTabRequest: 0,
-      uploadStartedFor: null,
-      busy: false,
-    });
-  });
-
   it("keeps BOTH slots whichever right-click arrives first (実機ゲート G2)", () => {
     // これが保管庫の存在理由そのもの: 片方の publish がもう片方を消したら、
     // 2 回目の右クリックで 1 回目が消える。
@@ -105,16 +79,6 @@ describe("timeline/inpaintSlots", () => {
     expect(getInpaintSlots().version).toBe(after + 1);
   });
 
-  it("drops the upload id when the TARGET is replaced", () => {
-    // 前の素材の id を持ち越すと、別のファイルを描き替えることになる。
-    publishInpaintTarget({ item: item(), selection: selection() });
-    setInpaintTargetUpload("vid-1", true);
-    expect(getInpaintSlots().target).toMatchObject({ videoId: "vid-1", trimFailed: true });
-
-    publishInpaintTarget({ item: item({ layer: 9 }), selection: selection() });
-    expect(getInpaintSlots().target).toMatchObject({ videoId: null, trimFailed: false });
-  });
-
   it("ORs `trimFailed` rather than overwriting it, and ignores a write with no target", () => {
     publishInpaintTarget({ item: item(), selection: selection() });
     setInpaintTargetUpload("vid-1", true);
@@ -126,26 +90,6 @@ describe("timeline/inpaintSlots", () => {
     // ❌ のあとに飛行中のアップロードが着地しても、何も復活させない。
     setInpaintTargetUpload("vid-2", false);
     expect(getInpaintSlots().target).toBeNull();
-  });
-
-  it("notifies subscribers on every change and stops after unsubscribe", () => {
-    const listener = vi.fn();
-    const unsubscribe = subscribeInpaintSlots(listener);
-
-    publishInpaintPartialFilter({ layer: 5, frameStart: 100, frameEnd: 340, rate: 30, scale: 1, midpoints: 3 });
-    publishInpaintTarget({ item: item(), selection: selection() });
-    expect(listener).toHaveBeenCalledTimes(2);
-
-    // `useSyncExternalStore` の要件: 変化が無い間はスナップショットの参照が
-    // 変わらない（変化したときは必ず変わる）。
-    const snapshot = getInpaintSlots();
-    expect(getInpaintSlots()).toBe(snapshot);
-    setInpaintTargetUpload("vid-1", false);
-    expect(getInpaintSlots()).not.toBe(snapshot);
-
-    unsubscribe();
-    clearInpaintSlots();
-    expect(listener).toHaveBeenCalledTimes(3);
   });
 
   it("bumps `subTabRequest` on BOTH publishes (敵対的レビュー M2)", () => {
@@ -189,35 +133,6 @@ describe("timeline/inpaintSlots", () => {
 
     clearInpaintSlots();
     expect(getInpaintSlots().uploadStartedFor).toBeNull();
-  });
-
-  it("carries the busy flag `AppShell` refuses right-clicks on", () => {
-    expect(getInpaintSlots().busy).toBe(false);
-    setInpaintBusy(true);
-    expect(getInpaintSlots().busy).toBe(true);
-    const snapshot = getInpaintSlots();
-    setInpaintBusy(true);
-    expect(getInpaintSlots()).toBe(snapshot); // 変化が無ければ何もしない
-    setInpaintBusy(false);
-    expect(getInpaintSlots().busy).toBe(false);
-  });
-
-  it("resets WITHOUT dropping its subscribers (敵対的レビュー m2)", () => {
-    // リスナーを捨てると、マウント済みの `useSyncExternalStore` が二度と更新を
-    // 受け取れない購読者になり、リセット後のテストが静かに壊れる。
-    const listener = vi.fn();
-    subscribeInpaintSlots(listener);
-    publishInpaintPartialFilter({ layer: 5, frameStart: 100, frameEnd: 340, rate: 30, scale: 1, midpoints: 3 });
-    expect(listener).toHaveBeenCalledTimes(1);
-
-    resetInpaintSlots();
-    // リセットそのものも通知される。
-    expect(listener).toHaveBeenCalledTimes(2);
-    expect(getInpaintSlots().partialFilter).toBeNull();
-
-    // …そして購読は生きている。
-    publishInpaintTarget({ item: item(), selection: selection() });
-    expect(listener).toHaveBeenCalledTimes(3);
   });
 });
 

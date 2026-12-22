@@ -10,10 +10,12 @@ controls do (``AlphaControls.tsx``), on the tab's Job ID.
 closed by ``feature_scope.py``'s ``alpha_gen`` row (LTX 2.3 and MiniMax H3 name
 the feature).
 
-Each expected body names the TypeScript test it is copied from. MockTransport
-for the bodies and the exits; a local fixture (LTX 2.3 and LTX 2.5 on the mock
-backend with ``alpha-gen`` registered: tests/test_generate_alpha_api.py's
-``_build``) for the acceptance; ``three_family_client`` for the gating. No GPU.
+Each expected body names the TypeScript test it is copied from (tests and line
+numbers as of b485f614, before the panel's test cleanup of 2026-12-22).
+MockTransport for the bodies and the exits; a local fixture (LTX 2.3 and LTX
+2.5 on the mock backend with ``alpha-gen`` registered:
+tests/test_generate_alpha_api.py's ``_build``) for the acceptance;
+``three_family_client`` for the gating. No GPU.
 """
 
 from __future__ import annotations
@@ -40,7 +42,7 @@ from gradio_ui.api_client import ApiClient
 from gradio_ui.constraints import LTX_CONSTRAINTS
 from gradio_ui.feature_scope import FEATURE_UI, GATED_CONTROLS, RESET_VALUES, hidden_controls
 from gradio_ui.formatting import format_api_error
-from gradio_ui.h3_shared import H3_SETTINGS_FIELDS, NAG_FIELDS, TAIL_LENGTH
+from gradio_ui.generation_shared import GENERATION_SETTINGS_FIELDS, NAG_FIELDS, TAIL_LENGTH
 from gradio_ui.i18n import LABELS
 from gradio_ui.ltx_alpha import (
     ALPHA_CHROMA_COLOR_DEFAULT,
@@ -94,7 +96,7 @@ def _values(*, common=None, area=None, nag=None, settings=None, scope=LTX25_SCOP
             + [a[k] for k in LTX_ALPHA_FIELDS]
             + [n[k] for k in NAG_FIELDS]
             + [scope, weights, lang, 0.01, 1]
-            + [s[k] for k in H3_SETTINGS_FIELDS])
+            + [s[k] for k in GENERATION_SETTINGS_FIELDS])
 
 
 def _body(**kw) -> dict:

@@ -1,9 +1,0 @@
-{
- "base_model": "MiniMaxH3",
- "models": {
-  "transformer": "h3ErosMax_beta5_3178732_int8_TURBO_Hybrid",
-  "text_encoder": "default",
-  "video_vae": "default",
-  "audio": "default"
- }
-}

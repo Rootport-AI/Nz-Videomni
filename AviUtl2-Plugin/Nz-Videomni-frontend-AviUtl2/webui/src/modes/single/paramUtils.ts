@@ -154,11 +154,6 @@ export function snapFrameRate(fps: number | null | undefined): number | undefine
   return clamp(Math.round(fps), FRAME_RATE_MIN, FRAME_RATE_MAX);
 }
 
-/** True iff `value` is a positive multiple of 64. */
-export function isValidDimension(value: number): boolean {
-  return Number.isInteger(value) && value > 0 && value % 64 === 0;
-}
-
 export function framesToSeconds(numFrames: number, frameRate: number): number {
   if (frameRate <= 0) return 0;
   return numFrames / frameRate;

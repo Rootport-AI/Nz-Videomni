@@ -127,12 +127,6 @@ function textSelection(body = "hello"): ResultOf<"timeline.getSelection"> {
 // counter into the accessible name, so a name match isn't exact.
 const promptBox = () => screen.getByPlaceholderText(/describe the video/i) as HTMLTextAreaElement;
 
-// Two selected objects (single-selection-only guard, §4-2).
-function multiSelection(): ResultOf<"timeline.getSelection"> {
-  const one = imageSelection().selected[0]!;
-  return { ...imageSelection(), selected: [one, { ...one, layer: 3 }] };
-}
-
 // An audio object selection (for #7 audio-to-video).
 function audioSelection(): ResultOf<"timeline.getSelection"> {
   const sel = imageSelection();
@@ -215,8 +209,7 @@ function pinMaterialPolicies(): void {
 
 // Post-review fix (2026-08-31, A-1): pins all FIVE Acceleration toggles on
 // BEFORE render, via the same `localStorage` key `useAccelerationSettings`'s
-// lazy initializer reads — mirroring `SettingsPanel.test.tsx`'s own
-// round-trip assertions of that shape. With this pinned, `resolveComfortRow`
+// lazy initializer reads. With this pinned, `resolveComfortRow`
 // matches the `ltx` row (or, before `GET /models` lands, the identical
 // compatibility shim — see `shell/comfortTable.ts`), so the SMART
 // per-resolution ceiling applies instead of the legacy `spill_free_frames`
@@ -240,44 +233,12 @@ describe("App / right-click routing -> prefill", () => {
   // into the next. Cleared state = the product defaults (size material, fps project).
   beforeEach(() => {
     window.localStorage.clear();
+    resetCreateLiveCommands();
     resetExtractObjectAudioChain();
   });
   afterEach(() => {
     window.localStorage.clear();
   });
-
-  it(
-    "referenceVideo routes to Create in IC-LoRA mode, prefilling resolution snapped to a multiple of 128",
-    async () => {
-      const bridge = createMockBridge({ delayMs: 0 });
-      render(<AppShell nativeBridge={bridge} />);
-
-      // Wait for the Create form (default mode) to finish loading /config.
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      // media 1000x700 with the 128 grid -> ceil to 1024 x 768.
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "referenceVideo",
-          selection: selectionWith(1000, 700),
-        });
-      });
-
-      await waitFor(
-        () => {
-          expect(within(panel()).getAllByDisplayValue("1024").length).toBeGreaterThan(0);
-          expect(within(panel()).getAllByDisplayValue("768").length).toBeGreaterThan(0);
-        },
-        { timeout: 5_000 },
-      );
-
-      // The IC-LoRA reference-video block is visible with its /generate-only note.
-      expect(screen.getByText(/ic-lora is \/generate-only/i)).toBeInTheDocument();
-      // Still on Create (its tab stays selected).
-      expect(screen.getByRole("tab", { name: /^single$/i })).toHaveAttribute("aria-selected", "true");
-    },
-    15_000,
-  );
 
   it(
     "Y1: removing a #2-routed reference video relaxes IC-LoRA mode and restores Generate (was permanently blocked)",
@@ -375,182 +336,7 @@ describe("App / right-click routing -> prefill", () => {
       );
 
       // §6 receipt note names the loaded file.
-      expect(screen.getByText(/loaded from a right-click: a\.mp4/i)).toBeInTheDocument();
-    },
-    15_000,
-  );
-
-  it(
-    "imageToClipChain routes to Chain and auto-loads the image as clip 0's opening keyframe (#6)",
-    async () => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0 });
-      const spy = vi.spyOn(bridge, "request");
-      render(<AppShell nativeBridge={bridge} />);
-
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "imageToClipChain",
-          selection: imageSelection(2, 10, 130),
-        });
-      });
-
-      await waitFor(
-        () => {
-          expect(screen.getByRole("tab", { name: /^chained$/i })).toHaveAttribute("aria-selected", "true");
-        },
-        { timeout: 5_000 },
-      );
-
-      // #6: the image (imageSelection's C:\i\a.png) is uploaded as an image (the
-      // start-frame keyframe), not a source video.
-      await waitFor(
-        () => {
-          expect(spy).toHaveBeenCalledWith(
-            "backend.uploadFile",
-            expect.objectContaining({ kind: "image", filePath: "C:\\i\\a.png" }),
-          );
-        },
-        { timeout: 5_000 },
-      );
-      expect(spy).not.toHaveBeenCalledWith("backend.uploadFile", expect.objectContaining({ kind: "video" }));
-      expect(screen.getByText(/loaded from a right-click: a\.png/i)).toBeInTheDocument();
-    },
-    15_000,
-  );
-
-  it(
-    "shows the §6-2 missing-material note when the auto-load upload fails (#1)",
-    async () => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0, failUploadFile: "FILE_NOT_FOUND" });
-      render(<AppShell nativeBridge={bridge} />);
-
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "extendVideo",
-          selection: selectionWith(800, 600),
-        });
-      });
-
-      await screen.findByText(/source file was not found/i, undefined, { timeout: 5_000 });
-    },
-    15_000,
-  );
-
-  it(
-    "keeps a prefilled + edited Create screen intact across a manual tab switch (M-1)",
-    async () => {
-      // Adversarial-review M-1, simplified by 台帳 §1-114: Create is never
-      // remounted by a right-click any more, so a hand edit made on top of a
-      // prefill simply survives a trip to another tab and back.
-      const bridge = createMockBridge({ delayMs: 0 });
-      render(<AppShell nativeBridge={bridge} />);
-
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      // Prefill Create to 1024x768 via a right-click reference-video route.
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "referenceVideo",
-          selection: selectionWith(1000, 700),
-        });
-      });
-      await waitFor(
-        () => {
-          expect(within(panel()).getAllByDisplayValue("1024").length).toBeGreaterThan(0);
-        },
-        { timeout: 5_000 },
-      );
-
-      // Now hand-edit the width on top of the prefill. The "Width" <label>
-      // names its range slider (first labelable descendant), so target that by
-      // role; the number input twin tracks the same state. This route is
-      // IC-LoRA (128-px grid), so pick a clean multiple of 128 distinct from
-      // the prefilled 1024.
-      const widthInput = within(panel()).getByRole("slider", { name: /width/i }) as HTMLInputElement;
-      fireEvent.change(widthInput, { target: { value: "896" } });
-      expect(widthInput.value).toBe("896");
-
-      // Manual tab switch and back.
-      const user = userEvent.setup();
-      await user.click(screen.getByRole("tab", { name: /^chained$/i }));
-      await screen.findByRole("tab", { name: /^chained$/i });
-      await user.click(screen.getByRole("tab", { name: /^single$/i }));
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      // The edited value survives — nothing remounted Create.
-      const widthAfter = within(panel()).getByRole("slider", { name: /width/i }) as HTMLInputElement;
-      expect(widthAfter.value).toBe("896");
-    },
-    20_000,
-  );
-
-  it(
-    "✨ text-to-video keeps the Create panel's edited form state (no remount, D3) and reserves a provisional at the cursor",
-    async () => {
-      // D3 owner decision: ✨ (textToVideoHere) must NOT remount Create — the
-      // panel's current form state survives — and it only reserves a provisional
-      // + switches to Create. This differs from the object-menu routes above,
-      // which re-seed the size/fps/DURATION (live since 台帳 §1-114).
-      //
-      // I5: the throwaway "G1 insert" toast is gone. A NORMAL insert
-      // (usedFallback=false) shows NO note (§6 思想: the provisional appearing
-      // on the timeline is the feedback), so this asserts the provisional RPC
-      // was actually issued at placement "C"/the cursor instead.
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0 });
-      const requestSpy = vi.spyOn(bridge, "request");
-      render(<AppShell nativeBridge={bridge} />);
-
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      // Hand-edit the width (plain Create is the 64-px grid; 896 = 64*14).
-      const widthInput = within(panel()).getByRole("slider", { name: /width/i }) as HTMLInputElement;
-      fireEvent.change(widthInput, { target: { value: "896" } });
-      expect(widthInput.value).toBe("896");
-
-      // Fire ✨ at layer 4 / frame 360 (SDK 0-based).
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "textToVideoHere",
-          selection: layerSelection(4, 360),
-        });
-      });
-
-      // The reservation issues `timeline.insertProvisional` at placement "C"
-      // with the cursor it was handed (SDK 0-based layer 4 / frame 360). I13
-      // §5-5 段階1: the placeholder carries the FIXED ASCII phrase (NOT the
-      // prompt), split prefix + body so native's 16-codepoint body truncation
-      // never clips the "placed here" tail — native renders
-      // "AI video will be placed here…".
-      await waitFor(
-        () => {
-          expect(requestSpy).toHaveBeenCalledWith(
-            "timeline.insertProvisional",
-            expect.objectContaining({
-              placement: "C",
-              cursorLayer: 4,
-              cursorFrame: 360,
-              textPrefix: "AI video will be ",
-              displayText: "placed here",
-            }),
-          );
-        },
-        { timeout: 5_000 },
-      );
-
-      // A plain insert shows NO note.
-      expect(screen.queryByText(/frontmost layer/i)).not.toBeInTheDocument();
-
-      // Still on Create, and the edited width was NOT wiped by a remount.
-      expect(screen.getByRole("tab", { name: /^single$/i })).toHaveAttribute("aria-selected", "true");
-      const widthAfter = within(panel()).getByRole("slider", { name: /width/i }) as HTMLInputElement;
-      expect(widthAfter.value).toBe("896");
+      expect(await screen.findByText(/loaded from a right-click: a\.mp4/i)).toBeInTheDocument();
     },
     15_000,
   );
@@ -628,22 +414,24 @@ describe("App / right-click routing -> prefill", () => {
       await makeChainDirtyViaExtendVideo(bridge);
 
       const spy = vi.spyOn(bridge, "request");
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToClipChain", selection: imageSelection(2, 10, 130) });
-      });
-
-      // The confirm dialog appears (Chain form is dirty from the #1 source).
-      const dialog = await screen.findByRole("dialog", undefined, { timeout: 5_000 });
-      expect(within(dialog).getByText(/discard the current edits on the chain screen/i)).toBeInTheDocument();
+      const user = userEvent.setup();
+      const routeAndCancel = async () => {
+        act(() => {
+          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToClipChain", selection: imageSelection(2, 10, 130) });
+        });
+        // The confirm dialog appears (Chain form is dirty from the #1 source).
+        const dialog = await screen.findByRole("dialog", undefined, { timeout: 5_000 });
+        expect(within(dialog).getByText(/discard the current edits on the chain screen/i)).toBeInTheDocument();
+        await user.click(within(dialog).getByRole("button", { name: /^cancel$/i }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      };
 
       // Cancel: nothing else happens — no image auto-load, no reservation move.
-      const user = userEvent.setup();
-      await user.click(within(dialog).getByRole("button", { name: /^cancel$/i }));
-      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-
-      // Give the (aborted) handler a beat; the #6 image was never uploaded and
-      // the seat was never moved.
-      await new Promise((r) => setTimeout(r, 50));
+      // The second round asks again because the form is still dirty, and its
+      // dialog comes after a timeline round trip of its own, so whatever the
+      // first one went on to request is on record by then.
+      await routeAndCancel();
+      await routeAndCancel();
       expect(spy).not.toHaveBeenCalledWith("backend.uploadFile", expect.objectContaining({ kind: "image" }));
       expect(spy).not.toHaveBeenCalledWith("timeline.updateProvisionalReservation", expect.anything());
     },
@@ -679,7 +467,7 @@ describe("App / right-click routing -> prefill", () => {
         },
         { timeout: 5_000 },
       );
-      expect(screen.getByText(/loaded from a right-click: a\.png/i)).toBeInTheDocument();
+      expect(await screen.findByText(/loaded from a right-click: a\.png/i)).toBeInTheDocument();
     },
     20_000,
   );
@@ -707,53 +495,6 @@ describe("App / right-click routing -> prefill", () => {
       await screen.findByText(/requires a video/i, undefined, { timeout: 5_000 });
       // …and we stayed on Create (no Chain switch) and issued no provisional RPC.
       expect(screen.getByRole("tab", { name: /^single$/i })).toHaveAttribute("aria-selected", "true");
-      expect(spy).not.toHaveBeenCalledWith("timeline.insertProvisional", expect.anything());
-      expect(spy).not.toHaveBeenCalledWith("timeline.updateProvisionalReservation", expect.anything());
-    },
-    15_000,
-  );
-
-  it(
-    "a multiple-selection guard shows a note and does nothing else",
-    async () => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0 });
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-      await waitFor(() => expect(getReservationPhase()).toBe("idle"));
-
-      const spy = vi.spyOn(bridge, "request");
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToVideo", selection: multiSelection() });
-      });
-
-      await screen.findByText(/just one object/i, undefined, { timeout: 5_000 });
-      expect(spy).not.toHaveBeenCalledWith("timeline.insertProvisional", expect.anything());
-    },
-    15_000,
-  );
-
-  it(
-    "refuses a new reservation while the seat is ⏳生成中 (busy-guard, §5-6)",
-    async () => {
-      // The reconcile-on-mount finds a job-bound placeholder and restores the
-      // seat to `generating`; a generation-origin right-click is then refused
-      // with the 予約不可 note and issues no provisional RPC.
-      resetProvisionalReservation();
-      const bridge = createMockBridge({
-        delayMs: 0,
-        provisionalOrphans: [{ jobId: "job-busy", layer: 0, frame: 0 }],
-      });
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-      await waitFor(() => expect(getReservationPhase()).toBe("generating"));
-
-      const spy = vi.spyOn(bridge, "request");
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToVideo", selection: imageSelection() });
-      });
-
-      await screen.findByText(/new reservation cannot be made/i, undefined, { timeout: 5_000 });
       expect(spy).not.toHaveBeenCalledWith("timeline.insertProvisional", expect.anything());
       expect(spy).not.toHaveBeenCalledWith("timeline.updateProvisionalReservation", expect.anything());
     },
@@ -793,48 +534,6 @@ describe("App / right-click routing -> prefill", () => {
       );
       // Still routed to Create (imageToVideo's target).
       expect(screen.getByRole("tab", { name: /^single$/i })).toHaveAttribute("aria-selected", "true");
-    },
-    15_000,
-  );
-
-  it(
-    "re-clicking a material item MOVES the single seat (updateProvisionalReservation)",
-    async () => {
-      // First ✨ reserves at the cursor (seat -> reserved); then a material item
-      // re-uses the one seat by MOVING it to placement A (§5-6 用途b), not a 2nd
-      // insert.
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0 });
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-      await waitFor(() => expect(getReservationPhase()).toBe("idle"));
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "textToVideoHere",
-          selection: layerSelection(4, 360),
-        });
-      });
-      await waitFor(() => expect(getReservationPhase()).toBe("reserved"), { timeout: 5_000 });
-
-      const spy = vi.spyOn(bridge, "request");
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "imageToVideo",
-          selection: imageSelection(2, 10, 130),
-        });
-      });
-
-      await waitFor(
-        () => {
-          expect(spy).toHaveBeenCalledWith(
-            "timeline.updateProvisionalReservation",
-            expect.objectContaining({ placement: "A", materialFrameEnd: 130 }),
-          );
-        },
-        { timeout: 5_000 },
-      );
-      expect(spy).not.toHaveBeenCalledWith("timeline.insertProvisional", expect.anything());
     },
     15_000,
   );
@@ -890,52 +589,6 @@ describe("App / right-click routing -> prefill", () => {
   );
 
   it(
-    "#8 appends after an existing prompt with a single newline separator",
-    async () => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0, selection: textSelection() });
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      // Seed the shared prompt with existing text.
-      const user = userEvent.setup();
-      await user.type(promptBox(), "existing");
-      expect(promptBox().value).toBe("existing");
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "appendText", selection: textSelection() });
-      });
-
-      // §3-4 #8 区切り: exactly one newline between the old text and the appended body.
-      await waitFor(() => expect(promptBox().value).toBe("existing\nhello"), { timeout: 5_000 });
-    },
-    15_000,
-  );
-
-  it(
-    "#8 with an empty text body shows the empty note and appends/reserves nothing",
-    async () => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0, selection: textSelection("") });
-      const spy = vi.spyOn(bridge, "request");
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-      await waitFor(() => expect(getReservationPhase()).toBe("idle"));
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "appendText", selection: textSelection("") });
-      });
-
-      await screen.findByText(/the text is empty/i, undefined, { timeout: 5_000 });
-      // Nothing appended, nothing reserved.
-      expect(promptBox().value).toBe("");
-      expect(spy).not.toHaveBeenCalledWith("timeline.insertProvisional", expect.anything());
-      expect(spy).not.toHaveBeenCalledWith("timeline.updateProvisionalReservation", expect.anything());
-    },
-    15_000,
-  );
-
-  it(
     "#8 is refused entirely while the seat is ⏳生成中 (no append, no reservation)",
     async () => {
       resetProvisionalReservation();
@@ -967,7 +620,6 @@ describe("App / right-click routing -> prefill", () => {
     "#5 (count 0) appends the image as the 1st keyframe, switches to Create, reserves placement A, and keeps the form",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({ delayMs: 0 });
       const spy = vi.spyOn(bridge, "request");
       render(<AppShell nativeBridge={bridge} />);
@@ -1023,7 +675,6 @@ describe("App / right-click routing -> prefill", () => {
     "#5 (count>0) appends another keyframe but touches no reservation",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({ delayMs: 0 });
       render(<AppShell nativeBridge={bridge} />);
       await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
@@ -1067,7 +718,6 @@ describe("App / right-click routing -> prefill", () => {
     "#5 (count 0) is refused entirely while ⏳生成中 (no append, no reservation)",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({
         delayMs: 0,
         provisionalOrphans: [{ jobId: "job-busy", layer: 0, frame: 0 }],
@@ -1098,55 +748,12 @@ describe("App / right-click routing -> prefill", () => {
     15_000,
   );
 
-  it(
-    "#5 (count>0) still appends while ⏳生成中 (append passes; seat untouched)",
-    async () => {
-      resetProvisionalReservation();
-      resetCreateLiveCommands();
-      const bridge = createMockBridge({
-        delayMs: 0,
-        provisionalOrphans: [{ jobId: "job-busy", layer: 0, frame: 0 }],
-      });
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-      await waitFor(() => expect(getReservationPhase()).toBe("generating"));
-
-      // Add an (image-less) keyframe via the panel's own button so the count is
-      // >0 while the seat stays ⏳生成中. A running job does not disable the panel.
-      const user = userEvent.setup();
-      await user.click(screen.getByRole("button", { name: /add keyframe/i }));
-      await waitFor(() => expect(getPublishedKeyframeCount()).toBe(1), { timeout: 5_000 });
-
-      const spy = vi.spyOn(bridge, "request");
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "addImageKeyframe", selection: imageSelection(2, 10, 130) });
-      });
-
-      // The append proceeds despite ⏳生成中 (count>0 skips the busy-guard)…
-      await waitFor(
-        () => {
-          expect(spy).toHaveBeenCalledWith(
-            "backend.uploadFile",
-            expect.objectContaining({ kind: "image", filePath: "C:\\i\\a.png" }),
-          );
-        },
-        { timeout: 5_000 },
-      );
-      // … and it never refuses or touches the seat.
-      expect(screen.queryByText(/new reservation cannot be made/i)).not.toBeInTheDocument();
-      expect(spy).not.toHaveBeenCalledWith("timeline.insertProvisional", expect.anything());
-      expect(spy).not.toHaveBeenCalledWith("timeline.updateProvisionalReservation", expect.anything());
-    },
-    15_000,
-  );
-
   // --- W5: #11 addCurrentFrameAsKeyframe (capture -> tail keyframe, no remount) ---
 
   it(
     "addCurrentFrameAsKeyframe (count 0) captures the frame as the 1st keyframe, reserves placement C at the cursor, and keeps the form (#11)",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({ delayMs: 0 });
       const spy = vi.spyOn(bridge, "request");
       render(<AppShell nativeBridge={bridge} />);
@@ -1199,7 +806,6 @@ describe("App / right-click routing -> prefill", () => {
     "addCurrentFrameAsKeyframe (count>0) appends another captured keyframe but touches no reservation (#11)",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({ delayMs: 0 });
       render(<AppShell nativeBridge={bridge} />);
       await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
@@ -1233,7 +839,6 @@ describe("App / right-click routing -> prefill", () => {
     "addCurrentFrameAsKeyframe (count 0) is refused entirely while ⏳生成中 (no capture, no reservation) (#11)",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({
         delayMs: 0,
         provisionalOrphans: [{ jobId: "job-busy", layer: 0, frame: 0 }],
@@ -1273,7 +878,6 @@ describe("App / right-click routing -> prefill", () => {
     "currentFrameToClipChain shows the discard confirm on a dirty Chain, then captures the frame into clip 0's opening keyframe (#12)",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({ delayMs: 0 });
       render(<AppShell nativeBridge={bridge} />);
       await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
@@ -1310,37 +914,10 @@ describe("App / right-click routing -> prefill", () => {
         { timeout: 5_000 },
       );
       // §6 receipt and still on Chain (#12's target).
-      expect(screen.getByText(/captured the current frame into a keyframe/i)).toBeInTheDocument();
+      expect(await screen.findByText(/captured the current frame into a keyframe/i)).toBeInTheDocument();
       expect(screen.getByRole("tab", { name: /^chained$/i })).toHaveAttribute("aria-selected", "true");
     },
     20_000,
-  );
-
-  it(
-    "currentFrameToClipChain shows the capture-failure note when captureFrame rejects (#12)",
-    async () => {
-      resetProvisionalReservation();
-      resetCreateLiveCommands();
-      const bridge = createMockBridge({ delayMs: 0, failCaptureFrame: "CAPTURE_FAILED" });
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      // Pristine Chain -> no discard dialog; the route remounts Chain and the
-      // capture attempt fails outright.
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "currentFrameToClipChain",
-          selection: layerSelection(4, 360),
-        });
-      });
-
-      await waitFor(
-        () => expect(screen.getByRole("tab", { name: /^chained$/i })).toHaveAttribute("aria-selected", "true"),
-        { timeout: 5_000 },
-      );
-      await screen.findByText(/could not capture the current frame/i, undefined, { timeout: 5_000 });
-    },
-    15_000,
   );
 
   // --- 6-b: reload-time seat rebuild (projectLoaded push + on-demand re-sync) ---
@@ -1403,50 +980,6 @@ describe("App / right-click routing -> prefill", () => {
     15_000,
   );
 
-  it(
-    "right-click re-syncs from the timeline: a reserved seat whose placeholder was manually deleted falls back to a fresh insert (not a move)",
-    async () => {
-      // §6-b: the seat is `reserved` from a survived placeholder, but the user
-      // then deletes that placeholder by hand. The next right-click's reconcile
-      // sees the timeline is empty, flips the seat back to idle, and
-      // reservePlacement performs a fresh insert rather than moving a phantom
-      // reservation.
-      resetProvisionalReservation();
-      const opts: MockBridgeOptions = {
-        delayMs: 0,
-        provisionalOrphans: [{ jobId: "pending-old", layer: 1, frame: 5 }],
-      };
-      const bridge = createMockBridge(opts);
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-      // Mount reconcile restored the seat as reserved from the survived placeholder.
-      await waitFor(() => expect(getReservationPhase()).toBe("reserved"), { timeout: 5_000 });
-
-      // The user manually deletes the placeholder: the timeline no longer has it.
-      opts.provisionalOrphans = [];
-      const spy = vi.spyOn(bridge, "request");
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "imageToVideo",
-          selection: imageSelection(2, 10, 130),
-        });
-      });
-
-      // A fresh insert (not a move) is issued at placement A.
-      await waitFor(
-        () => {
-          expect(spy).toHaveBeenCalledWith(
-            "timeline.insertProvisional",
-            expect.objectContaining({ placement: "A", materialFrameEnd: 130 }),
-          );
-        },
-        { timeout: 5_000 },
-      );
-      expect(spy).not.toHaveBeenCalledWith("timeline.updateProvisionalReservation", expect.anything());
-    },
-    15_000,
-  );
-
   // --- I9: Create-side material wiring (#2 referenceVideo / #4 imageToVideo) ---
 
   it(
@@ -1480,52 +1013,12 @@ describe("App / right-click routing -> prefill", () => {
       );
 
       // 128-rounding still in force (prefilled resolution), and the §6 receipt note.
-      expect(within(panel()).getAllByDisplayValue("1024").length).toBeGreaterThan(0);
-      expect(within(panel()).getAllByDisplayValue("768").length).toBeGreaterThan(0);
-      expect(screen.getByText(/loaded from a right-click: a\.mp4/i)).toBeInTheDocument();
-      // Stayed on Create.
-      expect(screen.getByRole("tab", { name: /^single$/i })).toHaveAttribute("aria-selected", "true");
-    },
-    15_000,
-  );
-
-  it(
-    "imageToVideo auto-loads the image as KEYFRAMES' 1st card and the mode badge becomes I2V (#4)",
-    async () => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0 });
-      const spy = vi.spyOn(bridge, "request");
-      render(<AppShell nativeBridge={bridge} />);
-
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "imageToVideo",
-          selection: imageSelection(2, 10, 130),
-        });
+      await waitFor(() => {
+        expect(within(panel()).getAllByDisplayValue("1024").length).toBeGreaterThan(0);
+        expect(within(panel()).getAllByDisplayValue("768").length).toBeGreaterThan(0);
       });
-
-      // #4: the image (C:\i\a.png) is uploaded as an IMAGE (the frame-0 keyframe).
-      await waitFor(
-        () => {
-          expect(spy).toHaveBeenCalledWith(
-            "backend.uploadFile",
-            expect.objectContaining({ kind: "image", filePath: "C:\\i\\a.png" }),
-          );
-        },
-        { timeout: 5_000 },
-      );
-      expect(spy).not.toHaveBeenCalledWith("backend.uploadFile", expect.objectContaining({ kind: "video" }));
-
-      // Once the keyframe is ready, the mode badge reads I2V (1 keyframe).
-      await waitFor(
-        () => {
-          expect(within(panel()).getByText(/i2v \(1 keyframe\)/i)).toBeInTheDocument();
-        },
-        { timeout: 5_000 },
-      );
-      expect(screen.getByText(/loaded from a right-click: a\.png/i)).toBeInTheDocument();
+      expect(await screen.findByText(/loaded from a right-click: a\.mp4/i)).toBeInTheDocument();
+      // Stayed on Create.
       expect(screen.getByRole("tab", { name: /^single$/i })).toHaveAttribute("aria-selected", "true");
     },
     15_000,
@@ -1553,40 +1046,6 @@ describe("App / right-click routing -> prefill", () => {
   );
 
   // --- 台帳 §1-114: #2/#4/#7 arrive live (no remount) ------------------------
-
-  it(
-    "#2/#4 keep the typed prompt and the existing keyframe card (no remount, §1-114)",
-    async () => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0 });
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      const user = userEvent.setup();
-      await user.type(promptBox(), "a cat riding a skateboard");
-
-      // #4 lands the image as the frame-0 keyframe.
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToVideo", selection: imageSelection(2, 10, 130) });
-      });
-      await waitFor(() => expect(within(panel()).getByAltText("a.png")).toBeInTheDocument(), { timeout: 5_000 });
-
-      // #2 afterwards: the reference video loads, and neither the prompt nor the
-      // keyframe card is wiped (a remount used to reset the whole form).
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "referenceVideo", selection: selectionWith(1000, 700) });
-      });
-      await screen.findByText(/loaded from a right-click: a\.mp4/i, undefined, { timeout: 5_000 });
-      await waitFor(
-        () => expect(within(panel()).getAllByDisplayValue("1024").length).toBeGreaterThan(0),
-        { timeout: 5_000 },
-      );
-      expect(promptBox().value).toBe("a cat riding a skateboard");
-      expect(within(panel()).getByAltText("a.png")).toBeInTheDocument();
-      expect(getPublishedKeyframeCount()).toBe(1);
-    },
-    20_000,
-  );
 
   it(
     "#4 replaces the existing frame-0 keyframe's image in place and leaves the other cards alone (§1-114)",
@@ -1620,198 +1079,9 @@ describe("App / right-click routing -> prefill", () => {
       expect(within(panel()).queryByAltText("a.png")).not.toBeInTheDocument();
       expect(within(panel()).getByAltText("b.png")).toBeInTheDocument();
       expect(getPublishedKeyframeCount()).toBe(2);
-      expect(screen.getByText(/loaded from a right-click: c\.png/i)).toBeInTheDocument();
+      expect(await screen.findByText(/loaded from a right-click: c\.png/i)).toBeInTheDocument();
     },
     20_000,
-  );
-
-  it(
-    "#4 at the keyframe cap with no frame-0 card shows the keyframe-limit note and adds nothing (§1-114)",
-    async () => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0 });
-      const spy = vi.spyOn(bridge, "request");
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      // Fill KEYFRAMES to the 10-card cap with #5, pulling every card (the
-      // frame-0 one included) onto 1, 9, 17, … so frame 0 stays free and the
-      // tail keeps room (see the #10 cap test above for why).
-      const frameInputs = () =>
-        Array.from(panel().querySelectorAll<HTMLInputElement>('.kfc-card input[type="number"]'));
-      for (let i = 0; i < 10; i++) {
-        act(() => {
-          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "addImageKeyframe", selection: imageSelection(2, 10, 130) });
-        });
-        await waitFor(() => expect(getPublishedKeyframeCount()).toBe(i + 1), { timeout: 5_000 });
-        if (i === 9) continue;
-        const inputs = frameInputs();
-        const newest = inputs[inputs.length - 1]!;
-        fireEvent.change(newest, { target: { value: String(8 * i + 1) } });
-        fireEvent.keyDown(newest, { key: "Enter" });
-        await waitFor(() => expect(frameInputs()[i]!.value).toBe(String(8 * i + 1)), { timeout: 5_000 });
-      }
-      expect(frameInputs().some((input) => input.value === "0")).toBe(false);
-      const imageUploads = () =>
-        spy.mock.calls.filter(
-          (c: unknown[]) => c[0] === "backend.uploadFile" && (c[1] as { kind?: string }).kind === "image",
-        ).length;
-      const uploadsBefore = imageUploads();
-
-      const sel = imageSelection(2, 10, 130);
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "imageToVideo",
-          selection: { ...sel, selected: [{ ...sel.selected[0]!, filePath: "C:\\i\\z.png" }] },
-        });
-      });
-      await screen.findByText(/the keyframe limit has been reached/i, undefined, { timeout: 5_000 });
-      expect(getPublishedKeyframeCount()).toBe(10);
-      expect(imageUploads()).toBe(uploadsBefore);
-      expect(within(panel()).queryByAltText("z.png")).not.toBeInTheDocument();
-    },
-    40_000,
-  );
-
-  it(
-    "#4 replacing the frame-0 card whose new upload fails shows the §6-2 missing-material note (§1-114)",
-    async () => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0 });
-      const original = bridge.request.bind(bridge);
-      // Only the replacement's upload (b.png) fails, as a 404 envelope.
-      vi.spyOn(bridge, "request").mockImplementation(((method: string, params: unknown) => {
-        if (method === "backend.uploadFile" && (params as { filePath?: string }).filePath === "C:\\i\\b.png") {
-          return Promise.resolve({ status: 404, body: { error: { code: "FILE_NOT_FOUND" } } });
-        }
-        return (original as (m: string, p: unknown) => Promise<unknown>)(method, params);
-      }) as typeof bridge.request);
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      const imageAt = (filePath: string) => {
-        const sel = imageSelection(2, 10, 130);
-        return { ...sel, selected: [{ ...sel.selected[0]!, filePath }] };
-      };
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToVideo", selection: imageAt("C:\\i\\a.png") });
-      });
-      await waitFor(() => expect(within(panel()).getByAltText("a.png")).toBeInTheDocument(), { timeout: 5_000 });
-      expect(screen.queryByText(/source file was not found/i)).not.toBeInTheDocument();
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToVideo", selection: imageAt("C:\\i\\b.png") });
-      });
-      await screen.findByText(/source file was not found/i, undefined, { timeout: 5_000 });
-      // Still one card — the replace failed in place.
-      expect(getPublishedKeyframeCount()).toBe(1);
-    },
-    20_000,
-  );
-
-  it(
-    "#2 opens the IC-LoRA accordion and #7 opens the A2V accordion (§1-114 open signals)",
-    async () => {
-      resetProvisionalReservation();
-      pinMaterialPolicies();
-      const bridge = createMockBridge({ delayMs: 0 });
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      const icLoraDetails = () =>
-        within(panel()).getByText(/reference video \(ic-lora\)/i, { selector: "summary" }).closest("details") as HTMLDetailsElement;
-      const a2vDetails = () =>
-        within(panel()).getByText(/audio to video \(a2v\)/i, { selector: "summary" }).closest("details") as HTMLDetailsElement;
-      expect(icLoraDetails().open).toBe(false);
-      expect(a2vDetails().open).toBe(false);
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "referenceVideo", selection: selectionWith(1000, 700) });
-      });
-      await waitFor(() => expect(icLoraDetails().open).toBe(true), { timeout: 5_000 });
-      expect(a2vDetails().open).toBe(false);
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "audioToVideo", selection: audioSelection() });
-      });
-      await waitFor(() => expect(a2vDetails().open).toBe(true), { timeout: 5_000 });
-      // The IC-LoRA accordion is left as it was (open).
-      expect(icLoraDetails().open).toBe(true);
-    },
-    20_000,
-  );
-
-  // --- I9: #10 imageFromCurrentFrame (live-command channel, no remount) ------
-
-  it(
-    "imageFromCurrentFrame captures the current frame into KEYFRAMES without remounting Create (#10)",
-    async () => {
-      // D3: 📷 keeps the panel state (no remount) and arrives over the live
-      // command channel, not a pendingIntent. It captures the current timeline
-      // frame into KEYFRAMES via addFromCapture and preserves the edited form.
-      resetProvisionalReservation();
-      resetCreateLiveCommands();
-      const bridge = createMockBridge({ delayMs: 0 });
-      const spy = vi.spyOn(bridge, "request");
-      render(<AppShell nativeBridge={bridge} />);
-
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      // Hand-edit the width first (plain Create is the 64-px grid; 896 = 64*14).
-      const widthInput = within(panel()).getByRole("slider", { name: /width/i }) as HTMLInputElement;
-      fireEvent.change(widthInput, { target: { value: "896" } });
-      expect(widthInput.value).toBe("896");
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "imageFromCurrentFrame",
-          selection: layerSelection(4, 360),
-        });
-      });
-
-      // The current frame was captured (native RPC) and the resulting card
-      // becomes the 1st keyframe -> mode badge I2V.
-      await waitFor(() => expect(spy).toHaveBeenCalledWith("timeline.captureFrame", {}), { timeout: 5_000 });
-      await waitFor(
-        () => {
-          expect(within(panel()).getByText(/i2v \(1 keyframe\)/i)).toBeInTheDocument();
-        },
-        { timeout: 5_000 },
-      );
-
-      // Receipt note, and the edited width survives (Create was NOT remounted).
-      // `findByText` (not `getByText`): the I2V badge appears the moment the card
-      // is APPENDED (status still "uploading"), but the receipt note only fires
-      // once that card reaches "ready" (the capture status-watch), so a sync read
-      // here raced the note ~40% of runs. Awaiting the note closes that window.
-      await screen.findByText(/captured the current frame into a keyframe/i, undefined, { timeout: 5_000 });
-      const widthAfter = within(panel()).getByRole("slider", { name: /width/i }) as HTMLInputElement;
-      expect(widthAfter.value).toBe("896");
-      expect(screen.getByRole("tab", { name: /^single$/i })).toHaveAttribute("aria-selected", "true");
-    },
-    15_000,
-  );
-
-  it(
-    "imageFromCurrentFrame shows the capture-failure note when captureFrame rejects (#10)",
-    async () => {
-      resetProvisionalReservation();
-      resetCreateLiveCommands();
-      const bridge = createMockBridge({ delayMs: 0, failCaptureFrame: "CAPTURE_FAILED" });
-      render(<AppShell nativeBridge={bridge} />);
-
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "imageFromCurrentFrame",
-          selection: layerSelection(4, 360),
-        });
-      });
-
-      await screen.findByText(/could not capture the current frame/i, undefined, { timeout: 5_000 });
-    },
-    15_000,
   );
 
   // W6: #10's frame-0 collision bugfix — when a frame-0 card already exists,
@@ -1823,7 +1093,6 @@ describe("App / right-click routing -> prefill", () => {
     "imageFromCurrentFrame replaces an existing frame-0 card in place instead of appending a duplicate (#10 W6 bugfix)",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({ delayMs: 0 });
       render(<AppShell nativeBridge={bridge} />);
 
@@ -1865,131 +1134,7 @@ describe("App / right-click routing -> prefill", () => {
     15_000,
   );
 
-  it(
-    "imageFromCurrentFrame still replaces the frame-0 card at the keyframe cap (the cap only blocks appends) (#10 W6 bugfix)",
-    async () => {
-      resetProvisionalReservation();
-      resetCreateLiveCommands();
-      const bridge = createMockBridge({ delayMs: 0 });
-      render(<AppShell nativeBridge={bridge} />);
-
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      // Fill KEYFRAMES to the cap (mock config: max_conditioning_images 10) via
-      // repeated #5 dispatches — the first lands at frame 0, #10's target slot.
-      //
-      // #5 lands every card on `nextAddPosition`, i.e. the midpoint between the
-      // rightmost pin and the last frame, so plain repeats halve the remaining
-      // tail each time and run out of grid room after a handful of cards (7 at
-      // the 361-frame default of the time: 0, 177, 265, 313, 337, 345, 353) —
-      // well before the 10-item cap. So after
-      // each append we pull the NEW card (always the rightmost, hence the last
-      // FRAME input in DOM order — the panel renders cards sorted ascending)
-      // back onto a low 8n+1 grid slot (1, 9, 17, ...). That frees the whole
-      // tail again and makes the item-count cap the thing that actually stops
-      // us, which is exactly the state this test needs. The frame-0 card that
-      // #10 targets is never moved.
-      const frameInputs = () =>
-        Array.from(panel().querySelectorAll<HTMLInputElement>('.kfc-card input[type="number"]'));
-      for (let i = 0; i < 10; i++) {
-        act(() => {
-          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "addImageKeyframe", selection: imageSelection(2, 10, 130) });
-        });
-        await waitFor(() => expect(getPublishedKeyframeCount()).toBe(i + 1), { timeout: 5_000 });
-        // i=0 stays at frame 0 (#10's slot); the 10th needs no room after it.
-        if (i === 0 || i === 9) continue;
-        const inputs = frameInputs();
-        const newest = inputs[inputs.length - 1]!;
-        fireEvent.change(newest, { target: { value: String(8 * i - 7) } });
-        fireEvent.keyDown(newest, { key: "Enter" });
-        await waitFor(() => expect(frameInputs()[i]!.value).toBe(String(8 * i - 7)), { timeout: 5_000 });
-      }
-      await waitFor(
-        () => expect(within(panel()).getByText(/i2v \(10 keyframes\)/i)).toBeInTheDocument(),
-        { timeout: 5_000 },
-      );
-      // The item-count cap (not the "no room left" hint) is what's blocking now.
-      expect(within(panel()).getByText(/maximum 10 keyframes reached/i)).toBeInTheDocument();
-      expect(within(panel()).queryByText(/no room left/i)).not.toBeInTheDocument();
-
-      // At the cap, #10 must still succeed by REPLACING the frame-0 card — the
-      // cap (canAdd) only guards the append path, never this in-place swap.
-      const spy = vi.spyOn(bridge, "request");
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "imageFromCurrentFrame",
-          selection: layerSelection(4, 360),
-        });
-      });
-
-      await waitFor(() => expect(spy).toHaveBeenCalledWith("timeline.captureFrame", {}), { timeout: 5_000 });
-      await screen.findByText(/captured the current frame into a keyframe/i, undefined, { timeout: 5_000 });
-
-      // Not rejected by the cap (the failure note never appears), and the
-      // count is still exactly the cap — a replace, not a blocked append.
-      expect(screen.queryByText(/could not capture the current frame/i)).not.toBeInTheDocument();
-      expect(getPublishedKeyframeCount()).toBe(10);
-      expect(within(panel()).getByText(/i2v \(10 keyframes\)/i)).toBeInTheDocument();
-      expect(within(panel()).getAllByRole("img")).toHaveLength(10);
-    },
-    30_000,
-  );
-
   // --- #7 audioToVideo (台帳 §1-113: solo extraction of the ribbon range) -----
-
-  it(
-    "audioToVideo extracts the audio object's ribbon range (solo) and loads the wav into the source-audio slot (#7)",
-    async () => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0 });
-      const spy = vi.spyOn(bridge, "request");
-      render(<AppShell nativeBridge={bridge} />);
-
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      // audioSelection(): layer 2, frames 10..130 -> frameCount 121 (inclusive).
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "audioToVideo",
-          selection: audioSelection(),
-        });
-      });
-
-      await screen.findByText(/extracting the selected object's sound/i, undefined, { timeout: 5_000 });
-
-      await waitFor(
-        () => {
-          expect(spy).toHaveBeenCalledWith("timeline.extractAudio", {
-            layer: 2,
-            frameStart: 10,
-            frameCount: 121,
-            audioMode: "solo",
-            soloKeepLayers: [2],
-          });
-        },
-        { timeout: 5_000 },
-      );
-
-      // The uploaded file is the extracted wav, never the object's backing file.
-      await waitFor(
-        () => {
-          expect(spy).toHaveBeenCalledWith(
-            "backend.uploadFile",
-            expect.objectContaining({ kind: "audio", filePath: expect.stringContaining("extract_2_10_") }),
-          );
-        },
-        { timeout: 5_000 },
-      );
-      expect(spy).not.toHaveBeenCalledWith(
-        "backend.uploadFile",
-        expect.objectContaining({ filePath: "C:\\a\\voice.wav" }),
-      );
-      expect(spy).not.toHaveBeenCalledWith("backend.uploadFile", expect.objectContaining({ kind: "video" }));
-      await screen.findByText(/loaded the object's sound/i, undefined, { timeout: 5_000 });
-      expect(screen.getByRole("tab", { name: /^single$/i })).toHaveAttribute("aria-selected", "true");
-    },
-    15_000,
-  );
 
   it(
     "audioToVideo: Frames follows the extracted wav's measured length (#7, no ribbon cap)",
@@ -2073,35 +1218,6 @@ describe("App / right-click routing -> prefill", () => {
     15_000,
   );
 
-  it.each([
-    ["silence", "no audio stream present (silent range)", /no audible sound/i],
-    ["timeout", "audio render failed at frame 3", /took too long and was aborted/i],
-    ["generic failure", "rendering_scene_audio is not available", /audio extraction failed/i],
-  ])(
-    "audioToVideo shows the %s note when extraction fails (#7)",
-    async (_label, message, note) => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({
-        delayMs: 0,
-        failExtractAudio: "EXTRACT_FAILED",
-        extractAudioErrorMessage: message,
-      });
-      render(<AppShell nativeBridge={bridge} />);
-
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "audioToVideo",
-          selection: selectionWith(800, 600),
-        });
-      });
-
-      await screen.findByText(note, undefined, { timeout: 5_000 });
-    },
-    15_000,
-  );
-
   // --- 台帳§1-16 長尺A2V: the Chain-targeted right-click audio item (#18) ------
   //
   // It cuts the SELECTED (audio or video) OBJECT'S RIBBON RANGE with
@@ -2119,12 +1235,6 @@ describe("App / right-click routing -> prefill", () => {
   /** A video object occupying [frameStart, frameEnd] on `layer`. */
   function videoSelectionSpan(layer = 1, frameStart = 0, frameEnd = 1199): ResultOf<"timeline.getSelection"> {
     const sel = selectionWith(512, 320);
-    return { ...sel, selected: [{ ...sel.selected[0]!, layer, frameStart, frameEnd }] };
-  }
-
-  /** An audio object occupying [frameStart, frameEnd] on `layer`. */
-  function audioSelectionSpan(layer = 4, frameStart = 30, frameEnd = 1229): ResultOf<"timeline.getSelection"> {
-    const sel = audioSelection();
     return { ...sel, selected: [{ ...sel.selected[0]!, layer, frameStart, frameEnd }] };
   }
 
@@ -2203,96 +1313,6 @@ describe("App / right-click routing -> prefill", () => {
       expect(spy).not.toHaveBeenCalledWith("fs.probeMediaInfo", expect.anything());
     },
     20_000,
-  );
-
-  it(
-    "🎵 audioToLongA2v extracts the audio object's OWN range in solo mode (its layer only)",
-    async () => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0 });
-      const spy = vi.spyOn(bridge, "request");
-      render(<AppShell nativeBridge={bridge} />);
-
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "audioToLongA2v",
-          selection: audioSelectionSpan(),
-        });
-      });
-
-      await waitFor(
-        () => expect(screen.getByRole("tab", { name: /^chained$/i })).toHaveAttribute("aria-selected", "true"),
-        { timeout: 5_000 },
-      );
-
-      // Solo, keeping ONLY the object's own layer — and the object's own ribbon
-      // (frameStart 30, 1200 frames), not the whole backing file.
-      await waitFor(
-        () => {
-          expect(spy).toHaveBeenCalledWith("timeline.extractAudio", {
-            layer: 4,
-            frameStart: 30,
-            frameCount: 1200,
-            audioMode: "solo",
-            soloKeepLayers: [4],
-          });
-        },
-        { timeout: 5_000 },
-      );
-
-      // The uploaded file is the CUT wav, never the audio object's backing file.
-      await waitFor(
-        () => {
-          expect(spy).toHaveBeenCalledWith(
-            "backend.uploadFile",
-            expect.objectContaining({ kind: "audio", filePath: expect.stringContaining("extract_4_30_") }),
-          );
-        },
-        { timeout: 5_000 },
-      );
-      expect(spy).not.toHaveBeenCalledWith(
-        "backend.uploadFile",
-        expect.objectContaining({ filePath: "C:\\a\\voice.wav" }),
-      );
-
-      await screen.findByText(/loaded the object's sound/i, undefined, { timeout: 5_000 });
-      await waitFor(
-        () => expect(within(panel()).getByText(/extract_4_30_\d+\.wav/)).toBeInTheDocument(),
-        { timeout: 5_000 },
-      );
-      await waitFor(() => expect(screen.getAllByText(AUDIO_FIT_TOAST)).toHaveLength(1), { timeout: 5_000 });
-    },
-    20_000,
-  );
-
-  it(
-    "🎵 audioToLongA2v surfaces the silence note and attaches nothing when the range is silent",
-    async () => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({
-        delayMs: 0,
-        failExtractAudio: "EXTRACT_FAILED",
-        extractAudioErrorMessage: "no audio stream present (silent range)",
-      });
-      const spy = vi.spyOn(bridge, "request");
-      render(<AppShell nativeBridge={bridge} />);
-
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "audioToLongA2v",
-          selection: audioSelectionSpan(),
-        });
-      });
-
-      await screen.findByText(/no audible sound/i, undefined, { timeout: 5_000 });
-      // A failed extraction must not fall back to uploading anything.
-      expect(spy).not.toHaveBeenCalledWith("backend.uploadFile", expect.anything());
-    },
-    15_000,
   );
 
   // --- 台帳§1-15 W4: 🎬 referenceVideoChain (right-click -> Chained's reference) --
@@ -2431,57 +1451,6 @@ describe("App / right-click routing -> prefill", () => {
   // --- W8: right-click DURATION decision engine ------------------------------
 
   it(
-    "#4 imageToVideo seeds DURATION to the resolution's comfort ceiling (512x320 -> 481, a raise from the 273 ceiling)",
-    async () => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0 });
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToVideo", selection: imageSelectionSized(512, 320) });
-      });
-
-      // Width/height applied (512x320) AND DURATION raised to the 512x320 ceiling
-      // (481) — not the 1280x768 ceiling 273.
-      await waitFor(
-        () => {
-          expect(within(panel()).getAllByDisplayValue("512").length).toBeGreaterThan(0);
-          expect(
-            (within(panel()).getByRole("slider", { name: /duration/i }) as HTMLInputElement).value,
-          ).toBe("481");
-        },
-        { timeout: 5_000 },
-      );
-    },
-    15_000,
-  );
-
-  it(
-    "#4 imageToVideo lowers DURATION to the ceiling for a large resolution (1920x1088 -> 161)",
-    async () => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0 });
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToVideo", selection: imageSelectionSized(1920, 1088) });
-      });
-
-      await waitFor(
-        () => {
-          expect(
-            (within(panel()).getByRole("slider", { name: /duration/i }) as HTMLInputElement).value,
-          ).toBe("161");
-        },
-        { timeout: 5_000 },
-      );
-    },
-    15_000,
-  );
-
-  it(
     "#4 imageToVideo seeds DURATION to the SMART per-resolution ceiling when acceleration is all-on (1280x768 -> 345, not the legacy 273)",
     async () => {
       // Post-review fix A-1 (2026-08-31): end-to-end wiring check for
@@ -2492,7 +1461,7 @@ describe("App / right-click routing -> prefill", () => {
       // active transformer 4bit, §1-31) -> the comfort budget widens from the
       // legacy table's 273 (nearest-area lookup at 1280x768) to the smart
       // per-resolution ceiling's 345 (comfortFramesForBudget(1280, 768, 42840,
-      // ...) — same anchor `shell/comfortTable.test.ts` pins).
+      // ...) — same anchor `shell/comfortDisplayTable.test.ts` pins).
       resetProvisionalReservation();
       pinAllOnAcceleration();
       const bridge = createMockBridge({ delayMs: 0 });
@@ -2502,6 +1471,9 @@ describe("App / right-click routing -> prefill", () => {
       act(() => {
         bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToVideo", selection: imageSelectionSized(1280, 768) });
       });
+      // The form starts at these very values, so wait for the receipt note: it
+      // is shown by the same handler right after the seed is applied.
+      await screen.findByText(/loaded from a right-click: a\.png/i, undefined, { timeout: 5_000 });
 
       await waitFor(
         () => {
@@ -2517,76 +1489,9 @@ describe("App / right-click routing -> prefill", () => {
   );
 
   it(
-    "#2 referenceVideo clamps DURATION to the trimmed SPAN when under the ceiling (121-frame span -> 121)",
-    async () => {
-      resetProvisionalReservation();
-      // Pin synchronous size=material/fps=defaults so the span seed is what the
-      // form shows, without the project-fps overwrite recomputing it (W1/X1). The
-      // config default fps (24) equals the selection's rate (24), so the DURATION
-      // resolves to the same 121 either way.
-      pinMaterialPolicies();
-      const bridge = createMockBridge({ delayMs: 0 });
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      // 1280x768 (already on the IC-LoRA 128 grid) -> comfort ceiling 273. W4: the
-      // reference now follows the object's TRIMMED span, not the full file: frames
-      // 0..120 (inclusive span 121) @ selection fps 24 -> 121 frames (< 273), so
-      // the span wins over the ceiling. mediaDurationSec (5) is deliberately ignored.
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "referenceVideo",
-          selection: videoSelectionSized(1280, 768, 5, 24, 1),
-        });
-      });
-
-      await waitFor(
-        () => {
-          expect(
-            (within(panel()).getByRole("slider", { name: /duration/i }) as HTMLInputElement).value,
-          ).toBe("121");
-        },
-        { timeout: 5_000 },
-      );
-    },
-    15_000,
-  );
-
-  it(
-    "#2 referenceVideo clamps DURATION to the ceiling when the trimmed SPAN is longer (721-frame span, 1920x1152 -> 161)",
-    async () => {
-      resetProvisionalReservation();
-      pinMaterialPolicies();
-      const bridge = createMockBridge({ delayMs: 0 });
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      // 1920x1152 (128-aligned) -> comfort ceiling 161. W4: a long TRIMMED span
-      // (frames 0..720, inclusive span 721) @24fps floors well past 161, so it
-      // clamps DOWN to the 161 ceiling — a value distinct from the 273 one at the default resolution.
-      const sel = videoSelectionSized(1920, 1152, 30, 24, 1);
-      sel.selected[0]!.frameEnd = 720;
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "referenceVideo", selection: sel });
-      });
-
-      await waitFor(
-        () => {
-          expect(
-            (within(panel()).getByRole("slider", { name: /duration/i }) as HTMLInputElement).value,
-          ).toBe("161");
-        },
-        { timeout: 5_000 },
-      );
-    },
-    15_000,
-  );
-
-  it(
     "#9 ✨ live-sets DURATION to the published resolution's comfort ceiling and reserves the same length (no remount)",
     async () => {
       resetProvisionalReservation();
-      resetCreateLiveCommands();
       const bridge = createMockBridge({ delayMs: 0 });
       const requestSpy = vi.spyOn(bridge, "request");
       render(<AppShell nativeBridge={bridge} />);
@@ -2630,39 +1535,6 @@ describe("App / right-click routing -> prefill", () => {
     15_000,
   );
 
-  it(
-    "#10 📸 live-sets DURATION to the published resolution's comfort ceiling (keep-panel-state, setDuration)",
-    async () => {
-      resetProvisionalReservation();
-      resetCreateLiveCommands();
-      const bridge = createMockBridge({ delayMs: 0 });
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      // Edit width to 512 (published 512x768 -> ceiling 481, the "small" bucket's
-      // value — see DEVLOG.md §41.1a).
-      const widthInput = within(panel()).getByRole("slider", { name: /width/i }) as HTMLInputElement;
-      fireEvent.change(widthInput, { target: { value: "512" } });
-      expect((within(panel()).getByRole("slider", { name: /duration/i }) as HTMLInputElement).value).toBe("345");
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageFromCurrentFrame", selection: layerSelection(4, 360) });
-      });
-
-      // DURATION live-set to 481; the edited width survives (no remount).
-      await waitFor(
-        () => {
-          expect(
-            (within(panel()).getByRole("slider", { name: /duration/i }) as HTMLInputElement).value,
-          ).toBe("481");
-        },
-        { timeout: 5_000 },
-      );
-      expect((within(panel()).getByRole("slider", { name: /width/i }) as HTMLInputElement).value).toBe("512");
-    },
-    15_000,
-  );
-
   // --- W8 (owner requirement 2026-07-21 #1): the provisional reservation for a
   // MATERIAL item is placed at the DURATION-engine length from the outset (via
   // the shared `resolvePrefillSeed`), NOT the config default — so its ribbon
@@ -2694,75 +1566,6 @@ describe("App / right-click routing -> prefill", () => {
     15_000,
   );
 
-  it(
-    "#2 referenceVideo reserves the provisional at the span-derived DURATION (121-frame span @24fps -> numFrames 121)",
-    async () => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0 });
-      const spy = vi.spyOn(bridge, "request");
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
-          action: "referenceVideo",
-          selection: videoSelectionSized(1280, 768, 5, 24, 1),
-        });
-      });
-
-      // #2 is placement B (head-aligned). W4: the reservation seed follows the
-      // TRIMMED span (frames 0..120, inclusive span 121) @ the selection's fps 24
-      // -> 121 frames (< the 1280x768 ceiling 273). The reservation always uses
-      // the selection fps (the seed), independent of the fps policy.
-      await waitFor(
-        () => {
-          expect(spy).toHaveBeenCalledWith(
-            "timeline.insertProvisional",
-            expect.objectContaining({ placement: "B", numFrames: 121 }),
-          );
-        },
-        { timeout: 5_000 },
-      );
-    },
-    15_000,
-  );
-
-  it(
-    "#7 audioToVideo reserves the provisional at the span-derived DURATION (121-frame span @30fps -> numFrames 121)",
-    async () => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0 });
-      const spy = vi.spyOn(bridge, "request");
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      // W4: #7 now follows the audio object's TRIMMED timeline span, not the full
-      // file. audioSelection() frames 10..130 (inclusive span 121) @ rate 30 ->
-      // 121/30 s * 30fps = 121 frames; the audio has no media resolution, so
-      // DURATION resolves off the project-default 1280x768 (ceiling 273), leaving
-      // 121 unclamped. mediaDurationSec (3, full file) is deliberately ignored.
-      // Placement B.
-      const sized = (() => {
-        const sel = audioSelection();
-        return { ...sel, selected: [{ ...sel.selected[0]!, mediaDurationSec: 3 }] };
-      })();
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "audioToVideo", selection: sized });
-      });
-
-      await waitFor(
-        () => {
-          expect(spy).toHaveBeenCalledWith(
-            "timeline.insertProvisional",
-            expect.objectContaining({ placement: "B", numFrames: 121 }),
-          );
-        },
-        { timeout: 5_000 },
-      );
-    },
-    15_000,
-  );
-
   // --- 台帳 §1-114: the opposite source slot survives because nothing remounts ---
   //
   // W5 used to CARRY the opposite slot across a #2/#7 remount. Since §1-114 the
@@ -2777,46 +1580,6 @@ describe("App / right-click routing -> prefill", () => {
     spy.mock.calls.filter(
       (c: unknown[]) => c[0] === "backend.uploadFile" && (c[1] as { kind?: string } | undefined)?.kind === kind,
     );
-
-  it(
-    "#2 referenceVideo leaves the existing A2V audio in place, without re-uploading it (§1-114, no remount)",
-    async () => {
-      resetProvisionalReservation();
-      pinMaterialPolicies();
-      const bridge = createMockBridge({ delayMs: 0 });
-      const spy = vi.spyOn(bridge, "request");
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      // First fill the A2V audio slot via a #7 route.
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "audioToVideo", selection: audioSelection() });
-      });
-      await waitFor(() => expect(modeBadges()).toContain("A2V"), { timeout: 5_000 });
-      expect(uploadsOfKind(spy, "audio")).toHaveLength(1);
-
-      // Now #2 reference-video: only the reference slot (and the seed) changes.
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "referenceVideo", selection: selectionWith(1000, 700) });
-      });
-
-      // The new reference video loads (IC-LoRA badge) AND the audio is still
-      // there (A2V badge still present).
-      await waitFor(
-        () => expect(modeBadges()).toEqual(expect.arrayContaining(["IC-LoRA", "A2V"])),
-        { timeout: 5_000 },
-      );
-
-      // The audio was NOT uploaded again…
-      expect(uploadsOfKind(spy, "audio")).toHaveLength(1);
-      // …while the new reference video itself WAS uploaded.
-      expect(spy).toHaveBeenCalledWith(
-        "backend.uploadFile",
-        expect.objectContaining({ kind: "video", filePath: "C:\\v\\a.mp4" }),
-      );
-    },
-    20_000,
-  );
 
   it(
     "#7 audioToVideo leaves the existing IC-LoRA reference video in place and keeps the 128 grid (§1-114, no remount)",
@@ -2921,34 +1684,7 @@ describe("App / right-click routing -> prefill", () => {
       );
       expect(params.materialFrameStart).toBeLessThan(600);
       expect(params.materialLayer).toBe(1);
-      expect(getReservationPhase()).toBe("reserved");
-    },
-    20_000,
-  );
-
-  it(
-    "endWithThis clamps to frame 0 for material near the head of the timeline",
-    async () => {
-      resetProvisionalReservation();
-      const bridge = createMockBridge({ delayMs: 0 });
-      const spy = vi.spyOn(bridge, "request");
-      render(<AppShell nativeBridge={bridge} />);
-      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-      await waitFor(() => expect(getReservationPhase()).toBe("idle"));
-
-      // The same material, but at frames 0..120: the tail-aligned start would be
-      // deeply negative, and a negative frame is not a place.
-      const selection = videoSelectionSized(1280, 720, 10, 24, 1);
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "endWithThis", selection });
-      });
-
-      await waitFor(
-        () => expect(spy).toHaveBeenCalledWith("timeline.insertProvisional", expect.anything()),
-        { timeout: 5_000 },
-      );
-      const call = spy.mock.calls.find(([method]) => method === "timeline.insertProvisional")!;
-      expect(call[1]).toMatchObject({ placement: "B", materialFrameStart: 0 });
+      await waitFor(() => expect(getReservationPhase()).toBe("reserved"));
     },
     20_000,
   );

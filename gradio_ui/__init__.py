@@ -62,7 +62,7 @@ Package layout (one cohesive concern per module):
                       would be dropped).
   * ``ui``         — ``build_ui()``, assembling the top common bar, the shared
                       prompt area above the tabs, and the ``gr.Tabs``.
-  * the rest (``h3_shared``, ``h3_chain*``, ``h3_edit*``, ``h3_batch_chain*``,
+  * the rest (``generation_shared``, ``h3_chain*``, ``h3_edit*``, ``h3_batch_chain*``,
     ``constraints``, ``dynamic_prompts``) — the file table (部品の置き場所) of
     ``Docs/MINIMAX_H3_DESIGN.md`` §6.14.
 

@@ -1,9 +1,0 @@
-{
- "base_model": "LTX25",
- "models": {
-  "transformer": "default",
-  "text_encoder": "default",
-  "video_vae": "default",
-  "audio": "default"
- }
-}

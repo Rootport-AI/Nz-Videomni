@@ -32,13 +32,11 @@ const DEFAULT_EDIT_INFO: ResultOf<"getEditInfo"> = {
  * (generation_presets/defaults/limits/upload) need to be realistic; the rest
  * is included for shape-fidelity but ignored by the client.
  *
- * Exported (B-1, 2026-08-12 adversarial review) solely so
- * `mockBridge.test.ts` can assert `limits` stays in parity with
- * `modes/single/defaultConfig.ts`'s `FALLBACK_APP_CONFIG.limits` — the two
- * are independently hand-maintained fixtures for the same real `/config`
- * contract ("mocks walk the real contract path" lesson), and this file's own
- * `limits` had silently drifted behind the real backend's
- * `chain_comfort_token_budget` key once before being caught. */
+ * `limits` must stay in step with `modes/single/defaultConfig.ts`'s
+ * `FALLBACK_APP_CONFIG.limits` — the two are independently hand-maintained
+ * fixtures for the same real `/config` contract ("mocks walk the real contract
+ * path" lesson), and this file's own `limits` had silently drifted behind the
+ * real backend's `chain_comfort_token_budget` key once before being caught. */
 export const MOCK_CONFIG_BODY = {
   server: { host: "127.0.0.1", port: 18620, allow_all_cors: false, api_key: null },
   model: {
@@ -131,10 +129,8 @@ export const MOCK_CONFIG_BODY = {
     chain_comfort_token_budget: 40000,
     single_comfort_token_budget: 44880,
     // 快適上限マーカーの配信テーブル（2026-08-31）。`FALLBACK_APP_CONFIG.limits`
-    // (`modes/single/defaultConfig.ts`) と**同内容**であること —— 下のパリティ
-    // テストは片方向包含（fallback の全鍵がここにある）しか見ないので、中身の
-    // ズレはテストでは捕まらない（写しの一致は `mockBridge.test.ts` の別テストが
-    // 見る）。正本はバックエンドのマニフェストの `comfort`（§1-31）。`ltx` の
+    // (`modes/single/defaultConfig.ts`) と**同内容**であること。
+    // 正本はバックエンドのマニフェストの `comfort`（§1-31）。`ltx` の
     // 4bit と Q6_K に既定構成の行が無いのは意図で、8bit 行は種別だけで一致する
     // （理由は defaultConfig.ts 側のコメント）。`outpaint_budget`（§3-135）の
     // 位置づけと、BE↔FE の数値一致が自動突き合わせされない件も同じコメント。
@@ -248,9 +244,7 @@ const MOCK_LORAS: Array<{
   // Docs/PENDING_TASKS_CLOSED.md §3-70 (filed as §1-13 at the time) Outpainting:
   // see the matching `ic_loras` entry above for why this
   // one must stay in step too. Deliberately EXCLUDED from Create/Chain's own
-  // dropdown by `lora/controlLoras.ts`'s `UI_HIDDEN_CONTROL_LORA_NAMES` — see
-  // `AppShell.controlLora.test.tsx`'s "lists every control adapter" test,
-  // which pins the dropdown's set to the four names ABOVE this one on purpose.
+  // dropdown by `lora/controlLoras.ts`'s `UI_HIDDEN_CONTROL_LORA_NAMES`.
   { name: "in-outpainting", kind: "control", has_thumbnail: false, exists: true, source: "config", supported: true, unsupported_reason: null },
 ];
 
@@ -1216,7 +1210,7 @@ export interface MockBridgeOptions {
    * changed via `settings.set` (contract v4, M7b). */
   baseUrl?: string;
   /** When set, `timeline.captureFrame` rejects with this code instead of
-   * resolving (contract v3; M4 keyframe panel error-path tests). */
+   * resolving (contract v3). */
   failCaptureFrame?: "NO_EDIT_HANDLE" | "CAPTURE_FAILED";
   /** When set, `ui.pickFile` rejects with this code instead of resolving
    * (contract v3). `"CANCELLED"` simulates the user dismissing the dialog. */
@@ -1637,8 +1631,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         // states here because nothing can reach one: `AppShell` polls `/status`
         // through the app-wide singleton client, not through an injected bridge
         // (`useServerStatus` takes neither), so a test that needs an
-        // unavailable server stubs that singleton instead — see
-        // `App.trackRoute.test.tsx`.
+        // unavailable server stubs that singleton instead.
         tracking: { available: true },
         // Ruling 118 ④: whether each pi-H3 choice's file is installed — a
         // top-level block in the `tracking` shape. All four INSTALLED, for
@@ -1982,14 +1975,21 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     }
 
     const req = (body ?? {}) as Record<string, unknown>;
-    const prompt = typeof req.prompt === "string" ? req.prompt : "";
-    if (prompt.length < 1) {
-      return validationError("prompt", "String should have at least 1 character");
-    }
     // The grid, the size multiple and the fps range are the ACTIVE base
     // model's (`MOCK_CONSTRAINTS_BY_FAMILY`), so the wording and limits below
     // follow whichever base model is loaded.
     const activeFamily = MOCK_BASE_MODELS.find((b) => b.id === activeBaseModel)?.engine_family ?? "ltx";
+    // 台帳 §3-280: H3 rejects empty/whitespace-only prompts across every mode
+    // (`/generate/alpha` already fails earlier with `FEATURE_UNSUPPORTED` on H3);
+    // LTX allows `""` on Inpainting and keeps `" "` passing for `/generate/alpha`.
+    const prompt = typeof req.prompt === "string" ? req.prompt : "";
+    if (activeFamily === "h3") {
+      if (prompt.trim().length < 1) {
+        return validationError("prompt", "prompt must not be empty on MiniMax H3");
+      }
+    } else if (req.inpaint == null && prompt.length < 1) {
+      return validationError("prompt", "String should have at least 1 character");
+    }
     const rules = MOCK_CONSTRAINTS_BY_FAMILY[activeFamily] ?? MOCK_LTX_CONSTRAINTS;
     const dim = rules.dimension_multiple;
     const width = req.width;
@@ -2458,8 +2458,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       return featureUnsupported(feature, field);
     }
 
+    const activeFamily = MOCK_BASE_MODELS.find((b) => b.id === activeBaseModel)?.engine_family ?? "ltx";
     const prompt = typeof req.prompt === "string" ? req.prompt : "";
-    if (prompt.length < 1) {
+    // 台帳 §3-280: on LTX, Retake allows an empty prompt (`""`); plain chains
+    // still require at least 1 raw character (`"   "` passes). H3 checks each
+    // clip's composed prompt below, mirroring `validate_chain`.
+    if (activeFamily !== "h3" && req.retake == null && prompt.length < 1) {
       return validationError("prompt", "String should have at least 1 character");
     }
     const clips = Array.isArray(req.clips) ? req.clips : [];
@@ -2476,8 +2480,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     // reference-conditioned chain), `retake` (the single clip IS the window
     // being repaired), and `end_source` (a single clip is "a video that ends
     // with this", owner decision). This was previously out of sync here (only
-    // source_video/source_audio were exempted) — see the 5-exception
-    // table-driven test in mockBridge.test.ts.
+    // source_video/source_audio were exempted).
     const hasSource =
       req.source_video != null ||
       req.source_audio != null ||
@@ -2489,6 +2492,27 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         "clips",
         "at least 2 clips are required when none of source_video/source_audio/retake/reference_video_id/end_source is set",
       );
+    }
+    // 台帳 §3-280: mirrors H3's `validate_chain` composed-prompt check.
+    if (activeFamily === "h3") {
+      const composePrompt = (rawClip: unknown): string => {
+        const clipPrompt =
+          rawClip && typeof rawClip === "object" && typeof (rawClip as { prompt?: unknown }).prompt === "string"
+            ? (rawClip as { prompt: string }).prompt
+            : "";
+        return [prompt.trim(), clipPrompt.trim()].filter(Boolean).join(" ");
+      };
+      if (req.retake != null) {
+        if (composePrompt(clips[0]).length < 1) {
+          return validationError("prompt", "prompt must not be empty on MiniMax H3");
+        }
+      } else {
+        for (const [i, clip] of clips.entries()) {
+          if (composePrompt(clip).length < 1) {
+            return validationError(`clips.${i}.prompt`, `clips[${i}]: prompt must not be empty on MiniMax H3`);
+          }
+        }
+      }
     }
     // Sol-H3-VAE (2026-11-24): H3 refuses `sol_vae` together with a pi-H3
     // choice — the real `validate_chain` -> `prefill_request` check, after

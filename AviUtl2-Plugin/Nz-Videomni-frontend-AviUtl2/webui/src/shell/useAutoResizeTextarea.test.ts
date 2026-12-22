@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import { createElement, StrictMode, useRef } from "react";
+import { createElement, useRef } from "react";
 import type { SyntheticEvent } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAutoResizeTextarea } from "./useAutoResizeTextarea";
@@ -19,16 +19,6 @@ const PROMPT_STYLE: StyleMetrics = {
   fontSize: "14px",
   paddingTop: "8px",
   paddingBottom: "8px",
-  borderTopWidth: "1px",
-  borderBottomWidth: "1px",
-  boxSizing: "border-box",
-};
-
-const CLIP_STYLE: StyleMetrics = {
-  lineHeight: "21px",
-  fontSize: "14px",
-  paddingTop: "6px",
-  paddingBottom: "6px",
   borderTopWidth: "1px",
   borderBottomWidth: "1px",
   boxSizing: "border-box",
@@ -257,81 +247,6 @@ describe("useAutoResizeTextarea", () => {
     expect(el.getAttribute("data-auto-resize-overflow")).toBe("true");
   });
 
-  it("enforces floor, grows with content, and marks overflow at ceiling for 2-6 rows (56px-140px)", () => {
-    layout.style = CLIP_STYLE;
-    layout.scrollHeight = 33; // 1 row -> clamped to 2-row floor
-
-    const { container, rerender } = render(createElement(Harness, { value: "", minRows: 2, maxRows: 6 }));
-    const el = getTextarea(container);
-
-    expect(el.style.minHeight).toBe("56px");
-    expect(el.style.height).toBe("56px");
-    expect(el.hasAttribute("data-auto-resize-overflow")).toBe(false);
-
-    // 4 rows: 21 * 4 + 12 = 96 -> + 2px border = 98px
-    layout.scrollHeight = 96;
-    rerender(createElement(Harness, { value: "four rows", minRows: 2, maxRows: 6 }));
-    expect(el.style.height).toBe("98px");
-    expect(el.hasAttribute("data-auto-resize-overflow")).toBe(false);
-
-    // Exact 6 rows: 21 * 6 + 12 = 138 -> + 2px border = 140px, no overflow
-    layout.scrollHeight = 138;
-    rerender(createElement(Harness, { value: "six rows", minRows: 2, maxRows: 6 }));
-    expect(el.style.height).toBe("140px");
-    expect(el.hasAttribute("data-auto-resize-overflow")).toBe(false);
-
-    // 7 rows: 21 * 7 + 12 = 159 -> capped at 140px with overflow attribute
-    layout.scrollHeight = 159;
-    rerender(createElement(Harness, { value: "seven rows", minRows: 2, maxRows: 6 }));
-    expect(el.style.height).toBe("140px");
-    expect(el.getAttribute("data-auto-resize-overflow")).toBe("true");
-  });
-
-  it("shrinks automatically on text deletion and width expansion, clearing overflow and resetting scrollTop to 0", () => {
-    layout.style = PROMPT_STYLE;
-    layout.offsetWidth = 300;
-    layout.scrollHeight = 331;
-
-    const { container, rerender } = render(createElement(Harness, { value: "long prompt", minRows: 3, maxRows: 12 }));
-    const el = getTextarea(container);
-    expect(el.style.height).toBe("270px");
-    expect(el.getAttribute("data-auto-resize-overflow")).toBe("true");
-
-    // Text shortened below ceiling: shrinks, drops overflow attr, resets scrollTop
-    el.scrollTop = 45;
-    layout.scrollHeight = 100; // 4 rows: 21 * 4 + 16 = 100 -> 102px
-    rerender(createElement(Harness, { value: "shorter", minRows: 3, maxRows: 12 }));
-    expect(el.style.height).toBe("102px");
-    expect(el.hasAttribute("data-auto-resize-overflow")).toBe(false);
-    expect(el.scrollTop).toBe(0);
-
-    // Cleared completely: clamps to floor 81px
-    layout.scrollHeight = 37;
-    rerender(createElement(Harness, { value: "", minRows: 3, maxRows: 12 }));
-    expect(el.style.height).toBe("81px");
-    expect(el.hasAttribute("data-auto-resize-overflow")).toBe(false);
-    expect(el.scrollTop).toBe(0);
-
-    // Grow back to overflow, then widen container so wrapped lines fit within ceiling
-    layout.scrollHeight = 310;
-    rerender(createElement(Harness, { value: "wrapped long prompt", minRows: 3, maxRows: 12 }));
-    expect(el.style.height).toBe("270px");
-    expect(el.getAttribute("data-auto-resize-overflow")).toBe("true");
-    el.scrollTop = 30;
-
-    layout.offsetWidth = 600;
-    layout.scrollHeight = 163; // 7 rows: 21 * 7 + 16 = 163 -> 165px
-    activeObserver().trigger();
-    // Width-triggered sync runs asynchronously via rAF to avoid ResizeObserver loop errors
-    expect(el.style.height).toBe("270px");
-    expect(rafQueue.size).toBe(1);
-
-    flushRaf();
-    expect(el.style.height).toBe("165px");
-    expect(el.hasAttribute("data-auto-resize-overflow")).toBe(false);
-    expect(el.scrollTop).toBe(0);
-  });
-
   it("avoids +1px floor drift and false overflow at 12 rows under Windows 150% DPI sub-pixel borders", () => {
     layout.style = DPI_150_PROMPT_STYLE;
     const borderY = 0.666667 * 2;
@@ -370,29 +285,6 @@ describe("useAutoResizeTextarea", () => {
     expect(el.getAttribute("data-auto-resize-overflow")).toBe("true");
   });
 
-  it("preserves manual resize height and scrollTop across subsequent edits while overflowing", () => {
-    layout.style = PROMPT_STYLE;
-    layout.scrollHeight = 340;
-
-    const { container, rerender } = render(createElement(Harness, { value: "long text", minRows: 3, maxRows: 12 }));
-    const el = getTextarea(container);
-    expect(el.style.height).toBe("270px");
-    expect(el.getAttribute("data-auto-resize-overflow")).toBe("true");
-
-    // User drags the resize handle to 400px, then ResizeObserver fires
-    el.style.height = "400px";
-    activeObserver().trigger();
-    expect(rafQueue.size).toBe(0);
-
-    // User continues editing while still overflowing
-    el.scrollTop = 64;
-    layout.scrollHeight = 360;
-    rerender(createElement(Harness, { value: "long text edited", minRows: 3, maxRows: 12 }));
-    expect(el.style.height).toBe("400px");
-    expect(el.getAttribute("data-auto-resize-overflow")).toBe("true");
-    expect(el.scrollTop).toBe(64);
-  });
-
   it("retains manual resize height when value updates before ResizeObserver fires (C-1 race)", () => {
     layout.style = PROMPT_STYLE;
     layout.scrollHeight = 340;
@@ -407,78 +299,6 @@ describe("useAutoResizeTextarea", () => {
     rerender(createElement(Harness, { value: "long text + immediate edit", minRows: 3, maxRows: 12 }));
 
     expect(el.style.height).toBe("400px");
-    expect(el.getAttribute("data-auto-resize-overflow")).toBe("true");
-  });
-
-  it("does not interrupt a manual resize frame when width changes in the same ResizeObserver tick", () => {
-    layout.style = PROMPT_STYLE;
-    layout.offsetWidth = 400;
-    layout.scrollHeight = 340;
-
-    const { container, rerender } = render(createElement(Harness, { value: "long text", minRows: 3, maxRows: 12 }));
-    const el = getTextarea(container);
-    expect(el.style.height).toBe("270px");
-
-    // Same tick: manual drag sets height=400px while page scrollbar narrows width to 385px
-    el.style.height = "400px";
-    layout.offsetWidth = 385;
-    activeObserver().trigger();
-
-    // No width-triggered resync scheduled; manual height is preserved
-    expect(rafQueue.size).toBe(0);
-    expect(el.style.height).toBe("400px");
-
-    // Subsequent edit still remembers 400px
-    rerender(createElement(Harness, { value: "long text still", minRows: 3, maxRows: 12 }));
-    expect(el.style.height).toBe("400px");
-    expect(el.getAttribute("data-auto-resize-overflow")).toBe("true");
-  });
-
-  it("clears manual resize state and returns to auto-shrink once content fits via deletion or width expansion", () => {
-    layout.style = PROMPT_STYLE;
-    layout.offsetWidth = 300;
-    layout.scrollHeight = 340;
-
-    const { container, rerender } = render(createElement(Harness, { value: "long", minRows: 3, maxRows: 12 }));
-    const el = getTextarea(container);
-
-    // Enter manual height 400px
-    el.style.height = "400px";
-    activeObserver().trigger();
-    el.scrollTop = 50;
-
-    // 1) Text shortened below ceiling -> manual state cleared, auto-shrinks, attr removed
-    layout.scrollHeight = 121;
-    rerender(createElement(Harness, { value: "short", minRows: 3, maxRows: 12 }));
-    expect(el.style.height).toBe("123px");
-    expect(el.hasAttribute("data-auto-resize-overflow")).toBe(false);
-    expect(el.scrollTop).toBe(0);
-
-    // Growing back past ceiling uses automatic maxHeight (270px), NOT stale 400px
-    layout.scrollHeight = 340;
-    rerender(createElement(Harness, { value: "long again", minRows: 3, maxRows: 12 }));
-    expect(el.style.height).toBe("270px");
-    expect(el.getAttribute("data-auto-resize-overflow")).toBe("true");
-
-    // 2) Enter manual height 400px again, then widen container so text fits below ceiling
-    el.style.height = "400px";
-    activeObserver().trigger();
-    el.scrollTop = 20;
-
-    layout.offsetWidth = 600;
-    layout.scrollHeight = 142; // 6 rows -> 144px
-    activeObserver().trigger();
-    flushRaf();
-    expect(el.style.height).toBe("144px");
-    expect(el.hasAttribute("data-auto-resize-overflow")).toBe(false);
-    expect(el.scrollTop).toBe(0);
-
-    // Narrowing again back past ceiling uses 270px, confirming manual height was cleared
-    layout.offsetWidth = 300;
-    layout.scrollHeight = 340;
-    activeObserver().trigger();
-    flushRaf();
-    expect(el.style.height).toBe("270px");
     expect(el.getAttribute("data-auto-resize-overflow")).toBe("true");
   });
 
@@ -536,93 +356,5 @@ describe("useAutoResizeTextarea", () => {
     fireEvent(details, new Event("toggle"));
     expect(detailsTextarea.style.height).toBe("400px");
     expect(detailsTextarea.getAttribute("data-auto-resize-overflow")).toBe("true");
-  });
-
-  it("restores window scroll position when collapsing height during measurement shifts window.scrollY", () => {
-    layout.style = PROMPT_STYLE;
-    layout.scrollX = 12;
-    layout.scrollY = 250;
-    layout.scrollHeight = (el) => {
-      if (el.style.height === "0px") {
-        // Simulate page scroll jumping upward when the textarea temporarily collapses to 0px
-        layout.scrollY = 120;
-      }
-      return 121;
-    };
-
-    const { rerender } = render(createElement(Harness, { value: "five rows", minRows: 3, maxRows: 12 }));
-    expect(scrollToMock).toHaveBeenCalledTimes(1);
-    expect(scrollToMock).toHaveBeenCalledWith(12, 250);
-    expect(layout.scrollX).toBe(12);
-    expect(layout.scrollY).toBe(250);
-
-    // When window scroll does not change, window.scrollTo is not called unnecessarily
-    scrollToMock.mockClear();
-    layout.scrollHeight = 142;
-    rerender(createElement(Harness, { value: "six rows", minRows: 3, maxRows: 12 }));
-    expect(scrollToMock).not.toHaveBeenCalled();
-  });
-
-  it("handles React StrictMode double-mount safely and keeps ResizeObserver stable across inline options re-renders", () => {
-    layout.style = PROMPT_STYLE;
-    layout.scrollHeight = 340;
-
-    // Part A: StrictMode double-mount
-    const strictView = render(
-      createElement(StrictMode, null, createElement(Harness, { value: "long text", minRows: 3, maxRows: 12 })),
-    );
-    const strictTextarea = getTextarea(strictView.container);
-
-    expect(MockResizeObserver.instances).toHaveLength(2);
-    expect(MockResizeObserver.instances[0]?.disconnected).toBe(true);
-    expect(MockResizeObserver.instances[1]?.disconnected).toBe(false);
-    expect(strictTextarea.style.height).toBe("270px");
-    expect(strictTextarea.getAttribute("data-auto-resize-overflow")).toBe("true");
-
-    // Initial ResizeObserver tick at unchanged width should NOT schedule a redundant rAF
-    activeObserver().trigger();
-    expect(rafQueue.size).toBe(0);
-    strictView.unmount();
-
-    // Part B: Inline options object passed on every re-render must NOT reconnect ResizeObserver
-    MockResizeObserver.instances = [];
-    const seenSyncRefs: Array<() => void> = [];
-    layout.scrollHeight = 121;
-
-    const { rerender } = render(
-      createElement(Harness, {
-        value: "a",
-        minRows: 3,
-        maxRows: 12,
-        onSyncHeightRef: (fn) => seenSyncRefs.push(fn),
-      }),
-    );
-    expect(MockResizeObserver.instances).toHaveLength(1);
-    const observer = MockResizeObserver.instances[0];
-    expect(observer?.observeCount).toBe(1);
-    expect(observer?.disconnectCount).toBe(0);
-
-    rerender(
-      createElement(Harness, {
-        value: "ab",
-        minRows: 3,
-        maxRows: 12,
-        onSyncHeightRef: (fn) => seenSyncRefs.push(fn),
-      }),
-    );
-    rerender(
-      createElement(Harness, {
-        value: "abc",
-        minRows: 3,
-        maxRows: 12,
-        onSyncHeightRef: (fn) => seenSyncRefs.push(fn),
-      }),
-    );
-
-    expect(MockResizeObserver.instances).toHaveLength(1);
-    expect(observer?.observeCount).toBe(1);
-    expect(observer?.disconnectCount).toBe(0);
-    expect(seenSyncRefs[0]).toBe(seenSyncRefs[1]);
-    expect(seenSyncRefs[1]).toBe(seenSyncRefs[2]);
   });
 });

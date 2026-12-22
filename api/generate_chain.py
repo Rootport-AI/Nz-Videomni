@@ -134,7 +134,14 @@ def generate_chain(
         else:
             request.negative_prompt = expanded_negative
 
-        if (
+        if family == "h3":
+            if any(
+                compose_clip_prompt(original_prompt, orig_cp)
+                and not compose_clip_prompt(request.prompt, c.prompt)
+                for orig_cp, c in zip(original_clip_prompts, request.clips)
+            ):
+                raise dynamic_prompt_empty("prompt")
+        elif (
             request.retake is None
             and any(compose_clip_prompt(original_prompt, cp) for cp in original_clip_prompts)
             and not any(compose_clip_prompt(request.prompt, c.prompt) for c in request.clips)

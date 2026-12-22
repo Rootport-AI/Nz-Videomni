@@ -33,10 +33,12 @@ struct WebViewHost::Impl {
     wil::com_ptr<ICoreWebView2Environment> environment;  // for embedded serving
     EventRegistrationToken message_token = {};
     EventRegistrationToken resource_token = {};
+    EventRegistrationToken navigation_starting_token = {};
     EventRegistrationToken navigation_token = {};
+    EventRegistrationToken process_failed_token = {};
     std::string embedded_html;  // non-empty -> serve UI from this DLL resource
     bool com_initialized = false;
-    bool panel_ready = false;  // the first page load has succeeded
+    bool panel_ready = false;  // the page has loaded and its renderer is alive
 };
 
 namespace {
@@ -473,17 +475,50 @@ bool WebViewHost::Initialize(HWND parent, HWND fallback_label,
                                     }).Get(),
                                 &impl_->message_token);
 
-                            // Judge completions until the first page load
+                            // Block a navigation that would replace the loaded
+                            // panel: a reload (F5, Ctrl+R, the context menu) would
+                            // discard everything typed into it. A backend API URL
+                            // passes because the panel saves the transparent video
+                            // through a link click that the server answers with an
+                            // attachment. If it answers with an error instead, that
+                            // page takes the panel's place, and going back passes
+                            // because the panel is no longer the one shown.
+                            impl_->webview->add_NavigationStarting(
+                                Callback<ICoreWebView2NavigationStartingEventHandler>(
+                                    [this](ICoreWebView2* sender,
+                                           ICoreWebView2NavigationStartingEventArgs*
+                                               args) -> HRESULT {
+                                        if (!impl_->panel_ready || args == nullptr) {
+                                            return S_OK;
+                                        }
+                                        // Still the page shown now, not the target.
+                                        wil::unique_cotaskmem_string source;
+                                        if (FAILED(sender->get_Source(&source)) ||
+                                            !source || UriPath(source.get()).empty()) {
+                                            return S_OK;
+                                        }
+                                        wil::unique_cotaskmem_string uri;
+                                        if (SUCCEEDED(args->get_Uri(&uri)) && uri &&
+                                            IsBackendApiUrl(WideToUtf8(uri.get()))) {
+                                            return S_OK;
+                                        }
+                                        args->put_Cancel(TRUE);
+                                        LogInfo(L"WebViewHost: navigation blocked to "
+                                                L"keep the panel's page");
+                                        return S_OK;
+                                    }).Get(),
+                                &impl_->navigation_starting_token);
+
+                            // Judge completions until the page load
                             // succeeds: on success hide the
                             // fallback label (instead of relying on implicit
                             // Z-order), on failure re-show it with a localized
                             // error, and forward the result to any caller-supplied
                             // ReadyHandler for logging. Once the panel is ready,
-                            // later navigation completions (e.g. a navigation that
-                            // turned into a download -- WebView2 reports a
-                            // navigation to `Content-Disposition: attachment` as
-                            // IsSuccess=false) are only logged and never touch the
-                            // label.
+                            // later navigation completions (a navigation blocked
+                            // above, or one that turned into a download -- WebView2
+                            // reports both as IsSuccess=false) are only logged and
+                            // never touch the label.
                             impl_->webview->add_NavigationCompleted(
                                 Callback<ICoreWebView2NavigationCompletedEventHandler>(
                                     [this](ICoreWebView2*,
@@ -510,7 +545,8 @@ bool WebViewHost::Initialize(HWND parent, HWND fallback_label,
                                                         L"the panel was ready; fallback "
                                                         L"not shown (" + status_text +
                                                         L"; the page is still live if "
-                                                        L"this was a download)");
+                                                        L"this was a download or a "
+                                                        L"blocked navigation)");
                                             }
                                             return S_OK;
                                         }
@@ -534,6 +570,30 @@ bool WebViewHost::Initialize(HWND parent, HWND fallback_label,
                                         return S_OK;
                                     }).Get(),
                                 &impl_->navigation_token);
+
+                            // WebView2 replaces the page of a dead renderer with an
+                            // error page and leaves recovery to the host, so let F5
+                            // through again.
+                            impl_->webview->add_ProcessFailed(
+                                Callback<ICoreWebView2ProcessFailedEventHandler>(
+                                    [this](ICoreWebView2*,
+                                           ICoreWebView2ProcessFailedEventArgs*
+                                               args) -> HRESULT {
+                                        COREWEBVIEW2_PROCESS_FAILED_KIND kind =
+                                            COREWEBVIEW2_PROCESS_FAILED_KIND_UNKNOWN_PROCESS_EXITED;
+                                        if (args != nullptr) {
+                                            args->get_ProcessFailedKind(&kind);
+                                        }
+                                        if (kind ==
+                                            COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED) {
+                                            impl_->panel_ready = false;
+                                            LogError(L"WebViewHost: the render process "
+                                                     L"exited; the panel can be reloaded "
+                                                     L"with F5");
+                                        }
+                                        return S_OK;
+                                    }).Get(),
+                                &impl_->process_failed_token);
 
                             RECT rc = {};
                             ::GetClientRect(parent_, &rc);

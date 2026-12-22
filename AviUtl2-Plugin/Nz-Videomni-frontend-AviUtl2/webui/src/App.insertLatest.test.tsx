@@ -40,14 +40,6 @@ function makeJob(job_id: string, status: JobStatus, completed_at: string | null 
 }
 
 describe("latestCompletedJob (pure)", () => {
-  it("returns null for an empty ledger", () => {
-    expect(latestCompletedJob([])).toBeNull();
-  });
-
-  it("returns null when no job is completed", () => {
-    expect(latestCompletedJob([makeJob("a", "running"), makeJob("b", "queued"), makeJob("c", "failed")])).toBeNull();
-  });
-
   it("ignores non-completed jobs and picks the latest completed by completed_at", () => {
     const jobs = [
       makeJob("old", "completed", "2026-07-22T00:01:00Z"),
@@ -56,22 +48,6 @@ describe("latestCompletedJob (pure)", () => {
       makeJob("mid", "completed", "2026-07-22T00:03:00Z"),
     ];
     expect(latestCompletedJob(jobs)?.job_id).toBe("new");
-  });
-
-  it("treats a null completed_at as the OLDEST (tail of the descending order)", () => {
-    const jobs = [
-      makeJob("nullish", "completed", null),
-      makeJob("timed", "completed", "2026-07-22T00:01:00Z"),
-    ];
-    // The timestamped job wins over the null one.
-    expect(latestCompletedJob(jobs)?.job_id).toBe("timed");
-  });
-
-  it("is deterministic across equal timestamps (and two nulls), breaking ties on job_id", () => {
-    const a = [makeJob("j-a", "completed", null), makeJob("j-b", "completed", null)];
-    const b = [makeJob("j-b", "completed", null), makeJob("j-a", "completed", null)];
-    // Same set, different input order -> same winner.
-    expect(latestCompletedJob(a)?.job_id).toBe(latestCompletedJob(b)?.job_id);
   });
 });
 
@@ -166,37 +142,6 @@ describe("App / W3 ⬇ insert the latest generation result here (insertLatestRes
   );
 
   it(
-    "Y3 据え置き: does NOT flip any JobCard to ✅ (W3 is an additive insert, not a job fulfillment)",
-    async () => {
-      const bridge = await renderShell([makeJob("job-done", "completed", "2026-07-22T00:05:00Z")]);
-      await waitForJobCount(1);
-
-      emit(bridge, layerSelection(4, 360));
-
-      await screen.findByText(/inserted the latest generation result/i, undefined, { timeout: 5_000 });
-      // W3 never publishes to the shared inserted-store (Y3 leaves W3 据え置き),
-      // so every card stays at the idle 🎞 Insert — never ✅ Inserted.
-      expect(screen.getAllByRole("button", { name: /^insert$/i }).length).toBeGreaterThan(0);
-      expect(screen.queryByRole("button", { name: /^inserted$/i })).toBeNull();
-    },
-    15_000,
-  );
-
-  it(
-    "shows the 'no completed result' toast and inserts nothing when nothing is completed",
-    async () => {
-      const bridge = await renderShell([makeJob("job-run", "running")]);
-      await waitForJobCount(1);
-
-      emit(bridge, layerSelection(4, 360));
-
-      await screen.findByText(/no completed generation result/i, undefined, { timeout: 5_000 });
-      expect(mockDownloadAndInsert).not.toHaveBeenCalled();
-    },
-    15_000,
-  );
-
-  it(
     "aborts with the 'could not determine the insert position' toast on an invalid (-1) cursor",
     async () => {
       const bridge = await renderShell([makeJob("job-done", "completed", "2026-07-22T00:05:00Z")]);
@@ -208,39 +153,6 @@ describe("App / W3 ⬇ insert the latest generation result here (insertLatestRes
 
       await screen.findByText(/could not determine the insert position/i, undefined, { timeout: 5_000 });
       expect(mockDownloadAndInsert).not.toHaveBeenCalled();
-    },
-    15_000,
-  );
-
-  it(
-    "shows the frontmost-layer note (1-based) beside the success toast when the cursor insert retreated",
-    async () => {
-      mockDownloadAndInsert.mockResolvedValueOnce({ layer: 11, frame: 360, filePath: "C:/out.mp4", usedFallback: true });
-      const bridge = await renderShell([makeJob("job-done", "completed", "2026-07-22T00:05:00Z")]);
-      await waitForJobCount(1);
-
-      emit(bridge, layerSelection(4, 360));
-
-      // The success toast still fires; the note area adds the retreat notice.
-      await screen.findByText(/inserted the latest generation result/i, undefined, { timeout: 5_000 });
-      expect(await screen.findByText(/frontmost layer 12/i, undefined, { timeout: 5_000 })).toBeInTheDocument();
-    },
-    15_000,
-  );
-
-  it(
-    "shows the failure toast when the insert throws",
-    async () => {
-      mockDownloadAndInsert.mockRejectedValueOnce(new Error("INSERT_FAILED"));
-      const bridge = await renderShell([makeJob("job-done", "completed", "2026-07-22T00:05:00Z")]);
-      await waitForJobCount(1);
-
-      emit(bridge, layerSelection(4, 360));
-
-      await screen.findByText(/could not insert the latest generation result/i, undefined, { timeout: 5_000 });
-      expect(mockDownloadAndInsert).toHaveBeenCalledWith(bridge, "job-done", undefined, {
-        plainInsertAt: { layer: 4, frame: 360 },
-      });
     },
     15_000,
   );

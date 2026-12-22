@@ -7,7 +7,8 @@ The values copy the operation panel's
   (``OUTPAINT_LORA_STRENGTH``) and ``modes/edit/useInpaintForm.ts``
   (``INPAINT_LORA_STRENGTH``);
 * ``modes/edit/outpaintGeometry.ts`` (``DEFAULT_BLEND_DILATION_STAGE1`` / ``_STAGE2``)
-  and its test's ``stage2FromStage1`` expectations (``outpaintGeometry.test.ts``);
+  and its test's ``stage2FromStage1`` expectations (``outpaintGeometry.test.ts``
+  as of b485f614, before the panel's test cleanup of 2026-12-22);
 * ``timeline/tailAlign.ts`` (``END_SOURCE_CONTEXT_FRAMES``).
 
 ``round_up_128`` is swept against ``api.models.round_up_128``.

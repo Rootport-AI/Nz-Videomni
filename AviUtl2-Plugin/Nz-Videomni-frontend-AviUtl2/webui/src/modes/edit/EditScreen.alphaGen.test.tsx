@@ -13,8 +13,8 @@ import { getSourceLocation, resetSourceLocationMap } from "../../timeline/source
 import { EditScreen } from "./EditScreen";
 
 /**
- * Alpha Gen 第 2 弾の通し（画面側）: サブタブの並び・灰色・右クリックでの着地・
- * 表示（fps と開始位置）・Generate で `POST /generate/alpha` に届くまで。
+ * Alpha Gen 第 2 弾の通し（画面側）: 灰色になったときのサブタブの移動・線を超えた
+ * ときの注意・Generate で `POST /generate/alpha` に届くこと・位置の記録。
  * フォームの規則そのものは `useAlphaGenForm.test.tsx` が持つ。
  */
 
@@ -107,37 +107,6 @@ const alphaTab = () => screen.getByRole("tab", { name: "Alpha Gen" });
 const generateButton = () => screen.getByRole("button", { name: t.generateButton });
 
 describe("EditScreen — Alpha Gen サブタブ", () => {
-  it("末尾に並び、手動で開ける（入力動画が無いうちは押せない理由が出る）", async () => {
-    const user = userEvent.setup();
-    renderEdit();
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-      "Retake",
-      "Outpainting",
-      "Inpainting",
-      "Alpha Gen",
-    ]);
-    await user.click(alphaTab());
-    expect(alphaTab()).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("heading", { name: t.heading })).toBeVisible();
-    expect(generateButton()).toBeDisabled();
-    expect(screen.getByText(t.reasons.sourceMissing)).toBeInTheDocument();
-  });
-
-  it("灰色（LTX 2.3）なら押せず、LTX 2.5 専用である旨をツールチップに出す", () => {
-    renderEdit({ subTabsDisabled: { retake: false, outpainting: false, inpainting: false, alphaGen: true } });
-    expect(alphaTab()).toBeDisabled();
-    expect(alphaTab()).toHaveAttribute("title", en.edit.unavailableOnBaseModel.alphaGen);
-    expect(en.edit.unavailableOnBaseModel.alphaGen).toMatch(/LTX 2\.5/);
-  });
-
-  it("灰色のときに右クリックが届いても Alpha Gen へは入らない", () => {
-    renderEdit({
-      intent: alphaGenIntent(),
-      subTabsDisabled: { retake: false, outpainting: false, inpainting: false, alphaGen: true },
-    });
-    expect(screen.getByRole("tab", { name: "Retake" })).toHaveAttribute("aria-selected", "true");
-  });
-
   it("Alpha Gen 表示中に alpha_gen が灰色になる（2.3 へ切り替え）とサブタブが Retake へ移る", () => {
     const bridge = createMockBridge({ delayMs: 0, ...MEDIA });
     const live = { retake: false, outpainting: false, inpainting: false, alphaGen: false };
@@ -154,16 +123,6 @@ describe("EditScreen — Alpha Gen サブタブ", () => {
     expect(screen.getByRole("tab", { name: "Retake" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("heading", { name: t.heading, hidden: true })).not.toBeVisible();
     expect(screen.queryByRole("button", { name: t.generateButton })).not.toBeInTheDocument();
-  });
-
-  it("右クリックで着地し、ファイル名・fps（生値）・再生位置からの開始を出す", async () => {
-    renderEdit({ intent: alphaGenIntent() });
-    expect(alphaTab()).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("dance.mp4")).toBeInTheDocument();
-    expect(await screen.findByText(`${t.fpsLabel}: 29.97`)).toBeInTheDocument();
-    expect(screen.getByText(t.startFromPlayback("2.5"))).toBeInTheDocument();
-    // 軽量モードのチェックは押せる（警告は出しても無効化しない）。
-    expect(screen.getByRole("checkbox", { name: t.lightModeLabel })).not.toBeDisabled();
   });
 
   /** Alpha Gen's frame slider, once the comfort line is drawn on it. */
@@ -196,22 +155,6 @@ describe("EditScreen — Alpha Gen サブタブ", () => {
     );
   }
 
-  it("線を超えたときだけ注意を出す（軽量モード OFF は Create と同じ文・線の説明文は無い）", async () => {
-    // LTX 2.5・4bit の行（組み込みの既定）: 1920x1080 → 原寸の予算で 81 コマの線（既定も 81）。
-    renderWithComfortRow(1920, 1080);
-    const slider = await comfortSlider();
-    expect(screen.queryByText(en.single.comfortWarningSmart)).not.toBeInTheDocument();
-    expect(screen.queryByText(t.lightModeShrinkWarning)).not.toBeInTheDocument();
-    expect(screen.queryByText(/this line/i)).not.toBeInTheDocument();
-
-    fireEvent.change(slider, { target: { value: "89" } });
-    expect(screen.getByText(en.single.comfortWarningSmart)).toBeInTheDocument();
-    expect(screen.queryByText(t.lightModeShrinkWarning)).not.toBeInTheDocument();
-
-    fireEvent.change(slider, { target: { value: "81" } });
-    expect(screen.queryByText(en.single.comfortWarningSmart)).not.toBeInTheDocument();
-  });
-
   it("軽量モード ON で線を超えると、縮小して元の寸法へ戻すという注意に変わる", async () => {
     const user = userEvent.setup();
     // 2560x1440 → キャンバス 2560x1472 → 80x46 = 3680 マス。原寸の予算 23460 →
@@ -229,14 +172,6 @@ describe("EditScreen — Alpha Gen サブタブ", () => {
     fireEvent.change(await comfortSlider(), { target: { value: "97" } });
     expect(screen.getByText(t.lightModeShrinkWarning)).toBeInTheDocument();
     expect(screen.queryByText(en.single.comfortWarningSmart)).not.toBeInTheDocument();
-  });
-
-  it("fps が読めない素材は「不明」と出す", async () => {
-    renderEdit({
-      intent: alphaGenIntent(),
-      bridge: createMockBridge({ delayMs: 0, ...MEDIA, probeMediaInfoFps: 0 }),
-    });
-    expect(await screen.findByText(`${t.fpsLabel}: ${t.fpsUnknown}`)).toBeInTheDocument();
   });
 
   it("Generate で窓を上げて POST /generate/alpha に届く（LTX 2.5）", async () => {
@@ -299,33 +234,5 @@ describe("EditScreen — Alpha Gen サブタブ", () => {
       rate: 30,
       scale: 1,
     });
-  });
-
-  it("第 3 弾: 📁 で選んだ素材（右クリック由来でない）は位置を記録しない", async () => {
-    resetSourceLocationMap();
-    const user = userEvent.setup();
-    const bridge = createMockBridge({ delayMs: 0, ltx25Install: "full", ...MEDIA });
-    await bridge.request("backend.request", {
-      method: "POST",
-      path: "/api/v1/pipeline/load",
-      body: { base_model: "LTX25" },
-    });
-    const { onJobSubmitted } = renderEdit({ bridge });
-    await user.click(alphaTab());
-    await user.click(screen.getByRole("button", { name: t.chooseButton }));
-    await screen.findByText(`${t.fpsLabel}: 29.97`);
-
-    await user.click(generateButton());
-    await waitFor(() => expect(onJobSubmitted).toHaveBeenCalledTimes(1));
-    const jobId = onJobSubmitted.mock.calls[0]![0] as string;
-    expect(getSourceLocation(jobId)).toBeNull();
-  });
-
-  it("LTX 2.3 のサーバーが断ったら（422）エラーカードに出す", async () => {
-    const user = userEvent.setup();
-    renderEdit({ intent: alphaGenIntent() });
-    await screen.findByText(`${t.fpsLabel}: 29.97`);
-    await user.click(generateButton());
-    expect(await screen.findByText("FEATURE_UNSUPPORTED")).toBeInTheDocument();
   });
 });

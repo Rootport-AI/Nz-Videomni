@@ -28,9 +28,8 @@ const noopBool = () => {};
  * own controls, its own run and its own readout. The only state this screen
  * holds is WHICH tool is showing.
  *
- * Since §3-164 (2026-09-24) there are two tools, and they sit under sub-tabs
- * (`ToolboxSubTabs`, the same shape as `EditSubTabs`): "Tracking"
- * (`ObjectTrackingSection`, unchanged) and "mp4 info" (`Mp4InfoSection`). Both
+ * Since §3-164 (2026-09-24) the tools sit under sub-tabs (`ToolboxSubTabs`, the
+ * same shape as `EditSubTabs`), one section per tool. All of the
  * panels stay mounted and are hidden with the plain `hidden` attribute, like
  * Edit's sub-panels, so switching tabs never loses a tool's state or cuts off
  * a running tracking run. They carry NO `role="tabpanel"` — see

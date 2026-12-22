@@ -29,8 +29,8 @@ from dataclasses import dataclass, field
 import gradio as gr
 
 from .batch import STATE_IDLE
+from .generation_shared import GenerationShared
 from .h3_batch_chain_ui import _stat_cell, chain_summary_text
-from .h3_shared import H3Shared
 from .i18n import L, _DEFAULT_LANG
 from .ltx_batch_i2v import (
     BATCH_I2V_FIELDS,
@@ -140,7 +140,7 @@ def _named(fn: Callable, name: str) -> Callable:
     return fn
 
 
-def _wire(b: BatchI2vControls, shared: H3Shared, *, prefix: str, start_inputs: list,
+def _wire(b: BatchI2vControls, shared: GenerationShared, *, prefix: str, start_inputs: list,
           scan: Callable, start: Callable, get_runner: Callable) -> None:
     """The five wirings of an image-folder batch, their functions named
     ``{prefix}_scan`` / ``_start`` / ``_stop`` / ``_tick`` / ``_on_lang``."""
@@ -202,7 +202,7 @@ def _wire(b: BatchI2vControls, shared: H3Shared, *, prefix: str, start_inputs: l
                   "on_lang": on_lang})
 
 
-def wire_ltx_batch_i2v(controls: BatchI2vControls, shared: H3Shared,
+def wire_ltx_batch_i2v(controls: BatchI2vControls, shared: GenerationShared,
                        generate: Mapping, keyframes: Sequence) -> None:
     """Wire Batch i2v. ``generate`` maps every
     :data:`ltx_batch_i2v.GENERATE_FIELDS` name to its Generate tab control;
@@ -216,7 +216,7 @@ def wire_ltx_batch_i2v(controls: BatchI2vControls, shared: H3Shared,
           get_runner=get_i2v_runner)
 
 
-def wire_ltx_batch_i2v_long(controls: BatchI2vControls, shared: H3Shared,
+def wire_ltx_batch_i2v_long(controls: BatchI2vControls, shared: GenerationShared,
                             chain: Mapping, slots: Sequence, extras: Mapping) -> None:
     """Wire Batch i2v-long. ``chain`` maps every
     :data:`ltx_batch_i2v.CHAIN_TAB_FIELDS` name to its Clip Chain tab control;

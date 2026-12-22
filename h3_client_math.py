@@ -13,8 +13,8 @@ comfort markers as the panel:
 
 The canonical descriptions of the numbers are the TypeScript sources each
 function names and, for the chain, ``h3_chain_math.compute_h3_chain_layout``;
-``tests/test_h3_client_math.py`` pins this module to the panel's test
-expectations and to the server's layout. Imports: the standard library only
+``tests/test_h3_client_math.py`` pins this module to expectations copied from
+the panel's tests and to the server's layout. Imports: the standard library only
 (``h3_chain_math`` is allowed), so neither client pulls in ``gradio`` or the
 server through it. Nothing here refuses a request: an invalid input is
 computed through or answered with ``None``, and the server's 422 decides.

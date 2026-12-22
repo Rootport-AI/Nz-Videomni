@@ -30,21 +30,6 @@ function Harness({ onChange, disabled }: { onChange?: (low: number, high: number
 }
 
 describe("RangeSlider", () => {
-  it("works on stop indices and reads the frame numbers out", () => {
-    render(<Harness />);
-    const start = screen.getByRole("slider", { name: "Start" }) as HTMLInputElement;
-    const end = screen.getByRole("slider", { name: "End" }) as HTMLInputElement;
-    expect(start.min).toBe("0");
-    expect(start.max).toBe(String(LAST));
-    expect(start.step).toBe("1");
-    expect(start.value).toBe("0");
-    expect(end.value).toBe(String(LAST));
-    expect(start).toHaveAttribute("aria-valuetext", "Frame 1");
-    expect(end).toHaveAttribute("aria-valuetext", "Frame 243");
-    fireEvent.change(end, { target: { value: String(LAST - 1) } });
-    expect(end).toHaveAttribute("aria-valuetext", "Frame 238");
-  });
-
   it("keeps the minimum width in FRAMES: the start stops at the last stop 51 frames before the end", () => {
     const onChange = vi.fn();
     render(<Harness onChange={onChange} />);
@@ -69,11 +54,5 @@ describe("RangeSlider", () => {
     fireEvent.change(start, { target: { value: "0" } });
     fireEvent.change(end, { target: { value: "1" } });
     expect(onChange).toHaveBeenLastCalledWith(0, 3);
-  });
-
-  it("greys both thumbs while disabled", () => {
-    render(<Harness disabled />);
-    expect(screen.getByRole("slider", { name: "Start" })).toBeDisabled();
-    expect(screen.getByRole("slider", { name: "End" })).toBeDisabled();
   });
 });

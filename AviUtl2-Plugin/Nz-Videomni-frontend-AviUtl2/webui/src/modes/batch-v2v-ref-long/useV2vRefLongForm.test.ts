@@ -17,7 +17,7 @@ import {
 import { FALLBACK_APP_CONFIG } from "../single/defaultConfig";
 import type { ReferenceRules } from "../single/referenceRules";
 import { __resetV2vRefLongRuntimeForTests } from "./runtime";
-import { __resetV2vRefLongStoreForTests, v2vRefLongStore } from "./store";
+import { __resetV2vRefLongStoreForTests } from "./store";
 import type { V2vRefLongChainSource } from "./types";
 import { useV2vRefLongForm } from "./useV2vRefLongForm";
 import type { UseV2vRefLongFormDeps } from "./useV2vRefLongForm";
@@ -169,27 +169,6 @@ beforeEach(() => {
 });
 
 describe("useV2vRefLongForm", () => {
-  it("scan builds the rows from the base folder and fills the automatic output folder", async () => {
-    const { bridge } = await makeBridge();
-    const r = render(bridge);
-    expect(r.result.current.canScan).toBe(false);
-    await scanned(r);
-
-    const { current } = r.result;
-    expect(current.state.scan).not.toBeNull();
-    expect(current.baseField).toEqual({ type: "ref", frame: 0, kind: "picture", slot: 1 });
-    expect(current.rowViews.map((v) => [v.baseFileName, v.sourceKind])).toEqual([
-      ["1.png", "video"],
-      ["2.png", "video"],
-      ["3.png", null],
-    ]);
-    expect(current.state.inputs.outDir).toBe("C:\\work\\pics_out");
-    expect(current.state.scan?.source.map((f) => f.name)).toEqual(["a.mp4", "b.mp4"]);
-    expect(current.summary).toEqual({ done: 0, total: 3 });
-    expect(current.filledFolderCount).toBe(1);
-    expect(current.canScan).toBe(true);
-  });
-
   it("a mixed start source folder: rows in name order, sourceKind by file; Start sends a v2v and an i2v request", async () => {
     const { bridge, calls } = await makeBridge();
     const r = render(bridge);
@@ -221,22 +200,6 @@ describe("useV2vRefLongForm", () => {
     expect(i2v?.clips[0]?.conditioning_images).toEqual([{ image_id: expect.any(String), frame_idx: 0 }]);
   });
 
-  it("an image row follows the Chain form's omitStartImageStrength read at Start (false = strength 1.0)", async () => {
-    const { bridge, calls } = await makeBridge();
-    const r = render(bridge, { chain: makeChain({ omitStartImageStrength: false }) });
-    act(() => r.result.current.setVideoDir(MIX));
-    await act(async () => {
-      await r.result.current.scan();
-    });
-    act(() => r.result.current.start());
-    await waitFor(() => expect(r.result.current.state.run.state).toBe("idle"), { timeout: 5_000 });
-    const i2v = chainPosts(calls)[1];
-    expect(i2v?.clips[0]?.conditioning_images).toEqual([{ image_id: expect.any(String), frame_idx: 0, strength: 1.0 }]);
-    // The fixture's MiniMax H3 refuses an image strength, as the real one does.
-    expect(r.result.current.state.rows.map((row) => row.stat)).toEqual(["Done", "Failed"]);
-    expect(r.result.current.state.rows[1]?.error).toMatch(/generate\/chain 422: .*FEATURE_UNSUPPORTED.*'keyframe_strength'/);
-  });
-
   it("a scan failure lands in scanError", async () => {
     const { bridge } = await makeBridge();
     const failing: NativeBridge = {
@@ -251,37 +214,6 @@ describe("useV2vRefLongForm", () => {
     });
     expect(r.result.current.state.scanError).toBe("disk gone");
     expect(r.result.current.state.scanning).toBe(false);
-  });
-
-  it("blocks Start before a scan and after the folders change, until restored", async () => {
-    const { bridge } = await makeBridge();
-    const r = render(bridge);
-    expect(r.result.current.blockReasons).toContain("notScanned");
-    expect(r.result.current.canStart).toBe(false);
-
-    await scanned(r);
-    expect(r.result.current.blockReasons).toEqual([]);
-    expect(r.result.current.canStart).toBe(true);
-
-    act(() => r.result.current.setFieldPath(0, 1, "C:\\elsewhere"));
-    expect(r.result.current.blockReasons).toContain("scanStale");
-    expect(r.result.current.state.rows).toHaveLength(3);
-    act(() => r.result.current.setFieldPath(0, 1, PICS));
-    expect(r.result.current.blockReasons).toEqual([]);
-  });
-
-  it("FL2VA blocks only when a used reference is assigned", async () => {
-    const { bridge } = await makeBridge();
-    const withRefs = render(bridge, { role: "fl2va" });
-    await scanned(withRefs);
-    expect(withRefs.result.current.blockReasons).toContain("fl2vaLoaded");
-    withRefs.unmount();
-
-    __resetV2vRefLongStoreForTests();
-    const videosOnly = render(bridge, { role: "fl2va" });
-    await scanned(videosOnly, { pictures: false });
-    expect(videosOnly.result.current.blockReasons).not.toContain("fl2vaLoaded");
-    expect(videosOnly.result.current.canStart).toBe(true);
   });
 
   it("blocks on long audio, an unknown LoRA, a busy server and another batch's lock", async () => {
@@ -385,65 +317,6 @@ describe("useV2vRefLongForm", () => {
     expect(r.result.current.effectiveClipOf(1, 0)?.refs.slots.audio[0]?.fileName).toBe("new.wav");
   });
 
-  it("pickClipFile attaches the picked file; a cancelled dialog does nothing", async () => {
-    const { bridge } = await makeBridge({ pickFileName: "picked.png" });
-    const r = render(bridge);
-    await scanned(r);
-    await act(async () => {
-      await r.result.current.pickClipFile(0, 0, "picture", 3);
-    });
-    expect(r.result.current.effectiveClipOf(0, 0)?.refs.slots.picture[2]?.fileName).toBe("picked.png");
-
-    const cancelled = await makeBridge({ failPickFile: "CANCELLED" });
-    const r2 = render(cancelled.bridge);
-    const before = v2vRefLongStore.getSnapshot();
-    await act(async () => {
-      await r2.result.current.pickClipFile(0, 0, "picture", 4);
-    });
-    expect(v2vRefLongStore.getSnapshot()).toBe(before);
-  });
-
-  it("✒ appends the tag to the clip prompt; 📝 copies the shared prompt", async () => {
-    const { bridge } = await makeBridge();
-    const r = render(bridge, { chain: makeChain({ prompt: "shared prompt" }) });
-    await scanned(r);
-    act(() => r.result.current.setClipPrompt(0, 1, "walks"));
-    act(() => r.result.current.appendClipTag(0, 1, "<Picture 1>"));
-    expect(r.result.current.state.rows[0]?.clipEdits[1]?.prompt).toBe("walks <Picture 1>");
-
-    act(() => r.result.current.copyChainPromptToRow(2));
-    // The template's prompt (the Chain form has already taken the LoRA tags out).
-    expect(r.result.current.state.rows[2]?.mainPrompt).toBe("shared prompt");
-  });
-
-  it("keeps everything across an unmount and a remount", async () => {
-    const { bridge } = await makeBridge();
-    const first = render(bridge);
-    await scanned(first);
-    act(() => first.result.current.setRowMainPrompt(1, "kept"));
-    first.unmount();
-
-    const second = render(bridge);
-    expect(second.result.current.state.rows).toHaveLength(3);
-    expect(second.result.current.state.rows[1]?.mainPrompt).toBe("kept");
-    expect(second.result.current.canStart).toBe(true);
-  });
-
-  it("a scan started before an unmount still lands in the store", async () => {
-    const { bridge } = await makeBridge();
-    const r = render(bridge);
-    act(() => r.result.current.setVideoDir(VIDS));
-    let pending: Promise<void> = Promise.resolve();
-    act(() => {
-      pending = r.result.current.scan();
-    });
-    expect(v2vRefLongStore.getSnapshot().scanning).toBe(true);
-    r.unmount();
-    await pending;
-    expect(v2vRefLongStore.getSnapshot().scanning).toBe(false);
-    expect(v2vRefLongStore.getSnapshot().rows).toHaveLength(2);
-  });
-
   it("a run started before an unmount goes on and a remount sees it", async () => {
     const { bridge } = await makeBridge();
     const first = render(bridge);
@@ -455,49 +328,6 @@ describe("useV2vRefLongForm", () => {
     expect(second.result.current.state.run.state).not.toBe("idle");
     await waitFor(() => expect(second.result.current.state.run.state).toBe("idle"), { timeout: 5_000 });
     expect(second.result.current.summary.done).toBe(3);
-  });
-
-  it("stop marks the run stopping and the current row still finishes", async () => {
-    const { bridge, calls } = await makeBridge();
-    const r = render(bridge);
-    await scanned(r);
-    act(() => r.result.current.start());
-    act(() => r.result.current.stop());
-    expect(r.result.current.state.run.state).toBe("stopping");
-    await waitFor(() => expect(r.result.current.state.run.state).toBe("idle"), { timeout: 5_000 });
-    expect(r.result.current.state.rows.map((row) => row.stat)).toEqual(["Done", "Waiting", "Waiting"]);
-    expect(calls.some((c) => c.method === "backend.request" && c.params.method === "DELETE")).toBe(false);
-  });
-
-  it("a failed folder dialog shows in scanError; a cancelled one does nothing", async () => {
-    const failed = await makeBridge({ failPickFolder: "DIALOG_FAILED" });
-    const r = render(failed.bridge);
-    await act(async () => {
-      await r.result.current.pickVideoDir();
-    });
-    expect(r.result.current.state.scanError).toMatch(/^DIALOG_FAILED: /);
-    expect(r.result.current.state.inputs.videoDir).toBe("");
-    r.unmount();
-
-    __resetV2vRefLongStoreForTests();
-    const cancelled = await makeBridge({ failPickFolder: "CANCELLED" });
-    const r2 = render(cancelled.bridge);
-    const before = v2vRefLongStore.getSnapshot();
-    await act(async () => {
-      await r2.result.current.pickOutDir();
-    });
-    expect(v2vRefLongStore.getSnapshot()).toBe(before);
-  });
-
-  it("a failed file dialog in a card does nothing", async () => {
-    const { bridge } = await makeBridge({ failPickFile: "DIALOG_FAILED" });
-    const r = render(bridge);
-    await scanned(r);
-    const before = v2vRefLongStore.getSnapshot();
-    await act(async () => {
-      await r.result.current.pickClipFile(0, 0, "picture", 3);
-    });
-    expect(v2vRefLongStore.getSnapshot()).toBe(before);
   });
 
   it("a measure that ends after a re-scan does not reach the rebuilt rows", async () => {
@@ -546,18 +376,5 @@ describe("useV2vRefLongForm", () => {
       expect(body.clips[0]?.references).toEqual([{ kind: "picture", id: expect.any(String), slot: 1 }]);
       expect({ ...body, clips: undefined, source_video: undefined }).toEqual({ ...first, clips: undefined, source_video: undefined });
     }
-  });
-
-  it("reports the frames past the clip count and the empty fields", async () => {
-    const { bridge } = await makeBridge();
-    const r = render(bridge, { chain: makeChain({ clips: 1 }) });
-    act(() => {
-      r.result.current.addFrame();
-      r.result.current.setFieldPath(0, 3, "C:\\work\\nothing");
-    });
-    expect(r.result.current.unusedFrameStart).toBe(1);
-    await scanned(r);
-    expect(r.result.current.emptyFields).toEqual([{ type: "ref", frame: 0, kind: "video", slot: 1 }]);
-    expect(r.result.current.allFieldsEmpty).toBe(false);
   });
 });

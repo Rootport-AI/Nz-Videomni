@@ -304,7 +304,7 @@ MiniMax H3 ────→ h3         （engine_h3/ + .venv-engine-h3）
 - **対応表はアダプタのクラスではなく、モジュールパスを文字列で持つ**（`FAMILY_BY_ID`）。呼ばれた系統だけを `importlib` で解決するので、ベースモデルを列挙したいだけのプロセス（インストーラ・MCPサーバー・起動時の記述子検査）が、全アダプタを芋づるに読み込む代金を払わずに済む。
 - **`ltx25` アダプタと `h3` アダプタは `ltx` アダプタを継承している。** 共有しているのは `@@LTX@@` プロトコル・サブプロセスの起動と後始末・進捗の受け取り・mock バックエンドで、**エンジン世代で本当に違う事実だけ**を上書きする（どの仮想環境とワーカーか、どのワーカーログへ書くか、どのカテゴリがどのペイロード項目になるか、子プロセスに渡す環境変数、扱える機能の範囲）。
 - **数値の規約はアダプタが規則表 `REQUEST_RULES`（型は `RequestRules`）として宣言する。** フレーム数・解像度の倍数・fps・ステップ数と shift に加え、キーフレームを置ける位置と、省略された強度の既定もここにある（§7）。
-- **プロンプトのトークンの数え方もアダプタが持つ**（関数 `count_prompt_tokens`。宣言の無い系統は数えない）。トークナイザーの種類・資産の在りか・前処理はエンジンの知識なので、記述子には置かない。振り分けは `services/engines/__init__.py` の `count_prompt_tokens`、トークナイザーの読み込みと保持は `services/prompt_tokens.py`、窓口は `POST /utils/prompt-tokens`（仕様書 §6.1 の補足）。各系統の数え方は各アダプタの docstring が正本で、決めた経緯は [`TOKEN_COUNTER_RESEARCH_NOTES.md`](TOKEN_COUNTER_RESEARCH_NOTES.md)。
+- **プロンプトのトークンの数え方もアダプタが持つ**（関数 `count_prompt_tokens`。宣言の無い系統は数えない）。トークナイザーの種類・資産の在りか・前処理はエンジンの知識なので、記述子には置かない。振り分けは `services/engines/__init__.py` の `count_prompt_tokens`、トークナイザーの読み込みと保持は `services/prompt_tokens.py`、窓口は `POST /utils/prompt-tokens`（仕様書 §6.1 の補足）。各系統の数え方は各アダプタの docstring が正本で、決めた経緯は [`TOKEN_COUNTER_RESEARCH_NOTES.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/TOKEN_COUNTER_RESEARCH_NOTES.md)。
 - **「汎用の EngineRunner」と「エンジン別アダプタ」への分割は行っていない。** 共有できたのはすでに1ファイルに固まっていた部分で、別ファイルへ切り出す実利が無かった。**3例目の MiniMax H3 でも分割は要らなかった**（`H3Runner` も `LTXRunner` を継ぐ。§8.1）。次の系統で改めて判断する。
 
 **現行コードは書き直さない。** `_build_load_payload` は「ペイロードのキー集合と挿入順まで契約であり、`tests/test_model_swap_load.py` のゴールデンスナップショットで固定されている」と自身のドキュメント文字列に書いている。系統を足すときも、既存系統の振る舞いを変えないこと——変えていないことは、このゴールデンスナップショットが通り続けることで確認できる。
@@ -516,7 +516,7 @@ LoRA は**モデルの読み込み時ではなくジョブごとに適用され�
 
 **規約**: **`engine25` に新しい経路を足すときは `torch.no_grad()` で書く。** **LTX 2.3 の経路を移植するときは、デコレータを一緒に持ってこないこと**——これが再発の最も安い経路である。
 
-**この規約に触れる改修（画角拡張、推論モードの切替、常駐ワーカーの状態に関わるもの）は、「1腕1プロセス」の直接ドライバだけでは回帰を確かめきれない。** **同じ常駐ワーカーで後続のジョブを流したときに出る不具合**（画角拡張の直後の普通の生成が落ちる類）は単発実行では捕まえられないため、**3腕（通常→画角拡張→通常／→連結／→画角拡張→通常）の連続投入ドライバを必ず回す。** **腕が「有効」だったか**（ページ固定プールが実際に成長したか）を、合否とは別に検査するのがこのゲートの要点である。道具は `outputs/ltx25-opmode-gate/scripts/`（`op_gate.py`＝連続投入ドライバ、`README.md`＝依存チェーンと合格条件、`SHA_ARMS.md`＝バイト同一性の手順書。git管理外）で、`README.md`・`SHA_ARMS.md` の複写は [`Docs/Outputs-archive/ltx25-opmode-gate-scripts/`](Outputs-archive/ltx25-opmode-gate-scripts/) にある。**正本は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §81.6・§81.9。**
+**この規約に触れる改修（画角拡張、推論モードの切替、常駐ワーカーの状態に関わるもの）は、「1腕1プロセス」の直接ドライバだけでは回帰を確かめきれない。** **同じ常駐ワーカーで後続のジョブを流したときに出る不具合**（画角拡張の直後の普通の生成が落ちる類）は単発実行では捕まえられないため、**3腕（通常→画角拡張→通常／→連結／→画角拡張→通常）の連続投入ドライバを必ず回す。** **腕が「有効」だったか**（ページ固定プールが実際に成長したか）を、合否とは別に検査するのがこのゲートの要点である。道具は `outputs/ltx25-opmode-gate/scripts/`（`op_gate.py`＝連続投入ドライバ、`README.md`＝依存チェーンと合格条件、`SHA_ARMS.md`＝バイト同一性の手順書。git管理外）で、`README.md`・`SHA_ARMS.md` の複写は [`Docs/Outputs-archive/ltx25-opmode-gate-scripts/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/ltx25-opmode-gate-scripts) にある。**正本は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §81.6・§81.9。**
 
 ---
 
@@ -630,7 +630,7 @@ LoRA は**モデルの読み込み時ではなくジョブごとに適用され�
 | # | 状況 | 振る舞い |
 |---|---|---|
 | (1) | **生成ジョブの実行中** | 切り替えできない。既存の 409 `JOB_BUSY` をそのまま使う |
-| (2) | **未導入のベースモデルを選んだ** | ドロップダウンの項目自体に導入済み／未導入を表示する。未導入を選んだ場合は導入を促す案内を出し、切り替えを中止して元の選択へ戻す。**案内の文面は導入バッチを名指しする**（「まだ導入されていません。バックエンドのフォルダにある `install-LTX25.bat` をダブルクリックして重みファイルを取得したあと、この画面を開き直してから選び直してください」）。**バッチ名は規約 `install-<ID>.bat` で、`ID` は記述子の `id`（＝ `models/<ID>/` のフォルダ名）である。** 組み立てているのは `webui/src/shell/useBaseModels.ts` の `baseModelInstaller()` で、記述子の `id` だけから導くので、ベースモデルが増えても文面側の変更は要らない。**「開き直してから」を必ず書く**——ベースモデル一覧はこの画面を開いたときにしか取り直さないため、開いたままではいつまでも未導入のままに見える |
+| (2) | **未導入のベースモデルを選んだ** | ドロップダウンの項目自体に導入済み／未導入を表示する。未導入を選んだ場合は導入を促す案内を出し、切り替えを中止して元の選択へ戻す。**案内の文面は導入バッチを名指しする**（「まだ導入されていません。バックエンドのフォルダにある `install-LTX25.bat` をダブルクリックして重みファイルを取得したあと、AviUtl2を起動し直してから選び直してください」）。**バッチ名は規約 `install-<ID>.bat` で、`ID` は記述子の `id`（＝ `models/<ID>/` のフォルダ名）である。** 組み立てているのは `webui/src/shell/useBaseModels.ts` の `baseModelInstaller()` で、記述子の `id` だけから導くので、ベースモデルが増えても文面側の変更は要らない。**「AviUtl2を起動し直してから」を必ず書く**——操作パネルが一覧を取り直すのは、起動したときと、重みの読み込みや切り替えの後だけである。操作パネルは F5 などの読み直しを取り消すので、導入したものを一覧に出すには、AviUtl2 の起動し直しが要る |
 | (3) | **ロード中の二重切替** | 409 `PIPELINE_LOADING` で断る（下記） |
 | (4) | **失敗時のUI復帰** | 切り替えが409／503で失敗したとき、フロントエンドのドロップダウンは選択中の表示を**元の（切り替え前の）ベースモデルへ必ず戻す**。ただし**黙って戻すのではなく、理由を必ず伝える**——選んだ表示のまま止まると §6.1 が禁じる食い違い状態そのものになり、無言で戻ると利用者は自分の操作が届いたのか判断できない |
 
@@ -693,7 +693,7 @@ Settings のモデル選択欄に、既定の組み合わせへ戻すボタン�
 
 **系統別の数値の規約（フレーム数の刻み・解像度の倍数・fps・ステップ数）は、系統が分かった時点で、その系統のアダプタが宣言した規則表で検査する。** `engines.validate_for_family` が、`reject_unsupported` の後に規則表で要求を検査し、違反は pydantic と同じ形の 422（`VALIDATION_ERROR`）で返す。`GenerateRequest` 自体の検証は「どの系統でも成り立つ形の検査」だけにとどめる。`num_inference_steps` の既定 `null` は、同じ関数が系統の既定値（LTX は 8、MiniMax H3 は 20）へ書き戻す。規則表は `GET /models` の `constraints` として配られ、操作パネル・Gradio・MCP はこれを読む（形は §5.6 (4)）。
 
-この仕組みは当初スコープ外（オーナー裁定）としていたが、MiniMax H3 の規約（17n+5・32 の倍数・24fps 固定）が LTX と食い違うため、第 2 弾の計画の了承（2026-10-17・[`PLAN_stage2.md`](Outputs-archive/h3-stage2-reports-2026-10-17/PLAN_stage2.md) §3.3）で解除した。
+この仕組みは当初スコープ外（オーナー裁定）としていたが、MiniMax H3 の規約（17n+5・32 の倍数・24fps 固定）が LTX と食い違うため、第 2 弾の計画の了承（2026-10-17・[`PLAN_stage2.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-stage2-reports-2026-10-17/PLAN_stage2.md) §3.3）で解除した。
 
 **LTX の規則（8n+1・64の倍数・蒸留版のステップ数）は `services/engines/ltx/request_rules.py` に集約してあり、`GenerateRequest` の `Field` もそこの定数を参照する。** これは単発の要求についての集約で、連結の LTX の検査（64 の倍数・8n+1・ステップ 8）は `services/engines/ltx/chain_rules.py` の `validate_ltx_chain` が持つ（`services.engines.validate_chain_for_family` が呼ぶ。キーフレームの位置と強度もここで寄せる）。連結のスキーマ `GenerateChainRequest` は MiniMax H3 と共用で、系統の数値は検査しない。LTX 2.3 と LTX 2.5 はこの1つの規則表を共有する。フレーム数の `8n+1` は、LTXの映像VAEが時間方向を8分の1に圧縮し、因果的な先頭1フレームが加わることに由来し、出どころは `chain_math.py` の定数である。
 
@@ -1052,6 +1052,6 @@ MiniMax H3 の規則は `services/engines/h3/adapter.py` の `REQUEST_RULES` に
 - **実機重みは1ステップである。** config が `default_num_inference_steps=1`・`model_output_type="x0"` で、σ=1 の純雑音から x0 を1発予測する（ステップのループは0回転で、Euler 更新も通らない）。拡散ブロックはデコーダ重み795.6MiBのうち17.1MiB＝約2%で、残りは決定的な近傍注意アップサンプラである。
 - **雑音そのものは固定できる。** デコード呼び出しは第3引数に `torch.Generator` を取り、雑音はこれを渡した `torch.randn(generator=...)` を通る。
 - **環境によって出力が変わる要因は`AUTO_TILING`である。** 1ステップ時の雑音はタイルごとに独立に引かれるため、**タイル表（タイル数・順序・各タイルの形状）が乱数の消費順序を決める**。そして DiffVAE のときだけ、そのタイル表は実行時の空きVRAM（`cuda_activation_budget_bytes()`）から決まる。畳み込み版の自動タイル化は縦横比だけで決まり空きVRAM量を読まない。**明示 `TileSizeConfig` と固定 `generator` を組み合わせれば、タイル表も乱数の消費順序も実行時の空きVRAMに依存しなくなり、環境非依存になる。**
-- 上記の実測値・コード読解の正本は `outputs/diffvae-research-2026-09-01/RESULTS.md`（§5・§6。**このディレクトリは git 管理外である**。複写: [`Docs/Outputs-archive/diffvae-research-2026-09-01/RESULTS.md`](Outputs-archive/diffvae-research-2026-09-01/RESULTS.md)）。
+- 上記の実測値・コード読解の正本は `outputs/diffvae-research-2026-09-01/RESULTS.md`（§5・§6。**このディレクトリは git 管理外である**。複写: [`Docs/Outputs-archive/diffvae-research-2026-09-01/RESULTS.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/diffvae-research-2026-09-01/RESULTS.md)）。
 
 採否の判断は台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-33（再訪条件つきのスコープ外）で扱う。

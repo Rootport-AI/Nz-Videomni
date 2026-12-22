@@ -576,6 +576,11 @@ bool ParseBackendRequest(const json_t& params, BackendRequest* out,
 // kBackendApiPrefix; it only concatenates base_url + req.path (+ query).
 std::string BuildBackendUrl(const std::string& base_url, const BackendRequest& req);
 
+// True when url has kBackendApiPrefix + "/" before any query or fragment. What
+// precedes it is not looked at: the base URL is a user setting and may itself
+// carry a path.
+bool IsBackendApiUrl(const std::string& url);
+
 // Build the result object for backend.request from an HTTP status and raw body.
 // The body is parsed as JSON; a non-object / empty / invalid body becomes null.
 json_t MakeBackendRequestResult(int status, const std::string& body_utf8);

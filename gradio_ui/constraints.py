@@ -371,10 +371,10 @@ def comfort_table_missing(config: dict | None, engine_family: str | None) -> boo
     """True when the served ``limits.comfort_budgets`` has no table for the
     loaded engine family, or when that family's profile carries a
     ``single_rows_budget`` that is not ``None`` (a rows-line family, MiniMax
-    H3) -- the cases with no LTX comfort guide: the Generate tab's line
-    (:func:`gradio_ui.comfort.single_ltx_comfort_frames`) and Batch A2V's
-    ``spill_free_frames`` lines are not shown. A rows-line family's guide is
-    :func:`gradio_ui.comfort.single_comfort_frames`.
+    H3) -- the cases with no LTX comfort guide: the Generate tab's line and
+    Batch A2V's comfort ceiling / warning (both driven by
+    :func:`gradio_ui.comfort.single_ltx_comfort_frames`) are not shown. A
+    rows-line family's guide is :func:`gradio_ui.comfort.single_comfort_frames`.
     The judgment is on the value, not on the key: the server serves
     ``single_rows_budget: None`` on the LTX profiles too. An unknown family,
     or a server that serves no ``comfort_budgets`` at all, is NOT "missing":

@@ -80,7 +80,8 @@ KNOWN = ("A", "B", "Static", "DynA", "DynB", "foo__bar")
 OFF = {"dynamic_prompts_enabled": False, "dynamic_prompts_link_seed": False,
        "dynamic_prompts_write_template": True}
 #: Off, with the other two moved off their defaults: still nothing is sent
-#: (dynamicPromptsSettings.test.ts:96-105).
+#: (dynamicPromptsSettings.test.ts "returns {} when settings is undefined or
+#: disabled (even with non-default sub-options)").
 OFF_MOVED = {"dynamic_prompts_enabled": False, "dynamic_prompts_link_seed": True,
              "dynamic_prompts_write_template": False}
 ON = {"dynamic_prompts_enabled": True, "dynamic_prompts_link_seed": False,
@@ -90,8 +91,9 @@ ON_ALL = {"dynamic_prompts_enabled": True, "dynamic_prompts_link_seed": True,
 
 #: Dynamic syntax with a plain tag outside it: the tag is taken out on and off.
 PROMPT = "a {red|blue} cat <lora:A:0.8>"
-#: useGenerationForm.test.ts:1655-1690's prompt: two tags inside a variant
-#: block and one outside it.
+#: The prompt of useGenerationForm.test.ts "omits dynamic_prompts_* when disabled
+#: and sends them while preserving dynamic LoRA tags when enabled": two tags
+#: inside a variant block and one outside it.
 PROMPT_DYN = "a cat {<lora:A:0.8>|<lora:B:0.6>} <lora:Static:1.0>"
 
 
@@ -99,8 +101,8 @@ PROMPT_DYN = "a cat {<lora:A:0.8>|<lora:B:0.6>} <lora:Static:1.0>"
 
 
 def test_1_the_defaults_are_the_servers_and_the_panels():
-    # dynamicPromptsSettings.test.ts:22-31 (false / false / true) and the
-    # canonical constants these mirror (api/models.py).
+    # dynamicPromptsSettings.ts DYNAMIC_PROMPTS_DEFAULTS (false / false / true)
+    # and the canonical constants these mirror (api/models.py).
     assert (DYNAMIC_PROMPTS_ENABLED_DEFAULT, DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
             DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT) == (False, False, True)
     assert DYNAMIC_PROMPTS_ENABLED_DEFAULT == api_models.DYNAMIC_PROMPTS_ENABLED_DEFAULT
@@ -114,19 +116,21 @@ def test_1_the_defaults_are_the_servers_and_the_panels():
 
 
 @pytest.mark.parametrize("values, expected", [
-    # dynamicPromptsSettings.test.ts:96-105: disabled -> {} (even with the
-    # other two moved).
+    # The rule is dynamicPromptsSettings.ts dynamicPromptsRequestFields.
+    # Disabled -> {}, even with the other two moved (dynamicPromptsSettings.test.ts
+    # "returns {} when settings is undefined or disabled (even with non-default
+    # sub-options)").
     ((False, False, True), {}),
     ((False, True, False), {}),
-    # :107-115: only the switch when the other two are at the server defaults.
+    # Only the switch when the other two are at the server defaults.
     ((True, False, True), {"dynamic_prompts_enabled": True}),
-    # :117-128
+    # Each of the other two only when it is off its default.
     ((True, True, True), {"dynamic_prompts_enabled": True,
                           "dynamic_prompts_link_seed": True}),
-    # :130-141
     ((True, False, False), {"dynamic_prompts_enabled": True,
                             "dynamic_prompts_write_template": False}),
-    # :143-155
+    # dynamicPromptsSettings.test.ts "sends all three fields when enabled with
+    # both non-default sub-options".
     ((True, True, False), {"dynamic_prompts_enabled": True,
                            "dynamic_prompts_link_seed": True,
                            "dynamic_prompts_write_template": False}),
@@ -134,14 +138,15 @@ def test_1_the_defaults_are_the_servers_and_the_panels():
 def test_1_the_request_keys_are_the_panels(values, expected):
     fields = dynamic_prompts_fields(*values)
     assert fields == expected
-    assert list(fields) == list(expected)          # :114 the key order too
+    assert list(fields) == list(expected)          # the key order too
 
 
 # ===================================================== 2. the LoRA tag rule ===
 
 
 @pytest.mark.parametrize("text", [
-    # loraTags.test.ts:497-506
+    # loraTags.test.ts "hasDynamicPromptSyntax distinguishes real
+    # variants/wildcards from JSON and double-underscore names": the true cases.
     "{red|blue} sky", "{2$$__colors__}", "__sky__", "(__foo__)", "青い__sky__",
     "<lora:__my_lora__:0.8>", "<lora:A:{0.5|0.8}>", '{"scene": "{rain|snow}"}', "__a __b__",
 ])

@@ -11,18 +11,6 @@
 
 ---
 
-## 1. 近日中の改修項目
-
-実装・修正の内容が具体的で、まだ着手していないもの。全項目が片づいて空になったら、本節は見出しごと削除する。
-
-### 1-319. 研究に用いたものを別のリポジトリに分ける（起票：2026-12-18）
-
-- **概要**: `Docs/` と `tests/` が肥大化しており、「Nz-Videomni で動画生成をしたいだけの利用者」に不要なものまでダウンロードさせている。これを改める。試験の台本は必要最低限のものを残し、LTX や MiniMax H3 の性質を知るために行った実験や考察は、別のリポジトリに分ける。
-- **状態**: 起票のみ。棚卸し（何を分けるかの洗い出し）には着手していない。
-- **留意**: 利用者は README の手順で `git clone` して取得するので、過去の履歴もまるごとダウンロードされる。いまの版から外すだけでは、履歴の分のダウンロード量は減らない。履歴をどう扱うかも、棚卸しの後に決める。
-- **留意（履歴を作り直す場合）**: 作り直す前に、操作パネルのテストを消す直前の版（`b485f614`）を控えておく。消したテストの本文は、履歴で読むことにしている（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-238）。
-- **出典**: オーナーの指示（2026-12-18）。
-
 ## 2. 実装済み・ユーザーのテスト待ち
 
 実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。各項目は「何を操作して確認するか → どうなれば合格か」のチェックリストで書く。全項目が合格して空になったら、本節は見出しごと削除する。
@@ -139,9 +127,11 @@
   - (z) 操作パネルの起動直後、Single が `GET /config` の応答を待つ間に Single 向けの右クリックをすると、命令が黙って捨てられ、仮オブジェクトだけが置かれて素材が入らないことがありうる。`SingleScreen.tsx` は応答が来るまで本体を描かず、命令の受け口（`webui/src/timeline/createLiveCommands.ts`）もまだ登録していないため。
   - (aa) 操作パネルで、生成を止める理由を足して文を書き忘れると、押せないのに理由が出ない。型検査で見つけられるようにする。直しの案: `webui/src/modes/chained/generateReasonMessages.ts` の返すオブジェクトに `satisfies Record<ChainValidityReason, string> & Record<string, string>` を足す（この表は、ほかの画面が作る理由の行も持つので、前半だけだと余分な行が誤りになる）。`webui/src/modes/edit/editReasonMessages.ts` の Retake・Inpainting・Alpha Gen の表も同じ形にできる（Outpainting には理由の型がまだ無い）。
   - (ab) 操作パネルの、どこからも使われていない製品コード（`webui/src/`）。丸ごと: `timeline/useProjectOrphans.ts`（`shell/AppShell.tsx` のコメントにも名前がある）。関数: `modes/single/useKeyframes.ts` の `addFromFile`・`modes/single/useGeneration.ts` の `reset`・`modes/single/keyframeGrid.ts` の `canAddKeyframe`・`modes/single/keyframeUtils.ts` の `isFrameIdxOutOfRange`・`modes/single/paramUtils.ts` の `isValidDimension`・`shell/tokenBudget.ts` の `stage2AdvancePixelFrames` と `stage2AdvanceSeconds`・`timeline/menuRouting.ts` の `knownMenuActions`・`timeline/useMenuRouter.ts` の `clear`・`jobs/fpsConvert.ts` の `secondsToFrames`。
-- **前提**: (x)〜(ab) は、操作パネルのテストの棚卸しで見つけました（2026-12-22。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §272.7）。どれもコードを読んだだけで、実機では未確認です。
+  - (ac) `tests/test_ltx25_outpaint.py` と `tests/test_ltx25_reference_encode.py` の冒頭の説明にある実行の手順が、書いてあるとおりには動かない（`.venv-engine-ltx25` に pytest が無いため。後者はそう断ったうえで、古い台本〔記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §76.4〕を案内している）。ほかの LTX 2.5 の試験と同じ、`scripts/run_ltx25_pytest.py` を使う手順に直す。
+  - (ad) Outpainting のブレンドの計算を本物の kornia の結果と比べる試験（`tests/test_outpaint_pyramid_blend.py` の `test_matches_kornia_golden`）が、取得したばかりの環境では、失敗にならずに飛ばされる。比べる相手の `tests/fixtures/outpaint_pyramid_golden.npz`（約 2.5 MB）が、`.gitignore` の `*.npz` で git の管理外になっているため。直しの案: `.gitignore` に例外を足して入れる（大きければ、小さいデータに作り直す）。
+- **前提**: (x)〜(ab) は、操作パネルのテストの棚卸しで見つけました（2026-12-22。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §272.7）。どれもコードを読んだだけで、実機では未確認です。(ac)・(ad) は、リポジトリを分ける作業で見つけました（同 §273.6）。
 - **留意**: 直すときは [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-279 の原則「終端の状態は後片付けの後に最後に書く」（記録簿 §206.4・§206.5）に揃える。新しい件が見つかったら本項に足し、別番号を立てません。
-- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§272。
+- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§272・§273。
 
 #### 3-281. 軽い症状の原因究明（受け皿）（起票：2026-11-11）
 
@@ -159,6 +149,14 @@
 - **概要**: VRAM 16GB mode の w4a8 は、qkv をヘッド群の片ごとに計算するたびに、カーネルが入力を 8 ビットに量子化し直す（1 ブロック 21 回）。int8 と fp8 の `scaled` の経路のように 1 ブロック 1 回にすれば、1 ステップの約 1 割の差（int8 比。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210.6・§211.6）が縮む見込み（推測）。
 - **前提**: comfy-kitchen の公開の関数には「量子化済みの入力を受ける w4a8 のカーネル」が無く、公開 API の外の内部を使うことになる。int8 の共有（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5 の例外）と同じく、版と記号の検査・外れたときの戻り道・ComfyUI の経路とのビット一致の確認が要る（裁定 101 ②の忠実さの原則）。
 - **出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5（w4a8）、記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210.6・§211。
+
+#### 3-321. サーバー側の試験を減らす（起票：2026-12-22）
+
+- **概要**: サーバー側の試験（`tests/`、約 107,000 行）には、設定ごとに同じ型を繰り返しているものがある。繰り返しの多い 11 本に絞れば、6,900〜8,800 行減らせる見込み（棚卸しの推定で、未検証）。
+- **対象の 11 本**: `test_gradio_handlers.py`・`test_gradio_ui.py`・`test_gradio_batch_runner.py`・`test_mcp_tools_generate.py`・`test_ltx25_adapter.py`・`test_ltx25_api_guard.py`・`test_ltx_runner_payload.py`・`test_validation.py`・`test_h3_te_combined_api.py`・`test_h3_keep_reference_latents_api.py`・`test_h3_keep_text_conditioning_api.py`。
+- **留意**: ほとんどの試験は、画面では気づけない誤り（計算のずれ・拒否の条件・契約）を守っている。消すのは、同じ振る舞いを確かめる試験が重なっている分だけにし、一番よい 1 本を残す（基準は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §272.2）。
+- **出典**: [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-319 の棚卸し（2026-12-22。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §273.4）。
+- **状態**: 将来の改修項目（着手はオーナー判断待ち）。
 
 ### 研究課題（上の改修項目より優先度が下）
 

@@ -20,6 +20,7 @@
 - **概要**: `Docs/` と `tests/` が肥大化しており、「Nz-Videomni で動画生成をしたいだけの利用者」に不要なものまでダウンロードさせている。これを改める。試験の台本は必要最低限のものを残し、LTX や MiniMax H3 の性質を知るために行った実験や考察は、別のリポジトリに分ける。
 - **状態**: 起票のみ。棚卸し（何を分けるかの洗い出し）には着手していない。
 - **留意**: 利用者は README の手順で `git clone` して取得するので、過去の履歴もまるごとダウンロードされる。いまの版から外すだけでは、履歴の分のダウンロード量は減らない。履歴をどう扱うかも、棚卸しの後に決める。
+- **留意（履歴を作り直す場合）**: 作り直す前に、操作パネルのテストを消す直前の版（`b485f614`）を控えておく。消したテストの本文は、履歴で読むことにしている（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-238）。
 - **出典**: オーナーの指示（2026-12-18）。
 
 ## 2. 実装済み・ユーザーのテスト待ち
@@ -85,22 +86,6 @@
 - **出典**: [`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §11、フロントエンド [`API_REFERENCE.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/API_REFERENCE.md) §5.5。
 - **状態**: 将来の改修項目（着手時期未定）。
 
-#### 3-238. 操作パネルのテストコードの整理と不安定なテストの一掃（起票：2026-10-16）
-
-- **概要**: 操作パネル（`webui`）のテストコードは製品コードより多く、同じ振る舞いを複数の層で重ねて確かめている箇所が多い。全件を繰り返し走らせるたびに、時間の隙間やモックの持ち越しに頼るテストが 1〜2 件ずつ新たに落ちる。不安定なテストは本項に集める（規則は末尾「本台帳の位置づけ（運用規則）」）。**不要なテストコードを減らす作業を、不安定の修正より優先する。**（この優先は本項の中での順序であり、§1 や他の §3 の項目との順位は変えない。） 数と履歴は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §163。
-- **既知の不安定なテスト**: `webui/src/modes/chained/SourceInputPanel.test.tsx` の "dropping a video switches to v2v mode …"（同 §162.4）。
-- **進め方の候補**: 棚卸し（区域・層ごとの件数と所要・確かめている内容・不安定の履歴・重複）→ 削除の基準の確定（オーナー裁定）→ 層ごとに削減 → 全件の繰り返しで確認。基準の候補は同 §163.4。件数を目安に削らず、基準に照らして 1 件ずつ判断する（敵対的レビューで足したテストが退行を捕まえた例があるため）。
-- **既知の不安定なテスト（追記）**: `webui/src/shell/AppShell.minimaxH3.test.tsx` の「code review m-8 (reversed by §1-127): NAG on with an EMPTY body blocks Generate on MiniMax H3 too」が全件実行で 1 回落ち（Generate ボタンが見つからない）、単体と全件の再実行では合格（2026-10-23。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §173.2）。
-- **既知の不安定なテスト（追記）**: `webui/src/modes/single/SingleScreen.reference.test.tsx` の「✒ … right-clicked video opens the accordion」（2026-10-31 に 9 回中 2 回・変更前の HEAD でも 8 回中 1 回。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §187.7・§188.4）と、`AlphaControls.test.tsx` の「from the matte, with no MOV yet …」（全件実行で 1 回。単独では通る。同 §188.4）。
-- **既知の不安定なテスト（追記）**: `webui/src/modes/single/SingleScreen.prefill.test.tsx` の「R1: passes both trim parameters…」が全件実行で 1 回、5 秒の時限切れで落ちた（負荷による）。単独（4 件）と 2 回目の全件実行では合格（2026-11-02。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §193）。
-- **既知の不安定なテスト（追記）**: `webui/src/modes/chained/ChainEndSourcePanel.test.tsx` の「📁 attaches whatever the native dialog returned」が全件実行で 1 回落ち（`getByAltText(t.videoPlaceholderAlt)` が要素を見つけられない）、単独（32 件）と最後の全件実行では合格（2026-11-22。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §218.6）。同じ日のもう 1 回の全件実行でも 1 件落ちたが、落ちたテストの名前は控えていない。
-- **既知の不安定なテスト（追記）**: `webui/src/modes/single/SingleScreen.reference.test.tsx` の「a video truncated to the 15 s total carries max_sec; the shorter one before it does not」（上の「✒ … right-clicked video opens the accordion」とは別のテスト）と、`webui/src/modes/single/SingleScreen.prefill.test.tsx` の「R1: passes both trim parameters…」（2026-11-02 の追記と同じテストの再発）が、同じ全件実行で 1 回ずつ約 5 秒の時限切れで落ちた（負荷による）。単独（2 ファイル・21 件）と 2 回目の全件実行では合格（2026-11-22。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §220.5）。
-- **既知の不安定なテスト（追記）**: `webui/src/shell/AppShell.minimaxH3.test.tsx` の、Chained の右クリックに関する 1 件が、全件実行でまれに落ちる。単独では毎回合格（2026-11-23。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §226.3）。
-- **既知の不安定なテスト（追記）**: `webui/src/modes/single/SingleScreen.reference.test.tsx` の補助の関数 `waitForReady`（`.keyframe-spinner` が消えるのを待つ所）が、全件実行で 1 回、待ちの時限切れで落ちた。どの試験から呼ばれたときかは控えていない。単独と 2 回目の全件実行では合格（2026-12-18。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §264）。
-- **状態**: 未着手（最初の一手は棚卸し）。
-- **範囲**: テストとモックのみ（製品コードは不変）。
-- **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §163（実測と裁定）・§160.5・§162.4（不安定の記録）、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-234・3-236（直した前例）。
-
 #### 3-245. MiniMax H3 のヘッド群（Head group）拡大の再評価（起票：2026-10-21）
 
 - **概要**: VRAM 16GB mode のヘッド群を現行の 8 から 14 または 28 へ広げると 1 ステップが速くなる（A-G5 の実測）が、割り当てが増えて快適上限のフレーム数を下げる可能性がある。再評価して採否を決める。
@@ -148,9 +133,15 @@
 
 #### 3-280. 軽微なデバッグ（受け皿）（起票：2026-11-11）
 
-- **概要**: 実害が小さい、または窓が狭いと分かっている既知の不整合を溜め、ある程度の数が溜まったところでまとめて直す受け皿です（オーナー指示 2026-11-11）。現在溜まっている項目はありません。
+- **概要**: 実害が小さい、または窓が狭いと分かっている既知の不整合を溜め、ある程度の数が溜まったところでまとめて直す受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
+  - (x) 操作パネルの LTX の Chained のバッチ（バッチ i2v-long）は、一度走らせた後に、Chained 行きの右クリックか、MiniMax H3 への切り替えと戻しで画面が作り直されると、画像フォルダを替えても出力先が前のフォルダのまま残る。別のバッチの結果が混ざるが、上書きはしない。`webui/src/modes/batch-i2v-long/useBatchI2vLongForm.ts` が、控えに出力先があるだけで `outDirIsAuto`（出力先を自動で決める印）を false にするため。直しの案: 控えの出力先が画像フォルダからの自動導出と同じなら true にする（1 行）。`useBatchI2vLongForm.test.ts` の「リマウントしても走行中バッチの…」が false を固定しているので、一緒に直す。
+  - (y) 操作パネルのキーフレームの画像の差し替えに、追い越しの防止が無い（`webui/src/modes/single/useKeyframes.ts` の `replaceFile`・`finalizeUpload`）。大きな画像の処理中に別の画像を右クリックで入れると、前の画像の結果が届いた時点でカードがその画像で使える状態になり、そこで生成を押すと前の画像で生成される。📸 の撮影中の差し替えでも、最後の操作が負けることがある。カードの絵と送る画像は一致する。直しの案: `useReferenceSlots.ts` と同じ世代番号を入れる。優先度は低い。
+  - (z) 操作パネルの起動直後、Single が `GET /config` の応答を待つ間に Single 向けの右クリックをすると、命令が黙って捨てられ、仮オブジェクトだけが置かれて素材が入らないことがありうる。`SingleScreen.tsx` は応答が来るまで本体を描かず、命令の受け口（`webui/src/timeline/createLiveCommands.ts`）もまだ登録していないため。
+  - (aa) 操作パネルで、生成を止める理由を足して文を書き忘れると、押せないのに理由が出ない。型検査で見つけられるようにする。直しの案: `webui/src/modes/chained/generateReasonMessages.ts` の返すオブジェクトに `satisfies Record<ChainValidityReason, string> & Record<string, string>` を足す（この表は、ほかの画面が作る理由の行も持つので、前半だけだと余分な行が誤りになる）。`webui/src/modes/edit/editReasonMessages.ts` の Retake・Inpainting・Alpha Gen の表も同じ形にできる（Outpainting には理由の型がまだ無い）。
+  - (ab) 操作パネルの、どこからも使われていない製品コードと、消えたテストを指すコメント（`webui/src/`）。丸ごと: `timeline/useProjectOrphans.ts`（`shell/AppShell.tsx` のコメントにも名前がある）。関数: `modes/single/useKeyframes.ts` の `addFromFile`・`modes/single/useGeneration.ts` の `reset`・`modes/single/keyframeGrid.ts` の `canAddKeyframe`・`modes/single/keyframeUtils.ts` の `isFrameIdxOutOfRange`・`modes/single/paramUtils.ts` の `isValidDimension`・`shell/tokenBudget.ts` の `stage2AdvancePixelFrames` と `stage2AdvanceSeconds`・`timeline/menuRouting.ts` の `knownMenuActions`・`timeline/useMenuRouter.ts` の `clear`・`jobs/fpsConvert.ts` の `secondsToFrames`。コメント: `i18n/strings.ts` の `strings.test.ts` を指す 2 か所。
+- **前提**: (x)〜(ab) は、操作パネルのテストの棚卸しで見つけました（2026-12-22。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §272.7）。どれもコードを読んだだけで、実機では未確認です。
 - **留意**: 直すときは [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-279 の原則「終端の状態は後片付けの後に最後に書く」（記録簿 §206.4・§206.5）に揃える。新しい件が見つかったら本項に足し、別番号を立てません。
-- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11。
+- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§272。
 
 #### 3-281. 軽い症状の原因究明（受け皿）（起票：2026-11-11）
 
@@ -532,7 +523,7 @@
 
 - 新たな未着手タスクが判明した場合は、出典を明記のうえ「1. 近日中の改修項目」「3. 将来の研究課題」「4. スコープ外」のいずれかへ追記する。**該当する節が無い場合は、冒頭の「位置づけ」の書式で節を立て直してから追記する。** §3と§4の線引きは、**前提が変われば着手しうるもの＝§3／当面は着手しないと判断済みのもの＝§4**とする。§3の内部はさらに「改修項目（先）＞研究課題（後）」に分かれる（オーナー指定の階層）。
 - **採番（オーナー裁定 2026-11-02）**: 番号は案件ごとに一意である。新規起票は本書と[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)を通して使われていない番号を振り、§1〜§4 から同書へ移すときも番号を変えない（本書 §1-121 → 同書 1-121、本書 §3-xxx → 同書 3-xxx）。クローズ時に同書の次の空き番号を振ることも、重なったら `-02` を付けることもしない。2026-11-02 より前の番号の読み方は同書冒頭を参照。
-- **操作パネルの既存テストの不安定（時間の隙間やモックの持ち越しに頼るテストが全件実行で落ちる型）は、製品の不具合ではないので §1 に個別には起票せず、§3-238「操作パネルのテストコードの整理と不安定なテストの一掃」に追記する**。
+- **操作パネルのテストが全件の実行で時々落ちるとき（時間の隙間やモックの持ち越しに頼る型）は、製品の不具合ではないので、台帳に溜めない。見つけたときに、消すか直すかをその場で決める**（残す・足す基準は操作パネルの [`webui/README.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/README.md) の「Testing」）。
 - **1項目は「見出し＋本文2〜4行＋出典」を上限の目安にする。** 詳細は正本の文書へ置き、台帳は「次に何をすべきか」が読み取れる密度に保つ。**判断材料が他文書に無いときは、先に出典側（研究ノート等）へ書いてから本書を参照に切り替える**——縮約で記録が消えてよいわけではない。
 - **本書には歴史的経緯（クローズ・移動・欠番の来歴を含む）を書かない**（オーナー決定・全節に適用）。**本書に載せてよいのは「これから何をするか」「そのための判断材料」「本台帳の運用規則」の3つだけ**であり、「過去に何があったか」は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)の責任である。本書はオーナーやAIエージェントが「次に何をすべきか」を確認するために読む場所であり、両書を読み比べれば分かることを本書へ書くのは単なる重複で、読む人（とAIエージェント）の時間とトークンの浪費になる。旧番号の欠番はそのままでよい。
 - **クローズした項目の跡地に説明文は残さない**（記録は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)および`DEVLOG.md`等の出典へ移す）。**例外は各節の冒頭に置く「欠番の対応は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)冒頭を参照」という総括の1行だけ**——番号ごとの個別の欠番説明・移動の説明は置かない（同書冒頭が正本）。

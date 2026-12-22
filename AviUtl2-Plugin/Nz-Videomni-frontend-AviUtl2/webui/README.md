@@ -86,7 +86,7 @@ npm install       # first time only
 npm run dev       # start the Vite dev server (mock bridge, browser only)
 npm run build     # type-check (tsc -b) + production build -> dist/
 npm run preview   # serve the dist/ build locally, for a quick sanity check
-npm test          # run the vitest suite once (CI mode) — see the caution under Testing
+npm test          # run the vitest suite once (CI mode)
 npm run test:watch  # run vitest in watch mode
 npm run typecheck # tsc -b --noEmit, no build output
 npm run lint      # oxlint
@@ -124,8 +124,8 @@ webui/
     api/               # Backend REST client built on top of the bridge
     assets/            # Static images
     i18n/
-      strings.ts       # All UI copy, en/ja dictionaries (see below)
-      strings.test.ts  # Enforces en/ja key parity
+      strings.ts       # All UI copy, en/ja dictionaries (`ja` is typed as `typeof en`, so a
+                        #   missing or extra key fails `npm run typecheck`)
       LanguageContext.tsx
     jobs/              # Job ledger: polling, JobsContext, JobLedger/JobCard, join, Alpha Gen exits, insert
     lora/              # LoRA tag parsing (local-minimal removal) & selection helpers
@@ -250,44 +250,47 @@ in `Docs/BRIDGE_CONTRACT.md` §5.
 ## Testing
 
 `npm test` runs the full suite once (vitest, jsdom environment); `npm run
-test:watch` runs it in watch mode. **Caution:** if a real backend is running
-on 127.0.0.1:18620, `backend.integration.test.ts` sends real requests to it, so
-for everyday runs use `npx vitest run --exclude "**/backend.integration.test.ts"`.
-Tests live next to the code they cover (`*.test.ts` / `*.test.tsx`
-throughout `src/`; the output of `npx vitest run` is the authority on how
-many there are) rather than in a separate top-level directory. The bridge layer's
-tests remain the most load-bearing ones since every mode ultimately talks to
-native through it:
+test:watch` runs it in watch mode. The tests talk only to the mock bridge, never
+to a real backend, so both are safe while one is running. Tests live next to the
+code they cover (`*.test.ts` / `*.test.tsx` throughout `src/`; the output of
+`npm test` is the authority on how many there are) rather than in a separate
+top-level directory. The time limits are set once for the whole suite
+(`testTimeout` in `vite.config.ts`, `asyncUtilTimeout` in
+`src/test/setupTests.ts`).
 
-- `src/bridge/requestDispatcher.test.ts` — id assignment, id-based response
-  matching (including out-of-order responses), error propagation, timeout,
-  late-response-after-timeout is ignored, unknown-id responses are ignored,
-  event fan-out only reaches subscribers of the right event name,
-  unsubscribe works, malformed incoming messages are ignored, and
-  `dispose()` rejects any requests still in flight.
-- `src/bridge/mockBridge.test.ts` — simulated delay before resolving,
-  default `getEditInfo` payload, override merging, `failPing`/`failEditInfo`
-  flags, and the no-op `on()`.
-- `src/App.test.tsx`, `App.chained.test.tsx`, `App.editTab.test.tsx`,
-  `App.prefill.test.tsx` —
-  app-level smoke tests wired to the real mock bridge (through
-  `bridge/index.ts`'s automatic selection, since jsdom has no
-  `window.chrome.webview`), covering the Single/Chained/Edit/Inventory shell
-  (the Toolbox tab is live, but it carries its own tests under
-  `src/modes/toolbox/` rather than being covered here) and
-  right-click-menu prefill routing end to end. Note that these files scope
-  ambiguous queries with a *singular* `getByRole("tabpanel")` — the one
-  visible mode screen — so Edit's and Toolbox's own sub-panels deliberately
-  carry no `role="tabpanel"` (see `src/modes/edit/EditSubTabs.tsx` and
-  `src/modes/toolbox/ToolboxSubTabs.tsx`).
-- `src/i18n/strings.test.ts` — asserts the `en` and `ja` dictionaries expose
-  exactly the same set of keys and agree on which leaves are plain strings
-  vs. template functions.
+- `src/bridge/requestDispatcher.test.ts` — id-based response matching
+  (including out-of-order responses), error propagation,
+  late-response-after-timeout is ignored, event fan-out only reaches
+  subscribers of the right event name, unsubscribe works, a per-call
+  `timeoutMs` overrides the default, and the file/folder pickers never time out
+  locally.
+- `src/bridge/mockBridge.test.ts` — the mock's echoed job request has the same
+  shape as the real server's, so the mock cannot hide a bug that only shows
+  against the real one.
+- `src/App.test.tsx`, `src/App.*.test.tsx` —
+  app-level tests wired to the real mock bridge (a test that renders `<App />`
+  gets it through `bridge/index.ts`'s automatic selection, since jsdom has no
+  `window.chrome.webview`; the others pass their own to `<AppShell />`), covering
+  a full generation on Single and on Chained, and right-click-menu routing and
+  prefill end to end. Note that these files scope ambiguous queries with a
+  *singular* `getByRole("tabpanel")` — the one visible mode screen — so Edit's
+  and Toolbox's own sub-panels deliberately carry no `role="tabpanel"` (see
+  `src/modes/edit/EditSubTabs.tsx` and `src/modes/toolbox/ToolboxSubTabs.tsx`).
 
-Beyond that, each mode (`src/modes/single/`, `src/modes/chained/`,
-`src/modes/batch/`, `src/modes/edit/`, `src/modes/inventory/`), the shell
-(`src/shell/`), and the
+Beyond that, each mode (`src/modes/*/`), the shell (`src/shell/`), and the
 timeline right-click routing layer (`src/timeline/`) carry their own unit
 tests for hooks and pure logic (form state, param derivation, batch
 row-list scan/re-judge logic, menu routing, etc.) alongside the components
 they back.
+
+### When you add a test
+
+- Guard what goes wrong **silently**: the request sent to the server, what is
+  inserted into AviUtl2, a double submit, state that is not restored. If a
+  breakage is obvious on screen, it needs no test.
+- Check each behavior in **one layer only**: calculations and request building in
+  the function's or hook's unit test, and one screen test to prove the wiring.
+- Do not check wording or appearance (copy, class names, order).
+- Leave no job running on the app-wide mock bridge (`bridge` in
+  `src/bridge/index.ts`): it is shared by every test in the file, and a leftover
+  job makes the next one see a busy server.

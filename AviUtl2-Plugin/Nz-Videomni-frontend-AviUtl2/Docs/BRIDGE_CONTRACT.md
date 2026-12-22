@@ -868,7 +868,6 @@ Inpainting(マスクによる部分再生成。部分フィルタの枠の内側
 - `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/bridge/mockBridge.ts`(contract v7、`requestWithFiles`/`ui.resolveDroppedFiles`のdev/testフィクスチャ)
 - `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/shell/useFileDrop.ts` / `DropZone.tsx`(contract v7、各画面のドロップゾーン〔Toolboxの「mp4 info」を含む〕が共有するD&D受付ロジック/UI)
 - `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/timeline/sourceTrim.ts`(contract v10、`query`のうちトリムの2キー〔`trim_start_sec`／`trim_duration_sec`〕を作る`trimQuery()`と、再生位置系フィールドからトリムの可否と切り出し範囲を決める判定関数`decideSourceTrim`。2026-07-30新規／2026-08-01に実機確定値へ更新)
-- `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/bridge/mockBridge.v10.test.ts`(contract v10、mockブリッジ側の`query`／`trimmed`の疎通テスト)
 - `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/native/src/media_fps_probe.h` / `media_fps_probe.cpp`(contract v11、Media Foundationによる素材fpsの読み取り。2026-09-01新規。**MFの寿命・COMアパートメント・取得失敗が正常系である理由の正本はこのヘッダのコメント**)
 - `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/native/tests/test_media_fps_probe.cpp`(contract v11のnative実装doctest。純関数`FpsFromRatio`とMF往復)
 - `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/native/src/track_postprocess.h` / `track_postprocess.cpp`(contract v12、追尾の後処理6段〔見失いの印つけ・埋め・平滑化・大きさの固定・間引き・区間まとめ〕を担う純関数群。2026-09-11新規。**順序が固定であることと、入力が相対位置・出力の見失い区間が呼び出し側で絶対フレームへ直されること**は[`OBJECT_TRACKING_DESIGN.md`](../../../Docs/OBJECT_TRACKING_DESIGN.md) §5.5が正本)

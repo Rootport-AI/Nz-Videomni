@@ -315,7 +315,7 @@ cd build\ninja-release; ctest --output-on-failure
 Web UI tests (vitest) and the strict type-check gate live under `webui/`; run
 `npm run typecheck` there (NOT `npx tsc --noEmit -p .`, which passes even with
 real type errors because of the project-references build layout) and `npm
-test` / `npm run test:run` as appropriate.
+test`.
 
 ## Deploy
 

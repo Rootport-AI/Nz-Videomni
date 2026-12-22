@@ -350,9 +350,9 @@
 
 ## 15. 確かめ方
 
-- 操作パネル（`webui/`）: `npm run typecheck`、`npm run lint`、`npx vitest run --exclude "**/backend.integration.test.ts"`（実物のサーバーに触るテストは除く）。本機能のテストは `modes/batch-v2v-ref-long/` の各テストと、`modes/chained/ChainedScreen.batchSection.test.tsx`・`modes/single/ReferenceAccordion.test.tsx`・`shell/runLock.test.ts` の追加分と、バッチのきっかけでクリップを減らせる下限を確かめる `modes/chained/useChainForm.batchFloor.test.ts`・`modes/chained/ChainedScreen.batchClipFloor.test.tsx` です。バッチ i2v-long との統合（§24）では、H3 でこの区画だけが出ることを `modes/chained/ChainedScreen.batchSection.test.tsx`・`shell/AppShell.minimaxH3.test.tsx` で、参照の規約を配らない H3 ではこの区画が出ずバッチ i2v-long が出ることを `modes/chained/ChainedScreen.h3.test.tsx` で、オーナーが逐語で決めた文を `i18n/strings.test.ts` で確かめています（足したテストの一覧は [`DEVLOG.md`](DEVLOG.md) §197.5、機械の門は §197.6）。
+- 操作パネル（`webui/`）: `npm run typecheck`、`npm run lint`、`npm test`。本機能のテストは `modes/batch-v2v-ref-long/` の各テストと、H3 ではこの区画だけが出てバッチ i2v-long が出ないこと（§24）を確かめる `shell/AppShell.minimaxH3.test.tsx`、バッチのきっかけでクリップを減らせる下限を確かめる `modes/chained/useChainForm.batchFloor.test.ts`・`modes/chained/ChainedScreen.batchClipFloor.test.tsx` です（統合のときに足したテストの一覧は [`DEVLOG.md`](DEVLOG.md) §197.5、機械の門は §197.6。その後に整理したので、いまは無いものがあります）。
 - プラグイン: `scripts/build.ps1 -RunTests` で操作パネルを埋め込んで再ビルドします。実機への配置は AviUtl2 を閉じてから `scripts/deploy.ps1` で行います。
-- オーナーの実機確認は 2026-11-22 に全項目合格しました。クローズの記録は [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 1-288、各回の結果は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §216.2・§217.2・§218.2・§218.9 です。そのあとの参照素材フォルダの枠を横に並べた変更（§23）は、枠の並びとボタンの位置、増えたときの右端へのスクロールを `FolderInputs.test.tsx` で確かめています。枠の幅と横スクロールの見え方はテストの疑似ブラウザが幅を計算しないので確かめられず、実機確認に回して 2026-11-22 に全項目合格しました（[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 1-289、記録簿 §220.8）。
+- オーナーの実機確認は 2026-11-22 に全項目合格しました。クローズの記録は [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 1-288、各回の結果は記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §216.2・§217.2・§218.2・§218.9 です。そのあとの参照素材フォルダの枠を横に並べた変更（§23）は、枠の並びとボタンの位置、増えたときの右端へのスクロールを、当時の `FolderInputs.test.tsx` で確かめました。枠の幅と横スクロールの見え方はテストの疑似ブラウザが幅を計算しないので確かめられず、実機確認に回して 2026-11-22 に全項目合格しました（[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 1-289、記録簿 §220.8）。
 
 ---
 

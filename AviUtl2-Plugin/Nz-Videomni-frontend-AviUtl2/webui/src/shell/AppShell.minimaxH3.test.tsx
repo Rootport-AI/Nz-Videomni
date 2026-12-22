@@ -9,7 +9,7 @@ import { resetInpaintSlots } from "../timeline/inpaintSlots";
 import { resetProvisionalReservation } from "../timeline/provisionalReservation";
 import { createMockBridge } from "../bridge/mockBridge";
 import type { NativeBridge } from "../bridge";
-import type { ApiClient } from "../api/client";
+import { createApiClient } from "../api/client";
 import type { ModelsResponse } from "../api/types";
 import { en } from "../i18n/strings";
 import { AppShell } from "./AppShell";
@@ -81,25 +81,32 @@ async function addCapturedKeyframes(user: ReturnType<typeof userEvent.setup>, pa
 /** `bridge` defaults to a fresh fixture server. The submit test passes the
  * app-wide singleton instead: Create's submit goes through the singleton
  * `apiClient`, so the header switch has to reach the SAME fixture server for
- * the generate request to be judged against MiniMax H3's rules. `apiClient`
- * (optional) is the job ledger's client; omitted, the ledger polls the
- * singleton, which can still hold a job an earlier test left running. */
-async function renderApp(
-  bridge: NativeBridge = createMockBridge({ delayMs: 0 }),
-  apiClient?: ApiClient,
-): Promise<NativeBridge> {
-  render(<AppShell nativeBridge={bridge} {...(apiClient ? { apiClient } : {})} />);
+ * the generate request to be judged against MiniMax H3's rules. The job ledger
+ * is bound to the same `bridge`: left to its default it polls the singleton,
+ * where the submit test's job is still running and disables the base-model
+ * dropdown for whichever test comes next. */
+async function renderApp(bridge: NativeBridge = createMockBridge({ delayMs: 0 })): Promise<NativeBridge> {
+  render(<AppShell nativeBridge={bridge} apiClient={createApiClient(bridge)} />);
   await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
   const select = (await screen.findByRole("combobox", { name: /base model/i })) as HTMLSelectElement;
   await waitFor(() => expect(select.value).toBe("LTX23"));
   return bridge;
 }
 
+/** Picks a base model and waits for the load to land. The dropdown shows the
+ * pick at once, so its value alone says nothing; it stays disabled until the
+ * new `GET /models` has been applied. */
 async function switchTo(id: string) {
   const user = userEvent.setup();
   const select = screen.getByRole("combobox", { name: /base model/i }) as HTMLSelectElement;
   await user.selectOptions(select, id);
-  await waitFor(() => expect(select.value).toBe(id), { timeout: 5_000 });
+  await waitFor(
+    () => {
+      expect(select.value).toBe(id);
+      expect(select).toBeEnabled();
+    },
+    { timeout: 5_000 },
+  );
 }
 
 describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
@@ -198,30 +205,26 @@ describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
 
       // 台帳 §1-104: a Library-style 3-argument tag — its chip shows no audio
       // side on H3, and the third number is not sent.
-      await user.type(
-        screen.getByPlaceholderText(/describe the video/i),
-        "a cat riding a skateboard <lora:Pixar_Toon:1.0:1.0>",
-      );
-      const chip = document.querySelector('.lora-chip[data-lora-name="Pixar_Toon"]') as HTMLElement | null;
-      expect(chip).not.toBeNull();
-      expect(chip?.querySelector(".lora-chip-audio-toggle")).toBeNull();
-      expect(chip?.querySelector(".lora-chip-video-icon")).toBeNull();
-      expect(chip?.querySelector(".lora-chip-audio")).toBeNull();
+      fireEvent.change(screen.getByPlaceholderText(/describe the video/i), {
+        target: { value: "a cat riding a skateboard <lora:Pixar_Toon:1.0:1.0>" },
+      });
+      const chip = await waitFor(() => {
+        const el = document.querySelector('.lora-chip[data-lora-name="Pixar_Toon"]');
+        expect(el).not.toBeNull();
+        return el as HTMLElement;
+      });
+      expect(chip.querySelector(".lora-chip-audio-toggle")).toBeNull();
+      expect(chip.querySelector(".lora-chip-video-icon")).toBeNull();
+      expect(chip.querySelector(".lora-chip-audio")).toBeNull();
       const generate = screen.getByRole("button", { name: /^generate$/i });
       await waitFor(() => expect(generate).not.toBeDisabled());
       await user.click(generate);
 
-      await waitFor(() =>
-        expect(
-          requestSpy.mock.calls.some(
-            (c) => c[0] === "backend.request" && (c[1] as { path?: string }).path === "/api/v1/generate",
-          ),
-        ).toBe(true),
-      );
-      const call = requestSpy.mock.calls.find(
-        (c) => c[0] === "backend.request" && (c[1] as { path?: string }).path === "/api/v1/generate",
-      );
-      const body = (call?.[1] as { body?: Record<string, unknown> } | undefined)?.body ?? {};
+      const isGenerate = (c: unknown[]) =>
+        c[0] === "backend.request" && (c[1] as { path?: string }).path === "/api/v1/generate";
+      await waitFor(() => expect(requestSpy.mock.calls.some(isGenerate)).toBe(true));
+      const sent = requestSpy.mock.calls.findIndex(isGenerate);
+      const body = (requestSpy.mock.calls[sent]?.[1] as { body?: Record<string, unknown> } | undefined)?.body ?? {};
       expect(body.num_inference_steps).toBe(20);
       expect(body.shift_video).toBe(12);
       expect(body.shift_audio).toBe(3);
@@ -240,7 +243,7 @@ describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
       expect(loras).toEqual([{ name: "Pixar_Toon", strength: 1 }]);
       expect(loras[0]).not.toHaveProperty("audio_strength");
       // The fixture validated it against H3's own rules and accepted it.
-      await screen.findByText(/generating/i);
+      expect(await requestSpy.mock.results[sent]!.value).toMatchObject({ status: 202 });
     },
     20_000,
   );
@@ -313,8 +316,9 @@ describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
         await renderApp(bridge);
         await switchTo("MiniMaxH3");
         await waitFor(() => expect(card("ref-slot-video-1")).toBeInTheDocument());
-        const user = userEvent.setup();
-        await user.type(screen.getByPlaceholderText(/describe the video/i), "a cat on a skateboard");
+        fireEvent.change(screen.getByPlaceholderText(/describe the video/i), {
+          target: { value: "a cat on a skateboard" },
+        });
 
         // #2 → Videos card 1, trimmed to the ribbon; the card shows the trimmed 3.0 s.
         act(() => {
@@ -550,7 +554,7 @@ describe("AppShell — MiniMax H3 Chained (§1-106)", () => {
       // Nothing else: still on Single, nothing uploaded, no provisional placed.
       expect(screen.getByRole("tab", { name: "Single" })).toHaveAttribute("aria-selected", "true");
       expect(requestSpy.mock.calls.some((c) => c[0] === "backend.uploadFile")).toBe(false);
-      expect(requestSpy.mock.calls.some((c) => String(c[0]).startsWith("timeline.place"))).toBe(false);
+      expect(requestSpy.mock.calls.some((c) => c[0] === "timeline.insertProvisional")).toBe(false);
 
       act(() => {
         bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "referenceVideoChain", selection });

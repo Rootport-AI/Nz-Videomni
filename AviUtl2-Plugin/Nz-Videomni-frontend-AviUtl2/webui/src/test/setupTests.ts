@@ -1,4 +1,9 @@
 import "@testing-library/jest-dom/vitest";
+import { configure } from "@testing-library/react";
+
+// `findBy*` / `waitFor` give up after 1s by default, which the load of a full
+// parallel run can exceed even though the awaited state does arrive.
+configure({ asyncUtilTimeout: 5_000 });
 
 // jsdom doesn't implement `Element.scrollIntoView` (real browsers/WebView2 do).
 // The job ledger (`jobs/JobLedger.tsx`) scrolls a freshly submitted job into

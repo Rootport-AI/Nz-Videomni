@@ -372,15 +372,21 @@ describe("useAlphaGenForm × submitAlpha — 作り直された画面は送ら�
     });
     await waitFor(() => expect(view.result.current.form.mediaInfo.width).toBeGreaterThan(0));
 
-    act(() => view.result.current.submit.submitAlpha(view.result.current.form.prepareRequest));
+    let prepared: Promise<unknown> = Promise.resolve(null);
+    act(() =>
+      view.result.current.submit.submitAlpha(() => {
+        const preparing = view.result.current.form.prepareRequest();
+        prepared = preparing;
+        return preparing;
+      }),
+    );
     await waitFor(() => expect(view.result.current.form.uploading).toBe(true));
     // The right-click remount: this instance goes away mid-upload.
     view.unmount();
     release();
-    // Let the held upload settle and anything that would follow it run.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
+    // The body is ready, and the submit (which awaited it first) has already
+    // decided whether to send it.
+    await expect(prepared).resolves.toMatchObject({ reference_video_id: "vid-1" });
 
     expect(request.mock.calls.some((c) => c[0] === "backend.uploadFile")).toBe(true);
     expect(

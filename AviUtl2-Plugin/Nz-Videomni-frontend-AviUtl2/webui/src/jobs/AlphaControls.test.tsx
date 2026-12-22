@@ -114,10 +114,12 @@ describe("AlphaControls — ✂", () => {
     fireEvent.click(cut());
     await screen.findByText(t.downloadHint);
     expect(exportAlphaRgba).toHaveBeenCalledWith("job-alpha-1", { transparent_threshold: 7, opaque_threshold: 248 });
-    expect(onViewChange).toHaveBeenLastCalledWith("rgba", {
-      thresholds: { transparent_threshold: 7, opaque_threshold: 248 },
-      color: null,
-    });
+    await waitFor(() =>
+      expect(onViewChange).toHaveBeenLastCalledWith("rgba", {
+        thresholds: { transparent_threshold: 7, opaque_threshold: 248 },
+        color: null,
+      }),
+    );
   });
 });
 
@@ -125,8 +127,11 @@ describe("AlphaControls — 🪣 and the color", () => {
   it("same color and thresholds: nothing; a new color alone: nothing until 🪣; same color, new thresholds: made again", async () => {
     const { apiClient, exportAlphaChroma } = fakeApi();
     const { onViewChange } = renderControls({ apiClient });
+    // A press while an output is being made is ignored: wait for the button each time.
+    const bucketReady = () => waitFor(() => expect(bucket()).toBeEnabled());
     fireEvent.click(bucket());
     await waitFor(() => expect(onViewChange).toHaveBeenLastCalledWith("chroma", expect.anything()));
+    await bucketReady();
     fireEvent.click(bucket());
     await act(async () => {});
     expect(exportAlphaChroma).toHaveBeenCalledTimes(1);
@@ -137,6 +142,7 @@ describe("AlphaControls — 🪣 and the color", () => {
     fireEvent.click(bucket());
     await waitFor(() => expect(exportAlphaChroma).toHaveBeenCalledTimes(2));
     expect(exportAlphaChroma).toHaveBeenLastCalledWith("job-alpha-1", expect.objectContaining({ color: "blue" }));
+    await bucketReady();
 
     setField(transparentField(), "0");
     setField(opaqueField(), "255");

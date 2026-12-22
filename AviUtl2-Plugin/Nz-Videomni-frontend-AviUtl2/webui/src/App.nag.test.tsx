@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 import { apiClient } from "./api/client";
@@ -81,17 +81,20 @@ describe("App / NAG shared negative-prompt accordion", () => {
       await user.click(screen.getByRole("checkbox", { name: /non-cfg negative/i }));
 
       const promptBox = screen.getByPlaceholderText(/describe the video/i);
-      await user.type(promptBox, "a cat riding a skateboard");
+      fireEvent.change(promptBox, { target: { value: "a cat riding a skateboard" } });
 
-      await user.click(screen.getByRole("button", { name: /^generate$/i }));
-      await screen.findByText(/generating/i);
+      const generate = screen.getByRole("button", { name: /^generate$/i });
+      await waitFor(() => expect(generate).toBeEnabled());
+      await user.click(generate);
 
-      const call = requestSpy.mock.calls.find(
-        (c) => c[0] === "backend.request" && (c[1] as { path?: string }).path === "/api/v1/generate",
-      );
-      expect(call).toBeDefined();
-      if (!call) throw new Error("unreachable");
-      const body = (call[1] as { body?: Record<string, unknown> }).body ?? {};
+      // The recorded request rather than the "Generating…" label, which is only
+      // on screen until the job settles.
+      const isGenerate = (c: unknown[]) =>
+        c[0] === "backend.request" && (c[1] as { path?: string }).path === "/api/v1/generate";
+      await waitFor(() => expect(requestSpy.mock.calls.some(isGenerate)).toBe(true));
+      const sent = requestSpy.mock.calls.findIndex(isGenerate);
+      expect(await requestSpy.mock.results[sent]!.value).toMatchObject({ status: 202 });
+      const body = (requestSpy.mock.calls[sent]![1] as { body?: Record<string, unknown> }).body ?? {};
       expect(body.neg_method).toBe("vsf");
       expect(body.vsf_scale).toBe(VSF_SCALE_DEFAULT);
 

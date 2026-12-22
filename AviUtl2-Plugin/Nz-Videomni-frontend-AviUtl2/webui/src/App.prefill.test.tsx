@@ -336,7 +336,7 @@ describe("App / right-click routing -> prefill", () => {
       );
 
       // §6 receipt note names the loaded file.
-      expect(screen.getByText(/loaded from a right-click: a\.mp4/i)).toBeInTheDocument();
+      expect(await screen.findByText(/loaded from a right-click: a\.mp4/i)).toBeInTheDocument();
     },
     15_000,
   );
@@ -414,22 +414,24 @@ describe("App / right-click routing -> prefill", () => {
       await makeChainDirtyViaExtendVideo(bridge);
 
       const spy = vi.spyOn(bridge, "request");
-      act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToClipChain", selection: imageSelection(2, 10, 130) });
-      });
-
-      // The confirm dialog appears (Chain form is dirty from the #1 source).
-      const dialog = await screen.findByRole("dialog", undefined, { timeout: 5_000 });
-      expect(within(dialog).getByText(/discard the current edits on the chain screen/i)).toBeInTheDocument();
+      const user = userEvent.setup();
+      const routeAndCancel = async () => {
+        act(() => {
+          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToClipChain", selection: imageSelection(2, 10, 130) });
+        });
+        // The confirm dialog appears (Chain form is dirty from the #1 source).
+        const dialog = await screen.findByRole("dialog", undefined, { timeout: 5_000 });
+        expect(within(dialog).getByText(/discard the current edits on the chain screen/i)).toBeInTheDocument();
+        await user.click(within(dialog).getByRole("button", { name: /^cancel$/i }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      };
 
       // Cancel: nothing else happens — no image auto-load, no reservation move.
-      const user = userEvent.setup();
-      await user.click(within(dialog).getByRole("button", { name: /^cancel$/i }));
-      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-
-      // Give the (aborted) handler a beat; the #6 image was never uploaded and
-      // the seat was never moved.
-      await new Promise((r) => setTimeout(r, 50));
+      // The second round asks again because the form is still dirty, and its
+      // dialog comes after a timeline round trip of its own, so whatever the
+      // first one went on to request is on record by then.
+      await routeAndCancel();
+      await routeAndCancel();
       expect(spy).not.toHaveBeenCalledWith("backend.uploadFile", expect.objectContaining({ kind: "image" }));
       expect(spy).not.toHaveBeenCalledWith("timeline.updateProvisionalReservation", expect.anything());
     },
@@ -465,7 +467,7 @@ describe("App / right-click routing -> prefill", () => {
         },
         { timeout: 5_000 },
       );
-      expect(screen.getByText(/loaded from a right-click: a\.png/i)).toBeInTheDocument();
+      expect(await screen.findByText(/loaded from a right-click: a\.png/i)).toBeInTheDocument();
     },
     20_000,
   );
@@ -919,7 +921,7 @@ describe("App / right-click routing -> prefill", () => {
         { timeout: 5_000 },
       );
       // §6 receipt and still on Chain (#12's target).
-      expect(screen.getByText(/captured the current frame into a keyframe/i)).toBeInTheDocument();
+      expect(await screen.findByText(/captured the current frame into a keyframe/i)).toBeInTheDocument();
       expect(screen.getByRole("tab", { name: /^chained$/i })).toHaveAttribute("aria-selected", "true");
     },
     20_000,
@@ -1018,9 +1020,11 @@ describe("App / right-click routing -> prefill", () => {
       );
 
       // 128-rounding still in force (prefilled resolution), and the §6 receipt note.
-      expect(within(panel()).getAllByDisplayValue("1024").length).toBeGreaterThan(0);
-      expect(within(panel()).getAllByDisplayValue("768").length).toBeGreaterThan(0);
-      expect(screen.getByText(/loaded from a right-click: a\.mp4/i)).toBeInTheDocument();
+      await waitFor(() => {
+        expect(within(panel()).getAllByDisplayValue("1024").length).toBeGreaterThan(0);
+        expect(within(panel()).getAllByDisplayValue("768").length).toBeGreaterThan(0);
+      });
+      expect(await screen.findByText(/loaded from a right-click: a\.mp4/i)).toBeInTheDocument();
       // Stayed on Create.
       expect(screen.getByRole("tab", { name: /^single$/i })).toHaveAttribute("aria-selected", "true");
     },
@@ -1082,7 +1086,7 @@ describe("App / right-click routing -> prefill", () => {
       expect(within(panel()).queryByAltText("a.png")).not.toBeInTheDocument();
       expect(within(panel()).getByAltText("b.png")).toBeInTheDocument();
       expect(getPublishedKeyframeCount()).toBe(2);
-      expect(screen.getByText(/loaded from a right-click: c\.png/i)).toBeInTheDocument();
+      expect(await screen.findByText(/loaded from a right-click: c\.png/i)).toBeInTheDocument();
     },
     20_000,
   );
@@ -1475,6 +1479,9 @@ describe("App / right-click routing -> prefill", () => {
       act(() => {
         bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToVideo", selection: imageSelectionSized(1280, 768) });
       });
+      // The form starts at these very values, so wait for the receipt note: it
+      // is shown by the same handler right after the seed is applied.
+      await screen.findByText(/loaded from a right-click: a\.png/i, undefined, { timeout: 5_000 });
 
       await waitFor(
         () => {
@@ -1686,7 +1693,7 @@ describe("App / right-click routing -> prefill", () => {
       );
       expect(params.materialFrameStart).toBeLessThan(600);
       expect(params.materialLayer).toBe(1);
-      expect(getReservationPhase()).toBe("reserved");
+      await waitFor(() => expect(getReservationPhase()).toBe("reserved"));
     },
     20_000,
   );

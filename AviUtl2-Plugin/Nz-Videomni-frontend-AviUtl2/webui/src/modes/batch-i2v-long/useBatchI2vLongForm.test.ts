@@ -370,6 +370,11 @@ describe("useBatchI2vLongForm", () => {
     });
     // 送信されたのは開始時点のスナップショット。
     expect(chainBodies[0]?.prompt).toBe("before");
+
+    // The runtime is module state: end the run here, not inside the next test.
+    await waitFor(() => {
+      expect(result.current.runnerState).toBe("idle");
+    });
   });
 
   // 行ごとプロンプトが実際に送信ボディへ載ることの通しピン（2026-07-30）。

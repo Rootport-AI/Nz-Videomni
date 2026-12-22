@@ -11,9 +11,12 @@ import {
   PrefillPolicyProvider,
 } from "../../shell/PrefillPolicyContext";
 import { ShowNoteProvider } from "../../shell/NoteArea";
-import { dispatchCreateCommand, resetCreateLiveCommands } from "../../timeline/createLiveCommands";
+import { dispatchCreateCommand, resetCreateLiveCommands, subscribeCreateCommands } from "../../timeline/createLiveCommands";
 import type { TimelineSelection } from "../../timeline/menuSelection";
 import { SingleScreen } from "./SingleScreen";
+
+// The real module, spied on so `waitForCreate` can see the subscription.
+vi.mock("../../timeline/createLiveCommands", { spy: true });
 
 // §1-6 拡張 (2026-08-01): 右クリック#2「IC-LoRA参照動画」も、V2V(#1)と同じように
 // リボンの範囲だけを切り出してアップロードする。実機症状は「321フレーム素材の
@@ -103,12 +106,19 @@ function selectionRibbon31to120(filePath: string): TimelineSelection {
 
 afterEach(() => {
   resetCreateLiveCommands();
+  vi.mocked(subscribeCreateCommands).mockClear();
   window.localStorage.clear();
 });
 
-/** Renders Create and waits until its body (and so its live-command
- * subscription) is mounted — `SingleScreen` shows a loading hint until
- * `/config` resolves. */
+/** Waits until Create's body is mounted (`SingleScreen` shows a loading hint
+ * until `/config` resolves) and has subscribed to the live commands. The
+ * subscription is a passive effect: it can run after the button is on screen,
+ * and a command sent before it reaches nobody. */
+async function waitForCreate() {
+  await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
+  await waitFor(() => expect(subscribeCreateCommands).toHaveBeenCalled());
+}
+
 async function renderCreate() {
   const nativeBridge = createMockBridge({ delayMs: 0 });
   const requestSpy = vi.spyOn(nativeBridge, "request");
@@ -126,7 +136,7 @@ async function renderCreate() {
       />
     </Providers>,
   );
-  await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
+  await waitForCreate();
   return { ...rendered, nativeBridge, requestSpy };
 }
 
@@ -178,8 +188,8 @@ describe("SingleScreen — right-click shrink confirmation wording (§1-114 G-7)
     const frames = () => document.querySelector<HTMLInputElement>("input[type=number][step='8']")!;
     const framesBefore = frames().value;
 
-    // Two keyframes: the first at 0, the second later on the timeline (see
-    // `KeyframesPanel.test.tsx`'s "second add lands at the rounded midpoint").
+    // Two keyframes: the first at 0, the second at the rounded midpoint of
+    // the timeline.
     fireEvent.click(screen.getByRole("button", { name: /add keyframe/i }));
     fireEvent.click(screen.getByRole("button", { name: /add keyframe/i }));
 
@@ -231,7 +241,7 @@ describe("SingleScreen — prefillMaterial `project` overwrite (台帳 §1-114)"
         />
       </Providers>,
     );
-    await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
+    await waitForCreate();
     const width = () => (within(document.body).getByRole("slider", { name: /width/i }) as HTMLInputElement).value;
 
     const selection = selectionWholeFile("C:\\i\\a.png");

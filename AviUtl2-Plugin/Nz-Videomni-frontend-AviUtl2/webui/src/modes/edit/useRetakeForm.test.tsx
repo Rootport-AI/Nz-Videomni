@@ -204,6 +204,8 @@ describe("useRetakeForm — フレームレート（整数のみ）", () => {
     expect(result.current.frameRate).toBe(1);
     act(() => result.current.setFrameRate(Number.NaN));
     expect(result.current.frameRate).toBe(1);
+    act(() => result.current.setFrameRate(29.97));
+    expect(result.current.frameRate).toBe(30);
   });
 });
 

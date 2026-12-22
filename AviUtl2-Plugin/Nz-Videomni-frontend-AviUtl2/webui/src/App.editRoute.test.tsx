@@ -477,7 +477,12 @@ describe("App / Alpha Gen right-click (alphaGenVideo)", () => {
     const select = (await screen.findByRole("combobox", { name: /base model/i })) as HTMLSelectElement;
     await waitFor(() => expect(select.value).toBe("LTX23"));
     await userEvent.setup().selectOptions(select, "LTX25");
-    await waitFor(() => expect(select.value).toBe("LTX25"));
+    // The dropdown shows the pick at once and stays disabled until the load has
+    // landed; a right-click before that is judged against LTX 2.3.
+    await waitFor(() => {
+      expect(select.value).toBe("LTX25");
+      expect(select).toBeEnabled();
+    });
     return bridge;
   }
 
@@ -511,7 +516,7 @@ describe("App / Alpha Gen right-click (alphaGenVideo)", () => {
       await waitFor(() =>
         expect(within(visible).getByRole("tab", { name: "Alpha Gen" })).toHaveAttribute("aria-selected", "true"),
       );
-      expect(within(visible).getByText("From 1.5s into the source (the playback position)")).toBeInTheDocument();
+      expect(await within(visible).findByText("From 1.5s into the source (the playback position)")).toBeInTheDocument();
       // placement null: nothing reserved, and nothing uploaded until Generate.
       expect(spy.mock.calls.find(([m]) => m === "timeline.insertProvisional")).toBeUndefined();
       expect(spy.mock.calls.find(([m]) => m === "backend.uploadFile")).toBeUndefined();

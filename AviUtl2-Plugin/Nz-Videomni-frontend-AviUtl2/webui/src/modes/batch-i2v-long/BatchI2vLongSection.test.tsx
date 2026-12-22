@@ -147,6 +147,9 @@ describe("BatchI2vLongSection", () => {
     open(container);
 
     await user.click(screen.getByRole("button", { name: en.batchI2vLong.imgDir.button }));
+    await waitFor(() => {
+      expect(screen.getByLabelText(en.batchI2vLong.imgDir.label)).toHaveValue(IMG_DIR);
+    });
     await user.click(screen.getByRole("button", { name: en.batchI2vLong.scanButton }));
     await waitFor(() => {
       expect(screen.getByText("a.png")).toBeInTheDocument();

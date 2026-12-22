@@ -19,6 +19,7 @@ import { SingleScreen } from "./SingleScreen";
 // `afterEach` drains every job to a terminal state before the next test.
 
 const GENERATE_PATH = "/api/v1/generate";
+const JOBS_PATH = "/api/v1/jobs";
 
 function Providers({ children, nativeBridge }: { children: ReactNode; nativeBridge: ReturnType<typeof createMockBridge> }) {
   return (
@@ -104,7 +105,17 @@ describe("SingleScreen — Repeat count (§1-80)", () => {
     "N=2 sends /generate twice; while one run remains the button is Stop and the field is disabled",
     async () => {
       const user = userEvent.setup();
-      const requestSpy = vi.spyOn(bridge, "request");
+      // Every `GET /jobs` waits until the in-between state has been checked, so
+      // the first run cannot be seen to finish before that.
+      let releaseJobList = () => {};
+      const jobListHeld = new Promise<void>((resolve) => {
+        releaseJobList = resolve;
+      });
+      const request = bridge.request.bind(bridge) as (method: string, params: unknown) => Promise<unknown>;
+      const requestSpy = vi.spyOn(bridge, "request").mockImplementation((async (method: string, params: unknown) => {
+        if ((params as { path?: string }).path === JOBS_PATH) await jobListHeld;
+        return request(method, params);
+      }) as typeof bridge.request);
       const { container } = renderSingle();
       await waitForReady(container);
 
@@ -114,9 +125,11 @@ describe("SingleScreen — Repeat count (§1-80)", () => {
       await user.type(field, "2");
       await user.click(mainButton(container));
 
-      await waitFor(() => expect(mainButton(container)).toHaveTextContent("Stop (1 left)"));
+      await waitFor(() => expect(requestSpy.mock.calls.filter(isGenerateCall)).toHaveLength(1));
+      expect(mainButton(container)).toHaveTextContent("Stop (1 left)");
       expect(mainButton(container)).toBeEnabled();
       expect(field).toBeDisabled();
+      releaseJobList();
 
       await waitFor(() => expect(requestSpy.mock.calls.filter(isGenerateCall)).toHaveLength(2), { timeout: 15_000 });
       // Nothing remains: back to the ordinary button, field editable again.

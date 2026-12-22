@@ -224,6 +224,9 @@ describe("App / right-click prefill size & fps policies (W1)", () => {
       act(() => {
         bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToVideo", selection: imageSel(800, 600, 30, 1) });
       });
+      // The form starts at the project's very values, so wait for the receipt
+      // note: it is shown by the same handler right after the seed is applied.
+      await screen.findByText(/loaded from a right-click: a\.png/i, undefined, { timeout: 5_000 });
 
       await waitFor(
         () => {

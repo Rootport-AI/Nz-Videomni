@@ -142,6 +142,7 @@ describe("JoinControls", () => {
   });
 
   it("I5 ⑤: the trim-length radio sets source_tail_seconds at the job's fps", async () => {
+    // Each render is unmounted before the next, so only one radio group is on screen.
     // frame_rate 24: default 120f -> 5.0s, 240f -> 10.0s.
     {
       const mockBridge = createMockBridge({ delayMs: 0 });
@@ -149,12 +150,13 @@ describe("JoinControls", () => {
       const spy = vi.spyOn(apiClient, "joinJob");
       const job = await completedV2VJob(mockBridge, 24);
       const user = userEvent.setup();
-      renderWithLanguage(
+      const { unmount } = renderWithLanguage(
         <JoinControls job={job} baseUrl="http://127.0.0.1:18620" apiClient={apiClient} nativeBridge={mockBridge} />,
       );
       await user.click(screen.getByRole("button", { name: /join with source/i }));
       await waitFor(() => expect(spy).toHaveBeenCalled());
       expect(spy).toHaveBeenCalledWith(job.job_id, expect.objectContaining({ source_tail_seconds: 5.0 }));
+      unmount();
     }
     {
       const mockBridge = createMockBridge({ delayMs: 0 });
@@ -162,13 +164,14 @@ describe("JoinControls", () => {
       const spy = vi.spyOn(apiClient, "joinJob");
       const job = await completedV2VJob(mockBridge, 24);
       const user = userEvent.setup();
-      renderWithLanguage(
+      const { unmount } = renderWithLanguage(
         <JoinControls job={job} baseUrl="http://127.0.0.1:18620" apiClient={apiClient} nativeBridge={mockBridge} />,
       );
       await user.click(screen.getByRole("radio", { name: /^240 frames/i }));
       await user.click(screen.getByRole("button", { name: /join with source/i }));
       await waitFor(() => expect(spy).toHaveBeenCalled());
       expect(spy).toHaveBeenCalledWith(job.job_id, expect.objectContaining({ source_tail_seconds: 10.0 }));
+      unmount();
     }
     // frame_rate 30: 120f -> 4.0s, 240f -> 8.0s.
     {

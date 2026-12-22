@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
+import { bridge } from "./bridge";
 
 // Create and Chain are both mounted at once now (only the active tab is
 // visible), and they share one JobsContext, so the running job's
@@ -19,24 +20,33 @@ describe("App / Chain screen", () => {
   it(
     "runs a 2-clip from-scratch chain: prompt -> generate -> poll (clip/clip_count visible) -> completed -> insert",
     async () => {
+      const requestSpy = vi.spyOn(bridge, "request");
       const user = userEvent.setup();
       render(<App />);
 
       const promptBox = await screen.findByPlaceholderText(/describe the video/i, {}, { timeout: 5_000 });
-      await user.type(promptBox, "a cat riding a skateboard, then a dog joins in");
+      fireEvent.change(promptBox, { target: { value: "a cat riding a skateboard, then a dog joins in" } });
 
       const chainedTab = await screen.findByRole("tab", { name: /^chained$/i }, { timeout: 5_000 });
       await user.click(chainedTab);
 
       // No source video attached => the auto-detected "scratch" mode, which
-      // starts with the 2-clip minimum already satisfied, so Generate should
-      // be enabled immediately.
+      // starts with the 2-clip minimum already satisfied, so Generate needs
+      // nothing more than the prompt.
       const generateButton = await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-      expect(generateButton).toBeEnabled();
+      await waitFor(() => expect(generateButton).toBeEnabled());
 
       await user.click(generateButton);
 
-      expect(await screen.findByText(/generating/i)).toBeInTheDocument();
+      // The recorded request rather than the "Generating…" label, which is only
+      // on screen until the job settles.
+      await waitFor(() =>
+        expect(
+          requestSpy.mock.calls.some(
+            (c) => c[0] === "backend.request" && (c[1] as { path?: string }).path === "/api/v1/generate/chain",
+          ),
+        ).toBe(true),
+      );
 
       // The clip/clip_count badge (Docs/API_REFERENCE.md §6 `clip`/
       // `clip_count`) should surface on the ledger's `JobCard` while running,

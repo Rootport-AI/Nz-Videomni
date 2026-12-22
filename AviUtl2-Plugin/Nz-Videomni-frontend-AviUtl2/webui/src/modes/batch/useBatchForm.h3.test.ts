@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createMockBridge, createMockFs } from "../../bridge/mockBridge";
 import type { BridgeMethod, NativeBridge, ParamsOf, ResultOf } from "../../bridge";
@@ -148,9 +148,9 @@ describe("useBatchForm — §1-126 MiniMax H3", () => {
     await act(async () => {
       result.current.start();
     });
-    await act(async () => {
-      for (let i = 0; i < 50 && submits.length === 0; i += 1) await new Promise((r) => setTimeout(r, 5));
-    });
+    await waitFor(() => expect(submits).toHaveLength(1));
+    // The runtime is module state: end the run here, not inside the next test.
+    await waitFor(() => expect(result.current.runnerState).toBe("idle"));
     expect(submits).toHaveLength(1);
     const { path, body } = submits[0]!;
     expect(path).toBe("/api/v1/generate");

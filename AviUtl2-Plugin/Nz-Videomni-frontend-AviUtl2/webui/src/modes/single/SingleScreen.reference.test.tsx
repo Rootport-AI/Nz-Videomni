@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState, type ReactNode } from "react";
+import { apiClient } from "../../api/client";
 import { bridge as appBridge } from "../../bridge";
 import { createMockBridge, createMockFs } from "../../bridge/mockBridge";
 import { LanguageProvider } from "../../i18n/LanguageContext";
@@ -197,32 +198,51 @@ function audioProbeDone(): boolean {
   return currentAudioProbes.settled === currentAudioProbes.called;
 }
 
+const generateButton = () => document.querySelector<HTMLButtonElement>(".generate-button")!;
+
+/** Types a Frames value that is on the grid (without an AviUtl2 selection the
+ * form starts off H3's 17n+5) and waits for Generate to open. The wav probe may
+ * re-seed Frames, so the value is typed only once the probe has settled — an
+ * enabled Generate alone does not imply that (§1-113 G-7). */
+async function putOnGrid(step: 17 | 8, frames: string) {
+  await waitFor(() => expect(audioProbeDone()).toBe(true));
+  const duration = document.querySelector<HTMLInputElement>(`input[type=number][step='${step}']`)!;
+  fireEvent.change(duration, { target: { value: frames } });
+  fireEvent.blur(duration);
+  await waitFor(() => expect(generateButton()).toBeEnabled());
+  expect(generateButton()).toHaveTextContent(/^generate$/i);
+  expect(duration.value).toBe(frames);
+}
+
+const putOnH3Grid = () => putOnGrid(17, "277");
+
 async function clickGenerateOnH3Grid() {
-  // Without an AviUtl2 selection the form starts off H3's 17n+5 grid; type a
-  // valid length, re-applied until Generate opens AND the wav probe (which may
-  // re-seed Frames) has settled — an enabled Generate alone no longer implies
-  // the probe is done (§1-113 G-7).
-  await waitFor(
-    () => {
-      const duration = document.querySelector<HTMLInputElement>("input[type=number][step='17']")!;
-      fireEvent.change(duration, { target: { value: "277" } });
-      fireEvent.blur(duration);
-      expect(audioProbeDone()).toBe(true);
-      expect(duration.value).toBe("277");
-      expect(screen.getByRole("button", { name: /^generate$/i })).toBeEnabled();
-    },
-    { timeout: 5_000 },
-  );
-  fireEvent.click(screen.getByRole("button", { name: /^generate$/i }));
+  await putOnH3Grid();
+  fireEvent.click(generateButton());
+}
+
+async function clickGenerateOnLtxGrid() {
+  await putOnGrid(8, "121");
+  fireEvent.click(generateButton());
+}
+
+/** Submissions go to the app-wide mock backend, which outlives a test: run every
+ * job to its end, or the next screen waits behind "Busy…" for it. */
+async function drainJobs(): Promise<void> {
+  for (let i = 0; i < 50; i += 1) {
+    const jobs = await apiClient.listJobs();
+    if (jobs.every((j) => j.status !== "queued" && j.status !== "running")) return;
+  }
 }
 
 beforeEach(() => {
   notes.length = 0;
 });
 
-afterEach(() => {
+afterEach(async () => {
   resetCreateLiveCommands();
   vi.restoreAllMocks();
+  await drainJobs();
 });
 
 // ── §1-107: the `references` body, the upload gate and the notices ─────────────
@@ -234,24 +254,6 @@ const NOTICE = {
 };
 const CARD_UPLOADING = "Wait for the reference file upload to finish.";
 const A2V_AUDIO_MISSING = "Add the audio to use for Audio to video.";
-
-const generateButton = () => document.querySelector<HTMLButtonElement>(".generate-button")!;
-
-/** Puts the form on H3's 17n+5 grid (as `clickGenerateOnH3Grid` does) and
- * waits for Generate to open, without clicking it. */
-async function putOnH3Grid() {
-  await waitFor(
-    () => {
-      const duration = document.querySelector<HTMLInputElement>("input[type=number][step='17']")!;
-      fireEvent.change(duration, { target: { value: "277" } });
-      fireEvent.blur(duration);
-      expect(audioProbeDone()).toBe(true);
-      expect(duration.value).toBe("277");
-      expect(generateButton()).toBeEnabled();
-    },
-    { timeout: 5_000 },
-  );
-}
 
 function openReference() {
   const summary = screen.getByText("Reference", { selector: "summary" });
@@ -266,21 +268,6 @@ function setEnabled(on: boolean) {
 
 function pickPicture(slotNumber: number) {
   fireEvent.click(within(slot(`ref-slot-picture-${slotNumber}`)).getByRole("button", { name: /choose file/i }));
-}
-
-async function clickGenerateOnLtxGrid() {
-  await waitFor(
-    () => {
-      const duration = document.querySelector<HTMLInputElement>("input[type=number][step='8']")!;
-      fireEvent.change(duration, { target: { value: "121" } });
-      fireEvent.blur(duration);
-      expect(audioProbeDone()).toBe(true);
-      expect(duration.value).toBe("121");
-      expect(screen.getByRole("button", { name: /^generate$/i })).toBeEnabled();
-    },
-    { timeout: 5_000 },
-  );
-  fireEvent.click(screen.getByRole("button", { name: /^generate$/i }));
 }
 
 const noticeShown = (text: string) => screen.queryByText(text, { selector: "p.warning-banner" }) !== null;
@@ -388,7 +375,7 @@ describe("SingleScreen — §1-107 Reference body and notices", () => {
       await clickGenerateOnH3Grid();
       await waitFor(() => expect(postsTo("/api/v1/generate")).toHaveLength(1));
       const body = postsTo("/api/v1/generate")[0]!;
-      expect((body.source_audio as { audio_id: unknown }).audio_id).toMatch(/^mock-audio-/);
+      expect(body.source_audio).toEqual({ audio_id: expect.stringMatching(/^mock-audio-/), strength: 0.5 });
       expect(body).not.toHaveProperty("references");
 
       // The form is locked while the submit is in flight; 🔁 opens once it lands.

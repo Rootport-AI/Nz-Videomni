@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMockBridge } from "./bridge/mockBridge";
 import { TIMELINE_MENU_INVOKED_EVENT } from "./bridge";
@@ -228,8 +228,9 @@ describe("App / X2(a) submit-failure rollback wiring", () => {
       const pendingId = reservedPendingId(spy);
 
       // A prompt makes the Create Generate valid; the submit then 422s.
-      await user.type(promptBox, "a cat riding a skateboard");
+      fireEvent.change(promptBox, { target: { value: "a cat riding a skateboard" } });
       const generateButton = await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
+      await waitFor(() => expect(generateButton).toBeEnabled());
       await user.click(generateButton);
 
       // onFailed → rollbackReservedPlacement → delete THIS reservation's placeholder.
@@ -251,7 +252,7 @@ describe("App / X2(a) submit-failure rollback wiring", () => {
       const bridge = createMockBridge({ delayMs: 0 });
       render(<AppShell nativeBridge={bridge} apiClient={fakeApiClient([])} />);
       const promptBox = await screen.findByPlaceholderText(/describe the video/i, {}, { timeout: 5_000 });
-      await user.type(promptBox, "a cat riding a skateboard, then a dog joins in");
+      fireEvent.change(promptBox, { target: { value: "a cat riding a skateboard, then a dog joins in" } });
       const spy = vi.spyOn(bridge, "request");
 
       // Reserve the single app seat via ✨, then switch to Chain.
@@ -265,6 +266,7 @@ describe("App / X2(a) submit-failure rollback wiring", () => {
       // Chain scratch mode Generate is enabled with the default 2 clips + prompt;
       // the submit 422s and Chain's onFailed rolls the seat back.
       const generateButton = await within(panel()).findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
+      await waitFor(() => expect(generateButton).toBeEnabled());
       await user.click(generateButton);
 
       await vi.waitFor(

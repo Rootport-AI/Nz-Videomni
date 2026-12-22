@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { createMockBridge } from "../bridge/mockBridge";
@@ -64,7 +64,9 @@ describe("AppShell — IC-LoRA control-LoRA panel (第5波)", () => {
       await renderAppAndWaitForCreate();
 
       const promptBox = screen.getByPlaceholderText(/describe the video/i);
-      await user.type(promptBox, "a cat <lora:canny-control:0.8>");
+      // Only the closing `>` is typed: that keystroke is what completes the tag.
+      fireEvent.change(promptBox, { target: { value: "a cat <lora:canny-control:0.8" } });
+      await user.type(promptBox, ">");
 
       await screen.findByText(/moved the.*canny-control.*panel above/i, {}, { timeout: 5_000 });
 

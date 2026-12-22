@@ -14,8 +14,8 @@ import type { GenerationPrefill } from "../../timeline/generationPrefill";
 import { EditScreen } from "./EditScreen";
 
 // The seed field reads the job ledger via `useJobsContext` for its ♻ seed-reuse
-// button; stub it exactly the way `GenerationForm.accordion.test.tsx` and
-// `CommonGenerationFields.test.tsx` already do, so this unit test needs no
+// button; stub it exactly the way `CommonGenerationFields.test.tsx` already
+// does, so this unit test needs no
 // `JobsProvider`. The four extra members are the ones `jobs/JobLedger` reads —
 // the generation column mounts it (see `renderPanel` below). An empty `jobs`
 // array makes the ledger render its "no jobs yet" line, so the cancel/delete

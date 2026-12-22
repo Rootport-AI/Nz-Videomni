@@ -46,7 +46,8 @@ beforeEach(() => {
 
 describe("JobsContext", () => {
   it("polls GET /jobs and reflects serverBusy while a job is queued/running, then completes", async () => {
-    const { apiClient, wrapper } = setup(2);
+    // Long enough (~1s of polls) that the job is still running when `serverBusy` is read.
+    const { apiClient, wrapper } = setup(50);
     await apiClient.generate(REQUEST);
 
     const { result } = renderHook(() => useJobsContext(), { wrapper });

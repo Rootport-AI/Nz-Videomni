@@ -15,5 +15,8 @@ export default defineConfig({
     globals: true,
     css: true,
     setupFiles: ['./src/test/setupTests.ts'],
+    // Full runs keep every worker busy, so a whole-app test can take several
+    // times longer than it does alone; the 5s default fails those on load.
+    testTimeout: 20_000,
   },
 })

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bridge as appBridge } from "../bridge";
@@ -41,11 +41,15 @@ async function renderApp(
   return { ...utils, select, bridge };
 }
 
-/** Switch the header dropdown to LTX 2.5 and wait for the load to settle. */
+/** Switch the header dropdown to LTX 2.5 and wait for the load to settle. The
+ * dropdown shows the pick at once and stays disabled until the load is over. */
 async function switchToLtx25(select: HTMLSelectElement) {
   const user = userEvent.setup();
   await user.selectOptions(select, "LTX25");
-  await waitFor(() => expect(select.value).toBe("LTX25"));
+  await waitFor(() => {
+    expect(select.value).toBe("LTX25");
+    expect(select).toBeEnabled();
+  });
 }
 
 function tab(name: string) {
@@ -326,7 +330,9 @@ describe("AppShell — base-model feature scope", () => {
     }) as typeof bridge.request);
     const user = userEvent.setup();
 
-    await user.type(screen.getByPlaceholderText(/describe the video/i), "a cat riding a skateboard");
+    fireEvent.change(screen.getByPlaceholderText(/describe the video/i), {
+      target: { value: "a cat riding a skateboard" },
+    });
     const generate = screen.getByRole("button", { name: /^generate$/i });
     await waitFor(() => expect(generate).not.toBeDisabled());
     await user.click(generate);

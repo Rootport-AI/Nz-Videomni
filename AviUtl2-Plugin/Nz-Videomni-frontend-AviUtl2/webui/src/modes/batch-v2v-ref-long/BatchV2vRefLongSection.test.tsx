@@ -147,8 +147,10 @@ function downloads(calls: Call[]): Record<string, unknown>[] {
   return calls.filter((c) => c.method === "backend.downloadVideo").map((c) => c.params);
 }
 
+/** Start, whatever its label says now. Looked up by class: the run re-renders the
+ * section many times, and a role query over all of it on every one is slow. */
 function startButton(): HTMLElement {
-  return screen.getByRole("button", { name: new RegExp(`^(${t.startButton}|${t.runningButton}|${t.stoppingButton})$`) });
+  return document.querySelector<HTMLElement>(".generate-button")!;
 }
 
 beforeEach(() => {

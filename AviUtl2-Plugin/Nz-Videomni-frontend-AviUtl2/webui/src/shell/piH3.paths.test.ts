@@ -13,7 +13,7 @@ import type { SamplingValues } from "../modes/single/samplingValues";
 
 /**
  * Ruling 107 (2026-11-23) — the cross-path regression test for `pi_h3`, the
- * `vram16Mode.paths.test.ts` shape. Each submission path builds its body with
+ * `vaeMode.paths.test.ts` shape. Each submission path builds its body with
  * its own code, so the pair of rules can still fail to reach the wire on one
  * of them:
  *

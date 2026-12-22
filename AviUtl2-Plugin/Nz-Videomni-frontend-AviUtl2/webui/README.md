@@ -254,9 +254,9 @@ test:watch` runs it in watch mode. The tests talk only to the mock bridge, never
 to a real backend, so both are safe while one is running. Tests live next to the
 code they cover (`*.test.ts` / `*.test.tsx` throughout `src/`; the output of
 `npm test` is the authority on how many there are) rather than in a separate
-top-level directory. The time limits are set once for the whole suite
+top-level directory. The default time limits are set once for the whole suite
 (`testTimeout` in `vite.config.ts`, `asyncUtilTimeout` in
-`src/test/setupTests.ts`).
+`src/test/setupTests.ts`); a limit written in a test itself takes precedence.
 
 - `src/bridge/requestDispatcher.test.ts` — id-based response matching
   (including out-of-order responses), error propagation,

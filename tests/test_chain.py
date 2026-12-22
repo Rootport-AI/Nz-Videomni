@@ -761,3 +761,10 @@ def test_ltx_chain_422_body_is_pinned(three_family_client, family, case):
     }
     # Nothing was reserved: a 422 never leaves a job behind.
     assert client.get("/api/v1/jobs").json() == []
+
+
+@pytest.mark.parametrize("path, extra", [("generate", {"num_frames": 9}), ("generate/chain", {"clips": [{"num_frames": 25}, {"num_frames": 25}]})])
+def test_crop_output_completes_and_the_result_says_the_cropped_size(client, path, extra):
+    r = client.post(f"/api/v1/{path}", json={"prompt": "p", "width": 384, "height": 256, "crop_output": {"width": 256, "height": 192}, **extra})
+    job = client.get(f"/api/v1/jobs/{r.json()['job_id']}").json()
+    assert (job["status"], job["result"]["resolution"]) == ("completed", "256x192"), job

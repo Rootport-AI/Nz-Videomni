@@ -3640,3 +3640,11 @@ def test_sage_availability_delegates_to_the_base_probe_on_the_2_5_venv(tmp_path)
     runner.config.model.backend = "real"
     assert runner.is_mock is False and runner.worker_sage_available is None
     assert PipelineManager._sage_available(types.SimpleNamespace(runner=runner)) is True
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_2_3_child_env_carries_the_two_low_vram_switches(ltx25_paths, tmp_path, on):
+    cfg, _paths, descriptor = ltx25_paths
+    cfg.vram.te_offload_text_encoder = cfg.vram.dit_cpu_load = on
+    env = ltx23._RealBackend(cfg, build_low_vram_settings(cfg), descriptor)._build_child_env(tmp_path)
+    assert (env["LTX_TE_OFFLOAD"], env["LTX_DIT_CPU_LOAD"]) == (("1", "1") if on else ("0", "0"))

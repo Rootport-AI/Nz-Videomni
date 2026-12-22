@@ -4720,3 +4720,12 @@ def test_pi_h3_i18n_keys_exist_with_the_owners_wording():
     assert LABELS["en"]["accel_warn_pi_h3"] == (
         "<strong>pi-H3 is not recommended when using Turbo LoRA or Turbo models.</strong> "
         "Generation is faster, but video quality is reduced.")
+
+
+@pytest.mark.parametrize("status", ["failed", "cancelled"])
+def test_poll_loop_stops_on_a_failed_or_cancelled_job_with_its_error(monkeypatch, status):
+    from gradio_ui import handlers
+
+    monkeypatch.setattr(handlers.time, "sleep", lambda s: None)
+    api = _make_client(lambda request: httpx.Response(200, json={"status": status, "error": "X: boom"}))
+    assert list(handlers._poll_job_until_done(api, "j1", "en")) == [(f"{status}: X: boom", "j1", None)]

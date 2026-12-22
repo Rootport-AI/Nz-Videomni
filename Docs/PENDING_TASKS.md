@@ -1,6 +1,6 @@
 # 未着手タスク台帳
 
-- 作成: 2026-07-15／最終更新: 2026-12-22
+- 作成: 2026-07-15／最終更新: 2026-12-23
 - 位置づけ: **セッション開始時に「次に何をすべきか」を確認するための台帳であり、セッションの入口は本書ただ 1 つである**（引き継ぎ専用の文書＝`NEXT_SESSION_HANDOFF.md`・`NEXT_SESSION_WORKORDER.md`のような役割の重複する文書は、新設しない）。プロジェクト全体（バックエンド `Nz-Videomni` と、フロントエンド `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2`）の課題をここへ一本化している。優先度の高い順に次の4つへ分ける（**運用規則の正本は末尾「本台帳の位置づけ（運用規則）」節**）。
   1. **近日中の改修項目** — 実装・修正の内容が具体的で、まだ着手していないもの。**全項目が片づいて空になったら、本節は見出しごと削除する**（次に着手すべき項目が出た時点で節ごと立て直す）。
   2. **実装済み・ユーザーのテスト待ち** — 実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。書式は**チェックリスト形式**である——各項目を「何を操作して確認するか → どうなれば合格か」の1〜2行にし、`- [ ]`の箇条書きを画面・機能ごとの小見出しでまとめる。テストではなく仕様の是非をオーナーが判断する項目は「オーナー判断待ち」の小見出しへ分ける。**全項目が合格して空になったら、本節は見出しごと削除する**（次に確認待ちの項目が出た時点で節ごと立て直す）。
@@ -84,9 +84,12 @@
 - **概要**: 実害が小さい、または窓が狭いと分かっている既知の不整合を溜め、ある程度の数が溜まったところでまとめて直す受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
   - (ae) 操作パネルの LTX の Chained のバッチ（バッチ i2v-long）は、「追加プロンプトの扱い」で「プロンプトを置き換える」を選んでいても、Chained 行きの右クリックなどで画面が作り直されると、「プロンプトに追加する」に戻る。`webui/src/modes/batch-i2v-long/useBatchI2vLongForm.ts` の `promptMode` が画面の側の state で、作り直しの後に復元する走行の控え（同じフォルダの `runtime.ts`）に無いため。
   - (ah) 操作パネルの文（`webui/src/i18n/strings.ts`）が、「Chained」のタブを、いまの画面に無い名前で呼んでいる。Chained の 2 つのバッチの案内は「クリップチェーン」（英語は `Clip Chain`）、編集内容を破棄する確認は「Chain画面」（英語は `Chain screen`）。直すときは、`webui/src/modes/batch-v2v-ref-long/V2vRefLongBody.test.tsx` の期待値も合わせる。
-- **前提**: (ae)・(ah) はコードを読んだだけで、実機では未確認です（2026-12-22。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §275.7・§278）。
+  - (ai) MCP の `submit_generate` の Outpainting は、4 辺の余白の合計だけで「使う・使わない」を決める（`mcp_server/tools/generate.py` の `submit_generate`）。負の値が混ざって合計が 0 以下になると（例: 左 −64・右 64）、知らせ無しに `outpaint` が要求から消える。元動画を付けた要求は、たいていサーバーが別の理由（LTX では制御系の LoRA が無い、MiniMax H3 では参照動画を使えない）で断るので、本当の原因が分からない。LTX で制御系の LoRA も付けていると、断られずに別の生成になる。`outpaint` を消さずに送れば、サーバーが負の余白を 422 で断る。
+  - (aj) Gradio で表示言語を切り替えると、見出し 11 か所（`gradio_ui/ui.py` 10・`gradio_ui/h3_chain_ui.py` 1）が、ふつうの大きさの文字になる。組み立てのときは文の前に「### 」を付けるのに、言語の切り替え（`gradio_ui/ui.py` の `switch_language`）は文だけを書くため。
+  - (ak) `tests/test_stage2_window.py` の `test_preprocess_frame_cap_multi_clip_chain_is_the_chain_total_px` は、エンジン用の環境（`.venv-engine`）で流すと落ちる。3 つめの例（9 フレームのクリップ 24 本・重なり 1）を、`chain_math.compute_chain_layout` が「短すぎる」と断るため。アプリの `.venv` では torch が無くて飛ばされるので、全件の試験では見えない。
+- **前提**: (ae)・(ah)・(aj) はコードを読んだだけで、画面と実機では未確認です。(ai) は送る要求の中身まで確かめ、(ak) は実際に流して確かめました（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §275.7・§278・§279.7）。
 - **留意**: 直すときは [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-279 の原則「終端の状態は後片付けの後に最後に書く」（記録簿 §206.4・§206.5）に揃える。新しい件が見つかったら本項に足し、別番号を立てません。
-- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§275.7・§278。
+- **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11・§275.7・§278・§279.7。
 
 #### 3-281. 軽い症状の原因究明（受け皿）（起票：2026-11-11）
 
@@ -103,14 +106,6 @@
 - **概要**: VRAM 16GB mode の w4a8 は、qkv をヘッド群の片ごとに計算するたびに、カーネルが入力を 8 ビットに量子化し直す（1 ブロック 21 回）。int8 と fp8 の `scaled` の経路のように 1 ブロック 1 回にすれば、1 ステップの約 1 割の差（int8 比。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210.6・§211.6）が縮む見込み（推測）。
 - **前提**: comfy-kitchen の公開の関数には「量子化済みの入力を受ける w4a8 のカーネル」が無く、公開 API の外の内部を使うことになる。int8 の共有（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5 の例外）と同じく、版と記号の検査・外れたときの戻り道・ComfyUI の経路とのビット一致の確認が要る（裁定 101 ②の忠実さの原則）。
 - **出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5（w4a8）、記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210.6・§211。
-
-#### 3-321. サーバー側の試験を減らす（起票：2026-12-22）
-
-- **概要**: サーバー側の試験（`tests/`、約 107,000 行）には、設定ごとに同じ型を繰り返しているものがある。繰り返しの多い 11 本に絞れば、6,900〜8,800 行減らせる見込み（棚卸しの推定で、未検証）。
-- **対象の 11 本**: `test_gradio_handlers.py`・`test_gradio_ui.py`・`test_gradio_batch_runner.py`・`test_mcp_tools_generate.py`・`test_ltx25_adapter.py`・`test_ltx25_api_guard.py`・`test_ltx_runner_payload.py`・`test_validation.py`・`test_h3_te_combined_api.py`・`test_h3_keep_reference_latents_api.py`・`test_h3_keep_text_conditioning_api.py`。
-- **留意**: ほとんどの試験は、画面では気づけない誤り（計算のずれ・拒否の条件・契約）を守っている。消すのは、同じ振る舞いを確かめる試験が重なっている分だけにし、一番よい 1 本を残す（基準は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §272.2）。
-- **出典**: [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-319 の棚卸し（2026-12-22。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §273.4）。
-- **状態**: 将来の改修項目（着手はオーナー判断待ち）。
 
 ### 研究課題（上の改修項目より優先度が下）
 

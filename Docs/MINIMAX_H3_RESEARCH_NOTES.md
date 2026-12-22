@@ -683,6 +683,8 @@ GGUF 13本・safetensors 7本のヘッダをHTTP Rangeリクエストで取得�
 
 ### 14.2 ヘッド群（Head group）の拡大
 
+> **更新（2026-12-22）**: 広げないと決めて閉じた（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 123・[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-245（ヘッド群の拡大））。下の表は、qkv の入力の量子化を 1 ブロック 1 回にする前の値である。
+
 既存の内部実測（RTX 4070 Ti SUPER・I2V 896×1152・124 フレーム・SageAttention・2 ステップ。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §169.3 の A-G5。現在の値 `VRAM16_HEAD_GROUP = 8` を定める `engine_h3/constants.py` のコメントにも同じ数値がある）:
 
 | ヘッド群 | 1 ステップ | 割り当て（Allocated） | 予約（Reserved） |
@@ -780,7 +782,7 @@ GGUF 13本・safetensors 7本のヘッダをHTTP Rangeリクエストで取得�
 台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) への配置:
 
 - §1-105 = A 群の具体的な改修（14.1。3-254 でクローズ）。
-- §3 の改修項目 = ヘッド群の拡大（§3-245。14.2）・INT8 ConvRot のカーネルの高速化（§3-246。14.3）。
+- §3 の改修項目 = ヘッド群の拡大（§3-245。14.2。2026-12-22 に閉じた）・INT8 ConvRot のカーネルの高速化（§3-246。14.3）。
 - §3 の研究課題 = Sparse Attention（§3-247。14.4）・Cross-step Cache（§3-248。14.5）。
 - ヘッド群の拡大は速度の向上が実測されているが、快適上限を損なう可能性があるので、§1-95 の較正が済むまで着手しない。§1 への新しい起票はしない。（2026-11-02: CLOSED 3-268 で済んだ。快適上限表 §17）
 

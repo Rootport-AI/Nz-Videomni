@@ -3089,7 +3089,8 @@ class H3Pipeline:
         # write_mp4 creates the output folder (one place for that).
         size = write_mp4(str(req.output_path), frames, fps=int(req.frame_rate), audio=wav, sample_rate=AUDIO_SAMPLE_RATE)
         # What the mp4 holds: write_mp4 cuts the audio to the video's length,
-        # round(F * 32000 / 24); the decoder gives up to half a latent more.
+        # round(F * 32000 / 24), and never pads; the decoder gives up to 1/3 of a
+        # latent more or less on a single clip, 2/3 on a chain.
         entry["audio_samples"] = int(audio_keep_samples(
             int(wav.shape[-1]), num_frames=int(frames.shape[0]), fps=int(req.frame_rate), sample_rate=AUDIO_SAMPLE_RATE,
         ))

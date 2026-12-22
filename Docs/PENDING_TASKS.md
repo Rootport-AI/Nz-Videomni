@@ -47,16 +47,16 @@
 
 #### 3-53. 生成時間の小粒最適化の積み上げ（起票：2026-08-03）
 
-- **概要**: モデル固有の制約に依らず次世代モデルにも転用可能な小粒〜中粒の生成時間短縮施策を積み上げるテーマ。各候補の詳細・履歴・LTX 2.3 旧計測資料は [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) が正本。
-- **動画エンコードの高速化（NVENC 等：未実装）**: 全 3 系統とも現在は CPU `libx264` で書き出している（LTX 2.3：`engine/pipeline/common.py` の `encode_video_output` → 上流 wheel `ltx_pipelines/utils/media_io.py` の `encode_video`、`preset`/`crf` 未指定・非並行／LTX 2.5：`engine25/ltxcore_compat.py` 経由の上流 wheel `ltx_pipelines/utils/media_io/encode.py` の `encode_video`、`crf=19, preset="veryfast"`・`_encode_chunks_threaded` で並行化済み／MiniMax H3：`engine_h3/media_out.py` の `write_mp4`、`CRF=19, PRESET="veryfast"`・非並行）。NVENC（`h264_nvenc`）は GPU 専用エンコーダ ASIC で動くため CUDA 演算と競合せず、全系統および後発モデル共通の有力候補。
-- **VAE デコードと動画エンコードの並行処理（LTX 2.5 は上流 wheel 実装済み・H3 と LTX 2.3 は未実装）**: MiniMax H3 は `engine_h3/pipeline_h3.py` の `_decode` から `write_mp4` まで直列だが、`H3VideoDecoder._decode_temporal` が時間窓ごとに確定 CPU uint8 片を生成しており並行化の構造余地がある。自前ライタを持つ後発モデルにも転用可能。
-- **その他の転用可能候補**: (2) VAE デコードの単独 `torch.compile`（全 3 系統で `TORCH_COMPILE_DISABLE=1` 固定の共通論点）、(4) 音声生成と動画 VAE デコードの並行化（低優先・H3 では VRAM 節約のため映像デコーダ解放後に音声デコーダを載せており VRAM とのトレードオフあり）、(8) `int8 ConvRot` 回転の整数化（`torch._int_mm`・`engine/sft_quant/dequant.py` 2 分岐・20〜40 行・出自 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-214・詳細は [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (8)。MiniMax H3 の推論ホットパスは `comfy_kitchen` による活性化側回転のため非該当〔`engine_h3/pi_h3.py` の `apply_adapter` によるロード時 CPU 上 1 回のみの素 BF16 層向け呼出を除く〕だが、weight-only dequant 方針の後発モデルへの転用可能性を否定できないため条件付き存置。`torch._int_mm` の Windows／CUDA 実機動作と速度は未確認）。
-- **候補一覧の正本**: [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md)。
+- **概要**: モデル固有の制約に依らず次世代モデルにも転用可能な小粒〜中粒の生成時間短縮施策を積み上げるテーマ。候補の一覧・詳細・履歴の正本は [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md)。残る候補は次の 2 つ。
+  - (2) VAE デコードの単独 `torch.compile`（全 3 系統で `TORCH_COMPILE_DISABLE=1` 固定の共通論点）。元になる時間〔VAE の復号が全体に占める割合〕は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §274.4。どれだけ速くなるかの記録は無い。
+  - (8) `int8 ConvRot` 回転の整数化（`torch._int_mm`・`engine/sft_quant/dequant.py` 2 分岐・20〜40 行・出自 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-214・詳細は [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (8)。MiniMax H3 の推論ホットパスは `comfy_kitchen` による活性化側回転のため非該当〔`engine_h3/pi_h3.py` の `apply_adapter` によるロード時 CPU 上 1 回のみの素 BF16 層向け呼出を除く〕だが、weight-only dequant 方針の後発モデルへの転用可能性を否定できないため条件付き存置。`torch._int_mm` の Windows／CUDA 実機動作と速度は未確認）。
+- **候補にしないもの**: 動画エンコードの NVENC 化・VAE の復号と書き出しの並行処理・音声生成との並行化。縮む時間の上限が小さい（理由と数字は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §274.4）。
 - **状態**: 将来の改修項目（着手はオーナー判断待ち）。
 
 #### 3-149. Toolbox（物体追尾）のマスク形状の変化を滑らかにする（起票：2026-09-14）
 
-- **概要**: 物体追尾は1フレームごとに枠の形状を決めるため、動画によってはマスクの縁が痙攣するようにちらつく。直前の形状から滑らかに変化させる方法を研究する。
+- **概要**: 物体追尾は1フレームごとに枠の形状を決めるため、動画によってはマスクの縁が痙攣するようにちらつく。
+- **進め方**: 枠の位置と大きさを前のフレームと混ぜる処理は起票の前からある（「動きの滑らかさ」、既定 0.3。`track_postprocess.cpp`）。まず、滑らかさを上げる・大きさの追従を切る・中間点の間隔を広げることで足りるかを確かめ、足りない場合だけ別の方法を研究する。
 - **出典**: オーナー発案（Inpainting実機ゲート中の観察）。
 - **状態**: 将来の研究課題（着手時期未定）。
 
@@ -74,13 +74,6 @@
 - **出典**: [`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §11、フロントエンド [`API_REFERENCE.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/API_REFERENCE.md) §5.5。
 - **状態**: 将来の改修項目（着手時期未定）。
 
-#### 3-245. MiniMax H3 のヘッド群（Head group）拡大の再評価（起票：2026-10-21）
-
-- **概要**: VRAM 16GB mode のヘッド群を現行の 8 から 14 または 28 へ広げると 1 ステップが速くなる（A-G5 の実測）が、割り当てが増えて快適上限のフレーム数を下げる可能性がある。再評価して採否を決める。
-- **判断材料**: 20 ステップ換算の短縮と VRAM の増加は研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.2 の表。採用の条件は、快適上限の低下が 20% 以上なら考え直すこと、LTX 2.3〜2.5 と同じ水準のフレーム数を保つことを優先すること、費用対効果は同 §14.6 の基準で見ること。qkv の量子化を 1 ブロック 1 回にした後は、広げる得が同 §14.2 の表より小さくなる見込み（推測。新しい群 8 の速さは [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §177）。利用者向けのつまみは増やさない方針（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §169.7）との兼ね合いも着手時に再検討する（オーナー指示）。
-- **前提**: 現行のヘッド群 8 の快適上限の較正は完了している（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-268。結果は [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §17）。ヘッド群を変えると、配信中の線（同 §1.1）の再較正が要る。
-- **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §169.3（A-G5）・§169.7、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.5（`VRAM16_HEAD_GROUP`）、研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.2。
-
 #### 3-246. MiniMax H3 の INT8 ConvRot カーネル高速化（起票：2026-10-21）
 
 - **概要**: 候補は Bit-exact Triton fusion〔ビット一致を目指した融合カーネル〕・RMSNorm／RoPE／SwiGLU の kernel fusion・INT8 GEMM epilogue fusion〔行列積の後処理の融合〕・AdaLN〔条件づけ用の正規化〕の計算の再利用・Regional Compile〔部分的なコンパイル〕・CUDA Graph〔GPU の呼び出し列を記録して再生する仕組み〕。数値が変わりうる候補は裁定 46 の門つきで扱う。「INT8 ConvRot の回転の整数化（weight-only 逆回転向けのため活性化側回転の H3 推論ホットパスには非該当。LTX／同方針の後発モデル向けとして [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 に条件付き存置）」は本項では扱わない。
@@ -96,7 +89,7 @@
 
 #### 3-253. MiniMax H3 の LoRA 加算の高速化（起票：2026-10-24）
 
-- **概要**: LoRA の加算（FP32）は 1 ステップごとに時間が増え、rank の大きい Turbo で見積もりを大きく上回った。実測は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §176.5。ビット一致（off と VRAM 16GB mode が全組で一致）は保ったまま、次を調べて速くする。(1) `comfy_kitchen.int8_linear` が持つ `residual`／`residual_scale`（行列積のエピローグ〔後処理〕で差分を足す既存の口）で、f32 の受け皿の往復を省けるか（dtype の扱いは未確認）。(2) Turbo の qkv はブロック対角なので、非対角のゼロを計算しない（約 −30% の FLOP）。(3) 小さな行列積の起動回数と、B の f32 化の繰り返しのどちらが効いているかの切り分け。
+- **概要**: LoRA の加算（FP32）は 1 ステップごとに時間が増え、rank の大きい Turbo で見積もりを大きく上回った。実測は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §176.5。1280×768・124 フレームの Turbo では、1 ステップの約 4 分の 1 が LoRA の加算である（LoRA なしの時間を式から出した計算。同 §274.6）。ビット一致（off と VRAM 16GB mode が全組で一致）は保ったまま、次を調べて速くする。(1) `comfy_kitchen.int8_linear` が持つ `residual`／`residual_scale`（行列積のエピローグ〔後処理〕で差分を足す既存の口）で、f32 の受け皿の往復を省けるか。bf16 の出力では丸めが 2 回になるので、そのままでは使えない（f32 で出力して最後に 1 回丸める形は残るが、今の出力とは値が変わる）。(2) Turbo の qkv はブロック対角なので、非対角のゼロを計算しない（約 −30% の FLOP）。(3) 小さな行列積の起動回数と、B の f32 化の繰り返しのどちらが効いているかの切り分け。pi-H3 の差分も同じ加算を通るので (3) の改善は効くが、qkv の差分を持たないので (2) は効かない（v1.0・v1.5 とも。記録簿 §274.6）。
 - **前提**: §1-104 は完了（CLOSED 3-251）。数値の約束（FP32 で足す・丸めは 1 回・off と on の一致）は [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.6 のとおり守ること。
 - **出典**: [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.6（費用）、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §176.5、計画の敵対的レビュー Major 6（`Outputs-archive/h3-lora-2026-10-24/REVIEW_plan.md`）。
 
@@ -105,13 +98,6 @@
 - **概要**: 注意の計算で、q・k・v を SageAttention などへ渡す前の `contiguous()`〔メモリ上で詰めて並べ直すコピー〕やレイアウトの変換のうち、要らないものを省いて 1 ステップを短くする。出力の数値は変えないことが目標。
 - **前提**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.5 の「採らないもの」（q と k の strided〔行の刻みが詰まっていない〕な渡し方）と衝突する。そのため、数値の一致（指紋と製品の形の 50 ブロック比較）と VRAM の使用量を検証し直してから扱う。off の経路の SDPA は、系列が長く v が詰まっていないと不正なメモリアクセスになる既知の境界がある（同 §6.5「範囲と既知の限界」）。
 - **出典**: 元は台帳 §1-105 の ④（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-254）。研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.1、事前調査は [`Outputs-archive/h3-speedup-2026-10-24/R1_investigation.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-speedup-2026-10-24/R1_investigation.md) の ① の節（公開 API だけで済ませる代替案の strided な出力の扱い）、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §177。
-
-#### 3-256. MiniMax H3 の出力の音声が映像より約 8.3 ミリ秒短くなる場合がある（起票：2026-10-25）
-
-- **概要**: 音声の潜在数は `A = round(F / 24 × 40)`（`engine_h3/constants.py` の `audio_latents`）で、復号した波形の長さは `A × 800` サンプルである。F = 17n+5 のとき `5F/3` の小数部は 0・1/3・2/3 のどれかなので、`A × 800` と映像の長さ `F × 32000 / 24` の差は n を 3 で割った余りで決まる。余り 1 なら音声が約 266.7 サンプル長く、余り 0 なら約 266.7 サンプル（約 8.3 ミリ秒）短く、余り 2 なら等しい。mp4 の書き出し（`engine_h3/media_out.py` の `audio_keep_samples`）は映像の長さで切り詰めるだけで埋めないので、余り 0 の尺（例: 56 フレーム）では音声が映像より約 8.3 ミリ秒短い mp4 になる。`engine_h3/audio_vae.py` の説明文「最大で半潜在だけ長い」は、短くなる場合を書いていない。
-- **状態**: 計算どおりの不足を実ファイルで確認した（下の観測）。実害は尺の末尾の無音が 1 フレームの 1/5 程度で、目立たない見込み。直すなら、末尾を無音で埋めるか、説明文を直すかを決める。
-- **観測（2026-11-02）**: H3 の 1 本の V2V（クリップ 56 フレーム）でも同じ約 8 ミリ秒の不足を観測（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §193.7 ④）。
-- **出典**: §1-103（H3 の A2V。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-257）の事前調査（2026-10-25）で見つかった副産物。A2V では Strength 1.0 のとき元の波形を映像の長さで切って載せるので、この差は出ない。
 
 #### 3-269. MiniMax H3 の V2V の凍結フレーム（入力動画から引き継ぐ文脈）の増量の検討（起票：2026-11-02）
 
@@ -137,7 +123,6 @@
 
 - **概要**: 再現はするが実害が小さい症状の原因究明を溜め、ある程度の数が溜まったところでまとめて調べる受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
   - GPU の負荷が高い段（MiniMax H3 のノイズ除去の開始など）で、MCP〔AI エージェント向けの道具の口〕の `wait_for_job` がバックエンドとの接続を失う（`Server disconnected` → `BACKEND_UNREACHABLE`〔接続できない〕）。門の台本は再試行で続き、ジョブ自体は影響を受けません。観測は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §121.10・§205.19・§206.10。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-297 の GPU での確認（2026-11-24）でも、ジョブの実行中に合計 12 回返し、そのあいだサーバーのログにエラーは無く、サーバーへ直接問い合わせるとジョブは running のまま進んでいました（同 §233.13）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-300 の GPU での確認（2026-11-25）でも、ジョブの実行中に 3 回返しました（同 §234.6）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-299 の GPU での確認（2026-11-25。LTX 2.3・LTX 2.5）でも返しました（同 §236）。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-318 の MCP の GPU での確認（2026-12-17）の 1 回目でも、重みの読み込み中に 1 回返しました（「Server disconnected without sending a response」。台本に先例と同じ再試行を足して流し直すと、起きませんでした。同 §261.2）。原因は調べていません。
-  - Gradio の試験（`tests/test_gradio_*.py`）の実行中に、試験の既定の向き先（`http://127.0.0.1:8000/api/v1/loras/reload`）への 500 の警告が出る（変更の前からある。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §227.7）。どの試験が実際の通信を出しているかは調べていません。
   - MiniMax H3 の pi-H3 の Retake で、冒頭と末尾の凍結部分に、ちらつくブロックノイズが出た（オーナーの実機での確認 2026-11-23。裁定は「今回は直さず記録する」）。事実と関連の記録は設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.7 の「知られている性質」。原因は調べていません。
   - MiniMax H3 で、ワーカーが立ち上がって最初のジョブのテキストエンコーダーの段に、読み込みと計算の外の約 13 秒が乗ることがある。オーナーが操作パネルで流した連結 2 本（2026-11-26。どちらも、記録の上では立ち上がって最初のジョブ）のうち 1 本で観測し、もう 1 本では起きませんでした。数字は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §240.9。過去の記録にも「起動して最初のジョブでだけ、段が 14〜18 秒長い」という観測があります（調査ノート [`H3_TE_READ_NOTES.md`](H3_TE_READ_NOTES.md) §3）が、同じものかは確かめていません。原因は確かめていません。オーナーの見解（2026-11-29）: resident transformerの構築などの影響で、初回生成時には生成が遅くなることがある。着手する際は、そのような自然な挙動との切り分けから。
 - **前提**: 症状は門の台本（一時サーバーと MCP の stdio クライアント）で繰り返し観測しました。操作パネルや Gradio で同じ症状が出るかは未確認です。
@@ -205,8 +190,8 @@
 
 #### 3-41. 入力素材の自動リサイズ（レターボックス）
 
-- **概要**: 生成サイズと縦横比が違う入力素材を、引き伸ばして切り取るのではなく**縦横比を保ったまま余白を足して収める**（レターボックス）方式。`deriveGenerationParams`の継ぎ目に差し込む設計で、β版以降の想定。
-- **土台**: 上流のwheelに`resize_and_reflect_pad`（縦横比を保って縮小し、足りない側を鏡像で埋める関数）と`ResizeMode.REFLECT_PAD`が実在するが、**当方のコード（`api/`・`services/`・`engine/`・`gradio_ui/`）からは一度も呼ばれていない**——つまり使われていないフックが既にある状態。
+- **概要**: 生成サイズと縦横比が違う入力素材を、いまは、縦横比を保ったまま画面を覆う大きさに拡縮し、はみ出した端を中央基準で切り落とす（ゆがみは無いが端が欠ける）。これを、全体が入るように縮めて**余白を足す**方式（レターボックス）も選べるようにする。`deriveGenerationParams`の継ぎ目に差し込む設計で、β版以降の想定。
+- **土台**: 上流の`resize_and_reflect_pad`（縦横比を保って縮小し、足りない側を鏡像で埋める関数）は LTX 2.5 の実行環境と`vendor/LTX-2`にあり、LTX 2.3 の実行環境には無い。**当方のコードからは一度も呼ばれていない**。余白を足して出力で切り戻す先例は、Alpha Gen と MiniMax H3 の Inpainting にある。
 - **出典**: [`DEVELOPMENT_PLAN.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVELOPMENT_PLAN.md)「次セッションへの引き継ぎ」4・第7-5節、`Nz-Videomni/vendor/LTX-2`の`ltx_pipelines/utils/media_io.py`。
 - **状態**: 将来の研究課題（着手時期未定）。
 
@@ -235,9 +220,7 @@
 
 #### 3-87. End sourceのUI/UX調整（起票：2026-08-17）
 
-- **概要**: End source（素材（末尾））のUI/UX調整の置き場。**残っているのは次の2件**である。
-  1. **末尾の凍結フレームを出力mp4から切り落とす改修**（現行は出力に含める・Retakeと同じ重ね置き規律）。着手する場合は、仮オブジェクト（配置系統E＝末尾合わせ）の位置計算と、「予想出力: ≈n秒（m フレーム）」の表示も同時に控除側へ揃える必要がある（切り落とさない現行仕様では、出力＝クリップ長という今の表示が正しい）。**この条件は複数クリップの逆順Chained・ブリッジモードでも同じ**（末尾の凍結フレームは最終クリップの内側にあるため、着手する場合はその2モードの出力計算も同時に控除側へ揃える必要がある）。
-  2. **キーフレーム（`conditioning_images`）×末尾の凍結フレームの重なりを422で拒否する検査**。窓内モードでは凍結フレームがクリップの内側にあるため、キーフレームが静かに上書きされうる。導入時はバックエンドの既存テスト・`api/models.py`のコメント・`VERIFICATION_LOG.md`の「衝突検査は消滅した」記述の3点セットを同時に反転させる必要がある。
+- **概要**: End source（素材（末尾））のUI/UX調整の置き場。残っているのは、**末尾の凍結フレームを出力mp4から切り落とす改修**（現行は出力に含める・Retakeと同じ重ね置き規律）。着手する場合は、仮オブジェクト（配置系統E＝末尾合わせ）の位置計算と、「予想出力: ≈n秒（m フレーム）」の表示も同時に控除側へ揃える必要がある（切り落とさない現行仕様では、出力＝クリップ長という今の表示が正しい）。**この条件は複数クリップの逆順Chained・ブリッジモードでも同じ**（末尾の凍結フレームは最終クリップの内側にあるため、着手する場合はその2モードの出力計算も同時に控除側へ揃える必要がある）。
 - **状態**: 将来の研究課題（着手時期未定）。LTX 2.3・LTX 2.5 の両系統が対象（どちらも同じ現行仕様）。
 - **出典**: [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-84（実用化本体・オーナー裁定によるテーマ完結の記録）・同§3-82、[`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §79。
 
@@ -309,7 +292,7 @@
 #### 3-287. MiniMax H3 の ControlNet（DWpose・Depth）（起票：2026-11-14。元は §1-108〔2026-10-19 起票〕の内容をそのまま引き継いだもの）
 
 - **概要**: 姿勢（DWpose）と深度（Depth）による制御。
-- **前提**: 事前調査が要る。H3 の「ControlNet」が何者か（参照行で動く IC-LoRA 型か、別の網か、コミュニティの配布物があるか）を一次資料で確かめる。Ref2VA の参照行の仕組み（実装済み。設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.2）に乗る可能性が高い。
+- **前提**: 配布物は Alibaba PAI の Fun ControlNet Union（2.0 まで）があり、参照行ではなく本体の 5 か所に付く別の制御の枝である（研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §17.2。重みは H3 Community License、同 §17.7）。残る事前調査は、姿勢と深度の入力の形、重みの大きさと VRAM、VRAM 16GB mode や量子化した重みとの併用。
 - **出典**: [`OWNER_memo_speedup_longvideo.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-roadmap-2026-10-19/OWNER_memo_speedup_longvideo.md)（未裏取り）。
 - **状態**: 将来の研究課題（着手時期未定）。§1-108 は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-108 へ移植済み。
 
@@ -343,13 +326,6 @@
 - **概要**: クリップ連結の上限をさらに大きく（120クリップ級＝理論上8時間）伸ばす構想。**チェーンは不可分の単一ジョブである**（途中で失敗すると全部やり直し）というリスクがあるため、固定枠を伸ばす形は採らず、上限は24としている。
 - **何が塞いでいるか**: やるとしても「固定枠の拡張」という現行方式ではなく、バッチA2Vと同じ**表＋状態管理のUI＋区間分割生成して繋ぐ再開可能な仕組み**として、別の設計課題で扱うべきものと位置づけられている。
 - **出典**: [`CHAIN_UI_EXPANSION_WORKORDER.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/CHAIN_UI_EXPANSION_WORKORDER.md)。
-
-### 4-11. 参照動画まわりの早期バリデーション（1件）
-
-- **概要**: Chain画面で制御系LoRAのタグを手打ちするとGenerateは正しくブロックされるが、そこへ至るまでにソース動画のアップロードは走り終えており**無駄なアップロードになる**。
-- **何が塞いでいるか**: 「動かない」わけではなく、失敗の伝え方が遅いという性質の問題のため優先度が低い。
-- **現行ゲートでの再確認が要る**: いまのゲートは`controlLoraNeedsReference`（制御系LoRAに参照動画の同伴を求める交差検査）である。**無駄なアップロードが起きるのかを、まず実地で確かめること。**
-- **出典**: `webui/src/modes/chained/useChainForm.ts`（`controlLoraNeedsReference`）・`webui/src/lora/controlLoras.ts`、`Nz-Videomni`の`api/generate_chain.py`。
 
 ### 4-16. Join（V2V結合）の既知の縮退3ケース
 
@@ -503,7 +479,7 @@
 
 ### 4-49. MiniMax H3 の Chained の総フレーム数の上限（音声復号の一括・主メモリ）（起票：2026-11-08）
 
-- **概要**: H3 の Chained の快適上限マーカーはクリップごとの総行数だけを見る（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-276。快適上限表 [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §19）。これとは別に、連結の全長（総フレーム数）に比例する要求がある。音声の復号は全長を一括で行い（1 潜在あたり約 0.51MB。調査時の見積もり〔計画 §1〕で、実測はない）、主メモリは復号したフレームを uint8 で持つので総長に比例する。クリップ数は DiT〔ノイズ除去の本体〕の山には効かない。どちらも較正していない。
+- **概要**: H3 の Chained の快適上限マーカーはクリップごとの総行数だけを見る（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-276。快適上限表 [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §19）。これとは別に、連結の全長（総フレーム数）に比例する要求がある。音声の復号は全長を一括で行い、主メモリは復号したフレームを uint8 で持つので、どちらも総長に比例する。音声の復号の VRAM は 1 潜在あたり約 0.50MiB＋固定 約 256MiB（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §183.4 の実測。604 潜在まで）で、上限の 11,544 フレームでも外挿で約 9.7GiB。長さで先に効くのは、復号した全フレームを持つ主メモリの見込み（実測は 1,348 フレームまで。計算は同 §274.8）。クリップ数は DiT〔ノイズ除去の本体〕の山には効かない。どちらも較正していない。
 - **前提（何が塞いでいるか）**: 長い動画を作る利用者は珍しく、較正の労力に見合わない（オーナー裁定 2026-11-07）。
 - **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §199.6・監督の計画ファイル `cozy-gliding-pudding`（リポジトリ外）§2 の 1（オーナー裁定 2026-11-07。範囲外として起票）。
 

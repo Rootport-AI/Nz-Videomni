@@ -15,8 +15,9 @@ PyAV writer that follows the same recipe (read, not imported):
 * Audio: float [-1, 1] -> s16 interleaved ``AudioFrame`` -> ``AudioResampler``
   (fltp, stereo, 32000) -> explicit pts -> encoder flush, the order used by
   ``ltx_core/color/audio_mux.py``. The waveform is first cut to the video's
-  length: the audio VAE emits whole 800-sample latents, up to 12.5 ms more than
-  F / 24 seconds (R2 (3)-15).
+  length: the audio VAE emits whole 800-sample latents, up to 8.3 ms (a single
+  clip) or 16.7 ms (a chain) more or less than F / 24 seconds (R2 (3)-15). A
+  shortfall is not padded.
 
 A failed write removes the partial file.
 
@@ -168,7 +169,7 @@ def cut_head(frames: torch.Tensor, wav: torch.Tensor, *, trim_frames: int, num_f
     """Trim the first ``trim_frames`` frames and their audio off a decoded timeline.
 
     ``frames``: uint8 [F, H, W, 3]; ``wav``: float [2, N] for the ``num_frames``
-    timeline (the decoder may give up to half a latent more). Returns
+    timeline (the decoder may give up to 2/3 of a latent more or less). Returns
     ``(frames[trim_frames:], wav_full_kept, wav_new, info)``: ``wav_full_kept``
     is ``wav`` cut to the timeline's length (:func:`audio_keep_samples`; the
     audio handle), ``wav_new`` is it without the first

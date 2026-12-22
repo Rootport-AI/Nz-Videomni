@@ -1489,13 +1489,11 @@ class EndSourceSpec(BaseModel):
     It may also be combined with ``clips[0].conditioning_images`` — those
     keyframes condition the TIMELINE's first clip, which in ``reverse`` mode is
     the one generated LAST — and there is deliberately NO collision check between
-    a keyframe and the band. In ``reverse`` and ``bridge`` modes the band is in
-    the LAST clip and the keyframes are in the FIRST, so with two or more clips
-    they cannot meet at all. In ``in_window`` mode a keyframe COULD
-    land inside the band, where the freeze would simply overwrite it — an
-    accepted gap, left unrejected here because adding the rejection means
-    reversing three existing statements (a test, this comment and
-    VERIFICATION_LOG) at once.
+    a keyframe and the band (owner ruling). In ``reverse`` and ``bridge`` modes
+    the band is in the LAST clip and the keyframes are in the FIRST, so with two
+    or more clips they cannot meet at all. In ``in_window`` mode a keyframe past
+    frame 0 can land inside the band: both then condition the generation, and the
+    picture delivered there is the material.
     """
 
     video_id: str | None = Field(None, min_length=1)
@@ -2029,15 +2027,14 @@ class GenerateChainRequest(BaseModel):
         # STANDARD-preset numbers; a client that offers other windows is
         # responsible for mirroring retake_max_window_px(v_tile) (see config.py).
 
-        # NO end-source x clip-0-keyframe collision check here. In the
-        # ``reverse`` and ``bridge`` modes the band is the LAST clip's tail while
-        # the keyframes belong to the FIRST, so with two or more clips they
+        # NO end-source x clip-0-keyframe collision check here (owner ruling). In
+        # the ``reverse`` and ``bridge`` modes the band is the LAST clip's tail
+        # while the keyframes belong to the FIRST, so with two or more clips they
         # cannot reach each other and the test would be identically false. (Under
         # ``bridge`` a start source occupies clip 0's head as well, but that pair
         # is mutually exclusive with keyframes at the request level.) In the
         # ``in_window`` mode a keyframe CAN land inside the band (it is the clip's
-        # own tail) and the freeze would overwrite it; that gap is knowingly left
-        # open — see EndSourceSpec's docstring.
+        # own tail); it is accepted — see EndSourceSpec's docstring.
 
         # Reference-video CONTROL IC-LoRA: mirrors the same check in
         # GenerateRequest.validate_ltx_constraints plus the V2V exclusivity below.

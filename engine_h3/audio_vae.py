@@ -47,8 +47,9 @@ Shapes (R2 F)
 -------------
 Latents are ``[2, 32, A]``: the two stereo channels run as a batch of 2 through
 a mono VAE. ``A = round(F / 24 * 40)``; one latent is 800 samples at 32 kHz, so
-the waveform is ``[2, A * 800]`` and can be up to half a latent (12.5 ms)
-longer than the video -- :func:`engine_h3.media_out.write_mp4` trims it.
+the waveform is ``[2, A * 800]``: up to a third of a latent (8.3 ms) longer or
+shorter than the video on a single clip, two thirds (16.7 ms) on a chain.
+:func:`engine_h3.media_out.write_mp4` trims the excess and never pads.
 Everything runs in float32.
 """
 

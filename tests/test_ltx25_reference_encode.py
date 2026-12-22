@@ -34,16 +34,10 @@ costs no memory. Both the tensor AND the ``device`` argument are ``meta``:
 would fail the untiled branch for the wrong reason, and a meta device keeps the
 ``cuda``-gated re-layout branch off at the same time.
 
-Run with ``.venv-engine-ltx25`` and ``--noconftest`` (the app conftest builds a
-FastAPI app that venv does not have); in the app ``.venv`` the importorskip
-below skips the module whole::
+Run with ``.venv-engine-ltx25`` through the runner (that venv has no pytest); in
+the app ``.venv`` the importorskip below skips the module whole::
 
-    $env:PYTHONPATH="."; .\\.venv-engine-ltx25\\Scripts\\python.exe -m pytest tests\\test_ltx25_reference_encode.py --noconftest --rootdir . -q
-
-``.venv-engine-ltx25`` has no ``pytest`` of its own, so that command needs the
-runner from VERIFICATION_LOG §76.4: a two-line script that APPENDS the app
-venv's ``site-packages`` to ``sys.path`` (appends, so ``torch``/``ltx_core``
-still resolve to the engine venv) and then calls ``pytest.main``.
+    .venv-engine-ltx25/Scripts/python.exe scripts/run_ltx25_pytest.py tests/test_ltx25_reference_encode.py
 """
 
 from __future__ import annotations

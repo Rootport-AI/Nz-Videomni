@@ -47,11 +47,9 @@ CPU-only and model-free. Every function under test is arithmetic over tensors,
 floats and dicts; the one that touches a decoder takes it through the module
 global the test monkeypatches.
 
-Run with ``.venv-engine-ltx25`` and ``--noconftest`` (the app conftest builds a
-FastAPI app that venv does not have)::
+Run with ``.venv-engine-ltx25`` through the runner (that venv has no pytest)::
 
-    PYTHONPATH=. .venv-engine-ltx25/Scripts/python.exe -m pytest \\
-        tests/test_ltx25_outpaint.py --noconftest -q
+    .venv-engine-ltx25/Scripts/python.exe scripts/run_ltx25_pytest.py tests/test_ltx25_outpaint.py
 """
 
 from __future__ import annotations

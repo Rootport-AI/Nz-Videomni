@@ -5,6 +5,8 @@ official ``LTXVLaplacianPyramidBlend`` node uses. The load-bearing test here is
 the **golden comparison** against ``tests/fixtures/outpaint_pyramid_golden.npz``,
 which was produced by running the upstream node's own ``_pyramid_blend`` on top
 of a real kornia 0.8.3 install.
+It keeps the first frame of each case only (the blend treats frames
+independently).
 
 That fixture is not optional belt-and-braces. Self-consistency tests cannot
 police this port: ``build_laplacian_pyramid`` and the reconstruction loop call
@@ -61,7 +63,6 @@ def _rect_mask(h: int, w: int, y0: int, y1: int, x0: int, x1: int):
 
 
 # ── 1. golden comparison against real kornia ────────────────────────────────
-@pytest.mark.skipif(not _GOLDEN.exists(), reason=f"missing golden fixture {_GOLDEN}")
 def test_matches_kornia_golden():
     """Bit-for-bit parity target with the upstream node (see module docstring)."""
     data = np.load(_GOLDEN)

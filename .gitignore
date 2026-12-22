@@ -61,6 +61,7 @@ vendor/*
 *.gguf
 *.onnx
 *.npz
+!tests/fixtures/outpaint_pyramid_golden.npz
 *.tar
 *.zip
 

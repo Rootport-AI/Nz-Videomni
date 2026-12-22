@@ -34,7 +34,7 @@
 - **撮り直し・画角拡張・Inpainting・Alpha Genは、途中で作った窓とキャンバスをそのジョブのディレクトリに残す**（`_retake_window.mp4`／`outpaint_canvas.mp4`／`_outpaint_source.mp4`／`_inpaint_window.mp4`／`_inpaint_mask.mp4`／`inpaint_canvas.mp4`／`_alpha_window.mp4`／`alpha_reference.mp4`）。「何を入れたらこれが出たか」を後から確かめるための証拠であり、**uploads/へは書かない**——あちらは利用者がいつ消してもよい領域だからである（§0）。ジョブを消せば一緒に消える。**例外としてAlpha Genのエンジンが書く中間の`_alpha_engine.mp4`は、`matte.mkv`と`output.mp4`を書き終えたら削除する**（無劣化で大きく、窓と参照があれば「何を入れたらこれが出たか」は確かめられるため）。
 - `DELETE /jobs/{job_id}`（終了済みジョブのみ）が`outputs/{job_id}`を削除する。これが唯一のディスク削除API。
 - 実測（2026-08-01）: 433件・約1.5GB。
-- `outputs/`内の一次記録のうち、追跡している文書が根拠として参照するものは`Docs/Outputs-archive/`へスナップショット複写する。何を写すかと運用規則は同フォルダの[`README.md`](Outputs-archive/README.md)。
+- 文書の根拠にする実験の記録は、別のリポジトリへ写す（§5）。
 
 ## 2. UploadsとOutputsの紐づけ
 
@@ -53,3 +53,11 @@
 
 - OutputsとUploadsの一本化案（「同じジョブのものは同じディレクトリへ」）は2026-08-01の議論で**スコープ外**とした。理由: アップロードはジョブ誕生前に起きる／1アップロードを複数ジョブが使い回すためコピーは重複を生む／SD WebUIの思想とも方向が異なる。
 - 軽い改善として「**起動時に古いuploadsを自動掃除**（年齢ベースGC。例: 7日超を削除）」が有力。metadata.jsonの紐づけを使えば「どのジョブからも参照されない孤児のみ削除」も実装可能だが、キャッシュと割り切るなら年齢ベースで十分。
+
+## 5. 実験の記録の保管先（Nz-Videomni-Research）
+
+実験と計測の記録のうち文書が根拠として参照するものと、役目を終えた文書は、別のリポジトリ [Nz-Videomni-Research](https://github.com/Rootport-AI/Nz-Videomni-Research)（以下 Research）に置く。
+
+- **実験は`outputs/`で行い、文書の根拠にするときに、Researchの`Docs/Outputs-archive/<回の名前>/`へ写す。** 何をどう写すかの正本は、Researchの[`Docs/Outputs-archive/README.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/README.md)。
+- **プッシュはResearchが先、このリポジトリが後。** 文書のリンク先を先に公開しておくためである。どちらも、毎回プッシュの前に個人情報が無いことを確かめる。
+- **文書やコードのコメントにある`Docs/Outputs-archive/…`（`Outputs-archive/…`とも書く）という文字は、Researchの同じパスを指す。**

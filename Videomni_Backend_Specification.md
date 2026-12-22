@@ -36,8 +36,8 @@ LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16
 
 | 項目 | 値 |
 |------|----|
-| 版 | **v0.5.156**（**正本は下の「改訂履歴」の最終行である。本欄はその写しなので、履歴へ1行足したら必ずここも合わせること**——過去に2度、履歴だけ進んで本欄が取り残された） |
-| 日付 | **2026-12-21**（v0.5 本体は 2026-07-02。以後の更新は下の改訂履歴を参照） |
+| 版 | **v0.5.157**（**正本は下の「改訂履歴」の最終行である。本欄はその写しなので、履歴へ1行足したら必ずここも合わせること**——過去に2度、履歴だけ進んで本欄が取り残された） |
+| 日付 | **2026-12-22**（v0.5 本体は 2026-07-02。以後の更新は下の改訂履歴を参照） |
 | 対象 | LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16GB VRAM 向け・アプリ1プロセス＋エンジン系統ごとのワーカー・FastAPI + Gradio） |
 | 前版 | `LTX23_Backend_Specification_v04_Phase1_T2V_I2V.md`（v04・全面改訂の元。本書で置換） |
 
@@ -210,6 +210,7 @@ LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16
 | v0.5.154 | 2026-12-20 | **§0.3「SSOT 地図」の `Docs/INPAINTING_DESIGN.md` 行の台帳参照を更新した（文書のみ。API の契約・サーバーの動き・エラーコードは変わらない）**。`4-25` の代替手段確立クローズ（`Docs/PENDING_TASKS_CLOSED.md` 4-25。サードパーティ製プラグインとの直接連携は未実装）に合わせ、生きている応用先は `Docs/PENDING_TASKS.md` §4-8(C) である旨へ改めた |
 | v0.5.155 | 2026-12-20 | **§0.3「SSOT 地図」の `Docs/INPAINTING_DESIGN.md` 行の台帳参照を更新した（文書のみ。API の契約・サーバーの動き・エラーコードは変わらない）**。`4-8` の未実装クローズ（`Docs/PENDING_TASKS_CLOSED.md` 4-8。`(B)` Motion-Track および `(C)` `conditioning_attention_mask` 露出は未実装）に合わせ、元 `§4-8(C)` もクローズ済みであり将来のマスク応用機能も同書 §6 を参照して契約を作り直さない旨へ改めた |
 | v0.5.156 | 2026-12-21 | **空プロンプト許容条件の系統・機能別整理と Gradio UI 追随を反映した（`prompt` の空文字列許容範囲の明確化・H3 全機能での空白のみ拒否・Gradio 検証 UI の調整。フィールドの追加・削除・エラーコードの増減は無い）**。**§6.2**（`GenerateRequest.prompt` 表・`validate_ltx_constraints` 制約リスト・チェーンプロンプト補足〔`GenerateChainRequest.prompt`／`to_clip_request`〕で、LTX 2.3／2.5 の Inpainting・Retake のみ空文字列 `""` を許容し、Outpainting・その他機能は 1 文字以上必須、MiniMax H3 は全機能で空・空白のみを 422 `VALIDATION_ERROR` で拒否する旨を明記）、**§6.2b (c)・(h)**（MiniMax H3 の単発・連結〔Retake 含む〕全機能で空・空白のみプロンプト〔連結はいずれかのクリップの合成プロンプト空〕を 422 で拒否する規則を追記）、**§6.3**（`InpaintSpec` の系統ごとの扱い表に `prompt` 行を追加）、**§6.8**（`DYNAMIC_PROMPT_EMPTY` の免除対象を LTX の Inpainting・Retake のみに限定し、MiniMax H3 は免除せず多クリップの一部のみ展開後空でも拒否する旨を明記）、**§12.2**（Edit（LTX）タブの送信前プロンプト拒否を Outpainting のみに更新し、解消済みの既知の差 2 点〔Edit 空プロンプト差・Outpainting `<lora:...>` タグ差〕を削除、バッチ A2V の LTX 快適上限表示・各行警告を Generate タブと同じ `single_ltx_comfort_frames`／`effective_acceleration_fields` 基準へ揃えた旨を反映） |
+| v0.5.157 | 2026-12-22 | **実験の記録（`Docs/Outputs-archive/`）と役目を終えた文書を、別のリポジトリ Nz-Videomni-Research へ分けたのに合わせ、§0.3 の「文書の3分類」に置き場所と読み方を足した（文書のみ。API の契約・サーバーの動き・エラーコードは変わらない。台帳 `Docs/PENDING_TASKS.md` 1-319）**。§0.3 の `Docs/STORAGE_POLICY.md` の行に、実験の記録の保管先の正本であることを足し、§0.3・§1.3・§4.6・§13 の `Docs/HANDOFF_ARCHIVE.md` の案内を、Nz-Videomni-Research にある同書へ向け直した |
 
 ### 0.2 スコープ
 
@@ -244,7 +245,7 @@ LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16
 | `Docs/INPAINTING_DESIGN.md` | **Inpainting（マスクによる部分再生成）の設計正本**（利用の流れ・責務の分担・マスク受け渡し契約〔§6〕・窓の規則・ブレンドと脱緑の仕組み・系統ごとの扱い〔LTX 2.5・MiniMax H3〕）。**マスク受け渡し契約の正本は同書 §6 である**——将来マスク入力を応用する機能が新規起票された場合も、同書 §6 を参照するだけで契約を作り直さない（元 §4-8(C) は需要未確認・費用対効果の低下により `Docs/PENDING_TASKS_CLOSED.md` 4-8 で未実装クローズ済み、元 §4-25 は代替手段確立により同書 4-25 でクローズ済み〔サードパーティ製プラグインとの直接連携は未実装〕） |
 | `Docs/ALPHAGEN_DESIGN.md` | **Alpha Gen（動画から透過用の白黒マット動画を作る）の設計正本**（利用の流れ・1 段原寸と軽量モード・出口の決定事項〔§10〕・判断の理由〔第 2 部〕） |
 | `Docs/MINIMAX_H3_DESIGN.md` | **MiniMax H3（エンジン系統 `h3`）の設計正本**（モデルの正体と推論の形・推論の段と常駐・量子化層（int8 ConvRot・fp8・w4a8）の実行・ヘッダの判定・ファイル構成・定数・仮想環境） |
-| `Docs/STORAGE_POLICY.md` | 保存領域（`outputs/` / `uploads/`）の方針と実構造。「Outputs は宝物、Uploads は事実上の一時ファイル置き場」という設計原則・ID の紐づき・ディスク整理ルールの正本 |
+| `Docs/STORAGE_POLICY.md` | 保存領域（`outputs/` / `uploads/`）の方針と実構造。「Outputs は宝物、Uploads は事実上の一時ファイル置き場」という設計原則・ID の紐づき・ディスク整理ルール・実験の記録の保管先の正本 |
 | `Docs/PENDING_TASKS.md` | **プロジェクト全体の課題台帳**（バックエンド・フロントエンド共通）。「次に何をすべきか」の正本。完了記録は `Docs/PENDING_TASKS_CLOSED.md` |
 | `Docs/CHAIN_STAGE2_RESEARCH_NOTES.md` | クリップ連結（Clip Chain）の内部構造と Stage-2 固定窓アーキテクチャの設計正本 |
 | `Docs/MULTI_ENGINE_DESIGN.md` | **マルチエンジン化の設計正本**（複数の動画生成AIをドロップダウンで切り替える機能。ベースモデル／エンジン系統の2軸分離・記述子拡張・`EngineRunner` 分離・状態の3層憲章・API の加算方針）。**第1段階（土台）は 2026-08-20 に実装済み**で、その API 面は本書 §6.9 が正本（加算のみ・凍結契約は不変）。起票とクローズ記録は `Docs/PENDING_TASKS_CLOSED.md` §3-97・§3-98（2026-08-22 にクローズ移設）。**生きている後続課題の一覧は台帳 `Docs/PENDING_TASKS.md` §3 が唯一の正本である**（件数と項目番号を本書には書かない。文書ごとに数が食い違う事故を繰り返したため）。参考資料（設計の正本ではない）として `Docs/LTX25_RESEARCH_NOTES.md` |
@@ -255,7 +256,7 @@ LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16
 | `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/BATCH_A2V_I2V_MODE.md` | 操作パネルのバッチパネルのi2vモードと行画像強度の規則の設計正本（音声フォルダ不要のi2vモード・強度の統一規則・出力クロップ設定の継承・出力先導出。凍結 API 契約〔§6〕への変更は無い——フロントエンドのみの改修） |
 | `engine/VENDOR_NOTICE.md` | `engine/` の由来・provenance・依存再現手順・ライセンス帰属 |
 
-> **文書の3分類とセッションの入口（2026-09-01 追加。`Docs/NEXT_SESSION_HANDOFF.md` の廃止にともない、同書§2から移設）**: 文書は3つに分ける。**①生きた文書**（現状を現在形で書き、随時更新する。上表に並ぶ正本はすべてこれ）／**②追記専用の記録簿**（過去の記述は書き換えず、新しい記録を追記する。`Docs/VERIFICATION_LOG.md`・`Docs/PENDING_TASKS_CLOSED.md`・`Docs/HANDOFF_ARCHIVE.md`・フロントエンド `Docs/DEVLOG.md`）／**③凍結文書**（一切触らない。各 `*_WORKORDER.md` / `*_STATUS.md`、完了済みの設計書、当時のまま収蔵する下調べ（`Docs/LTX25_RESEARCH_NOTES.md` など））。**歴史は②・③側へ書き、①には現在の姿だけを現在形で書く。** 上表にも本注記にも挙がっていない `Docs/` の文書は原則②または③である（例外は上表に載るアーカイブ形式の正本＝`Docs/ICLORA_DEPTH_DEBLUR_WORKORDER.md`）。**セッションの入口は `Docs/PENDING_TASKS.md` ただ 1 つである**（役割が重複する文書を置かないため、2026-09-01 に `Docs/NEXT_SESSION_HANDOFF.md` と `Docs/NEXT_SESSION_WORKORDER.md` を廃止した。過去の引き継ぎは `Docs/HANDOFF_ARCHIVE.md` に残る）。
+> **文書の3分類とセッションの入口（2026-09-01 追加。`Docs/NEXT_SESSION_HANDOFF.md` の廃止にともない、同書§2から移設）**: 文書は3つに分ける。**①生きた文書**（現状を現在形で書き、随時更新する。上表に並ぶ正本はすべてこれ）／**②追記専用の記録簿**（過去の記述は書き換えず、新しい記録を追記する。`Docs/VERIFICATION_LOG.md`・`Docs/PENDING_TASKS_CLOSED.md`・フロントエンド `Docs/DEVLOG.md`）／**③凍結文書**（一切触らない。各 `*_WORKORDER.md` / `*_STATUS.md`、完了済みの設計書、当時のまま収蔵する下調べ（`Docs/LTX25_RESEARCH_NOTES.md` など））。**歴史は②・③側へ書き、①には現在の姿だけを現在形で書く。** **役目を終えた文書のうち移したものは、別のリポジトリ [Nz-Videomni-Research](https://github.com/Rootport-AI/Nz-Videomni-Research)（以下 Research）の同じパスにある**（保管の決まりは `Docs/STORAGE_POLICY.md` §5）。残した凍結文書の中のリンクも、行き先がこのリポジトリに無ければ Research の同じパスで読む。上表にも本注記にも挙がっていない `Docs/` の文書は原則②または③である（例外は上表に載るアーカイブ形式の正本＝`Docs/ICLORA_DEPTH_DEBLUR_WORKORDER.md`）。**セッションの入口は `Docs/PENDING_TASKS.md` ただ 1 つである**（役割が重複する文書を置かないため、2026-09-01 に `Docs/NEXT_SESSION_HANDOFF.md` と `Docs/NEXT_SESSION_WORKORDER.md` を廃止した。過去の引き継ぎは Research の `Docs/HANDOFF_ARCHIVE.md` に残る）。
 
 > **乖離時の原則**: 本文の数値（秒数・GB・上限フレーム等）は**代表値**であり、正確な網羅・最新実測は上表の該当 Docs が正。乖離を見つけたら Docs を正とし、Docs 側を更新すること。
 
@@ -282,7 +283,7 @@ LTX 2.3 ／ LTX 2.5 ／ MiniMax H3 動画生成 REST API バックエンド（16
 
 ### 1.3 early-integration（早く統合して育てる）
 
-本プロジェクトの開発方針は「機能を全部固めてから統合する」ではなく、**「早く統合して、使いながら育てる」**である（当時の設計対話の記録は `Docs/HANDOFF_ARCHIVE.md`）。
+本プロジェクトの開発方針は「機能を全部固めてから統合する」ではなく、**「早く統合して、使いながら育てる」**である（当時の設計対話の記録は Research〔§0.3〕の `Docs/HANDOFF_ARCHIVE.md`）。
 
 具体的には、Phase 1 の最小バックエンドが 16GB で T2V/最小I2V/720p/マルチジョブまで通った時点で、次は機能拡張ではなく **AviUtl2 統合（Phase 2＝ゴール）へ進む**。長尺化・高度な条件付け（クリップ連結・IC-LoRA・V2V 等）は、統合して実運用しながら Phase 3 以降で育てる。ロードマップの詳細は §13、統合の役割分担は §14。
 
@@ -622,7 +623,7 @@ Nz-Videomni/
 - Gemma text encoder も GGUF Q4_K_M（逐次層オフロード）。
 - VAE/audio/text-projection は 46GB モノリスでなく小単体 component ファイルから読む。
 
-判断根拠は「16GB / Windows で公式ローダが落ちる」という実機事実に尽きる。詳細な経緯・A/B 実測・SHA256 バイト一致検証は `Docs/VERIFICATION_LOG.md` と `Docs/HANDOFF_ARCHIVE.md`、engine の由来は `engine/VENDOR_NOTICE.md` を一次情報とする。なお `Docs/note.md` は旧・公式ローダ前提のノートだが、「torch 2.9.1+cu128 / attention は SDPA（Ada では FlashAttention-2）で十分 / xformers は任意 / 16GB の律速は重み転送(PCIe)」という結論部分は現行でも有効である（**2026-07-31 補足**: この「SDPA で十分」は既定の話として引き続き正しいが、2026-07-31 に SageAttention をジョブ単位で選べるようにした結果、attention 側にも 720p で 1.17 倍・二段目単体で 1.56 倍という実測の伸びしろがあることが判明した。詳細は §5.4）。
+判断根拠は「16GB / Windows で公式ローダが落ちる」という実機事実に尽きる。詳細な経緯・A/B 実測・SHA256 バイト一致検証は `Docs/VERIFICATION_LOG.md` と Research（§0.3）の `Docs/HANDOFF_ARCHIVE.md`、engine の由来は `engine/VENDOR_NOTICE.md` を一次情報とする。なお `Docs/note.md` は旧・公式ローダ前提のノートだが、「torch 2.9.1+cu128 / attention は SDPA（Ada では FlashAttention-2）で十分 / xformers は任意 / 16GB の律速は重み転送(PCIe)」という結論部分は現行でも有効である（**2026-07-31 補足**: この「SDPA で十分」は既定の話として引き続き正しいが、2026-07-31 に SageAttention をジョブ単位で選べるようにした結果、attention 側にも 720p で 1.17 倍・二段目単体で 1.56 倍という実測の伸びしろがあることが判明した。詳細は §5.4）。
 
 ### 4.7 ユーティリティAIモジュール（物体追尾・2026-09-11 新設）
 
@@ -2631,7 +2632,7 @@ GET        /api/v1/jobs/{job_id}/video -> mp4
 
 ## §13 開発フェーズとロードマップ
 
-> 本章は当時の引き継ぎ書（現在は `Docs/HANDOFF_ARCHIVE.md`）の「設計対話の決定」「フェーズ別ロードマップ」の **early-integration 是正**を反映する。旧 v04 §16 の Phase 2〜5 枠は、以下の削除・再分類・格上げで置き換わる。
+> 本章は当時の引き継ぎ書（現在は Research〔§0.3〕の `Docs/HANDOFF_ARCHIVE.md`）の「設計対話の決定」「フェーズ別ロードマップ」の **early-integration 是正**を反映する。旧 v04 §16 の Phase 2〜5 枠は、以下の削除・再分類・格上げで置き換わる。
 
 ### 13.1 方針: early-integration
 

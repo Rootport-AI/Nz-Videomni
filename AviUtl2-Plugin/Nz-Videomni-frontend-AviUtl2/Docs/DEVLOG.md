@@ -4,6 +4,8 @@
 
 関連ドキュメント: [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) ／ [API_REFERENCE.md](API_REFERENCE.md) ／ [SDK_REFERENCE.md](SDK_REFERENCE.md) ／ [BRIDGE_CONTRACT.md](BRIDGE_CONTRACT.md)
 
+**【2026-12-22 追記】** `Docs/Outputs-archive/`（実験の記録）と、終わった指示書・調査の文書は、2026-12-22 に別のリポジトリ [Nz-Videomni-Research](https://github.com/Rootport-AI/Nz-Videomni-Research) へ分けた。本書にあるそれらへのリンクとパスは、Nz-Videomni-Research の同じパスで読む。
+
 ---
 
 ## 1. 概要

@@ -39,9 +39,7 @@ H.264 cannot demonstrate why the binarisation exists.
 Run with ``.venv-engine-ltx25`` and ``--noconftest`` (the app conftest builds a
 FastAPI app that venv does not have)::
 
-    .venv-engine-ltx25/Scripts/python.exe \\
-        outputs/start-end-bridge-2026-09-07/implA_engine_runner/run_ltx25_pytest.py \\
-        tests/test_ltx25_inpaint.py
+    .venv-engine-ltx25/Scripts/python.exe scripts/run_ltx25_pytest.py tests/test_ltx25_inpaint.py
 """
 
 from __future__ import annotations

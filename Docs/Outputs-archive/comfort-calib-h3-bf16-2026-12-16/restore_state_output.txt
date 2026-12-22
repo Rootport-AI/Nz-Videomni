@@ -1,9 +1,0 @@
-> 複写（スナップショット）: 原本 `outputs/comfort-calib-h3-bf16-2026-12-16/restore_state_output.txt`（git 管理外）・複写日 2026-12-16
-
-[2026-12-16 17:02:50.193] restoring original base model 'MiniMaxH3' transformer 'h3ErosMax_beta5_3178732_int8_TURBO_Hybrid'
-[2026-12-16 17:02:50.194] POST /pipeline/load base_model=MiniMaxH3 transformer=h3ErosMax_beta5_3178732_int8_TURBO_Hybrid
-[2026-12-16 17:02:54.379]   -> 200 {"pipeline_loaded": true, "pipeline_type": "distilled", "state": "ready", "base_model": "MiniMaxH3", "models": {"transformer": "h3ErosMax_beta5_3178732_int8_TURBO_Hybrid", "text_encoder": "default", "video_vae": "default", "audio": "default"}}
-[2026-12-16 17:02:54.381] load finished in 4.2s: state=ready base_model=MiniMaxH3 pipeline_loaded=True acceleration={"attention_backends": ["sdpa", "sage"], "sage_available": true, "spark_h3_available": true, "block_swap_prefetch_available": true}
-[2026-12-16 17:02:54.411]   transformer check: load response='h3ErosMax_beta5_3178732_int8_TURBO_Hybrid' GET /models active='h3ErosMax_beta5_3178732_int8_TURBO_Hybrid' want='h3ErosMax_beta5_3178732_int8_TURBO_Hybrid'
-[2026-12-16 17:02:54.415] state.json after restore: {"schema": 1, "active_base_model": "MiniMaxH3", "selections": {"LTX23": {"transformer": "sulphur_distil_fp8mixed", "text_encoder": "default", "video_vae": "default", "audio": "default"}, "LTX25": {"transformer": "default", "text_encoder": "default", "video_vae": "default", "audio": "default"}, "MiniMaxH3": {"transformer": "h3ErosMax_beta5_3178732_int8_TURBO_Hybrid", "text_encoder": "default", "video_vae": "default", "audio": "default"}}}
-[2026-12-16 17:02:54.415] state.json verified: selections.MiniMaxH3.transformer = 'h3ErosMax_beta5_3178732_int8_TURBO_Hybrid'

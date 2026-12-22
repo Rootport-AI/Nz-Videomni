@@ -516,7 +516,7 @@ LoRA は**モデルの読み込み時ではなくジョブごとに適用され�
 
 **規約**: **`engine25` に新しい経路を足すときは `torch.no_grad()` で書く。** **LTX 2.3 の経路を移植するときは、デコレータを一緒に持ってこないこと**——これが再発の最も安い経路である。
 
-**この規約に触れる改修（画角拡張、推論モードの切替、常駐ワーカーの状態に関わるもの）は、「1腕1プロセス」の直接ドライバだけでは回帰を確かめきれない。** **同じ常駐ワーカーで後続のジョブを流したときに出る不具合**（画角拡張の直後の普通の生成が落ちる類）は単発実行では捕まえられないため、**3腕（通常→画角拡張→通常／→連結／→画角拡張→通常）の連続投入ドライバを必ず回す。** **腕が「有効」だったか**（ページ固定プールが実際に成長したか）を、合否とは別に検査するのがこのゲートの要点である。道具は `outputs/ltx25-opmode-gate/scripts/`（`op_gate.py`＝連続投入ドライバ、`README.md`＝依存チェーンと合格条件、`SHA_ARMS.md`＝バイト同一性の手順書。git管理外）で、`README.md`・`SHA_ARMS.md` の複写は [`Docs/Outputs-archive/ltx25-opmode-gate-scripts/`](Outputs-archive/ltx25-opmode-gate-scripts/) にある。**正本は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §81.6・§81.9。**
+**この規約に触れる改修（画角拡張、推論モードの切替、常駐ワーカーの状態に関わるもの）は、「1腕1プロセス」の直接ドライバだけでは回帰を確かめきれない。** **同じ常駐ワーカーで後続のジョブを流したときに出る不具合**（画角拡張の直後の普通の生成が落ちる類）は単発実行では捕まえられないため、**3腕（通常→画角拡張→通常／→連結／→画角拡張→通常）の連続投入ドライバを必ず回す。** **腕が「有効」だったか**（ページ固定プールが実際に成長したか）を、合否とは別に検査するのがこのゲートの要点である。道具は `outputs/ltx25-opmode-gate/scripts/`（`op_gate.py`＝連続投入ドライバ、`README.md`＝依存チェーンと合格条件、`SHA_ARMS.md`＝バイト同一性の手順書。git管理外）で、`README.md`・`SHA_ARMS.md` の複写は [`Docs/Outputs-archive/ltx25-opmode-gate-scripts/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/ltx25-opmode-gate-scripts) にある。**正本は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §81.6・§81.9。**
 
 ---
 
@@ -693,7 +693,7 @@ Settings のモデル選択欄に、既定の組み合わせへ戻すボタン�
 
 **系統別の数値の規約（フレーム数の刻み・解像度の倍数・fps・ステップ数）は、系統が分かった時点で、その系統のアダプタが宣言した規則表で検査する。** `engines.validate_for_family` が、`reject_unsupported` の後に規則表で要求を検査し、違反は pydantic と同じ形の 422（`VALIDATION_ERROR`）で返す。`GenerateRequest` 自体の検証は「どの系統でも成り立つ形の検査」だけにとどめる。`num_inference_steps` の既定 `null` は、同じ関数が系統の既定値（LTX は 8、MiniMax H3 は 20）へ書き戻す。規則表は `GET /models` の `constraints` として配られ、操作パネル・Gradio・MCP はこれを読む（形は §5.6 (4)）。
 
-この仕組みは当初スコープ外（オーナー裁定）としていたが、MiniMax H3 の規約（17n+5・32 の倍数・24fps 固定）が LTX と食い違うため、第 2 弾の計画の了承（2026-10-17・[`PLAN_stage2.md`](Outputs-archive/h3-stage2-reports-2026-10-17/PLAN_stage2.md) §3.3）で解除した。
+この仕組みは当初スコープ外（オーナー裁定）としていたが、MiniMax H3 の規約（17n+5・32 の倍数・24fps 固定）が LTX と食い違うため、第 2 弾の計画の了承（2026-10-17・[`PLAN_stage2.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-stage2-reports-2026-10-17/PLAN_stage2.md) §3.3）で解除した。
 
 **LTX の規則（8n+1・64の倍数・蒸留版のステップ数）は `services/engines/ltx/request_rules.py` に集約してあり、`GenerateRequest` の `Field` もそこの定数を参照する。** これは単発の要求についての集約で、連結の LTX の検査（64 の倍数・8n+1・ステップ 8）は `services/engines/ltx/chain_rules.py` の `validate_ltx_chain` が持つ（`services.engines.validate_chain_for_family` が呼ぶ。キーフレームの位置と強度もここで寄せる）。連結のスキーマ `GenerateChainRequest` は MiniMax H3 と共用で、系統の数値は検査しない。LTX 2.3 と LTX 2.5 はこの1つの規則表を共有する。フレーム数の `8n+1` は、LTXの映像VAEが時間方向を8分の1に圧縮し、因果的な先頭1フレームが加わることに由来し、出どころは `chain_math.py` の定数である。
 
@@ -1052,6 +1052,6 @@ MiniMax H3 の規則は `services/engines/h3/adapter.py` の `REQUEST_RULES` に
 - **実機重みは1ステップである。** config が `default_num_inference_steps=1`・`model_output_type="x0"` で、σ=1 の純雑音から x0 を1発予測する（ステップのループは0回転で、Euler 更新も通らない）。拡散ブロックはデコーダ重み795.6MiBのうち17.1MiB＝約2%で、残りは決定的な近傍注意アップサンプラである。
 - **雑音そのものは固定できる。** デコード呼び出しは第3引数に `torch.Generator` を取り、雑音はこれを渡した `torch.randn(generator=...)` を通る。
 - **環境によって出力が変わる要因は`AUTO_TILING`である。** 1ステップ時の雑音はタイルごとに独立に引かれるため、**タイル表（タイル数・順序・各タイルの形状）が乱数の消費順序を決める**。そして DiffVAE のときだけ、そのタイル表は実行時の空きVRAM（`cuda_activation_budget_bytes()`）から決まる。畳み込み版の自動タイル化は縦横比だけで決まり空きVRAM量を読まない。**明示 `TileSizeConfig` と固定 `generator` を組み合わせれば、タイル表も乱数の消費順序も実行時の空きVRAMに依存しなくなり、環境非依存になる。**
-- 上記の実測値・コード読解の正本は `outputs/diffvae-research-2026-09-01/RESULTS.md`（§5・§6。**このディレクトリは git 管理外である**。複写: [`Docs/Outputs-archive/diffvae-research-2026-09-01/RESULTS.md`](Outputs-archive/diffvae-research-2026-09-01/RESULTS.md)）。
+- 上記の実測値・コード読解の正本は `outputs/diffvae-research-2026-09-01/RESULTS.md`（§5・§6。**このディレクトリは git 管理外である**。複写: [`Docs/Outputs-archive/diffvae-research-2026-09-01/RESULTS.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/diffvae-research-2026-09-01/RESULTS.md)）。
 
 採否の判断は台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-33（再訪条件つきのスコープ外）で扱う。

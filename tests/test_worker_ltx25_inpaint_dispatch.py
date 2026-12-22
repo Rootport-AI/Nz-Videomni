@@ -24,9 +24,7 @@ exercised is the worker's own code and nothing else.
 
 Run with ``.venv-engine-ltx25`` and ``--noconftest``::
 
-    .venv-engine-ltx25/Scripts/python.exe \\
-        outputs/start-end-bridge-2026-09-07/implA_engine_runner/run_ltx25_pytest.py \\
-        tests/test_worker_ltx25_inpaint_dispatch.py
+    .venv-engine-ltx25/Scripts/python.exe scripts/run_ltx25_pytest.py tests/test_worker_ltx25_inpaint_dispatch.py
 """
 
 from __future__ import annotations

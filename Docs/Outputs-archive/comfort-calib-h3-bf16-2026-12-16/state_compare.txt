@@ -1,8 +1,0 @@
-> 複写（スナップショット）: 原本 `outputs/comfort-calib-h3-bf16-2026-12-16/state_compare.txt`（git 管理外）・複写日 2026-12-16
-
-active_base_model: MiniMaxH3 vs MiniMaxH3 -> True
-selections.LTX23 equal=True {"transformer": "sulphur_distil_fp8mixed", "text_encoder": "default", "video_vae": "default", "audio": "default"}
-selections.LTX25 equal=True {"transformer": "default", "text_encoder": "default", "video_vae": "default", "audio": "default"}
-selections.MiniMaxH3 equal=True {"transformer": "h3ErosMax_beta5_3178732_int8_TURBO_Hybrid", "text_encoder": "default", "video_vae": "default", "audio": "default"}
-keys only in state.json: ['schema'] keys only in original_state.json: ['captured_at', 'server_python_pids', 'server_shell_pid']
-ALL SELECTIONS EQUAL: True

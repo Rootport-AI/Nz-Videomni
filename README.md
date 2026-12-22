@@ -50,8 +50,10 @@ gitのインストールページ（ https://git-scm.com/install/windows ） か
   
 **2-3. 黒い画面（コマンドプロンプト）が開くので、以下のコマンドを打ちこむ。**  
 ```  
-git clone https://github.com/Rootport-AI/Nz-Videomni.git  
+git clone --filter=blob:none https://github.com/Rootport-AI/Nz-Videomni.git  
 ```  
+※`--filter=blob:none`は、古い版のファイルを省いて、ダウンロードの量を減らすための指定です。  
+※この先の2枚の図に写っているのは、以前のコマンドです。上のコマンドを使ってください。  
 ![コマンドプロンプトの図](https://github.com/Rootport-AI/Nz-Videomni/blob/main/images/git-clone-005.jpg)  
 　※この状態でエンターキーを押す。  
   
@@ -143,6 +145,8 @@ git clone https://github.com/Rootport-AI/Nz-Videomni.git
 > | `Docs/` | プロジェクト全体の文書 |
 > | `wildcards/` | Dynamic Prompts 用のワイルドカード（`.txt` / `.yaml` / `.yml`）置き場（案内ファイル `put_Wildcards_here.txt` のみ git 追跡、自分で置いたファイルは `.gitignore` 除外） |
 > | `images/` | 本 README へ貼るための画像素材 |
+>
+> 開発で行った実験の記録と、役目を終えた文書は、別のリポジトリ [Nz-Videomni-Research](https://github.com/Rootport-AI/Nz-Videomni-Research) にあります。動画を生成するだけなら、要りません。
 
 **Nz-Videomni は製品の名前、LTX 2.3 はベースモデルの名前**です。API 契約・スキーマの詳細仕様は [`Videomni_Backend_Specification.md`](Videomni_Backend_Specification.md) を参照してください。
 

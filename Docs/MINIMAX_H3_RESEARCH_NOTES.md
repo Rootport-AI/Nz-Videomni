@@ -678,7 +678,7 @@ GGUF 13本・safetensors 7本のヘッダをHTTP Rangeリクエストで取得�
 - https://github.com/Rootport-AI/Nz-Videomni/blob/main/engine_h3/quant_linear.py
 - https://github.com/Rootport-AI/Nz-Videomni/blob/main/engine_h3/dit.py
 - https://github.com/Rootport-AI/Nz-Videomni/blob/main/engine/transformer/block_swap_prefetch.py
-- https://github.com/Rootport-AI/Nz-Videomni/blob/main/Docs/Outputs-archive/h3-roadmap-2026-10-19/OWNER_memo_speedup_longvideo.md
+- https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-roadmap-2026-10-19/OWNER_memo_speedup_longvideo.md
 - https://github.com/hao-ai-lab/FastVideo/blob/main/scripts/benchmarks/minimax_h3_4090/README.md
 
 ### 14.2 ヘッド群（Head group）の拡大
@@ -705,8 +705,8 @@ GGUF 13本・safetensors 7本のヘッダをHTTP Rangeリクエストで取得�
 
 - https://github.com/Rootport-AI/Nz-Videomni/blob/main/engine_h3/constants.py
 - https://github.com/Rootport-AI/Nz-Videomni/blob/main/Docs/MINIMAX_H3_DESIGN.md
-- https://github.com/Rootport-AI/Nz-Videomni/blob/main/Docs/Outputs-archive/h3-vram16-2026-10-18/gates/G5_summary.jsonl
-- https://github.com/Rootport-AI/Nz-Videomni/blob/main/Docs/Outputs-archive/h3-vram16-2026-10-18/gates/G4_summary.jsonl
+- https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-vram16-2026-10-18/gates/G5_summary.jsonl
+- https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-vram16-2026-10-18/gates/G4_summary.jsonl
 - https://github.com/Rootport-AI/Nz-Videomni/blob/main/Docs/COMFORT_LIMIT_TABLE.md
 - https://github.com/Rootport-AI/Nz-Videomni/blob/main/Docs/PENDING_TASKS.md
 
@@ -911,7 +911,7 @@ URL の書式は `https://github.com/<repo>/blob/<commit>/<path>#L<n>`。ComfyUI
 - 映像 VAE〔映像と潜在を相互に変換する圧縮器〕は、動画を**先頭から 17 フレームずつの塊に区切り、塊ごとに独立に**符号化する。塊の中の時間方向の畳み込みは因果（過去側だけを 0 で埋める）で、塊をまたぐ状態は持たない。
 - 1 つの塊 → 潜在 5 個。担当するフレームは (1, 4, 4, 4, 4) の順（塊の先頭 1 フレーム、残りを 4 フレームずつ）。
 - 17n+5 フレームの動画は、17 フレームの塊が n 個（潜在 5n 個）と、**末尾の端数 5 フレーム**からなる。末尾の塊は 17 フレームになるまで最後のフレームを繰り返して符号化し、潜在 5 個のうち末尾の 3 個を捨てるので、端数 5 フレーム → 潜在 2 個（担当は 1, 4）。合計は 5n+2 個。
-- **訂正**: 2026-10-19 の [`R4_fl2va_ref2va_a2v.md`](Outputs-archive/h3-roadmap-2026-10-19/R4_fl2va_ref2va_a2v.md) 133 行目の推測「先頭 5 フレーム → 潜在 2 個、その後 17 フレームごとに潜在 5 個」は誤りである。**端数 5 フレーム → 潜在 2 個は末尾**にある。ComfyUI 文書の旧版にも「Frames pack from frame 0 in 17-frame blocks, so the leftover 5 frames are the last block, not the first.」とある。
+- **訂正**: 2026-10-19 の [`R4_fl2va_ref2va_a2v.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-roadmap-2026-10-19/R4_fl2va_ref2va_a2v.md) 133 行目の推測「先頭 5 フレーム → 潜在 2 個、その後 17 フレームごとに潜在 5 個」は誤りである。**端数 5 フレーム → 潜在 2 個は末尾**にある。ComfyUI 文書の旧版にも「Frames pack from frame 0 in 17-frame blocks, so the leftover 5 frames are the last block, not the first.」とある。
 - 帰結（推測。コードからの導出）:
   - 前のクリップの末尾 17k+5 フレームの区間は、塊の境目から始まる。その潜在は、前のクリップの潜在の末尾 5k+2 個とまったく同じになる。
   - 末尾 5k+2 個を切り出して次のクリップの先頭 5k+2 個に置くと、各潜在の担当フレーム数 (1, 4, 4, 4, 4, …, 1, 4) がそのまま一致する。先頭の 2 個 (1, 4) は、どの塊の先頭 2 個とも同じ形である。
@@ -1132,7 +1132,7 @@ URL の書式は `https://github.com/<repo>/blob/<commit>/<path>#L<n>`。調査�
 
 ## §17 Outpainting（空間のトークン固定）の一次資料調査（2026-11-10）
 
-台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §1-125（MiniMax H3 の Outpainting＝元の動画の外側へキャンバスを広げて描き足す機能）の設計のために、2026-11-10 に行った一次資料の調査（R3）の記録である。ダウンロードしたコードは読んだだけで、実行していない。GPL-3.0 のコード（ComfyUI 本体・drozbay）と、OSI〔オープンソースの認定団体〕の承認外のライセンスのコード（WanGP）は、仕様として読んだだけで写していない。本製品での採否（元の映像の単独の符号化と潜在の貼り付け・復号後の画素の貼り戻し）と計測の結果は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §205 が正本で、本節には本製品の数値を書かない。報告の原本は保管庫 [`Outputs-archive/h3-outpaint-2026-11-10/reports/`](Outputs-archive/h3-outpaint-2026-11-10/reports/) の `R3_primary_sources_h3_spatial_mask.md`。
+台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §1-125（MiniMax H3 の Outpainting＝元の動画の外側へキャンバスを広げて描き足す機能）の設計のために、2026-11-10 に行った一次資料の調査（R3）の記録である。ダウンロードしたコードは読んだだけで、実行していない。GPL-3.0 のコード（ComfyUI 本体・drozbay）と、OSI〔オープンソースの認定団体〕の承認外のライセンスのコード（WanGP）は、仕様として読んだだけで写していない。本製品での採否（元の映像の単独の符号化と潜在の貼り付け・復号後の画素の貼り戻し）と計測の結果は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §205 が正本で、本節には本製品の数値を書かない。報告の原本は保管庫 [`Outputs-archive/h3-outpaint-2026-11-10/reports/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/h3-outpaint-2026-11-10/reports) の `R3_primary_sources_h3_spatial_mask.md`。
 
 ### 17.1 結論
 
@@ -1498,7 +1498,7 @@ URL の書式は `https://github.com/<repo>/blob/<commit>/<path>#L<n>`。調査�
 
 ## §19 H3 潜在の時間方向の構造とチェーンの整列（2026-12-09）
 
-2026-12-08〜09 の Latent anchor スパイク（連結での焼けへの対処。台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-308）で、潜在フレームの位相（ブロックの中の位置）が統計に効くと分かった。そこで、潜在の時間方向の並びと、連結（Chained）の重なり・連結・統計の窓がその並びにどう揃うかを、本製品のコードを読んでまとめた。§16.2（符号化器の時間構造）の続きにあたる。スパイクの数値・経緯・オーナーの裁定は [`Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md`](Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md) が正本で、本節には要点だけを書く。本節と設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) が食い違えば設計正本を採る。
+2026-12-08〜09 の Latent anchor スパイク（連結での焼けへの対処。台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-308）で、潜在フレームの位相（ブロックの中の位置）が統計に効くと分かった。そこで、潜在の時間方向の並びと、連結（Chained）の重なり・連結・統計の窓がその並びにどう揃うかを、本製品のコードを読んでまとめた。§16.2（符号化器の時間構造）の続きにあたる。スパイクの数値・経緯・オーナーの裁定は [`Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md) が正本で、本節には要点だけを書く。本節と設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) が食い違えば設計正本を採る。
 
 ### 19.1 結論
 

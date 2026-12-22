@@ -8,6 +8,8 @@
 > `NEXT_SESSION_HANDOFF.md` を案内していたが、同書はオーナーの決定により同日廃止した（`NEXT_SESSION_WORKORDER.md` も同時に廃止）。
 > 過去の引き継ぎは [`HANDOFF_ARCHIVE.md`](HANDOFF_ARCHIVE.md) に残る。**本ブロックは文書自身の位置づけを示すもので歴史記録ではないため、
 > 追記専用の原則にかかわらず案内先を差し替えてある**（各節の本文に残る同書への参照は、当時の記録なのでそのままである）。
+>
+> **【2026-12-22 追記】** `Docs/Outputs-archive/`（実験の記録）と、終わった指示書・調査の文書は、2026-12-22 に別のリポジトリ [Nz-Videomni-Research](https://github.com/Rootport-AI/Nz-Videomni-Research) へ分けた。本書にあるそれらへのリンクとパスは、Nz-Videomni-Research の同じパスで読む。
 
 本機: RTX 4070 Ti SUPER (16GB) / System RAM 63.8GB / Windows 11 / torch 2.9.1+cu128。
 

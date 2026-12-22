@@ -468,12 +468,13 @@ def test_end_source_requires_exactly_one_id_neither_422(client):
 
 
 def test_end_source_context_frames_not_multiple_of_8_422(client):
+    # 73 = 8n+1: a legal head span (V2V) and an illegal tail span.
     r = _run_chain(
         client, [{"num_frames": 49}],
-        end_source={"video_id": "v", "context_frames": 71},
+        end_source={"video_id": "v", "context_frames": 73},
     )
     assert r.status_code == 422
-    assert "multiple of 8" in r.text
+    assert "end_source.context_frames must be a multiple of 8" in r.text
 
 
 def test_end_source_context_frames_below_min_422(client):

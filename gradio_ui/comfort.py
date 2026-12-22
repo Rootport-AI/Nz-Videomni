@@ -35,7 +35,7 @@ And the LTX comfort guide (a token-line family): the Generate tab's line
 and ``comfortFramesForBudget`` (:func:`comfort_frames_for_budget`), and
 ``modes/single/spillUtils.ts``' ``resolveSpillFreeFrames``
 (:func:`resolve_spill_free_frames`). tests/test_gradio_ltx_comfort.py pins them
-to the numbers of the WebUI's own tests.
+to numbers copied from the WebUI's tests.
 """
 
 from __future__ import annotations

@@ -11,8 +11,7 @@
  * ところが `retakeWindow.ts` は `sourceTrim.ts` を、`sourceTrim.ts` は
  * `prefillSeed.ts` を実行時 import しているので、`prefillSeed.ts` から
  * `retakeWindow.ts` を import すると**循環 import** になる。かといって
- * `+ 1` を両方に書き写すと、実機で規約が確定したときに直す場所が 2 つになり、
- * 「1 箇所で直せる構造」という要件そのものが壊れる。
+ * `+ 1` を両方に書き写すと、規約の置き場が 2 つになる。
  *
  * そこで規約だけを import を一切持たない葉へ出し、両方がここを見る。
  * `retakeWindow.ts` は後方互換のためこの 2 つを再 export しているので、
@@ -34,20 +33,11 @@ export interface HalfOpenFrameRange {
 }
 
 /**
- * 選択範囲を半開区間へ正規化する。**この関数が閉区間仮説の唯一の隔離点**。
+ * 選択範囲を半開区間へ正規化する。
  *
- * ⚠️ 仮説（未確定・F0）: `timeline.getSelection` の `rangeStart`/`rangeEnd` は
- * **閉区間**（`rangeEnd` を含む）とみなしている。根拠は同じスナップショット内の
- * `frameStart`/`frameEnd` の既存慣行 —— `prefillSeed.spanDurationSec` の
- * `frameEnd - frameStart + 1` と native の `FindObjectByJob`（`next = frameEnd + 1`）
- * —— だけで、範囲側の規約は **TS/native とも未文書**（native の bridge.cpp は
- * SDK の `select_range_start`/`select_range_end` を無変換で流すだけ）。
- *
- * 実機でオーナーに「既知の長さの範囲を選択 → 右クリック」を 1 回してもらい、
- * ログの値から閉/半開を確定させる予定。**確定後に直すのはこの関数の本体
- * 1 行（`rangeEnd + 1`）だけ**で済むようにしてあり、
- * `retakeWindow.test.ts` の "closed-interval hypothesis" テストが pin している。
- * 半開だと判明した場合は `+ 1` を落とし、同テストの期待値を書き換える。
+ * `timeline.getSelection` の `rangeStart`/`rangeEnd` は**閉区間**（`rangeEnd` を
+ * 含む）。2026-08-10 の実機で確定（DEVLOG §68）。native は SDK の値を無変換で
+ * 流すだけ。`retakeWindow.test.ts` が固定している。
  */
 export function normalizeSelectionRange(range: TimelineFrameRange): HalfOpenFrameRange {
   return { startFrame: range.rangeStart, endFrameEx: range.rangeEnd + 1 };
@@ -55,8 +45,6 @@ export function normalizeSelectionRange(range: TimelineFrameRange): HalfOpenFram
 
 /**
  * 選択範囲の長さ（プロジェクトフレーム数）。空/逆転/非有限は `0`。
- * {@link normalizeSelectionRange} 越しに数えるので、開閉区間の仮説が変わっても
- * ここは自動で追随する。
  */
 export function selectionRangeFrames(range: TimelineFrameRange): number {
   const { startFrame, endFrameEx } = normalizeSelectionRange(range);

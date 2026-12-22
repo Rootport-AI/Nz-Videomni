@@ -11,10 +11,9 @@ import { bridge } from "./bridge";
 // the screen that's actually on screen.
 const panel = () => screen.getByRole("tabpanel");
 
-// M6 end-to-end coverage for the Chain screen, mirroring App.test.tsx's
-// structure for Create: exercises the whole ChainedScreen wired to the dev
-// mock bridge (`src/bridge/mockBridge.ts`), on top of the unit-level
-// coverage in `src/modes/chained/*.test.ts`.
+// M6 end-to-end coverage for the Chain screen: exercises the whole
+// ChainedScreen wired to the dev mock bridge (`src/bridge/mockBridge.ts`), on
+// top of the unit-level coverage in `src/modes/chained/*.test.ts`.
 
 describe("App / Chain screen", () => {
   it(

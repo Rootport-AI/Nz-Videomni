@@ -14,20 +14,12 @@ import type { BuildA2vChainPayloadParams } from "../modes/batch/buildA2vChainPay
  * `fusedGgufDequantKernel.paths.test.ts`'s shape, and for the same reason:
  * each of the three submission paths builds its request body with its own
  * code, so a field wired into `accelerationRequestFields` can still fail to
- * reach the wire on one of them (Batch A2V has its own hand-written "is
- * anything off its default" OR-list in `useBatchForm`, and its payload type in
+ * reach the wire on one of them (Batch A2V's payload type in
  * `buildA2vChainPayload` is a separate local snake_case interface).
  *
- * The per-path suites each own their key-ORDER assertions; this file asserts
- * the single end-to-end fact:
+ * This file asserts the single end-to-end fact:
  *
- *   with PrunaVAED selected, ALL THREE bodies carry `vae_mode: "prune_vaed"`,
- *   and at the server default (`"default"`) NONE of them carry the key.
- *
- * (`useBatchForm`'s OR-list — the one place a batch-only regression can hide
- * that this file cannot see, because it decides whether `acceleration` is
- * handed to the runner at all — is covered by `useBatchForm.test.ts`'s own
- * "every row body carries vae_mode" case.)
+ *   with PrunaVAED selected, ALL THREE bodies carry `vae_mode: "prune_vaed"`.
  */
 describe("vae_mode reaches all three submission paths (§52)", () => {
   const PRUNED: AccelerationSettings = { ...ACCELERATION_DEFAULTS, vaeMode: "prune_vaed" };

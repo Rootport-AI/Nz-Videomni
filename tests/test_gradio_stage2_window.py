@@ -1,8 +1,8 @@
 """Clip Chain tab: the stage-2 window dropdown (§3-165).
 
 Covers gradio_ui/comfort.py (window list, budget resolution, recommended size,
-labels — pinned against the SAME numbers the WebUI's
-``shell/tokenBudget.test.ts`` uses), the chain payload's ``stage2_window`` key,
+labels — pinned against the numbers the WebUI's
+``shell/tokenBudget.ts`` gives), the chain payload's ``stage2_window`` key,
 and the ui.py wiring whose argument layout the new input changed
 (``chain_dispatch`` / ``on_chain_estimate`` / ``_make_chain_step`` /
 ``refresh_model_dropdowns``). MockTransport only — no server, no GPU.
@@ -47,8 +47,7 @@ _ORDER = ["standard", "high_resolution", "w25", "w28", "w31", "w34", "w37",
 # Source: the WebUI's chainComfortSize16x9 (shell/tokenBudget.ts) re-computed
 # in node for every point (40,000 / 44,880: 2026-09-25; the six served
 # budgets: 2026-10-06) -- NOT this module's own output. The w25/w46/w61 rows
-# (and standard/high_resolution at 40,000) are also the ones
-# tokenBudget.test.ts pins.
+# at 40,000 and 44,880 are also the ones tokenBudget.test.ts pins.
 _SIZES = {
     40000: {
         "standard": (1792, 1024), "high_resolution": (1920, 1088), "w25": (1664, 960),

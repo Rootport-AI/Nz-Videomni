@@ -14,7 +14,7 @@ export type ScanProvisionals = () => Promise<ResultOf<"timeline.scanProvisionals
 
 export interface UseProjectOrphansDeps {
   /** Bridge used to subscribe to `timeline.projectLoaded` (and, by default, to
-   * run the scan). Production call sites omit it. */
+   * run the scan). No production call site today. */
   nativeBridge?: NativeBridge;
   /** Overrides how the scan is performed. When omitted, a `nativeBridge`-bound
    * `timeline.scanProvisionals` request is used. */

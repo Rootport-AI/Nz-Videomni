@@ -4,9 +4,9 @@
  * its Japanese translation, following the terminology fixed by
  * `Mock/AVIUTL2_DESIGN_BRIEF.md` §1 (プロンプト/シード/クリップ/画風LoRA/
  * 制御LoRA/予約, etc.). Both dictionaries must expose exactly the same set of
- * keys — enforced by `strings.test.ts` — so `i18n/LanguageContext.tsx`'s
- * `useStrings()` can swap between them without any call site needing to
- * change.
+ * keys — `ja` is typed as `Strings`, so `npm run typecheck` enforces it — so
+ * `i18n/LanguageContext.tsx`'s `useStrings()` can swap between them without
+ * any call site needing to change.
  */
 
 import type { MaterialKind } from "../timeline/menuRouting";
@@ -21,8 +21,8 @@ const BATCH_LOCKED_BY_OTHER_JA =
 
 /** Batch Chained: MiniMax H3 (裁定 119): the *2V mark of an image row — 🖼
  * WITH the emoji variation selector (U+FE0F), so WebView2 draws it in colour
- * rather than as a plain glyph. The one copy: the row table, the *2V header's
- * hover (`batchV2vRefLong.table.v2vTitle`) and the tests all read it. */
+ * rather than as a plain glyph. The one copy: the row table and the *2V
+ * header's hover (`batchV2vRefLong.table.v2vTitle`) both read it. */
 export const OPENING_IMAGE_ICON = "\u{1F5BC}\u{FE0F}";
 
 export const en = {
@@ -2582,9 +2582,8 @@ export const en = {
     prefillPolicyMaterial: "materials",
     /** 台帳 §1-114: tooltip on both axes' "panel" button (it replaced "Dev"). */
     prefillPolicyPanelTooltip: "Keep the values currently set in the panel",
-    /** Acceleration (2026-07-31, backend §43): five rows, all of them REAL as
-     * of 2026-08-05, when the VAE row (the last mock) went live with backend
-     * §52 (see `shell/accelerationSettings.ts`). The attention buttons' own
+    /** Acceleration (2026-07-31, backend §43; see
+     * `shell/accelerationSettings.ts`). The attention buttons' own
      * labels are NOT here: "sdpa"/"sage attention" are fixed technical names,
      * left untranslated on both this UI and the backend's Gradio one. */
     accelerationHeading: "Acceleration:",
@@ -2890,7 +2889,7 @@ export const en = {
 };
 
 /** Structural shape both dictionaries must satisfy — every leaf in `ja` must
- * exist at the exact same path as in `en` (checked by `strings.test.ts`).
+ * exist at the exact same path as in `en` (checked by `npm run typecheck`).
  * Deliberately *not* `typeof en` from an `as const` object: without a const
  * assertion, plain string properties widen to `string` (not their English
  * literal value), so `ja`'s translations aren't forced to reuse `en`'s text. */

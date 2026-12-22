@@ -613,7 +613,7 @@ export function useInpaintForm(deps: UseInpaintFormDeps = {}): UseInpaintFormRes
   // 毎描画あたらしい関数を渡しても `renderAndUploadMask` の同一性が揺れない。
   const onMaskErrorRef = useRef(deps.onMaskError);
   onMaskErrorRef.current = deps.onMaskError;
-  /** 失敗を 1 か所から書く: 状態（パネルは読まないが通しテストが見る）と、
+  /** 失敗を 1 か所から書く: 状態（パネルは読まない）と、
    * 画面のトースト（F3）。片方だけ書き忘れる余地を残さない。 */
   const failMask = useCallback((code: string) => {
     setMaskErrorCode(code);

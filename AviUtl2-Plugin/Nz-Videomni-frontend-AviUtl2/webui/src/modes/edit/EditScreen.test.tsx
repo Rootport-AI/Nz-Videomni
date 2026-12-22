@@ -5,24 +5,15 @@ import { ToastProvider } from "../../shell/ToastContext";
 import type { GenerationPrefill } from "../../timeline/generationPrefill";
 import { EditScreen } from "./EditScreen";
 
-// 2026-08-09: the Edit tab was promoted from a disabled mock to a real mode,
-// and gained a sub-tab row of its own (Retake / Outpainting / Inpainting).
-// Inpainting was the mock here until 2026-09-14 (台帳 §3-55), when it grew a
-// panel of its own and the mock arm left `EditSubTabs`' types altogether — so
-// ALL THREE sub-tabs are live on a base model with no restrictions now. These
-// tests cover the SKELETON only: order, the switch, and the deliberate ABSENCE
-// of `role="tabpanel"` (7 existing app-level test files take
-// `getByRole("tabpanel")` in the singular). The Outpainting panel's own
-// behaviour lives in `OutpaintingPanel.test.tsx`, Inpainting's in
-// `EditScreen.inpaint.test.tsx`.
+// The Edit screen's own piece: Outpainting's Generate follows the server-busy
+// gate. Each panel's behaviour lives in `OutpaintingPanel.test.tsx`,
+// `EditScreen.inpaint.test.tsx` and `EditScreen.retake.test.tsx`.
 //
-// Outpainting (2026-08-09) turned that panel from a placeholder into a real
-// form, which brought two of its dependencies into this file's render tree:
-// the seed field's ♻ button reads the job ledger through `useJobsContext`
-// (stubbed below, exactly as `CommonGenerationFields.test.tsx` and the
-// GenerationForm tests do, so no `JobsProvider` is needed), and the form hook
-// fetches `GET /loras` through the app-wide mock bridge, which resolves
-// harmlessly and is guarded by `useLoras`'s own mounted-ref.
+// The seed field's ♻ button reads the job ledger through `useJobsContext`
+// (stubbed below, exactly as `CommonGenerationFields.test.tsx` does, so no
+// `JobsProvider` is needed), and the form hook fetches `GET /loras` through the
+// app-wide mock bridge, which resolves harmlessly and is guarded by
+// `useLoras`'s own mounted-ref.
 //
 // The screen now also mounts the shared `jobs/JobLedger`, which reads FOUR more
 // members off the same context — hence the fuller stub. An empty `jobs` array
@@ -67,8 +58,8 @@ function renderEdit(
 }
 
 /** W0: a routed right-click payload, exactly as `AppShell` builds it (the
- * screen only reads `intent`, but the whole `GenerationPrefill` is what W2/W3's
- * panels will consume, so the fixture is the real shape). */
+ * screen only reads `intent`, but the whole `GenerationPrefill` is what the
+ * panels' forms consume, so the fixture is the real shape). */
 function prefill(intent: string): GenerationPrefill {
   return {
     intent,
@@ -93,18 +84,6 @@ function prefill(intent: string): GenerationPrefill {
   };
 }
 
-// §3-98 P5 / §3-102 — the sub-tab half of the base-model feature scope.
-//
-// Until the Retake/End source 開通, LTX 2.5 declared BOTH `retake` and
-// `outpaint`, so `disabledModesFor`'s `needsAnyOf` greyed the whole Edit TAB and
-// no sub-tab was ever reachable to grey. That made the tab-level rule look as
-// though it covered this case; it did so by accident. The moment ONE of the two
-// opens, the tab goes live and the other sub-tab has to grey on its own.
-//
-// These tests therefore drive the prop directly rather than through a base
-// model: the state they describe is not reachable from any fixture yet, and the
-// translation from a server feature name to these booleans is tested where it
-// lives (`shell/featureScope.test.ts`'s `editSubTabsDisabledFor`).
 describe("EditScreen sub-tabs — base-model feature scope", () => {
   // 2026-08-31: Outpainting was the one Generate button in the app with no
   // server-busy gate — it stayed pressable while a job ran or a model loaded,

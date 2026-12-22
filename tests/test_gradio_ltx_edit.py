@@ -10,10 +10,11 @@ cut to its first ``num_frames`` frames on upload, the seven Negative fields
 ride while Negative is on, and Outpainting's prompt tags ride after the pinned
 control LoRA (ruling 8).
 
-Each expected body names the TypeScript test it is copied from. MockTransport
-for the bodies; a local fixture (LTX 2.3 and LTX 2.5 on the mock backend with
-``in-outpainting`` registered, the pattern of tests/test_inpaint_api.py's
-``inpaint_client``) for the acceptance. No GPU.
+Each expected body names the TypeScript test it is copied from (tests and line
+numbers as of 7c7e2cd7, within a few lines, before the panel's test cleanup of
+2026-12-22). MockTransport for the bodies; a local fixture (LTX 2.3 and
+LTX 2.5 on the mock backend with ``in-outpainting`` registered, the pattern of
+tests/test_inpaint_api.py's ``inpaint_client``) for the acceptance. No GPU.
 """
 
 from __future__ import annotations

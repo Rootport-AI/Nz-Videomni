@@ -143,7 +143,7 @@ describe("useChainForm", () => {
     // Pin a small generation_defaults.num_frames (49) so the default clip
     // length is shorter than the default context_frames (73) and the "bump
     // clip 0 to keep context valid" path is observable — the real default
-    // (257) already exceeds 73, so no bump would fire.
+    // (345) already exceeds 73, so no bump would fire.
     const config: AppConfig = {
       ...FALLBACK_APP_CONFIG,
       generation_defaults: { ...FALLBACK_APP_CONFIG.generation_defaults, num_frames: 49 },
@@ -375,8 +375,7 @@ describe("useChainForm", () => {
       await waitFor(() => expect(result.current.sourceVideo.state.status).toBe("ready"));
       expect(result.current.mode).toBe("v2v");
 
-      // Trim to a single clip (valid in v2v), same as the plain
-      // `sourceVideo.clear()` coverage above.
+      // Trim to a single clip (valid in v2v).
       act(() => {
         const id = result.current.clips[1]?.id;
         if (id) result.current.removeClip(id);
@@ -671,7 +670,7 @@ describe("useChainForm", () => {
 
   // X3: client-side gate for the backend's per-clip seam-blend minimum
   // (`num_frames >= 8*overlap_frames + 1`, HTTP 422 otherwise). DEFAULT_OVERLAP_FRAMES
-  // is 3, so the pristine minimum is n = 25; the default clips (257f) clear it.
+  // is 3, so the pristine minimum is n = 25; the default clips (345f) clear it.
   describe("clipTooShortForOverlap (X3 short-clip SEAM BLEND gate)", () => {
     it("re-trips when overlapFrames is raised so an on-grid clip becomes too short", () => {
       const { result } = setup();
@@ -759,13 +758,12 @@ describe("useChainForm", () => {
   });
 
   // ── §1-16 長尺A2V (Step F2) ───────────────────────────────────────────────
-  // FALLBACK_APP_CONFIG: 24fps, 257-frame clips, kv=3. The geometry constants
-  // every expectation below leans on (all pinned in `chainUtils.test.ts` /
-  // `audioFit.test.ts` too):
+  // FALLBACK_APP_CONFIG: 24fps, kv=3; the auto-fit lays out 257-frame clips
+  // (`ADDED_CLIP_FRAMES_DEFAULT`). The geometry constants the expectations below
+  // lean on:
   //   audioLatentsRequired([257,257], 24, 3) === 518  -> 20.72s of audio
   //   audioLatentsRequired([257, 25], 24, 3) === 276  -> 11.04s (2-clip floor)
   //   maxChainAudioLatents(24, 3)            === 11618 (24x481)
-  //   maxChainAudioLatents(60, 3)            ===  4647
   //   audioLatentsAvailable(sec)             === round(sec * 25)
 
   /** Renders the hook against a mock bridge whose two audio probes answer
@@ -1266,11 +1264,9 @@ describe("useChainForm", () => {
   // a single clip — so most of this block covers BOTH clip counts; the tests
   // that are specifically about the 2+-clip `reverse` mode say so in their name.
   describe("素材（末尾）end source (窓内モード + 逆順Chained)", () => {
-    /** A config whose default clip length (49) is short — kept from v1 so the
-     * "the clip list is NOT touched any more" assertions have something that
-     * WOULD have moved under v1's push-up (49 -> 105). It is also comfortably
-     * inside the 169-frame quality ceiling, which keeps the warning out of the
-     * way of tests that are not about it. */
+    /** A config whose default clip length (49) is short — comfortably inside
+     * the 169-frame quality ceiling, which keeps the warning out of the way of
+     * tests that are not about it. */
     const SHORT_CLIP_CONFIG: AppConfig = {
       ...FALLBACK_APP_CONFIG,
       generation_defaults: { ...FALLBACK_APP_CONFIG.generation_defaults, num_frames: 49 },
@@ -1279,11 +1275,11 @@ describe("useChainForm", () => {
     /** A config whose default clip length is pinned at 257 — the value
      * `FALLBACK_APP_CONFIG.generation_defaults.num_frames` held before the
      * 2026-08-19 preset raise (to 361, the SMART comfort ceiling — see
-     * `comfortTable.comfortFramesForBudget`). Several worked examples below (497,
-     * 514, 424, 705 output/total frames; the 30fps/kv=1 overlap-budget
-     * geometry) are calibrated specifically against 257f clips and are
-     * otherwise unrelated to the live preset value, so they pin it here
-     * instead of drifting with `FALLBACK_APP_CONFIG`. */
+     * `comfortTable.comfortFramesForBudget`). Two worked examples below (497
+     * output frames; the 30fps/kv=1 overlap-budget geometry) are calibrated
+     * specifically against 257f clips and are otherwise unrelated to the live
+     * preset value, so they pin it here instead of drifting with
+     * `FALLBACK_APP_CONFIG`. */
     const STANDARD_CLIP_CONFIG: AppConfig = {
       ...FALLBACK_APP_CONFIG,
       generation_defaults: { ...FALLBACK_APP_CONFIG.generation_defaults, num_frames: 257 },
@@ -1539,9 +1535,8 @@ describe("useChainForm", () => {
         act(() => result.current.setFrameRate(30));
         await attachEndVideo(result);
         // 2.6(e)'s transition effect does NOT land on 1 here (§1-31 owner
-        // ruling 2026-10-06): 1 is the exact failing width for this geometry
-        // (chainUtils.test.ts's own worked example), so it lands on 2. Dial 1
-        // in by hand to see the gate.
+        // ruling 2026-10-06): 1 is the exact failing width for this geometry,
+        // so it lands on 2. Dial 1 in by hand to see the gate.
         expect(result.current.overlapFrames).toBe(2);
         act(() => result.current.setOverlapFrames(1));
         expect(result.current.validityReasons).toContain("endSourceAudioOverlapBudget");
@@ -1847,8 +1842,6 @@ describe("useChainForm", () => {
     });
   });
 
-  // ── 2026-08-31: engineFamily -> resolveComfortRow -> chainBudget ──────────
-
   describe("Dynamic Prompts propagation & C1 reference-video relaxation", () => {
     it("C1: relaxes referenceNeedsLoras and sends reference_video_id + dynamic_prompts_* when dynamic syntax is present", async () => {
       const mockBridge = createMockBridge({ delayMs: 0 });
@@ -1884,12 +1877,6 @@ describe("useChainForm", () => {
   });
 });
 
-/**
- * A stand-in for an OLD native build (or any backend that cannot cut): it strips
- * contract v10's `query` before the call reaches the mock, so the response comes
- * back with `trimmed: false` even though a trim was asked for. That is exactly
- * the situation `sourceTrimFailed` exists to catch.
- */
 /** What the two audio probes should answer for a §1-16 test. `wav` is
  * `fs.probeAudioDuration`'s result (default: "not a wav"), `mediaInfoDurationSec`
  * is `fs.probeMediaInfo`'s (default: 0 = unknown), and `mediaInfoRejects` makes
@@ -1975,6 +1962,12 @@ function recordsUploadQuery(
   };
 }
 
+/**
+ * A stand-in for an OLD native build (or any backend that cannot cut): it strips
+ * contract v10's `query` before the call reaches the mock, so the response comes
+ * back with `trimmed: false` even though a trim was asked for. That is exactly
+ * the situation `sourceTrimFailed` exists to catch.
+ */
 function dropsTrimQuery(inner: NativeBridge): NativeBridge {
   return {
     ...inner,

@@ -26,10 +26,6 @@ import { withExtraUnsupportedFeatures } from "./test/unsupportedFeatures";
 // tab. These app-level tests cover the SPINE end to end — the piece no unit
 // test can prove on its own: native event -> route -> guard -> tab switch ->
 // remount token -> sub-tab auto-selection -> placement系統 D on the wire.
-//
-// Nothing here asserts on panel CONTENT beyond which sub-tab is showing — the
-// Outpainting panel's own behaviour is covered by
-// `modes/edit/OutpaintingPanel.test.tsx`, and Retake is still a placeholder.
 
 /** A video object selection, with the frame range controllable per test. */
 function videoSelection(
@@ -379,11 +375,9 @@ describe("App / Edit screens receive the shared negative prompt (台帳 §3-317)
 // nothing to ever clean it up.
 //
 // The fixture reaches this state through `withExtraUnsupportedFeatures`, which
-// declares ALL THREE of `retake`, `outpaint` and `inpaint` for LTX 2.5 so
-// `disabledModesFor`'s `needsAnyOf` takes the whole Edit tab. All three names
-// are synthetic since 台帳 §3-150 — the engine runs all three modes.
-/** Wraps a fixture bridge so a base model declares extra `unsupported_features`
- * — see the helper's own note for why these tests need it. */
+// declares all four of Edit's sub-modes unsupported on LTX 2.5 so
+// `disabledModesFor` takes the whole Edit tab. The names are synthetic — the
+// engine runs all four.
 const AS_LTX25: MockBridgeOptions = {
   ltx25Install: "full",
 };
@@ -402,17 +396,11 @@ describe("App / Edit-系 right-click on a base model that cannot run Edit", () =
    * `unsupported_features` list has landed, so nothing below can pass merely by
    * out-running the switch.
    *
-   * THE FIXTURE'S OWN LTX 2.5 NO LONGER QUALIFIES — and since 台帳 §3-150 it
-   * does not supply ANY of the three halves. Edit greys only when all three of
-   * its sub-modes are refused; the Retake increment gave the engine 撮り直し,
-   * the Outpainting increment gave it 画角拡張 and §3-150 gave it Inpainting,
-   * so LTX 2.5 now greys neither the tab nor a sub-tab. What these tests are
-   * about is the ROUTE GATE, which keys on `disabledModes`, so the base model
-   * is given all three names (`withExtraUnsupportedFeatures`) rather than the
-   * tests being re-pointed at whatever LTX 2.5 happens to refuse this month.
-   * That is the whole bargain of the helper: the MECHANISM is under test here,
-   * and the real list is asserted where it belongs —
-   * `bridge/mockBridge.test.ts`, against the server's own. */
+   * Edit greys only when all four of its sub-modes are refused, and the
+   * fixture's own LTX 2.5 refuses none of them. What these tests are about is
+   * the ROUTE GATE, which keys on `disabledModes`, so the base model is given
+   * all four names (`withExtraUnsupportedFeatures`): the MECHANISM is under
+   * test here, not today's feature list. */
   async function renderOnLtx25() {
     const bridge = withExtraUnsupportedFeatures(
       createMockBridge({ delayMs: 0, ...AS_LTX25 }),

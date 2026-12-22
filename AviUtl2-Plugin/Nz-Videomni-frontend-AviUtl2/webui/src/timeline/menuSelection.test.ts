@@ -142,7 +142,7 @@ describe("guardMenuSelection — length guard (§4-5)", () => {
     return item;
   }
 
-  // --- #1 extendVideo: measured on the FULL source duration -----------------
+  // --- #1 extendVideo: measured on the trim window, or the full file without one ---
 
   it("台帳 §1-121: extendVideo's floor follows a server-fixed carry-over (22 frames ≈ 0.92 s)", () => {
     const opts = { v2vContextFrames: 22 };
@@ -167,10 +167,7 @@ describe("guardMenuSelection — length guard (§4-5)", () => {
   });
 
   // §1-6: #1 now measures "the material that will actually be uploaded", i.e.
-  // `decideSourceTrim`'s window when a trim applies. Today's bridge reports no
-  // playback position, so every case ABOVE (and every real right-click) keeps
-  // measuring the full `mediaDurationSec` — these two pin the trimmed branch,
-  // using synthesized playback fields.
+  // `decideSourceTrim`'s window when a trim applies.
   it("extendVideo: with a live trim decision, measures the TRIMMED window, not the full file", () => {
     // A 60s file whose ribbon uses only 1s (30 frames @30fps) starting at 5s.
     // The full file would sail past the 3.04s floor; the trim window must not.
@@ -210,9 +207,8 @@ describe("guardMenuSelection — length guard (§4-5)", () => {
   it("referenceVideo: blocks a trim window just under the floor (24 frames @24fps < floor)", () => {
     // 挙動更新: previously this was `videoSpan(24)` — a fixture with
     // `mediaDurationSec: 0` and no playback fields, which under the unified rule
-    // measures nothing at all and passes (see the "unknown duration" case
-    // below). It now carries the playback fields so a real 1.0s trim window is
-    // what falls under the 25/24 ≈ 1.04s floor.
+    // measures nothing at all and passes. It now carries the playback fields so
+    // a real 1.0s trim window is what falls under the 25/24 ≈ 1.04s floor.
     const sel = referenceTrimmable(24);
     const r = guardMenuSelection(route("referenceVideo"), sel);
     expect(r.ok).toBe(false);

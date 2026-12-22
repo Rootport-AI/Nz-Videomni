@@ -7,14 +7,6 @@ import { AppShell } from "./AppShell";
 
 // Header BASE MODEL dropdown (§3-97 P7, `Docs/MULTI_ENGINE_DESIGN.md` §6).
 //
-// THE SPEC HERE IS THE INVERSE of what this file tested until 2026-08-20. The
-// dropdown used to be a mock: two hard-coded literals, and picking "LTX 2.5"
-// snapped back to "LTX 2.3" SILENTLY, on purpose — there was nothing behind it
-// to explain. It is now really wired, so the same click has to do the opposite:
-// say what happened and why. "Silently reverts" is no longer the guarantee;
-// "reverts AND tells you" is (guard 4 — the display must never disagree with
-// what is actually loaded, and a wordless revert looks like a broken widget).
-//
 // The options are the server's `base_models[]`, not client-side literals, so
 // none of these assertions name a model the fixture did not declare.
 

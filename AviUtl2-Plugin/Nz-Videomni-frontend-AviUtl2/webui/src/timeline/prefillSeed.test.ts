@@ -352,8 +352,8 @@ describe("resolvePrefillSeed — smart comfort ceiling (2026-08-31)", () => {
   }
 
   it("#4 image-to-video seeds the SMART 345 at 1280x768 with all five toggles on (ltx 4bit)", () => {
-    // Same input as the legacy case above, which seeds 273 — the acceleration
-    // trio (plus the weight class, §1-31) is the only difference.
+    // Same input on both sides — the acceleration trio (plus the weight class,
+    // §1-31) is the only difference.
     const selection = makeSelection({ mediaWidth: 1280, mediaHeight: 768 });
     expect(seed("image-to-video", selection).numFrames).toBe(273);
     expect(smartSeed("image-to-video", selection).numFrames).toBe(345);

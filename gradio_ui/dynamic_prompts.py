@@ -24,9 +24,8 @@ checkboxes ride on every Gradio send.
 The server-default mirrors below follow the rule of the constants at the top of
 ``handlers.py``: this package talks to the backend over HTTP only and does not
 import ``api/`` -- change the canonical constants in ``api/models.py`` and these
-mirrors in one move. ``tests/test_gradio_dynamic_prompts.py`` pins the tables
-against the panel's own tests (``dynamicPromptsSettings.test.ts``,
-``loraTags.test.ts``).
+mirrors in one move. ``tests/test_gradio_dynamic_prompts.py`` pins the rules
+to tables copied from the panel's tests.
 """
 
 from __future__ import annotations

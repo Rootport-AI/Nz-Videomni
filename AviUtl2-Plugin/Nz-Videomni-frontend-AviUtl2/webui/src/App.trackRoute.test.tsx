@@ -16,8 +16,8 @@ import { resetProvisionalReservation } from "./timeline/provisionalReservation";
 // Skeleton borrowed from `App.editRoute.test.tsx` (the W0 Edit-系 spine), which
 // is the same shape one promotion earlier.
 //
-// The panel's own behaviour (each control, the greying, the error wording) is
-// `modes/toolbox/ObjectTrackingSection.test.tsx`'s job and is not repeated here.
+// The panel's own behaviour is `modes/toolbox/ObjectTrackingSection.test.tsx`'s
+// job and is not repeated here.
 
 /** A selected 部分フィルタ spanning frames 100..340 on layer 4.
  *

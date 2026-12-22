@@ -14,10 +14,10 @@ import {
 // tab (D1/D4) — unlike most per-mode coverage in this codebase, these queries
 // run against the whole document (`screen.*`), never `within(panel())` (that
 // only scopes Create/Chain's own tabpanel, which does NOT contain this
-// accordion). The final two tests mirror `App.chained.test.tsx`'s bridge-capture
-// idiom: `POST /generate` always goes through the app-wide singleton `bridge`
-// (`api/client.ts`'s `apiClient`), independent of any injected `nativeBridge`,
-// so spying on the singleton is the only way to see the actual request body.
+// accordion). `POST /generate` always goes through the app-wide singleton
+// `bridge` (`api/client.ts`'s `apiClient`), independent of any injected
+// `nativeBridge`, so spying on the singleton is the only way to see the actual
+// request body.
 
 async function renderReady() {
   render(<App />);
@@ -68,11 +68,10 @@ describe("App / NAG shared negative-prompt accordion", () => {
     async () => {
       // Regression guard: clicking the VSF radio must actually flow through
       // `useNagSettings.setMethod` -> `AppShell` -> `nagRequestFields` -> the
-      // bridge request body. Asserting against `NEG_METHOD_DEFAULT`
-      // ("nag", see `bridge capture — NAG on` above) would pass even if that
-      // wiring were entirely broken, since "nag" is also the untouched
-      // default — this test only means something because it drives the
-      // actual radio click.
+      // bridge request body. Asserting against `NEG_METHOD_DEFAULT` ("nag")
+      // would pass even if that wiring were entirely broken, since "nag" is
+      // also the untouched default — this test only means something because it
+      // drives the actual radio click.
       const requestSpy = vi.spyOn(bridge, "request");
       const user = userEvent.setup();
       await renderReady();

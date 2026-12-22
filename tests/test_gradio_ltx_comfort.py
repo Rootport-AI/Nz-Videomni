@@ -6,9 +6,10 @@ The calculations are ports of the operation panel's
 ``modes/single/spillUtils.ts`` (``resolveSpillFreeFrames``) and
 ``shell/comfortDisplayTable.ts`` (the table), so the numbers below are the
 expectations of the panel's own tests (``comfortTable.test.ts``,
-``spillUtils.test.ts``, ``comfortDisplayTable.test.ts``) over the same
-limits -- a copy of ``modes/single/defaultConfig.ts``' ``FALLBACK_APP_CONFIG
-.limits``. No HTTP, no server, no GPU.
+``spillUtils.test.ts``, ``comfortDisplayTable.test.ts``; as of b485f614,
+before their cleanup of 2026-12-22) over the same limits -- a copy of
+``modes/single/defaultConfig.ts``' ``FALLBACK_APP_CONFIG.limits``. No HTTP, no
+server, no GPU.
 """
 
 from __future__ import annotations

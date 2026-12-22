@@ -12,13 +12,8 @@ import type { UseChainFormResult } from "./useChainForm";
 
 /**
  * §1-15 (clip-wise IC-LoRA reference), plan F3: Chain's own reference-video
- * card. Same two-harness recipe as `ChainAudioPanel.test.tsx`: the default
- * harness drives the REAL `useChainForm` behind the real panel through the
- * mock bridge (attach/drop/clear/pick, the control-LoRA select, the two
- * opt-in strength sliders); the note-priority matrix spreads a handful of
- * overrides over the same real hook result, since driving a V2V conflict or a
- * failed probe through the real hook would make the SETUP — not the
- * assertion — the thing under test.
+ * card — the REAL `useChainForm` behind the real panel, driven through the
+ * mock bridge.
  */
 
 const CONTROL_NAMES = new Set(["canny-control", "pose-control"]);

@@ -209,8 +209,7 @@ function pinMaterialPolicies(): void {
 
 // Post-review fix (2026-08-31, A-1): pins all FIVE Acceleration toggles on
 // BEFORE render, via the same `localStorage` key `useAccelerationSettings`'s
-// lazy initializer reads — mirroring `SettingsPanel.test.tsx`'s own
-// round-trip assertions of that shape. With this pinned, `resolveComfortRow`
+// lazy initializer reads. With this pinned, `resolveComfortRow`
 // matches the `ltx` row (or, before `GET /models` lands, the identical
 // compatibility shim — see `shell/comfortTable.ts`), so the SMART
 // per-resolution ceiling applies instead of the legacy `spill_free_frames`
@@ -1469,7 +1468,7 @@ describe("App / right-click routing -> prefill", () => {
       // active transformer 4bit, §1-31) -> the comfort budget widens from the
       // legacy table's 273 (nearest-area lookup at 1280x768) to the smart
       // per-resolution ceiling's 345 (comfortFramesForBudget(1280, 768, 42840,
-      // ...) — same anchor `shell/comfortTable.test.ts` pins).
+      // ...) — same anchor `shell/comfortDisplayTable.test.ts` pins).
       resetProvisionalReservation();
       pinAllOnAcceleration();
       const bridge = createMockBridge({ delayMs: 0 });

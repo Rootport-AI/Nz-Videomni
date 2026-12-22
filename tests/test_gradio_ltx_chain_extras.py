@@ -9,7 +9,8 @@ always carries keys the panel's does not, so each body is compared in two
 parts: the new keys with the panel's test (``chainUtils.test.ts``), the rest
 with the body the tab sent before. MockTransport for the bodies; a local
 fixture (LTX 2.3 and LTX 2.5 on the mock backend with one control adapter
-registered) for the acceptance. No GPU.
+registered) for the acceptance. No GPU. The panel's tests named here are as of
+b485f614, before their cleanup of 2026-12-22.
 """
 
 from __future__ import annotations

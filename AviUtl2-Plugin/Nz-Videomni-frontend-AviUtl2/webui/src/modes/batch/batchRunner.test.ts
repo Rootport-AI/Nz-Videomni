@@ -244,8 +244,7 @@ describe("BatchRunner", () => {
   });
 
   /** 投入(POST)されたパスとbodyを記録し、500で弾いて行を即Failedにする
-   * ——`captureChainBridge`のチェーン/単発 両対応版。両モードを見る節が複数ある
-   * ので、`captureChainBridge`と同じくここに置いて共有する。 */
+   * （チェーン・単発の両方を見る）。複数の節で使うので、ここに置いて共有する。 */
   function captureSubmitBridge(base: NativeBridge): {
     wrapped: NativeBridge;
     submits: Array<{ path: string; body: Record<string, unknown> }>;

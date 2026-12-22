@@ -13,7 +13,8 @@ equals the Gradio Generate tab's own single body for the same controls, read
 through the built UI's two wirings (``dispatch`` and this Start). MockTransport
 for the runner; ``three_family_client`` (the mock backend's real routes) for
 two rows run to the end on LTX 2.3, LTX 2.5 and MiniMax H3. Every run here is
-``sync=True`` (no thread outlives a test). No GPU.
+``sync=True`` (no thread outlives a test). No GPU. The panel's tests named here
+are as of b485f614, before their cleanup of 2026-12-22.
 """
 
 from __future__ import annotations

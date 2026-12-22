@@ -64,10 +64,10 @@ export interface ObjectTrackingSettings {
   keyframeStride: number;
 }
 
-/** Slider bounds, shared by the panel's `<input>`s, by
- * {@link readStoredObjectTracking}'s range check, and by the tests — one
- * declaration so a widened slider cannot silently outgrow the validation that
- * is supposed to guard it. These MIRROR native's own accepted ranges
+/** Slider bounds, shared by the panel's `<input>`s and by
+ * {@link readStoredObjectTracking}'s range check — one declaration so a
+ * widened slider cannot silently outgrow the validation that is supposed to
+ * guard it. These MIRROR native's own accepted ranges
  * (`bridge_core.cpp`'s `ParseTrackObject`), except `searchFactor`, where the
  * panel deliberately offers 2.0–6.0 of the server's wider 8.0 ceiling
  * (design doc §3.1). */

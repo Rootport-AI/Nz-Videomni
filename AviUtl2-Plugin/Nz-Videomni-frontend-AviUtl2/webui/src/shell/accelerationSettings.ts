@@ -21,10 +21,7 @@
  * the types, the constants, the `localStorage` read/write for the chosen
  * backend, and the additive request-field contract.
  *
- * Seven items exist in the UI, and ALL SEVEN are implemented — the fifth
- * (`vaeMode`) was the last mock, which backend §52 turned real on 2026-08-05,
- * the sixth (`keepResidentEmbeddings`) was born real on 2026-09-03, and so was
- * the seventh (`vram16Mode`, 2026-10-18):
+ * The items, all of them implemented (REAL):
  *  - `attentionBackend` — REAL. `sdpa` (PyTorch's own scaled-dot-product
  *    attention, the server default) vs. `sage` (SageAttention 2.2.0, ~1.2-1.6x
  *    faster with no extra VRAM). Sent as `attention_backend`.

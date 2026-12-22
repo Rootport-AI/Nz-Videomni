@@ -29,7 +29,7 @@ const fit = (clips: AudioFitClip[], audioDurationSec: number, over: Partial<Para
   });
 
 describe("planAudioFit", () => {
-  // ① Worked example: two untouched cards, S=257, 22s of audio @24fps, kv=3.
+  // Worked example: two untouched cards, S=257, 22s of audio @24fps, kv=3.
   //
   //   avail  = round(22*25) - 1 margin        = 550 - 1 = 549
   //   m=2 at the floor: [257, 25]   -> 276  <= 549, so 2 fits
@@ -53,7 +53,7 @@ describe("planAudioFit", () => {
     expect(chainLayoutError([257, 257, 41], 24, 3, STANDARD)).toBeNull();
   });
 
-  // ④ Nothing the resolver is allowed to move.
+  // Nothing the resolver is allowed to move.
   it("noFlexibleClips when every card has been touched", () => {
     const clips = [pinned("c0", 257), pinned("c1", 121)];
     const plan = fit(clips, 60.0);
@@ -69,7 +69,7 @@ describe("planAudioFit", () => {
     expect(plan.audioLatentsUsed).toBe(audioLatentsRequired([257, 121], 24, 3));
   });
 
-  // ⑤ 24-card ceiling.
+  // 24-card ceiling.
   it("cappedAtMaxClips fills all 24 cards and reports the leftover", () => {
     // [257]*24 @24fps kv=3 needs 6018 latents (240.72s, backend-verified);
     // 300s of audio provides 7500.
@@ -85,7 +85,7 @@ describe("planAudioFit", () => {
     expect(plan.unusedAudioSec).toBeCloseTo((7500 - 6018) / 25, 10);
   });
 
-  // ⑥ Shrinking: surplus intact cards are dropped from the END, order kept.
+  // Shrinking: surplus intact cards are dropped from the END, order kept.
   it("drops surplus intact cards from the end and preserves the order of the rest", () => {
     const clips = Array.from({ length: 8 }, (_, i) => intact(`c${i}`, 257));
     const plan = fit(clips, 22.0);
@@ -98,7 +98,7 @@ describe("planAudioFit", () => {
     ]);
   });
 
-  // ⑧ Property sweep.
+  // Property sweep.
   describe("properties across frame rates, overlaps and audio lengths", () => {
     const FPS_LIST = [24000 / 1001, 24, 25, 30000 / 1001, 30, 50, 60];
     const KV_LIST = [1, 3, 8];

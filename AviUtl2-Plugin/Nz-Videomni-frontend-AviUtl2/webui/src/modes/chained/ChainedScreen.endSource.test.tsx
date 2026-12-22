@@ -21,10 +21,8 @@ import { ChainedScreen } from "./ChainedScreen";
 
 /**
  * 素材（末尾）: the pieces that live on the SCREEN rather than in
- * `ChainEndSourcePanel` — the accordion's placement (directly after the clip
- * list, before the reference/audio pair), the right-click `"end-with-this"`
- * intent's three-part wiring (the early-return gate, the attach branch, the
- * accordion auto-open), the 窓内モード single-clip門 as the clip list renders it,
+ * `ChainEndSourcePanel` — the right-click `"end-with-this"` intent's three-part
+ * wiring (the early-return gate, the attach branch, the accordion auto-open)
  * and the Generate-time 打ち直し. Forgetting any part of the right-click wiring
  * is a SILENT no-op, so all of it is asserted end-to-end here through the real
  * screen; the hook-level routing itself is covered by `useChainForm.test.ts`.
@@ -112,9 +110,7 @@ async function drainDefaultBridgeJobs(): Promise<void> {
 
 function renderChain(
   initialIntent?: GenerationPrefill,
-  /** Extra mock options. `pickFileName` is the only one used so far (§3-90's
-   * start-source test needs the 📁 dialog to answer with a VIDEO — the
-   * `imageOrVideo` kind otherwise defaults to a .png). */
+  /** Extra mock options. */
   mockOptions: Parameters<typeof createMockBridge>[0] = {},
 ) {
   const nativeBridge = createMockBridge({ delayMs: 0, ...mockOptions });

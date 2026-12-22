@@ -6,8 +6,6 @@ describe("createMockBridge", () => {
     vi.useRealTimers();
   });
 
-  // --- contract v3 (M4 I2V keyframes) ---------------------------------------
-
   // I4: the echoed JobResponse.request is the whitelisted per-clip
   // GenerateRequest — never the raw chain body (the "test-green / device-
   // invisible" Join bug's structural fix).

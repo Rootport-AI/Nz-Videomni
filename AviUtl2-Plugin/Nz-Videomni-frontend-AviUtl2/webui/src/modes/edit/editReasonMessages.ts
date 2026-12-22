@@ -46,10 +46,6 @@ export interface OutpaintReasonMessageParams {
  * `nagNegativeEmpty`) borrow Create's lines under
  * `strings.single.generateReasons`; the rest is Outpainting-specific copy under
  * `strings.edit.outpainting.generateReasons`.
- *
- * The return type is the loose `Record<string, string>` the note expects, not a
- * `Record<OutpaintReasonCode, string>` — the note takes a plain map and a caller
- * may merge extra codes in.
  */
 export function buildOutpaintReasonMessages(
   strings: Strings,

@@ -13,8 +13,8 @@ import { getSourceLocation, resetSourceLocationMap } from "../../timeline/source
 import { EditScreen } from "./EditScreen";
 
 /**
- * Alpha Gen 第 2 弾の通し（画面側）: サブタブの並び・灰色・右クリックでの着地・
- * 表示（fps と開始位置）・Generate で `POST /generate/alpha` に届くまで。
+ * Alpha Gen 第 2 弾の通し（画面側）: 灰色になったときのサブタブの移動・線を超えた
+ * ときの注意・Generate で `POST /generate/alpha` に届くこと・位置の記録。
  * フォームの規則そのものは `useAlphaGenForm.test.tsx` が持つ。
  */
 

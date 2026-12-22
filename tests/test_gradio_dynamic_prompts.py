@@ -18,7 +18,9 @@
 
 MockTransport for the bodies; the mock backend for the acceptance. No GPU.
 The TS lines each table is copied from are written next to it (paths under
-``AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/``).
+``AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/``). The panel's tests
+and line numbers named here are as of b485f614, before their cleanup of
+2026-12-22.
 """
 
 from __future__ import annotations

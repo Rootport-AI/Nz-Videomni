@@ -55,9 +55,6 @@ describe("tokenBudget", () => {
   });
 
   // ── §1-15 stage-1-with-reference budget (F6) ────────────────────────────────
-  // Pinned against `Nz-Videomni/tests/test_chain_math_reference.py`'s
-  // `test_chain_stage1_tokens_*` cases so the TS mirror stays numerically
-  // identical to `chain_math.chain_stage1_tokens`.
   describe("chainStage1Tokens", () => {
     it("pins the integer-division order at an off-128-grid width (backend: test_chain_stage1_tokens_division_order_is_floor_at_each_step)", () => {
       // 1150//2 = 575; 575//32 = 17 (not 1150/64 = 17.97 rounded).

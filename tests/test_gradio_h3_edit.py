@@ -8,9 +8,10 @@ places and wires the tab. The source video's size and the frame count are typed
 in (owner ruling 2026-12-17: Gradio cannot measure the video), and the seven
 Negative fields ride while Negative is on.
 
-Each expected body names the TypeScript test it is copied from. MockTransport
-for the bodies; ``three_family_client`` (the mock backend's real routes,
-MiniMax H3 via ``POST /pipeline/load``) for the acceptance. No GPU.
+Each expected body names the TypeScript test it is copied from (tests and line
+numbers as of 15b53ee0, before the panel's test cleanup of 2026-12-22).
+MockTransport for the bodies; ``three_family_client`` (the mock backend's real
+routes, MiniMax H3 via ``POST /pipeline/load``) for the acceptance. No GPU.
 """
 
 from __future__ import annotations

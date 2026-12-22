@@ -19,10 +19,9 @@ import { __resetV2vRefLongStoreForTests } from "../batch-v2v-ref-long/store";
 import { ChainedScreen } from "./ChainedScreen";
 import type { ChainedScreenProps } from "./ChainedScreen";
 
-// 台帳 §1-308: the Latent anchor accordion on the Chained screen — where it
-// sits, when it is there, when it can be used, what the request carries, a
-// base-model switch and a shrinking clip 1. The harness gives the screen MiniMax
-// H3's served constraints.
+// 台帳 §1-308: the Latent anchor accordion on the Chained screen — when it can
+// be used, what the request carries and a base-model switch. The harness gives
+// the screen MiniMax H3's served constraints.
 
 const H3_BLOCK: BaseModelConstraints = {
   num_frames: { step: 17, offset: 5, min: 22, max: 481 },

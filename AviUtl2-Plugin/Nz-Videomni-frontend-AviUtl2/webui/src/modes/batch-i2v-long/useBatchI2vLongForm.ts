@@ -59,8 +59,8 @@ import type { BatchI2vLongRunnerState } from "./batchI2vLongRunner";
 const MIN_CHAIN_CLIPS = 2;
 
 /** Row states a `start()` would (re)process — the same set
- * `batchI2vLongRunner.ts`'s `UNFINISHED_STATS` uses, kept in sync by both
- * files' tests rather than by an import (the runner's copy is private). */
+ * `batchI2vLongRunner.ts`'s `UNFINISHED_STATS` uses, kept in sync by hand
+ * (the runner's copy is private). */
 const UNFINISHED_STATS: ReadonlySet<I2vLongRow["stat"]> = new Set(["Waiting", "Failed", "Generating"]);
 
 /** Rows 🔁 can put back into the queue. `Generating`/`Waiting` are already

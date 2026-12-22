@@ -61,8 +61,8 @@ function tab(name: string) {
  * Reached through the sub-tab strip rather than by role name alone, because the
  * main mode tabs and these are both `role="tab"` and every mode panel stays
  * mounted (hidden) — so a bare `getByRole` would be ambiguous. `container` is
- * used for the same reason the Chain-panel tests below use it: a hidden panel
- * is out of the accessibility tree but still in the DOM. */
+ * used because a hidden panel is out of the accessibility tree but still in the
+ * DOM. */
 function editSubTab(container: HTMLElement, name: string) {
   const strip = container.querySelector(".edit-subtabs");
   if (!strip) throw new Error("the Edit sub-tab strip is not mounted");
@@ -84,11 +84,10 @@ describe("AppShell — base-model feature scope", () => {
   });
 
   it("switching back to LTX 2.3 restores the Edit sub-tab", async () => {
-    // The same round trip the tab-level test used to make, one level down:
-    // a restriction that never lifts is not a restriction, it is a broken build.
-    // Synthetic for the same reason the test above is — and here the need is
-    // sharper still, because a round trip driven by a list that greys nothing
-    // would compare "not disabled" with "not disabled" at both ends.
+    // A restriction that never lifts is not a restriction, it is a broken build.
+    // The name is injected: LTX 2.5's own list greys no sub-tab, and a round
+    // trip driven by it would compare "not disabled" with "not disabled" at
+    // both ends.
     const { select, container } = await renderApp(AS_LTX25, ["retake"]);
     const user = userEvent.setup();
 
@@ -118,9 +117,8 @@ describe("AppShell — base-model feature scope", () => {
     // LTX 2.5 refuses none of the three now and every name here has to be
     // injected. The names are added to the published list rather than the test
     // being re-pointed at a different tab every time the engine grows. What is
-    // under test is the BOUNCE, not today's feature list (that is
-    // `bridge/mockBridge.test.ts`'s job). Alpha Gen 第 2 弾 made it four
-    // sub-modes, so `alpha_gen` is injected too (2.5 runs it).
+    // under test is the BOUNCE, not today's feature list. Alpha Gen 第 2 弾 made
+    // it four sub-modes, so `alpha_gen` is injected too (2.5 runs it).
     const { select } = await renderApp(AS_LTX25, ["retake", "outpaint", "inpaint", "alpha_gen"]);
     const user = userEvent.setup();
 
@@ -132,37 +130,6 @@ describe("AppShell — base-model feature scope", () => {
     await waitFor(() => expect(tab("Single")).toHaveAttribute("aria-selected", "true"));
     expect(tab("Edit")).toBeDisabled();
   });
-
-  // -- §3-102: the four Chain material panels --------------------------------
-  //
-  // With `chain` gone from LTX 2.5's scope the Chained TAB is live, so the
-  // greying moves one level down: the panels that attach material the engine
-  // still cannot use grey individually, each with its own stated reason. The
-  // Chained tabpanel is `hidden` while another mode is selected, but jsdom keeps
-  // its children in the DOM either way — `container.querySelector` reaches them
-  // with no tab switch, exactly as the Batch A2V tests below do.
-  //
-  // §3-102 SECOND stage (V2V + A2V, incl. long A2V): the split moved again.
-  // `v2v` and `a2v` left the declared list, so the A2V track panel and the V2V
-  // half of the source card come BACK.
-  //
-  // §3-102 THIRD stage (Style LoRA + IC-LoRA, long IC-LoRA included):
-  // `reference_video` left too, so the reference panel came back as well and
-  // 素材（末尾） was the ONLY Chain material still greyed.
-  //
-  // END-SOURCE increment: `end_source` left as well, and with it the LAST name
-  // that greyed ANY Chain material panel on this engine. The suite below is
-  // therefore split in two, which is the same bargain the Edit sub-tab tests
-  // struck one increment earlier:
-  //
-  //   * the MECHANISM — a published feature name greys ITS panel and states
-  //     ITS reason — is driven with a SYNTHETIC name added to the response
-  //     (`withExtraUnsupportedFeatures`), so it keeps testing the wiring
-  //     whatever the engine grows next;
-  //   * TODAY'S ANSWER — LTX 2.5 greys none of the four — is asserted against
-  //     the real fixture. Both halves are needed: the first alone would pass on
-  //     a build that greys everything, the second alone on a build that greys
-  //     nothing ever.
 
   // -- backend Docs/PENDING_TASKS_CLOSED.md's old §1-26 (closed 2026-09-01): PrunaVAED,
   // -- a Settings row rather than a mode ---------------------------------------
@@ -280,37 +247,10 @@ describe("AppShell — base-model feature scope", () => {
     await waitFor(() => expect(readStoredAcceleration().keepResidentEmbeddings).toBe(false));
   });
 
-  // -- 台帳 §1-101 (2026-10-18): VRAM 16GB mode, MiniMax H3's own row ---------
-  //
-  // Scoped the same way as the embeddings-resident row above (the engines
-  // WITHOUT it publish the name), but here it is BOTH LTX engines, and the
-  // default is ON — so the write-back lands on `true`.
-
-  // -- Ruling 107 / Sol-H3-VAE: the Fast VAE row, MiniMax H3's own ----------
-  //
-  // Scoped like VRAM 16GB mode (both LTX engines publish `pi_h3` and
-  // `sol_vae`), but the defaults are off — so the write-back lands on `"off"`
-  // / `false`, and the notes show only while a choice is on.
-
-  // -- 台帳 §1-297: Keep reference latents resident, MiniMax H3's own row ------
-  //
-  // Scoped like VRAM 16GB mode (both LTX engines publish
-  // `keep_reference_latents`), but the default is OFF — so the write-back lands
-  // on `false`, and the note shows only while ON.
-
-  // -- 台帳 §1-303: Text encoder combined read, MiniMax H3's own row -----------
-  //
-  // Scoped like Keep reference latents (both LTX engines publish
-  // `te_combined_read`), default OFF — so the write-back lands on `false`, and
-  // the note shows only while ON.
-
   // -- 台帳 §1-298 / §1-299: Text encoder conditioning cache --------------------
   //
   // MiniMax H3, LTX 2.3 and LTX 2.5 all take it now (§1-299), so the fixture's
-  // LTX engines no longer publish `keep_text_conditioning`: the row shows and
-  // a stored ON survives. The hiding mechanism itself stays for a server that
-  // still refuses it on LTX; those tests hand the name in through
-  // `withExtraUnsupportedFeatures` (an older server, imitated).
+  // LTX engines no longer publish `keep_text_conditioning`.
 
   it("LTX 2.3 sends keep_text_conditioning: true when the stored choice is ON", async () => {
     window.localStorage.setItem(ACCELERATION_STORAGE_KEY, JSON.stringify({ keepTextConditioning: true }));
@@ -344,11 +284,4 @@ describe("AppShell — base-model feature scope", () => {
     const body = (call?.[1] as { body?: Record<string, unknown> } | undefined)?.body ?? {};
     expect(body.keep_text_conditioning).toBe(true);
   });
-
-  // -- 台帳 §1-100: Fused GGUF Dequantization Kernel, hidden on MiniMax H3 -----
-  //
-  // MiniMax H3 has no GGUF weights, so it publishes `fused_gguf_dequant_kernel`
-  // (the server ignores the field there rather than 422-ing it). Scoped the
-  // other way round from VRAM 16GB mode: LTX 2.3 / 2.5 keep the row. Default
-  // ON, so the write-back lands on `true`.
 });

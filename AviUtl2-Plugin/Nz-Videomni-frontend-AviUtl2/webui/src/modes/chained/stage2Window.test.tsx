@@ -3,10 +3,8 @@
  * and the comfortable-resolution warning, at both the hook and the rendered-UI
  * level.
  *
- * The geometry itself (token table, preset numbers, the advance-vs-length
- * conversion) is pinned in `shell/tokenBudget.test.ts` against the same table
- * the backend uses. This file is about the FORM behaviour built on top: what
- * gets sent, what blocks Generate, and what the user actually reads on screen.
+ * This file is about the FORM behaviour built on top of the geometry: what gets
+ * sent, what blocks Generate, and what the user actually reads on screen.
  */
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
@@ -163,14 +161,6 @@ function renderChain() {
   );
   return { ...rendered, nativeBridge };
 }
-
-// ── the guides drawn on the width/height sliders (2026-08-12) ───────────────
-// The mock backend's own ceiling is 1920x1088, which is EXACTLY the shorter
-// step's recommended pair — so these tests also cover the "a guide may sit on
-// the very end of the range" case that the closed-interval draw condition
-// exists for. Positions in `%` are never asserted: jsdom computes no layout,
-// so only the pixel values carried in `data-marker-value` are checkable here
-// (the visual alignment is an owner gate on real hardware).
 
 describe("ChainedScreen — the over-budget advisory", () => {
   function setSize(container: HTMLElement, width: number, height: number) {

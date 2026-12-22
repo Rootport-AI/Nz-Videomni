@@ -95,10 +95,9 @@ export function retakeMaxWindowPx(vTile: number): number {
 }
 
 /**
- * 開閉区間の規約（＝未確定の閉区間仮説）は依存ゼロの葉
- * `timeline/selectionRange.ts` が持っている。ここから再 export しているのは
- * 後方互換のため —— この 3 つを `retakeWindow` から import している呼び出し側は
- * そのままでよい。**仮説を直す場所は葉のほうの 1 行**。
+ * 開閉区間の規約は依存ゼロの葉 `timeline/selectionRange.ts` が持っている。
+ * ここから再 export しているのは後方互換のため —— `retakeWindow` から import
+ * している呼び出し側はそのままでよい。
  *
  * 葉へ出した理由は循環 import の回避（`prefillSeed` も同じ規約を要るため）。
  * 詳細は `selectionRange.ts` の冒頭コメント。
@@ -263,9 +262,8 @@ export function mapRangeToMaterialSec(
   const playedSec = decision.trim ? decision.durationSec : fullLengthPlayedSec(item);
   if (!(playedSec > 0)) return { ok: false, reason: "unresolvableSpan" };
 
-  // 交差クランプ。`objEndEx` の `+ 1` は `frameEnd` が閉区間という**確立済み**の
-  // 事実（`prefillSeed.spanDurationSec`）に基づくもので、範囲側の仮説とは
-  // 別物 —— F0 が確定しても、この行は動かさない。`objPlayedEndEx` の方は
+  // 交差クランプ。`objEndEx` の `+ 1` は `frameEnd` が閉区間だから
+  // （`prefillSeed.spanDurationSec`）。`objPlayedEndEx` の方は
   // 「静止フレームの尻尾を切り落とした、本当に素材が流れている終端」。
   const objStart = item.frameStart;
   const objEndEx = item.frameEnd + 1;

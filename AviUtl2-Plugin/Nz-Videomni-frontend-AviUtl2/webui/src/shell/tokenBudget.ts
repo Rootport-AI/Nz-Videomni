@@ -3,9 +3,7 @@
  * §1-15 stage-1-with-reference budget. Mirror of `Nz-Videomni/chain_math.py`
  * (`STAGE2_WINDOW_PRESETS` / `CHAIN_COMFORT_TOKEN_BUDGET` / `chain_window_tokens`
  * / `stage2_max_context_px` / `CHAIN_STAGE1_COMFORT_TOKEN_BUDGET` /
- * `chain_stage1_tokens`), which is the single source of truth — every number
- * here is pinned against the same expected-value tables the backend's
- * `tests/test_stage2_window.py` and `tests/test_chain_math_reference.py` use.
+ * `chain_stage1_tokens`), which is the single source of truth.
  *
  * ⚠ SCOPE: this is about ONE STAGE-2 WINDOW OF A CHAIN, and ONE STAGE-1
  * SEGMENT OF A CHAIN, nothing else.

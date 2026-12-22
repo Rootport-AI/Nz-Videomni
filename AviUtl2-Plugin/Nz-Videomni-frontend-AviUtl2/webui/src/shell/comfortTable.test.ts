@@ -12,7 +12,7 @@ import {
 } from "./comfortTable";
 
 /** All five toggles at the all-on configuration the `ltx` row requires —
- * `attentionBackend: "sage"` and `vaeMode: "prune_vaed"` are the two that
+ * `attentionBackend: "sage"`, `keepResident: true` and `vaeMode: "prune_vaed"`
  * DIFFER from `ACCELERATION_DEFAULTS`.
  *
  * `keepResidentEmbeddings` (台帳 §3-114) stays at its SERVER DEFAULT here, and

@@ -1,7 +1,8 @@
 """h3_client_math: the MiniMax H3 arithmetic the Gradio UI and the MCP server share.
 
-The tables copy the operation panel's test expectations
-(``webui/src/`` = ``AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/``):
+The tables copy the operation panel's test expectations as of b485f614, before
+their cleanup of 2026-12-22 (``webui/src/`` =
+``AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/``):
 
 * ``modes/single/audioFit.test.ts`` -- the single-generate A2V fit;
 * ``modes/chained/chainUtils.test.ts`` (``clipStartFrames``) and

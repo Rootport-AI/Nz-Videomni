@@ -3852,7 +3852,8 @@ def test_submit_chain_vram16_mode_sent_only_when_given():
 # ---- Dynamic Prompts ------------------------------------------------------------
 
 #: The operation panel's dynamicPromptsRequestFields table
-#: (webui/src/shell/dynamicPromptsSettings.test.ts), as (arguments, keys sent).
+#: (webui/src/shell/dynamicPromptsSettings.test.ts as of b485f614), as
+#: (arguments, keys sent).
 _DYNAMIC_PROMPTS_TABLE = [
     ({}, {}),
     # Disabled: nothing, even with both sub-options off their defaults.

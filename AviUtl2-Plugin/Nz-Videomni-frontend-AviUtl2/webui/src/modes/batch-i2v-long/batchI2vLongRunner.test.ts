@@ -69,7 +69,7 @@ function spyBridge(bridge: NativeBridge): { wrapped: NativeBridge; calls: Record
 
 /** Wraps a bridge to capture every `POST /generate/chain` body and return a 500
  * so the row fails immediately (no job polling needed) — mirrors
- * `modes/batch/batchRunner.test.ts`'s `captureChainBridge`. */
+ * `modes/batch/batchRunner.test.ts`'s `captureSubmitBridge`. */
 function captureChainBridge(base: NativeBridge): {
   wrapped: NativeBridge;
   chainBodies: Array<Record<string, unknown>>;

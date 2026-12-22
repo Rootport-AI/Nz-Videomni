@@ -10,10 +10,12 @@ controls do (``AlphaControls.tsx``), on the tab's Job ID.
 closed by ``feature_scope.py``'s ``alpha_gen`` row (LTX 2.3 and MiniMax H3 name
 the feature).
 
-Each expected body names the TypeScript test it is copied from. MockTransport
-for the bodies and the exits; a local fixture (LTX 2.3 and LTX 2.5 on the mock
-backend with ``alpha-gen`` registered: tests/test_generate_alpha_api.py's
-``_build``) for the acceptance; ``three_family_client`` for the gating. No GPU.
+Each expected body names the TypeScript test it is copied from (tests and line
+numbers as of b485f614, before the panel's test cleanup of 2026-12-22).
+MockTransport for the bodies and the exits; a local fixture (LTX 2.3 and LTX
+2.5 on the mock backend with ``alpha-gen`` registered:
+tests/test_generate_alpha_api.py's ``_build``) for the acceptance;
+``three_family_client`` for the gating. No GPU.
 """
 
 from __future__ import annotations

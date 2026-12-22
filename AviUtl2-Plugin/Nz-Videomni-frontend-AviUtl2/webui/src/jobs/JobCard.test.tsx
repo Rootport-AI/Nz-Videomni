@@ -83,7 +83,7 @@ describe("JobCard autoOpenPreview (U-R1 MJ-4, fixed)", () => {
     // Regression case: re-rendering/remounting a card for a job that
     // finished earlier (e.g. a ledger refresh) must not yank a
     // user-closed preview back open. Only an *observed transition* into
-    // `completed` should open it (see the next test).
+    // `completed` should open it.
     renderCard({ job: completedJob(), autoOpenPreview: true });
     expect(document.querySelector("video")).toBeNull();
     expect(screen.getByRole("button", { name: /preview/i })).toBeInTheDocument();

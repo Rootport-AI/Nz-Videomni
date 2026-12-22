@@ -10,9 +10,7 @@ import { ObjectTrackingSection } from "./ObjectTrackingSection";
 import type { ObjectTrackRequest } from "./useObjectTracking";
 
 // §3-54 物体追尾 (2026-09-11). The panel's own behaviour, in isolation from the
-// right-click spine (`App.trackRoute.test.tsx` covers that end to end): the
-// seven controls, the mock model radio, what a run in flight does to them, the
-// stop button, the unavailable state, and how a failure is worded.
+// right-click spine (`App.trackRoute.test.tsx` covers that end to end).
 
 /** A single selected 部分フィルタ spanning frames 100..340 on layer 4. */
 function partialFilterSelection(): ResultOf<"timeline.getSelection"> {
@@ -123,9 +121,8 @@ describe("ObjectTrackingSection — a run", () => {
 });
 
 // 🎯 追尾を開始 (2026-09-16): the panel's own entrance to a run. Everything
-// past the pre-check belongs to `AppShell` — which is why the assertions below are
-// about `onStartTracking` and about `timeline.trackObject` NOT being fired from
-// here. `App.trackRoute.test.tsx` owns the other end of that road.
+// past the pre-check belongs to `AppShell`; `App.trackRoute.test.tsx` owns the
+// other end of that road.
 describe("ObjectTrackingSection — the start button", () => {
   const startButton = () => screen.getByRole("button", { name: /start tracking/i });
 

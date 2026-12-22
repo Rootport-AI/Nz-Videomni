@@ -83,7 +83,7 @@ interface FeatureUiEntry {
    * ({@link disabledUiTargets} answers the union), so every path that drops a
    * closed part's field from a request keeps working; {@link hiddenUiTargets}
    * answers the hidden ones alone. A part sits in `disables` or in `hides`,
-   * never both (pinned by `featureScope.test.ts`). */
+   * never both. */
   readonly hides?: readonly HideableTarget[];
   /** Cleanup: having hidden a row, write this saved acceleration field back to
    * the SERVER default (the defaults themselves live in
@@ -207,10 +207,6 @@ interface FeatureUiEntry {
  * finished files — it issues no generation at all, so no engine limitation can
  * reach it. `mode.edit` has no feature of its own either; see
  * {@link CONTAINER_TARGETS}.
- *
- * Exported for `featureScope.test.ts`'s table-health check (the name set and
- * "every row closes something"), which is the one assertion that cannot be made
- * through the derived mappers.
  */
 export const FEATURE_UI = {
   chain: { disables: ["mode.chained", "createSection.batchA2v", "createSection.a2v"] },
@@ -353,9 +349,8 @@ const MODE_TARGETS: ReadonlyArray<readonly [AppMode, UiTarget]> = [
  * The mode tabs that `unsupportedFeatures` makes unreachable — the shell greys
  * these and bounces out of one if it is the current mode.
  *
- * Pure, exported and tested directly, like every mapper here: it must answer
- * `[]` for the ordinary case (LTX 2.3 / an older backend) without any
- * special-casing.
+ * Pure: it must answer `[]` for the ordinary case (LTX 2.3 / an older backend)
+ * without any special-casing.
  */
 export function disabledModesFor(unsupportedFeatures: readonly string[]): AppMode[] {
   const disabled = disabledUiTargets(unsupportedFeatures);

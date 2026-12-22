@@ -78,8 +78,7 @@ function renderSection(
 }
 
 /** Opens the collapsed `<details>` so its body is queryable. jsdom does not
- * implement the summary-click toggle, so the `open` attribute is set directly
- * (the "closed by default" assertion below is what actually pins the default). */
+ * implement the summary-click toggle, so the `open` attribute is set directly. */
 function open(container: HTMLElement): HTMLElement {
   const details = container.querySelector("details.batch-section") as HTMLDetailsElement;
   act(() => {

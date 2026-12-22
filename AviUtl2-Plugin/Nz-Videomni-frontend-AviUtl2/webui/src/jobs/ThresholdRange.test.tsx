@@ -8,9 +8,7 @@ import { ThresholdRange } from "./ThresholdRange";
 /**
  * Alpha Gen 第 3 弾: the two-thumb threshold slider. The thumbs never cross
  * (held on the value side), equal values are allowed, and both stay ordinary
- * `<input type="range">` so the keyboard is the browser's own (jsdom does not
- * move a range on arrow keys, so a keyboard step is driven as the `change` it
- * produces).
+ * `<input type="range">` so the keyboard is the browser's own.
  */
 const t = en.jobs.alpha;
 

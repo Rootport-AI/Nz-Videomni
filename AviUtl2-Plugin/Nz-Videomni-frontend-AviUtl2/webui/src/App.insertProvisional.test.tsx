@@ -11,7 +11,7 @@ import { resetProvisionalReservation } from "./timeline/provisionalReservation";
 // W2 (⬇ insertProvisionalResult): right-clicking a Nz-Videomni provisional object
 // runs the SAME replace-insert the panel's 🎞 button does when the backing job
 // is completed. `downloadAndInsertVideo` is mocked so these tests assert the
-// routing/branching (a–e) without any real download/insert.
+// routing/branching without any real download/insert.
 vi.mock("./jobs/downloadAndInsert", () => ({
   downloadAndInsertVideo: vi.fn(),
 }));

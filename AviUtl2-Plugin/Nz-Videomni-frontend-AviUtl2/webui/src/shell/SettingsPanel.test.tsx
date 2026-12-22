@@ -72,7 +72,7 @@ function Harness({
       onFusedGgufDequantKernelChange={accelerationControls.setFusedGgufDequantKernel}
       // 台帳 §1-100: hidden on an engine that publishes
       // `fused_gguf_dequant_kernel` (MiniMax H3). Same "supported" case as the
-      // rows below; the hiding is covered in `AppShell.featureScope.test.tsx`.
+      // rows below.
       fusedGgufDequantKernelUnsupported={false}
       onVaeModeChange={accelerationControls.setVaeMode}
       // backend Docs/PENDING_TASKS_CLOSED.md's old §1-26 (closed 2026-09-01): the
@@ -86,40 +86,32 @@ function Harness({
       // hidden on an engine that publishes `keep_resident_embeddings`, which is
       // LTX 2.3 rather than LTX 2.5. Same reasoning applies here: these tests
       // render the panel directly with no base model in play, so they take the
-      // ordinary "supported" case, and the hiding itself is covered end-to-end
-      // through the fixture server in `AppShell.featureScope.test.tsx`.
+      // ordinary "supported" case.
       keepResidentEmbeddingsUnsupported={false}
       onVram16ModeChange={accelerationControls.setVram16Mode}
       // 台帳 §1-101: hidden on an engine that publishes `vram16_mode` (LTX 2.3 /
-      // 2.5). Same "supported" case as the two rows above; the hiding is
-      // covered in `AppShell.featureScope.test.tsx`.
+      // 2.5). Same "supported" case as the two rows above.
       vram16Unsupported={false}
       onFastVaeChange={accelerationControls.setFastVae}
       // Ruling 107 / Sol-H3-VAE: hidden on an engine that publishes `pi_h3` or
       // `sol_vae` (LTX 2.3 / 2.5).
-      // `false` (the "supported" case) unless a test asks for the hidden one;
-      // the hiding through the fixture server is in
-      // `AppShell.featureScope.test.tsx`.
       fastVaeUnsupported={fastVaeUnsupported}
       onKeepReferenceLatentsChange={accelerationControls.setKeepReferenceLatents}
       // 台帳 §1-297: hidden on an engine that publishes `keep_reference_latents`
-      // (LTX 2.3 / 2.5). Same "supported" case as the rows above; the hiding is
-      // covered in `AppShell.featureScope.test.tsx`.
+      // (LTX 2.3 / 2.5). Same "supported" case as the rows above.
       keepReferenceLatentsUnsupported={false}
       onKeepTextConditioningChange={accelerationControls.setKeepTextConditioning}
       // 台帳 §1-298 / §1-299: hidden only where a server publishes `keep_text_conditioning`
-      // (an older server, on LTX); covered in `AppShell.featureScope.test.tsx`.
+      // (an older server, on LTX).
       keepTextConditioningUnsupported={false}
       onTeCombinedReadChange={accelerationControls.setTeCombinedRead}
       // 台帳 §1-303: hidden on an engine that publishes `te_combined_read`
-      // (LTX 2.3 / 2.5). Same "supported" case as the rows above; the hiding is
-      // covered in `AppShell.featureScope.test.tsx`.
+      // (LTX 2.3 / 2.5). Same "supported" case as the rows above.
       teCombinedReadUnsupported={false}
       onSparkH3Change={accelerationControls.setSparkH3}
       onSparkH3TopkPercentChange={accelerationControls.setSparkH3TopkPercent}
       onSparkH3FullStepsChange={accelerationControls.setSparkH3FullSteps}
-      // 裁定 113: hidden on an engine that publishes `spark_h3` (LTX 2.3 / 2.5);
-      // `false` unless a test asks for the hidden case.
+      // 裁定 113: hidden on an engine that publishes `spark_h3` (LTX 2.3 / 2.5).
       sparkH3Unsupported={sparkH3Unsupported}
       onEmbedMp4MetadataChange={accelerationControls.setEmbedMp4Metadata}
       // §3-166: the base-model dropdown is fed by `AppShell` in production;
@@ -137,8 +129,7 @@ function Harness({
 }
 
 /** `engineFamily` defaults to `""` — the "no base model loaded yet" value —
- * so the comfort-limit section stays out of every test that is not about it
- * (§3-163). */
+ * so the comfort-limit section stays out (§3-163). */
 function renderPanel(
   bridge: ReturnType<typeof createMockBridge>,
   onSaved = vi.fn(),
@@ -179,8 +170,6 @@ function renderPanel(
       </LanguageProvider>
     </ThemeProvider>,
   );
-  // `container` is handed back for the one assertion that has no accessible
-  // handle: the table's scroll WRAPPER is a presentational div (§3-163).
   return { onSaved, onClose, container: rendered.container };
 }
 
@@ -237,9 +226,6 @@ describe("SettingsPanel", () => {
     expect(attention.getByRole("button", { name: "sdpa" })).toBeEnabled();
   });
 
-  // Keep-resident (2026-08-02, backend §48). The mirror image of the prefetch
-  // row above: the server default is OFF, so the note is HIDDEN at rest and
-  // appears only once the user opts in.
   const KEEP_RESIDENT_GROUP = "Keep the model skeleton resident (cache between jobs)";
 
   // §1-10 (2026-08-03): keep-resident is greyed out — and RENDERS Off, never

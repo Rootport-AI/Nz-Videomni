@@ -129,15 +129,8 @@ describe("ChainedScreen — #1 extend-video single-clip prefill (X4)", () => {
   });
 });
 
-// §1-6 (V2Vリボン範囲トリム): 無トリム時のアップロード要求が改修前と**完全に同一**
-// であることを機械的に固定する（T24）のと、トリム発火時にクエリ2キーが `toFixed(3)`
-// 文字列で渡ることの確認（T23）。
-//
-// T24 is the WebUI half of the four-layer "an untrimmed upload is byte-identical
-// to before §1-6" guarantee: a strict `toHaveBeenCalledWith` on the WHOLE params
-// object, so a stray `query` key (even an empty or `undefined` one) fails here
-// rather than in the field. Today EVERY real right-click lands in this case,
-// because the bridge reports no playback position yet.
+// §1-6 (V2Vリボン範囲トリム): トリム発火時にクエリ2キーが `toFixed(3)` 文字列で
+// 渡ることの確認（T23）。
 describe("ChainedScreen — #1 extend-video source trim (§1-6)", () => {
   it("T23: passes both trim parameters as toFixed(3) strings once a trim fires", async () => {
     const { requestSpy } = renderChain({

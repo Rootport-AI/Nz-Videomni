@@ -10,9 +10,8 @@ import {
   resolveGenerationConstraints,
 } from "./generationConstraints";
 
-// MiniMax H3 第 2 弾 (2026-10-17): the served `constraints` block, the grid
-// helpers that take it, the "no comfort profile" test and the feature names H3
-// publishes — the pure half of 2c-G1.
+// MiniMax H3 第 2 弾 (2026-10-17): the served `constraints` block and the grid
+// helpers that take it — the pure half of 2c-G1.
 
 /** MiniMax H3's block, verbatim from the plan's §3.3 JSON. */
 const H3: BaseModelConstraints = {

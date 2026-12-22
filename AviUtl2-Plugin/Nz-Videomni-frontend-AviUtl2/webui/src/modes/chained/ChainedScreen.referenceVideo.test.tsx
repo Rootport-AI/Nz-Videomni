@@ -12,13 +12,10 @@ import { ShowNoteProvider } from "../../shell/NoteArea";
 import { ChainedScreen } from "./ChainedScreen";
 
 /**
- * §1-15 (clip-wise IC-LoRA reference), plan F5: the two pieces that live on
- * the SCREEN rather than in `ChainReferencePanel` itself — the panel's actual
- * placement (W3 レイアウト再構成, 2026-08-11: inside its own accordion, below
- * the clip list, directly ABOVE the A2V accordion — reference before audio,
- * owner order) and the stage-1 comfort-budget warning banner, which needs the
- * WHOLE form's resolution and longest clip length, not just the panel's own
- * state.
+ * §1-15 (clip-wise IC-LoRA reference), plan F5: the stage-1 comfort-budget
+ * warning banner, which lives on the SCREEN rather than in
+ * `ChainReferencePanel` itself because it needs the WHOLE form's resolution and
+ * longest clip length, not just the panel's own state.
  */
 function Providers({ children, nativeBridge }: { children: ReactNode; nativeBridge: ReturnType<typeof createMockBridge> }) {
   return (

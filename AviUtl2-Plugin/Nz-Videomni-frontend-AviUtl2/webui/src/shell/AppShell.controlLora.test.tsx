@@ -6,26 +6,14 @@ import { AppShell } from "./AppShell";
 
 // IC-LoRA UI redesign (2026-07-17, 第5波): integration coverage for the part
 // of the redesign that can only be observed at the `AppShell` level — the
-// control-LoRA selection state living ABOVE Create/Chain (so it survives a
-// tab switch), the auto-migration effect that moves a hand-typed
-// `<lora:name:strength>` control tag into the panel, and the
-// selection-preserving dropdown that was the owner's original complaint
-// ("選択後にplaceholderへ戻り、有効になったことに気づきにくい"). Unit-level
-// coverage for the pure merge/gate logic lives in
-// `lora/controlLoras.test.ts` / `modes/single/useGenerationForm.test.ts` /
-// `modes/chained/useChainForm.test.ts` — this file only covers the wiring that
-// requires the whole shell (state ownership, effect timing, cross-mode
-// persistence).
+// auto-migration effect that moves a hand-typed `<lora:name:strength>` control
+// tag into the panel. Unit-level coverage for the pure merge/gate logic lives
+// in `lora/controlLoras.test.ts` / `modes/single/useGenerationForm.test.ts` /
+// `modes/chained/useChainForm.test.ts`.
 //
 // The mock bridge's default `GET /loras` fixture (`bridge/mockBridge.ts`)
-// already includes five `kind: "control"` entries (`canny-control`,
-// `pose-control`, `depth-control`, `deblur`, `in-outpainting`), so no fixture
-// override is needed for any test here. The "lists every control adapter"
-// test below asserts on only FOUR of those five — `in-outpainting` is
-// deliberately excluded from this (Create's) dropdown by
-// `lora/controlLoras.ts`'s `UI_HIDDEN_CONTROL_LORA_NAMES` (T2, 2026-08-11: it
-// has its own dedicated place, the Edit tab's Outpainting panel), so that
-// test doubles as this exclusion's regression guard.
+// already includes `kind: "control"` entries, so no fixture override is needed
+// here.
 
 async function renderAppAndWaitForCreate() {
   const bridge = createMockBridge({ delayMs: 0 });

@@ -7,9 +7,9 @@ import { en } from "../../i18n/strings";
 import { OBJECT_TRACKING_DEFAULTS } from "../../shell/objectTrackingSettings";
 import { ToolboxScreen } from "./ToolboxScreen";
 
-// §3-164 (2026-09-24): the Toolbox tab's two sub-tabs, "Tracking" and
-// "mp4 info". Both panels stay mounted and are toggled with `hidden`, the same
-// arrangement as Edit's sub-panels; neither carries role="tabpanel".
+// §3-164 (2026-09-24): the Toolbox tab's sub-tabs. All of the panels stay
+// mounted and are toggled with `hidden`, the same arrangement as Edit's
+// sub-panels; none carries role="tabpanel".
 
 function renderScreen() {
   const nativeBridge = createMockBridge({ delayMs: 0 });

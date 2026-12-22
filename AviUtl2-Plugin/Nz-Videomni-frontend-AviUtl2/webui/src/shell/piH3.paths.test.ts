@@ -23,7 +23,7 @@ import type { SamplingValues } from "../modes/single/samplingValues";
  *
  * Create (single), Chained and Batch i2v are here; Retake
  * (`useRetakeForm.test.tsx`), Outpainting (`OutpaintingPanel.h3.test.tsx`) and
- * Inpainting (`useInpaintForm.h3.test.tsx`) carry the same pair next to their
+ * Inpainting (`useInpaintForm.h3.test.tsx`) check the on half next to their
  * own H3 fixtures.
  */
 
@@ -115,7 +115,7 @@ describe("pi_h3 reaches the submission paths and drops the three sampling values
 
 /** Sol-H3-VAE (2026-11-24): the same three paths. Sol keeps `piH3` at off,
  * so the three sampling values ride along as before, and only `sol_vae: true`
- * is added; while off, no path's body has the key at all. */
+ * is added. */
 describe("sol_vae reaches the submission paths and keeps the three sampling values (Sol-H3-VAE)", () => {
   const SOL: AccelerationSettings = { ...ACCELERATION_DEFAULTS, ...fastVaeSettings("sol") };
 

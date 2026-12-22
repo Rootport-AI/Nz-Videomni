@@ -9,10 +9,9 @@ import type { TrackPipelineLoad } from "../jobs/JobsContext";
 
 /** A client that answers `GET /models` from the mock bridge (so the option
  * list is realistic) but fails `POST /pipeline/load` with a specific backend
- * error. Used for the two 409 guards, which the fixture server cannot produce
- * on its own: its loads are instantaneous (no `PIPELINE_LOADING` window) and
- * driving a real job in just to reach `JOB_BUSY` would test the fixture's job
- * bookkeeping rather than this hook's classification. */
+ * error. Used for the 409 `JOB_BUSY` guard: driving a real job in just to reach
+ * it would test the fixture's job bookkeeping rather than this hook's
+ * classification. */
 function clientRejectingLoadWith(err: unknown): ApiClient {
   const real = createApiClient(createMockBridge({ delayMs: 0 }));
   return {
@@ -123,9 +122,7 @@ describe("useBaseModels", () => {
   // ── 2026-08-31: activeEngineFamily (comfort-budget table key) ──────────────
 
   it("activeEngineFamily reflects the ACTIVE base model, and stays on the OLD family while a switch is in flight", async () => {
-    // Mirrors "carries each base model's unsupported_features and reports the
-    // ACTIVE one's" above, for the sibling field threaded to
-    // `shell/comfortTable.ts`'s `resolveComfortRow`.
+    // The field is threaded to `shell/comfortTable.ts`'s `resolveComfortRow`.
     const real = createApiClient(createMockBridge({ delayMs: 0, ltx25Install: "full" }));
     let releaseLoad: () => void = () => {};
     const gate = new Promise<void>((resolve) => {

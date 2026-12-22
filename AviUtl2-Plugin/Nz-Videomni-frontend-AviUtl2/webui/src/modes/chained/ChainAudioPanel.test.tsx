@@ -12,21 +12,8 @@ import { useChainForm } from "./useChainForm";
 import type { UseChainFormResult } from "./useChainForm";
 
 /**
- * §1-16 長尺A2V: Chain's own audio card.
- *
- * Two harnesses, on purpose. The default one is `SourceInputPanel.test.tsx`'s
- * exactly — the REAL `useChainForm` behind the real panel, driven through the
- * mock bridge — and covers everything the user can actually do (pick, drop,
- * clear, press ↔️, move the slider).
- *
- * The note-priority matrix cannot be driven that way: several of those states
- * (an over-long attach, the 24-clip ceiling, a leftover tail) require an audio
- * file of a specific length AND a clip list the once-per-track auto-fit has
- * already rearranged, which makes the setup — not the assertion — the thing
- * under test. Those cases spread a handful of overrides over the SAME real
- * hook result (`overrides`), so the object is still a genuine
- * `UseChainFormResult` with no casts: only the field being exercised is
- * synthetic. The states' own derivation is pinned in `useChainForm.test.ts`.
+ * §1-16 長尺A2V: Chain's own audio card — the REAL `useChainForm` behind the
+ * real panel, driven through the mock bridge.
  */
 function Harness({
   nativeBridge,

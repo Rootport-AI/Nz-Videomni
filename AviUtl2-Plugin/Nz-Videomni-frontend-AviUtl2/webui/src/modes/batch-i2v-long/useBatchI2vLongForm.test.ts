@@ -217,8 +217,6 @@ describe("useBatchI2vLongForm", () => {
     expect(huge?.error).toContain("too large");
   });
 
-  // `noRunnableRows`（全行Done）は、完走まで走らせる下のテストがピン留めする。
-
   // 素材（末尾）: 音声・参照とまったく同型。バッチは `end_source` を剥がして
   // 送るので、「素材（末尾）を外して」の1行だけを見せ、chain側の末尾理由は重ねない。
   // 逆順Chained (2026-08-18) で増えた `endSourceAudioOverlapBudget` も同じ扱い
@@ -284,8 +282,6 @@ describe("useBatchI2vLongForm", () => {
     expect(result.current.chainBlockReasons).toEqual(["cropInvalid"]);
     expect(result.current.canStart).toBe(false);
   });
-
-  // --- row prompt editing ---------------------------------------------------
 
   it("既知LoRA名に無い名前があればunknownLoraTag", async () => {
     const bridge = createMockBridge({ delayMs: 0, fs: imgFolder([]) });

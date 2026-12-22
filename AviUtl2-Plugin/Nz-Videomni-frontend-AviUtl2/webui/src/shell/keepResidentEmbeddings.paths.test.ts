@@ -14,28 +14,14 @@ import type { BuildA2vChainPayloadParams } from "../modes/batch/buildA2vChainPay
  * and for the same reason: each of the three submission paths builds its
  * request body with its own code, so a field wired into
  * `accelerationRequestFields` can still fail to reach the wire on one of them
- * (Batch A2V has its own hand-written "is anything off its default" OR-list in
- * `useBatchForm`, and its payload type in `buildA2vChainPayload` is a separate
- * local snake_case interface whose EXCESS properties would be silently dropped
- * by TypeScript's structural check on a spread).
+ * (Batch A2V's payload type in `buildA2vChainPayload` is a separate local
+ * snake_case interface whose EXCESS properties would be silently dropped by
+ * TypeScript's structural check on a spread).
  *
- * The per-path suites each own their key-ORDER assertions; this file asserts
- * the single end-to-end fact:
+ * This file asserts the single end-to-end fact:
  *
  *   with the toggle on, ALL THREE bodies carry
- *   `keep_resident_embeddings: true`, and at the server default (`false`) NONE
- *   of them carry the key.
- *
- * That second half is what keeps LTX 2.3 out of a 422: the engine that refuses
- * this field refuses a `true` and ignores an absent key, so a body that never
- * mentions it is a body 2.3 can run. (Which engine is loaded is not this
- * layer's business at all — `AppShell` hides the Settings row and writes the
- * stored choice back to `false`; see `AppShell.featureScope.test.tsx`.)
- *
- * (`useBatchForm`'s OR-list — the one place a batch-only regression can hide
- * that this file cannot see, because it decides whether `acceleration` is
- * handed to the runner at all — is covered by `useBatchForm.test.ts`'s own
- * "every row body carries keep_resident_embeddings" case.)
+ *   `keep_resident_embeddings: true`.
  */
 describe("keep_resident_embeddings reaches all three submission paths (§3-114)", () => {
   const RESIDENT: AccelerationSettings = { ...ACCELERATION_DEFAULTS, keepResidentEmbeddings: true };

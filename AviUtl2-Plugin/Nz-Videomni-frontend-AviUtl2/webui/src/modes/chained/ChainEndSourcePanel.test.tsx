@@ -11,19 +11,8 @@ import { useChainForm } from "./useChainForm";
 import type { UseChainFormResult } from "./useChainForm";
 
 /**
- * 素材（末尾）: the end-source card. Same two-harness recipe as
- * `ChainReferencePanel.test.tsx` — the default harness drives the REAL
- * `useChainForm` behind the real panel through the mock bridge (drop/pick/clear,
- * the derived band readout, the image-only note), while the note-priority matrix
- * spreads a handful of overrides over that same real result, since driving an
- * audio/reference conflict through the real hook would make the SETUP, not the
- * assertion, the thing under test.
- *
- * 窓内モード (2026-08-17): the card has NO control left — the "末尾フレーム数"
- * slider is gone and the anchor is the fixed 8 — so the slider cases below are
- * "there is no slider" cases, the note matrix carries the two length failures,
- * and the clip-length quality warning gets its own block (it is a SECOND line
- * below the note, not part of the priority rotation).
+ * 素材（末尾）: the end-source card — the REAL `useChainForm` behind the real
+ * panel, driven through the mock bridge.
  */
 function Harness({
   nativeBridge,

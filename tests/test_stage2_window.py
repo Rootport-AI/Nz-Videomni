@@ -136,9 +136,10 @@ def test_resolve_stage2_window_unknown_raises():
 
 
 # ── §1-14 comfortable attention-token budget ────────────────────────────────
-# EXPECTED-VALUE TABLE. The same table is mirrored verbatim in the WebUI
-# (webui/src/shell/tokenBudget.test.ts) — if one side is edited without the
-# other, the two stop agreeing about which resolutions warn.
+# EXPECTED-VALUE TABLE. The WebUI mirrors the formula and the budget
+# (webui/src/shell/tokenBudget.ts), but its tests do not hold this table — if
+# one side is edited without the other, the two stop agreeing about which
+# resolutions warn.
 #   tokens = (width // 32) * (height // 32) * v_tile
 # The first four rows are the §3-57 spill arm's own measured configurations
 # (outputs/stage2_window_sweep/SWEEP_RESULTS.md §2b), which is where the

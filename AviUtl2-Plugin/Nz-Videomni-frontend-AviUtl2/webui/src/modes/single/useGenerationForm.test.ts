@@ -51,8 +51,8 @@ function setupA2V(durationSec: number, prompt = "a music video", deps: UseGenera
 
 describe("useGenerationForm", () => {
   // 台帳§3-71/§3-72: the fps field only ever holds a whole frame rate in [1, 60].
-  // The rounding rules themselves are `paramUtils.test.ts`'s; these pin that
-  // Create's setter and lazy init are wired to them.
+  // The rounding rules themselves are `paramUtils.test.ts`'s; this pins that
+  // Create's setter is wired to them.
   describe("frame rate (whole frame rates only)", () => {
     it("setFrameRate rounds a non-integer rate to the nearest integer", () => {
       const { result } = renderHook(() => useGenerationForm(FALLBACK_APP_CONFIG, "x"));

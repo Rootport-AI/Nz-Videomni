@@ -16,21 +16,8 @@ import { AppShell } from "./AppShell";
 import { DEFAULT_NEGATIVE_PROMPT, VSF_SCALE_DEFAULT } from "./nagSettings";
 
 // MiniMax H3 第 2 弾 (2026-10-17) — 2c-G1, end to end through the fixture
-// server. Picking "MiniMax H3" in the header must, with NO engine id read
-// anywhere on screen (only `GET /models`' `constraints` and
-// `unsupported_features`):
-//  - replace the CFG placeholder with the three sampling sliders,
-//  - keep the Edit tab live with its Retake (§1-123), Outpainting (§1-125)
-//    and Inpainting (§1-124 弾 2) sub-tabs open and Alpha Gen grey,
-//  - hide Create's reference video and the keyframe strength, grey its A2V
-//    card and the Negative Prompt accordion's NAG radio, moving the method to
-//    VSF (台帳 §1-97: keyframes at any frame, so the second keyframe stays
-//    open),
-//  - draw the comfort marker off H3's sequence-rows line (台帳 §1-119: the
-//    served `single_rows_budget`, moved by the size and the composition),
-//  - snap DURATION onto 17n+5 and pin fps at 24,
-// and the request it sends must carry the three sampling values and a
-// negative prompt in the VSF method only.
+// server: picking "MiniMax H3" in the header, with NO engine id read anywhere
+// on screen (only `GET /models`' `constraints` and `unsupported_features`).
 
 const SINGLE_PANEL = '[role="tabpanel"]:not([hidden])';
 
@@ -119,10 +106,8 @@ describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
     vi.restoreAllMocks();
   });
 
-  // §1-123: with the Edit tab live, the right-click into a closed sub-tab is
-  // refused by the sub-tab gate (`EDIT_INTENT_SUB_TABS`) — a note and nothing
-  // else — while the Retake, Outpainting (§1-125) and Inpainting (§1-124 弾 2)
-  // right-clicks go through to their H3-shaped panels.
+  // §1-123: with the Edit tab live, the Retake right-click passes the sub-tab
+  // gate (`EDIT_INTENT_SUB_TABS`) and opens its H3-shaped panel.
   describe("§1-123 Edit right-clicks on MiniMax H3", () => {
     beforeEach(() => {
       resetProvisionalReservation();
@@ -248,7 +233,7 @@ describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
     20_000,
   );
 
-  // ── §1-107: right-click #2 / #7 / #3 on MiniMax H3 ──────────────
+  // ── §1-107: right-click #2 / #7 / #10 on MiniMax H3 ─────────────
   describe("§1-107 right-click into the Reference accordion", () => {
     beforeEach(() => {
       resetProvisionalReservation();

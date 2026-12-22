@@ -24,9 +24,7 @@ import type { ChainedScreenProps } from "./ChainedScreen";
 //    and never on FL2VA;
 //  - a card that will be sent and is still uploading blocks Generate;
 //  - the notices are Create's, the "no references" one only when every clip
-//    has none; a filled card makes the screen dirty;
-//  - removing a clip drops its cards; 24 clips settle in a bounded number of
-//    commits.
+//    has none; a filled card makes the screen dirty.
 
 const CHAIN_PATH = "/api/v1/generate/chain";
 

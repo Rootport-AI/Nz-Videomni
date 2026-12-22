@@ -13,9 +13,7 @@ import type { TrimSelectionItem } from "./sourceTrim";
  * §1-17 Retake の窓決定コア。
  *
  * ここで最も重要なのは 2 本:
- *  - 「選択範囲は閉区間」という**未確定の仮説**を pin した
- *    `normalizeSelectionRange` のテスト（F0 が実機で確定したら、直すのは
- *    その 1 関数とこのテストの期待値だけ）、
+ *  - 選択範囲が閉区間であることを固定する `normalizeSelectionRange` のテスト、
  *  - 全長リボン（`spanCoversWholeMedia`）の条件付き許可 —— 再生開始が 0 で
  *    ないものを許すと**別の場所を無言で撮り直す**ため、許可と拒否の両方向を
  *    独立したケースで押さえてある。
@@ -59,20 +57,7 @@ function expectWindowSkip(result: RetakeWindowResult, reason: string): void {
 }
 
 describe("normalizeSelectionRange — 閉区間仮説の隔離点（F0 未確定）", () => {
-  /**
-   * ⚠️ このテストは**仮説の pin** であって、実機で確認した事実ではない。
-   *
-   * 仮説: `timeline.getSelection` の `rangeStart`/`rangeEnd` は閉区間
-   * （`rangeEnd` を含む）。根拠は同じスナップショット内の
-   * `frameStart`/`frameEnd` の既存慣行だけで、範囲側の規約は TS/native とも
-   * 未文書（bridge.cpp は SDK 値を無変換で流すだけ）。
-   *
-   * 実機確定後にここが半開だと判明した場合、直すのは
-   * **`timeline/selectionRange.ts` の `normalizeSelectionRange` 本体 1 行**
-   * （`rangeEnd + 1`）と、この describe 内の期待値だけ。`retakeWindow` は
-   * それを再 export しているだけで、`prefillSeed` の右クリック尺シードも
-   * 同じ葉を見ているので、両方とも自動で追随する。
-   */
+  /** 題名の「仮説」「未確定」は当時のもので、いまは確定済み（`selectionRange.ts`）。 */
   it("閉区間として +1 し、半開 [start, endEx) を返す", () => {
     expect(normalizeSelectionRange({ rangeStart: 10, rangeEnd: 20 })).toEqual({
       startFrame: 10,
@@ -146,9 +131,9 @@ describe("mapRangeToMaterialSec — spanCoversWholeMedia の条件付き許可",
   /**
    * `decideSourceTrim` は `spanCoversWholeMedia` を再生速度・ループ・中間点より
    * **先に**判定して即 return するので、全長リボンではその 3 つのチェックに
-   * 到達しない（`sourceTrim.ts` 176-207 行）。`mapRangeToMaterialSec` は同じ
-   * しきい値で自前にやり直すことになっており、以下 3 本がその pin。
-   * 3 本とも「リボン長 = 素材全長」を満たすフィクスチャでなければ意味がない
+   * 到達しない（`sourceTrim.ts`）。`mapRangeToMaterialSec` は同じ
+   * しきい値で自前にやり直すことになっており、下のループ再生の 1 本がその pin。
+   * 「リボン長 = 素材全長」を満たすフィクスチャでなければ意味がない
    * （満たさないと `decideSourceTrim` 側で普通に弾かれてしまい、やり直しの
    * コードを一度も通らない）ので、`fullLength()` を使っている。
    */

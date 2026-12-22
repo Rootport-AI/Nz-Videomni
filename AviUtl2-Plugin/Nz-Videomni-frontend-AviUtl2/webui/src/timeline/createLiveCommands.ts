@@ -84,8 +84,7 @@ type CreateCommandListener = (command: CreateLiveCommand) => void;
 const listeners = new Set<CreateCommandListener>();
 
 /** Deliver a command to every current subscriber (synchronously). No-op when
- * nothing is subscribed — e.g. a dispatch that somehow races Create's mount;
- * in production Create is always mounted, so a listener is present. */
+ * nothing is subscribed — e.g. a dispatch that races Create's mount. */
 export function dispatchCreateCommand(command: CreateLiveCommand): void {
   for (const listener of listeners) {
     listener(command);

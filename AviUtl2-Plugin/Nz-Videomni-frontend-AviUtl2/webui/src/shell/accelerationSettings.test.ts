@@ -14,9 +14,9 @@ import {
 } from "./accelerationSettings";
 import type { StatusResponse } from "../api/types";
 
-/** Every toggle on — `attentionBackend: "sage"`, `vaeMode: "prune_vaed"` and,
- * since 台帳 §3-114, `keepResidentEmbeddings: true` are the three that DIFFER
- * from `ACCELERATION_DEFAULTS` (the rest are already server-default
+/** Every toggle on — `attentionBackend: "sage"`, `keepResident: true`,
+ * `vaeMode: "prune_vaed"` and, since 台帳 §3-114, `keepResidentEmbeddings: true`
+ * DIFFER from `ACCELERATION_DEFAULTS` (the rest are already server-default
  * `true`/`false` as appropriate — see that constant's own doc comment).
  *
  * Note that this is NO LONGER identical to the "smart comfort marker" all-on

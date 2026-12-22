@@ -12,8 +12,8 @@ import { JoinControls } from "./JoinControls";
  * I6: `JoinControls` is now control-only — the trim/crossfade inputs, the
  * Join/Unjoin buttons, the fps-mismatch note and the error state. The joined
  * `<video>` preview and the 🎞 insert of the joined clip live in `JobCard`
- * (see `JobCard.test.tsx`), which drives them off `onJoinedStateChange` /
- * `unjoinToken` (asserted here).
+ * (see `JobCard.test.tsx`), which drives them off `onJoinedStateChange`
+ * (asserted here) / `unjoinToken`.
  */
 function renderWithLanguage(ui: ReactElement) {
   return render(<LanguageProvider>{ui}</LanguageProvider>);
@@ -21,7 +21,7 @@ function renderWithLanguage(ui: ReactElement) {
 
 /** Drives the mock bridge through a real V2V chain job to completion, so
  * these tests exercise `JoinControls` against a realistic `JobResponse`
- * (echoed `source_video`, `status: "completed"`) rather than a hand-rolled
+ * (`is_v2v: true`, `status: "completed"`) rather than a hand-rolled
  * fixture that might drift from what `mockBridge.ts` actually produces. */
 async function completedV2VJob(
   mockBridge: ReturnType<typeof createMockBridge>,

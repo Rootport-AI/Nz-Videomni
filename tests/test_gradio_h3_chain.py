@@ -6,9 +6,10 @@ operation panel does for the same choices (``chainUtils.ts``' fixed-overlap
 ``source_audio``); ``gradio_ui/h3_chain_ui.py`` places and wires the tab;
 ``gradio_ui/generation_shared.py`` hands over the controls outside it.
 
-Each expected body names the TypeScript test it is copied from. MockTransport
-for the bodies; ``three_family_client`` (the mock backend's real routes,
-MiniMax H3 via ``POST /pipeline/load``) for the acceptance. No GPU.
+Each expected body names the TypeScript test it is copied from (tests and line
+numbers as of b485f614, before the panel's test cleanup of 2026-12-22).
+MockTransport for the bodies; ``three_family_client`` (the mock backend's real
+routes, MiniMax H3 via ``POST /pipeline/load``) for the acceptance. No GPU.
 """
 
 from __future__ import annotations

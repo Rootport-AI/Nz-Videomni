@@ -14,7 +14,8 @@ replaces (clip 0's keyframe) equals the operation panel's expectation
 equals the tab's own body for the same controls, read through the built UI's
 two wirings (``chain_dispatch`` and this Start). MockTransport for the runner;
 ``three_family_client`` (the mock backend's real routes) for two rows run to
-the end on LTX 2.3 and LTX 2.5. Every run here is ``sync=True``. No GPU.
+the end on LTX 2.3 and LTX 2.5. Every run here is ``sync=True``. No GPU. The
+panel's tests named here are as of b485f614, before their cleanup of 2026-12-22.
 """
 
 from __future__ import annotations

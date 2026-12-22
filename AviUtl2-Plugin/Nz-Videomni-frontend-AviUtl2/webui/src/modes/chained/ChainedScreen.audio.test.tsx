@@ -12,14 +12,12 @@ import { ShowNoteProvider } from "../../shell/NoteArea";
 import { ChainedScreen } from "./ChainedScreen";
 
 /**
- * §1-16 長尺A2V, Step F3: the two pieces of the audio UI that live on the SCREEN
- * rather than in the card — the per-clip 🎵 badge (`ClipCard`, fed by
- * `useChainForm.audioSegmentWindowsForClips`) and the auto-fit toasts.
+ * §1-16 長尺A2V, Step F3: the auto-fit toast, which lives on the SCREEN rather
+ * than in the card.
  *
- * Both are driven end to end: a real audio file is dropped on the real
- * `ChainAudioPanel`, which runs the real once-per-track auto-fit, whose real
- * outcome reaches the real toast effect. The four outcomes are produced by
- * choosing the TRACK LENGTH and the clip list, exactly as a user would.
+ * Driven end to end: a real audio file is dropped on the real `ChainAudioPanel`,
+ * which runs the real once-per-track auto-fit, whose real outcome reaches the
+ * real toast effect.
  */
 
 /** `ToastProvider` only holds state — `shell/Toasts.tsx` renders it in the app.

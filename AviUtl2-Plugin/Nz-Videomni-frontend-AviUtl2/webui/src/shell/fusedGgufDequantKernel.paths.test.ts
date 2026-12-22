@@ -14,20 +14,13 @@ import type { BuildA2vChainPayloadParams } from "../modes/batch/buildA2vChainPay
  *
  * Each of the three submission paths builds its request body with its own
  * code, so a field that is wired into `accelerationRequestFields` can still
- * fail to reach the wire on one of them (Batch A2V has its own hand-written
- * "is anything off its default" OR-list in `useBatchForm`, and its payload
- * type in `buildA2vChainPayload` is a separate local snake_case interface).
- * The per-path suites each own their key-ORDER assertions; this file asserts
- * the single fact that matters end-to-end and is easy to break in isolation:
+ * fail to reach the wire on one of them (Batch A2V's payload type in
+ * `buildA2vChainPayload` is a separate local snake_case interface).
+ * This file asserts the single fact that matters end-to-end and is easy to
+ * break in isolation:
  *
  *   with the toggle moved OFF its server default, ALL THREE bodies carry
- *   `fused_gguf_dequant_kernel: false`, and at the server default (ON since
- *   2026-08-04) NONE of them carry the key.
- *
- * (`useBatchForm`'s OR-list — the one place a batch-only regression can hide
- * that this file cannot see, because it decides whether `acceleration` is
- * handed to the runner at all — is covered by `useBatchForm.test.ts`'s own
- * "every row body carries fused_gguf_dequant_kernel" case.)
+ *   `fused_gguf_dequant_kernel: false`.
  */
 describe("fused_gguf_dequant_kernel reaches all three submission paths (§1-11)", () => {
   const OFF: AccelerationSettings = { ...ACCELERATION_DEFAULTS, fusedGgufDequantKernel: false };

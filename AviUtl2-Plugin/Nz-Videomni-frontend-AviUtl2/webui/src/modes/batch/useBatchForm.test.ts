@@ -470,9 +470,9 @@ describe("useBatchForm", () => {
 
   // DURATION (numFrames) -> Skip cap wiring ----------------------------------
   // The Create-form DURATION is threaded through as scanToRows/rejudgeRows'
-  // `maxFrames`. These tests prove BOTH wiring points (scan side AND start
-  // side) actually pass it — a plain "renders" test would pass even if the
-  // value were dropped on the floor (adversarial review M5).
+  // `maxFrames`. This test proves the start side actually passes it — a plain
+  // "renders" test would pass even if the value were dropped on the floor
+  // (adversarial review M5).
 
   it("DURATION wiring (start side): a row scanned Waiting at numFrames=481 is re-judged to Skip(over-cap) and sends nothing after lowering numFrames to 100", async () => {
     // Same 5s/113-raw-frame clip. It scans to Waiting at numFrames=481, but
@@ -617,9 +617,7 @@ describe("useBatchForm", () => {
         result.current.start();
       });
       await waitFor(() => expect(chainBodies).toHaveLength(1));
-      // バックエンドの `Docs/PENDING_TASKS_CLOSED.md` §3-47-02: ランナーは`runtime.ts`のシングルトン。このヘルパは1つのテスト内で
-      // 2回呼ばれることもある（all-defaults）ので、走り切らせてから返さないと
-      // 次のマウントが走行中の状態を復元し、2回目のstart()はロックを取れない。
+      // バックエンドの `Docs/PENDING_TASKS_CLOSED.md` §3-47-02: 走らせたテストは走り切るまで待つ（シングルトンへの走り残り防止）。
       await waitFor(() => expect(result.current.runnerState).toBe("idle"));
       return chainBodies[0]!;
     }
@@ -919,8 +917,7 @@ describe("useBatchForm", () => {
 
     /** i2vの投入先は `/api/v1/generate`。`captureChainBridge`はチェーンしか
      * 見ないので、こちらは両方のPOSTを500で弾いてジョブのポーリング待ちを
-     * 無くす（行はFailedで終わる）。§3-153 で投入bodyも記録するようにした
-     * （`captureChainBridge`と同じ `{wrapped, submits}` 形）。 */
+     * 無くす（行はFailedで終わる）。§3-153 で投入bodyも記録するようにした。 */
     function captureSubmitBridge(base: NativeBridge): {
       wrapped: NativeBridge;
       submits: Array<{ path: string; body: Record<string, unknown> }>;

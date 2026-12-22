@@ -52,9 +52,8 @@ describe("SourceInputPanel", () => {
       fireEvent.drop(zone, { dataTransfer: { files: [new File([], "photo.png")] } });
 
       // Unlike the STRENGTH slider (also shown, disabled, before anything is
-      // attached — see the unselected-state test above), Clear only enables
-      // once the image is actually attached, so this is the real "it worked"
-      // signal to wait on.
+      // attached), Clear only enables once the image is actually attached, so
+      // this is the real "it worked" signal to wait on.
       await waitFor(() => expect(screen.getByRole("button", { name: /^clear$/i })).toBeEnabled());
       expect(screen.getByText(/^strength$/i)).toBeInTheDocument();
       expect(screen.queryByText(/context frames/i)).not.toBeInTheDocument();

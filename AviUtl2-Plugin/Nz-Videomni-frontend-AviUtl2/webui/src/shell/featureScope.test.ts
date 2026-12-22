@@ -66,9 +66,7 @@ describe("accelerationResetsFor", () => {
 
 // The four pure mappers are exported and tested directly: they are the single
 // place a server-side FEATURE name becomes a greyed control, and driving them
-// through the hook would only make a wrong mapping harder to read. Moved here
-// from `useBaseModels.test.ts` with §3-135's table, assertion for assertion —
-// unchanged, which is what proves the refactor was an equivalence.
+// through the hook would only make a wrong mapping harder to read.
 
 describe("disabledModesFor", () => {
   it("Edit survives while ONE of its panels is runnable", () => {

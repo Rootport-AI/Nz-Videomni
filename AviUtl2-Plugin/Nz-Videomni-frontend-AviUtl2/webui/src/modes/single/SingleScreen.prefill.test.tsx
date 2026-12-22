@@ -29,10 +29,6 @@ vi.mock("../../timeline/createLiveCommands", { spy: true });
 // `referenceVideo.uploadPath` のクエリとして渡していることを、実際の
 // `SingleScreen` レンダリング越しに固定する。判定そのものの網羅は
 // `timeline/sourceTrim.test.ts`（純関数）側。
-//
-// R2 is the Create-side twin of `ChainedScreen.prefill.test.tsx`'s T24: a strict
-// `toHaveBeenCalledWith` on the WHOLE params object, so a stray `query` key
-// (even an empty or `undefined` one) fails here rather than in the field.
 
 function Providers({ children, nativeBridge }: { children: ReactNode; nativeBridge: ReturnType<typeof createMockBridge> }) {
   return (
@@ -50,8 +46,7 @@ function Providers({ children, nativeBridge }: { children: ReactNode; nativeBrid
 
 /** A #2 selection whose ribbon covers the WHOLE backing file: 121 inclusive
  * frames @30fps ≈ 4.033s of a 4s file, and no playback range reported. Every
- * `decideSourceTrim` guard resolves to "no trim", so the upload must stay
- * byte-identical to the pre-§1-6 one. */
+ * `decideSourceTrim` guard resolves to "no trim". */
 function selectionWholeFile(filePath: string): TimelineSelection {
   return {
     hasRange: true,

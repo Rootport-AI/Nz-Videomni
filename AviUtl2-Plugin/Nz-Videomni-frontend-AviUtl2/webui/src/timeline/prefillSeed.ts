@@ -203,8 +203,7 @@ export function materialDurationForIntent(
  * arguments because only one policy ever reads each.
  *
  * The counting goes through `timeline/selectionRange.ts`, the single place the
- * (still unconfirmed) closed-interval convention lives — so if F0 settles on
- * half-open, this follows automatically.
+ * closed-interval convention lives.
  */
 export function selectedRangeFramesForIntent(
   intent: string,

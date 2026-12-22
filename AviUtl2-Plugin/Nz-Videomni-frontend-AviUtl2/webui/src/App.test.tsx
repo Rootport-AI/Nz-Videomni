@@ -12,9 +12,7 @@ import App from "./App";
 const panel = () => screen.getByRole("tabpanel");
 
 // jsdom has no `window.chrome.webview`, so `src/bridge/index.ts` selects the
-// dev mock bridge automatically — these tests exercise the whole M2 Create
-// screen wired to that mock end-to-end, on top of the unit-level tests in
-// `src/bridge/`, `src/api/` and `src/modes/single/`.
+// dev mock bridge automatically.
 
 describe("App / Create screen", () => {
   it(

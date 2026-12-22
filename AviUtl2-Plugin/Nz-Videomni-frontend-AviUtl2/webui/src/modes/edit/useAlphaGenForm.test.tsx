@@ -13,9 +13,7 @@ import type { UseAlphaGenFormDeps } from "./useAlphaGenForm";
 /**
  * Alpha Gen 第 2 弾のフォーム。押さえたいのは:
  *  - 入口 3 つの開始秒（右クリックは再生位置・ドロップと 📁 は冒頭）
- *  - fps は表示のための生値で、0 は「不明」（秒数も線も出さない）
- *  - 快適上限の線（軽量モードで予算が変わる・行が無ければ出ない・9 未満は出ない）
- *  - 寸法の注意 2 種
+ *  - 快適上限の線（軽量モードで予算が変わる）
  *  - 生成時のアップロードの query 2 通りと `window_start_sec`
  *  - サーバーの実測で切り下げたらトーストを 1 回
  *  - 本文は素通しの鍵だけ（keep_text_conditioning は ON のときだけ足される）・`seed: -1`・`frame_rate` 無し

@@ -358,8 +358,8 @@ export function JobCard({
   // Insert button appearance per state (③ Insert✅-cycle + error). The
   // accessible name comes solely from `aria-label` (the emoji sits in an
   // aria-hidden span) — `idle`/`error` keep the exact `strings.jobs.insert` name
-  // and `done` keeps `strings.jobs.inserted` so App/App.chain/InventoryScreen
-  // tests that fetch this button by /^insert$/i and /^inserted$/i stay green.
+  // and `done` keeps `strings.jobs.inserted` so tests that fetch this button
+  // by /^insert$/i and /^inserted$/i stay green.
   // The click handler (below) is state-branched instead: neither `done` (✅)
   // nor `error` (⚠️) inserts on click — both just reset the button back to idle
   // (🎞️) without touching the native bridge, so the emoji cycles 🎞️ → ⏳ →

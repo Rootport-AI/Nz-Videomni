@@ -7,9 +7,9 @@ import { buildI2vLongTemplate, buildRowPayload } from "./buildI2vLongPayload";
 /**
  * Compile-time pin for the ONLY coupling this feature has to the Chain screen:
  * the real `UseChainFormResult` must stay structurally assignable to
- * `ChainSnapshotSource`. A Chain refactor that renames/retypes any of the
- * seven fields fails `npm run typecheck` here instead of silently breaking the
- * batch at runtime. Type-only import — no `modes/chained/` code is pulled in.
+ * `ChainSnapshotSource`. A Chain refactor that renames a required field, or
+ * retypes any field, fails `npm run typecheck` here instead of silently breaking
+ * the batch at runtime. Type-only import — no `modes/chained/` code is pulled in.
  */
 type ChainFormSatisfiesSnapshot = UseChainFormResult extends ChainSnapshotSource ? true : never;
 // `never` にはどんな値も代入できないので、代入不能になった時点で型検査が落ちる。

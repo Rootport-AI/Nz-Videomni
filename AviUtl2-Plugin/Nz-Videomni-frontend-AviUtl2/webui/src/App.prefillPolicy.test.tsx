@@ -297,14 +297,6 @@ describe("App / right-click prefill size & fps policies (W1)", () => {
     15_000,
   );
 
-  // --- 台帳§3-71/§3-72: the fps-snap toast -----------------------------------
-  //
-  // Whole frame rates only, at every entry point. The PREFILL route is the one
-  // that says so out loud (owner ruling 2026-09-02 ②): the value the user gets
-  // is not the value their project or their material has. Manual typing and the
-  // `project` mount overwrite stay silent — the field shows the rounded number
-  // the same instant, so a toast would only repeat it.
-
   it(
     "② project (Chain): overwrites the common width/height/fps from getEditInfo",
     async () => {

@@ -17,20 +17,13 @@ import { SingleScreen } from "./SingleScreen";
 
 // §1-107: the Reference accordion wired into Create. With MiniMax H3's
 // constraints (which carry `reference`):
-//  - ✒ appends the card's tag to the shared prompt with one space;
+//  - Enable on: the used cards go out as `references` (never off H3), and the
+//    role / empty notices show under Generate;
 //  - an Audios card ticked "Audio to video" (Enable on) reaches `/generate` as
 //    the usual `source_audio {audio_id, strength}`, through `form.sourceAudio`,
 //    and no `references` (A2V is exclusive);
-//  - Enable off: the tick does nothing (the checkbox is disabled, its check
-//    kept), no `source_audio`, no `references`;
 //  - Enable on + a tick on an empty card: Generate stops with its reason; on
-//    a card still uploading, with the upload-wait reason (§1-117);
-//  - Enable on: the used cards go out as `references` (not on FL2VA, never
-//    off H3), a still-uploading card that would be sent blocks Generate, and
-//    the role / empty notices show under Generate;
-//  - 台帳 §1-119: with the `h3` engine family, the comfort marker counts the
-//    Reference cards sent (a 15 s video moves it from 481 to 345);
-// and with LTX's constraints Create is exactly as before.
+//    a card still uploading, with the upload-wait reason (§1-117).
 
 const H3_CONSTRAINTS = resolveGenerationConstraints({
   num_frames: { step: 17, offset: 5, min: 22, max: 481 },
@@ -200,10 +193,9 @@ function audioProbeDone(): boolean {
 
 const generateButton = () => document.querySelector<HTMLButtonElement>(".generate-button")!;
 
-/** Types a Frames value that is on the grid (without an AviUtl2 selection the
- * form starts off H3's 17n+5) and waits for Generate to open. The wav probe may
- * re-seed Frames, so the value is typed only once the probe has settled — an
- * enabled Generate alone does not imply that (§1-113 G-7). */
+/** Types a Frames value that is on the grid and waits for Generate to open. The
+ * wav probe may re-seed Frames, so the value is typed only once the probe has
+ * settled — an enabled Generate alone does not imply that (§1-113 G-7). */
 async function putOnGrid(step: 17 | 8, frames: string) {
   await waitFor(() => expect(audioProbeDone()).toBe(true));
   const duration = document.querySelector<HTMLInputElement>(`input[type=number][step='${step}']`)!;

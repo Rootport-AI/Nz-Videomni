@@ -11,10 +11,8 @@ import { ShowNoteProvider } from "../../shell/NoteArea";
 import { resolveGenerationConstraints } from "../../shell/generationConstraints";
 import { SingleScreen } from "./SingleScreen";
 
-// Single-clip A2V routing: an engine that publishes `constraints.source_audio`
-// (MiniMax H3) submits the card through `/generate` with
-// `source_audio: {audio_id, strength}`; one that does not (LTX) keeps the
-// chain submission. The audio is attached through the A2V card's 📁 button.
+// Single-clip A2V: an audio whose length is unknown still submits. The audio
+// is attached through the A2V card's 📁 button.
 
 const H3_CONSTRAINTS = resolveGenerationConstraints({
   num_frames: { step: 17, offset: 5, min: 22, max: 481 },

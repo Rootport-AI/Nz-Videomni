@@ -121,8 +121,7 @@ function createBridge(options: BridgeOptions = {}) {
   return { request, requestWithFiles: vi.fn(), on: vi.fn(() => () => {}) } as unknown as NativeBridge;
 }
 
-/** `GET /config` の最小形。窓の上下限がここから読まれることを見るために、
- * わざと F1 の既定と同じ 73/169 を返している（違う値を返す専用テストは別途）。 */
+/** `GET /config` の最小形。窓の上下限は F1 の既定と同じ 73/169。 */
 const CONFIG_BODY = {
   generation_presets: {},
   generation_defaults: { width: 1280, height: 768, crop_output: null, num_frames: 257, frame_rate: 24, seed: -1 },
@@ -290,8 +289,6 @@ describe("EditScreen — Retake の通し", () => {
     expect(await screen.findByText("VALIDATION_ERROR")).toHaveClass("error-code");
   });
 
-  // ── ⑤ Stage-2 クリップ長 ──────────────────────────────────────────────
-
   // 台帳 §3-317: 理由の表（`buildRetakeReasonMessages`）に行が無いと、
   // `GenerateReasonsNote` はコードを黙って捨て、「押せないのに理由が出ない」になる。
   it("ネガティブプロンプトが有効で本文が空白だけなら、Generate を押せず Create と同じ理由の行が出る", async () => {
@@ -322,8 +319,7 @@ describe("EditScreen — Retake の通し", () => {
 /**
  * 素材カードの ❌（この撮り直しごと片付ける）と 🔁（素材と区間だけ捨てて、設定は
  * 残したまま次の右クリックを待つ）。フック単体の検証は `useRetakeForm.test.tsx`
- * 側にあるので、ここで見るのは**画面がどう変わるか**（案内文・生成ボタン・
- * ⏳予約リボン・並び順）だけ。
+ * 側にあるので、ここで見るのは**画面がどう変わるか**（⏳予約リボン）だけ。
  */
 describe("EditScreen — Retake の ❌ / 🔁", () => {
   const panelOf = () => document.querySelector<HTMLElement>(".retake-panel")!;

@@ -554,6 +554,8 @@ def _accepted(client, values: dict, extras: dict) -> dict:
     return _metadata(client, job_id)
 
 
+#: The LTX25 rows are the suite's representatives of the whole app taking a
+#: chain's end source, reference video and long audio on LTX 2.5: keep them.
 _BASE_MODELS = ("LTX23", "LTX25")
 _SIZE = {"width": 384, "height": 256}
 

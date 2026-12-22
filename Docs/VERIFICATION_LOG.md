@@ -31093,3 +31093,23 @@ A のすべての段（`3d24a889` まで）を入れた dev で 1 回流しま�
 
 - (ae) LTX の Chained のバッチで、「追加プロンプトの扱い」の選択が画面の作り直しで既定に戻る。
 - (af) 未導入のベースモデルを選んだときの案内「この画面を開き直してから」が、読み直しを止めたので、AviUtl2 の起動し直しでしか果たせない。
+
+## 276. 台帳 3-230・3-280 の実機の確認を 2 手順・生成 1 本に組み直す（2026-12-22）
+
+- **きっかけ**: オーナーの指示「重複して検証しているものを省き、1 回の操作で済むものは 1 回にまとめる」。
+- **結論**: 台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 10 項目を、続けて行う 2 手順（生成 1 本）にしました。手順の正本は同書です。以下は、手順に入れない確認と、その根拠です。
+
+| 入れない確認 | 根拠 | 確かめないまま残るもの |
+|---|---|---|
+| (r) Retake を空欄で生成 | Inpainting と同じテキストエンコーダーに、空の文字列がそのまま渡る。空のときの分岐は無い（`engine/pipeline/chain_pipeline.py`・`engine25/chain25.py`）。受け付けることは `tests/test_validation.py` が LTX 2.3・2.5 で固定 | 空欄の Retake の絵のなじみ方 |
+| (r) Gradio から空欄で生成 | 空欄のとき、Gradio も操作パネルも空の文字列を送る（`tests/test_gradio_ltx_edit.py`・`useInpaintForm.test.tsx`・`useRetakeForm.test.tsx`） | なし |
+| (r) LTX の Outpainting と MiniMax H3 の Edit は空欄だと生成できない | 操作パネル・Gradio・API の試験が、それぞれ固定 | なし |
+| (s) Outpainting のログ | 復号の進捗を 1 か所からしか送らないことと、ログの文面を、`tests/test_step_progress.py` が固定。ログを書く処理は Inpainting と共通 | 実機の Outpainting のログ |
+| (t) Outpainting の LoRA のタグ | 送る中身は `OutpaintingPanel.test.tsx` が固定。エンジンは LoRA の一覧を、Inpainting と同じ入口で受け取る | タグの LoRA が Outpainting の絵に効くことの目視 |
+| (u) Gradio の Batch A2V の快適上限 | 値・警告・13 個の部品との結線を、`tests/test_gradio_h3_batch_a2v.py` が固定 | ブラウザの画面での描き直し |
+| 3-230 の Ctrl+R・Alt+← | Ctrl+R は、F5 と同じ読み直し。Alt+← は、戻る先の履歴が無ければ何も起きず、確認にならない | なし |
+| 3-230 の Ctrl+C・Ctrl+V・Ctrl+Z | キーと右クリックメニューの設定は変えていない（`native/src/webview_host.cpp`） | なし |
+
+- 💾 は、完了済みの Alpha Gen のカードがあるときだけにしました。カードはサーバーを起動し直すと消え、そのためだけに 1 本作ることになるからです。保存できて操作パネルも残ることは、§275.5 の試験用のプログラムで確かめてあります。
+- **組み直す前の項目の誤り**: 「LTX の Outpainting は、空白だけのプロンプトでも API が 422 で断る」は誤りでした。API が断るのは空の文字列だけです（仕様書 §6.2 の凍結制約 15 のとおり）。操作パネルと Gradio は、空白だけでも止めます。
+- 試験は、コードを読んで中身を確かめました。今回は流していません（最後に流した結果は、サーバー側が §270.3、操作パネルが §275.5）。

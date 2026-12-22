@@ -12,6 +12,8 @@ the test, or (b) a number READ OFF the real sweep runs in
 ``outputs/stage2_window_sweep/`` — cited per-assertion.
 """
 
+from typing import get_args
+
 import pytest
 
 from pydantic import ValidationError
@@ -53,6 +55,14 @@ def test_preset_table_contents_and_derived_overlap():
         "w25": 4, "w28": 4, "w31": 4, "w34": 4, "w37": 4, "w40": 4, "w43": 4,
         "w46": 4, "w49": 4, "w52": 4, "w55": 4, "w58": 4, "w61": 4,
     }
+
+
+def test_the_api_choices_are_the_preset_names():
+    """The API writes the names out by hand: one it lacks would still be offered
+    by Gradio (which reads the table) and then refused."""
+    field = GenerateChainRequest.model_fields["stage2_window"]
+    assert set(get_args(field.annotation)) == set(chain_math.STAGE2_WINDOW_PRESETS)
+    assert field.default == "standard"
 
 
 _W_WINDOWS = sorted(
@@ -505,8 +515,7 @@ def test_stage2_window_rejects_unknown_value():
 def _capturing_real_backend(captured: list[dict]):
     """A ``_RealBackend`` whose ``_send`` records the worker payload instead of
     writing to a subprocess. Same construction as
-    ``tests/test_ltx_runner_payload.py::_capturing_backend`` (kept local rather
-    than imported so that module's own fixtures stay private to it)."""
+    ``tests/test_ltx25_adapter.py::_capturing_backend``."""
     import threading
     import types
     from pathlib import Path

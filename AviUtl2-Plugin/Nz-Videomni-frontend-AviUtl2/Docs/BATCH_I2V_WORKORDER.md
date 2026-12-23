@@ -27,6 +27,7 @@
 - **2026-10-24（プロンプトの文字数の上限の撤廃）**: 台帳§1-112で、開始禁止の理由`promptTooLong`（合成後のプロンプトが2,000文字を超える行がある）と、プロンプト欄・行入力の2,000文字の打ち止めを撤廃した。§6.1の表から`promptTooLong`の行を削除してある。実装記録は[`DEVLOG.md`](DEVLOG.md) §147。あわせて§6.1の「11種」を実数の13種に直し、表から漏れていた`sourceAudioAttached`／`referenceVideoAttached`／`endSourceAttached`の3行を足した（コードの`I2vLongBlockReason`と突き合わせて確認）。
 - **2026-11-20（バッチ v2v-ref-long の追加に合わせた現行化）**: 共有ロック（`shell/runLock.ts`）の所有者に、Chain画面のバッチ v2v-ref-long が加わって3者になり、`lockedByOther`の文言は3つのバッチで同じ1文（相手のバッチの名前を言わない「別のバッチが実行中です。…」）になった。これに合わせて§6.1の表の`lockedByOther`の行と§6.3（見出しと所有者）を現行化した（バッチ v2v-ref-long の正本は[`BATCH_V2V_REF_LONG.md`](BATCH_V2V_REF_LONG.md)）。**バッチi2v-longの挙動は変えていない。**
 - **2026-12-13（MiniMax H3 では出さない。バックエンド[`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) 裁定 119）**: MiniMax H3 の Chain画面では、バッチi2v-longの区画を出さないことにした。H3 では、バッチ v2v-ref-long を改めた「バッチChained: MiniMax H3」が冒頭素材フォルダで画像も受け、画像1枚ごとの連結を作る（正本は[`BATCH_V2V_REF_LONG.md`](BATCH_V2V_REF_LONG.md)。判定は配られた能力で行い、モデル名では見ない）。**LTX では今までどおり出し、バッチi2v-longの挙動は変えていない**（バッチi2v-longのファイルは、`imageRows.ts`の`compareByName`の引数の型を広げただけ）。ただし、H3 では区画を描かないので、ベースモデルを LTX → H3 → LTX と往復すると、未実行の状態（フォルダの指定・スキャンした行・行に打ち込んだ追加プロンプト）が消える。これらは部品の中の状態で、部品の外の控え（`runtime.ts`）に写すのは実行を始めたときだけのため（実行中・実行済みの行は控えから戻る）。オーナーが受け入れた（裁定 119 ⑨）。あわせて§6.1の`lockedByOther`の行と§6.3の3番目のバッチの名前を改めた。
+- **2026-12-23（入力の置き場所を1つにした）**: フォルダ・行・追加プロンプト・add/replaceモードなどの入力を、`runtime.ts`だけに置くようにした（§6.5）。Chained行きの右クリックで画面が作り直されても、開始の前の入力が残る。すぐ上の行に書いた、ベースモデルを LTX → H3 → LTX と往復すると未実行の状態が消える性質も無くなり、残るようになった。記録はバックエンド[`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §280。
 
 ## 1. 目的とオーナー確定方針
 
@@ -99,9 +100,8 @@
 | `imageRows.ts` | 行モデル（`I2vLongRow`＝`queue`/`image`/**`prompt`**/`stat`/`output`/`error`、`I2vLongStat`＝`Waiting`/`Generating`/`Done`/`Failed`。A2Vにある`Skip`は無い）＋`scanImagesToRows`（拡張子フィルタ→ファイル名昇順→`queue`採番、`prompt`は常に空、サイズ超過の事前`Failed`化）＋`normalizeImageExtensions`＋`deriveI2vLongOutDir`。**I/Oは一切しない純関数群** |
 | `buildI2vLongPayload.ts` | `composeBatchPrompt`（プロンプト×追加プロンプトのadd/replace合成）＋`buildI2vLongTemplate`（§3の1〜5）＋`buildRowPayload`（clip 0への画像刻印＋追加プロンプトの合成）。すべて純粋・コピーオンライト |
 | `batchI2vLongRunner.ts` | 実行エンジン`BatchI2vLongRunner`。`modes/batch/batchRunner.ts`からの意図的な複製（A2Vは本改修の編集対象外であり、行モデルとペイロード組み立てが根本的に違うため一本化しない）。1行ずつtry/catch・409（JOB_BUSY）は**最大3回試行**（あいだに3秒バックオフ＝計約6秒で諦め、その行だけ`Failed`）・`GET /jobs/{id}`は1秒間隔で**期限なし**ポーリング（24クリップのchainは数十分走って正常）・アップロードした`image_id`は解決済みパスをキーに走行中キャッシュ |
-| `runtime.ts` | **モジュールレベルのシングルトン**。ランナー実体・最新の行・入出力フォルダ・購読機構を持つ（§6の「なぜシングルトンか」参照） |
-| `useBatchI2vLongRunner.ts` | `runtime.ts`を`useSyncExternalStore`でReactへ橋渡しする薄いフック |
-| `useBatchI2vLongForm.ts` | フォーム状態一式（フォルダ・スキャン・追加プロンプトの編集（`setRowPromptLocal`／`copyChainPromptToRow`）・add/replaceモード・テンプレート・ガード・実行制御） |
+| `runtime.ts` | **モジュールレベルのシングルトン**。パネルの入力（フォルダ・行・add/replaceモード・スキャン中かどうか）・ランナー実体・購読機構を持つ（§6.5参照） |
+| `useBatchI2vLongForm.ts` | フォームの操作一式（フォルダ・スキャン・追加プロンプトの編集（`setRowPromptLocal`／`copyChainPromptToRow`）・add/replaceモード・テンプレート・ガード・実行制御）。入力の値は`runtime.ts`が持ち、ここには写しを置かない |
 | `BatchI2vLongSection.tsx` | 表示層（既定は折りたたみ）。`<details>`の外枠・フォルダ行・台帳テーブルの見た目は`modes/batch/BatchSection.css`を**そのまま流用**（このCSSがA2Vから取っている唯一のもの） |
 | `BatchI2vLongTable.tsx` | 台帳テーブル（追加プロンプト入力欄＋📝・絵文字stat・🔁行リセット） |
 
@@ -168,7 +168,7 @@
 
 ### 6.5 なぜランナーをモジュールレベルのシングルトンにしたか
 
-Chain画面は右クリックのintentルーティングで`remountTokens`による`key`リマウントが起きる（`shell/AppShell.tsx`）。ランナーをフック内の`useRef`に持たせると、**そのリマウントで走行中バッチが孤児化し、UIからは「実行していない」ように見えるのに共有ロックだけが永久に握られたまま**になる。モジュールレベルに置けば、リマウント後のセクションは購読し直すだけで走行中バッチへ再接続できる（フォルダ・行リストも遅延初期化子でスナップショットから復元する）。
+Chain画面は右クリックのintentルーティングで`remountTokens`による`key`リマウントが起きる（`shell/AppShell.tsx`）。ランナーをフック内の`useRef`に持たせると、**そのリマウントで走行中バッチが孤児化し、UIからは「実行していない」ように見えるのに共有ロックだけが永久に握られたまま**になる。モジュールレベルに置けば、リマウント後のセクションは購読し直すだけで走行中バッチへ再接続できる。フォルダ・行・add/replaceモードも同じ場所にだけ置いているので、「開始」の前の入力もリマウントで消えない。
 
 **（2026-09-02 現行化）バッチA2V側も同じ方式になった。** 起票当時（2026-07-31）は「A2V側のランナーは`useRef`保持のままなので、走行中にCreate画面が`remountTokens`でリマウントされると孤児化する」という残問題があり、本節はそれを新規起票の対象として書いていた。**2026-09-02にA2V側にも`modes/batch/runtime.ts`を新設して同じシングルトン方式へ移し、この非対称は解消した**——両バッチの寿命規則が揃い、「A2Vは孤児化する」という前提でピン留めしていた例外テスト（`shell/runLock.crossPanel.test.tsx`）も期待値ごと反転している。A2V側だけの意図的な違いは3点だけである（復元は走行中のときのみ／実行対象ゼロ時の同期即時解放を持たない／`outDirIsAuto`は走行入力から導出しない）。記録はバックエンド[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-47-02と[`DEVLOG.md`](DEVLOG.md) §104。**なお同じ段落が「共有ロックがアプリ再読み込みまで残る」と書いていた滞留のほうは、その後の2026-07-31の改修（[`DEVLOG.md`](DEVLOG.md) §54.9）で既に解消していた**——起票時の記述が失効したまま残っていたものである。
 
@@ -180,7 +180,7 @@ Chain画面は右クリックのintentルーティングで`remountTokens`によ
 2. `buildI2vLongPayload`純関数（promptMode合成の3分岐・**テンプレートがpromptに触らないこと**・**`buildRowPayload`が行ごとに別のpromptを作ること**・`source_video`の除去・clip 0の`conditioning_images`置き換え・clips 1..nの無改変・テンプレートと共有部分の非破壊性・`ChainSnapshotSource`への構造的代入可能性のコンパイル時アサーション）
 3. `batchI2vLongRunner`クラス（`batchRunner.test.ts`と同型: 未完了行のみ・同時start拒否・アップロードのキャッシュ・失敗行スキップ継続・409リトライ・stopで現在行が完走・**DELETEを投げないこと**・noClobberで実際に書かれた名前を記録すること・**行ごとに別のpromptが送信ボディへ載ること**）
 4. `runtime`シングルトン（リマウント後の再接続・ロックの取得と解放・`{started:false}`時の即時解放）
-5. `useBatchI2vLongForm`フック（フォルダ選択/scan/13種のガード/**追加プロンプトの編集・📝流し込み・再スキャンでの消去・空行の検出**/非ブロック注意/start再判定/**開始時にモードが凍結されること**）
+5. `useBatchI2vLongForm`フック（**リマウントしても入力が残ること**/フォルダ選択/scan/13種のガード/**追加プロンプトの編集・📝流し込み・再スキャンでの消去・空行の検出**/非ブロック注意/start再判定/**開始時にモードが凍結されること**）
 6. `BatchI2vLongSection`/テーブルのUIテスト（**プロンプト列の編集可否・6列構成・長い説明文が無いこと**を含む）
 - 検証は`npm run typecheck`（**`tsc -b`**。`npx tsc --noEmit -p .`は偽合格）＋vitest＋oxlint。
 

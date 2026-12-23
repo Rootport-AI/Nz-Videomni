@@ -10,8 +10,9 @@ import { resetProvisionalReservation } from "../timeline/provisionalReservation"
 import { createMockBridge } from "../bridge/mockBridge";
 import type { NativeBridge } from "../bridge";
 import { createApiClient } from "../api/client";
-import type { ModelsResponse } from "../api/types";
+import type { ModelsResponse, StatusResponse } from "../api/types";
 import { en } from "../i18n/strings";
+import { ACCELERATION_STORAGE_KEY, readStoredAcceleration } from "./accelerationSettings";
 import { AppShell } from "./AppShell";
 import { DEFAULT_NEGATIVE_PROMPT, VSF_SCALE_DEFAULT } from "./nagSettings";
 
@@ -481,11 +482,17 @@ describe("AppShell — MiniMax H3 Chained (§1-106)", () => {
       expect(within(panel).getByText("Batch Chained: MiniMax H3")).toBeInTheDocument();
       expect(within(panel).queryByText("Batch i2v-long (prototype)")).not.toBeInTheDocument();
       // No keyframe strength on H3: the opening image's strength slider is not
-      // rendered. The card's one range input is the carried-over frames'.
+      // rendered. The carried-over frames and the overlap are two radio groups,
+      // each with its own choice.
       expect(within(source).queryByText(en.chained.sourceInput.strengthLabel)).not.toBeInTheDocument();
-      expect(source.querySelectorAll("input[type='range']")).toHaveLength(1);
-      expect(within(source).getByText(en.chained.sourceVideo.contextFramesLabel)).toBeInTheDocument();
-      expect(within(panel).getByText(en.chained.clipOverlapLabel)).toBeInTheDocument();
+      expect(source.querySelectorAll("input[type='range']")).toHaveLength(0);
+      const checkedIn = (container: HTMLElement, name: string) =>
+        within(within(container).getByRole("radiogroup", { name, hidden: true })).getByRole("radio", {
+          checked: true,
+          hidden: true,
+        });
+      expect(checkedIn(source, en.chained.sourceVideo.contextFramesLabel)).toHaveAccessibleName("22f(≈0.92s)");
+      expect(checkedIn(panel, en.chained.clipOverlapLabel)).toHaveAccessibleName("22f(≈0.92s)");
       // End source and IC-LoRA are HIDDEN — not in the DOM at all, no reason line.
       expect(panel.querySelector(".chain-end-source-pick")).toBeNull();
       expect(panel.querySelector(".chain-reference-pick")).toBeNull();
@@ -699,4 +706,60 @@ describe("AppShell — MiniMax H3 Chained References (§1-109)", () => {
     },
     20_000,
   );
+});
+
+// ── A stored pi-H3 version whose file is not installed ──
+describe("AppShell — MiniMax H3: a stored pi-H3 version and `/status`'s `pi_h3`", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+  afterEach(() => {
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  /** Opens the app with pi-H3 v1.5 (4 steps) stored and, once both `GET
+   * /models` and `GET /status` have landed, the Settings panel; returns its
+   * Fast VAE dropdown. The fixture server is on MiniMax H3 from the start: a
+   * start on LTX puts pi-H3 back to Off through the feature scope, whatever
+   * `/status` says. `/status` is read through the app-wide singleton, so its
+   * `pi_h3` block is patched there. */
+  async function openWithStoredV15(piH3: StatusResponse["pi_h3"]) {
+    window.localStorage.setItem(ACCELERATION_STORAGE_KEY, JSON.stringify({ piH3: "v15_4steps" }));
+    const realRequest = appBridge.request.bind(appBridge);
+    vi.spyOn(appBridge, "request").mockImplementation((async (method: string, params: unknown) => {
+      const res = await (realRequest as (m: string, p: unknown) => Promise<unknown>)(method, params);
+      if (method !== "backend.request" || (params as { path?: string }).path !== "/api/v1/status") return res;
+      const { body } = res as { body: StatusResponse };
+      // Idle, whatever job an earlier test left on the singleton.
+      return { status: 200, body: { ...body, queue: { ...body.queue, running: 0 }, pi_h3: piH3 } };
+    }) as typeof appBridge.request);
+
+    const bridge = createMockBridge({ delayMs: 0 });
+    const apiClient = createApiClient(bridge);
+    await apiClient.loadPipeline({}, "MiniMaxH3");
+    render(<AppShell nativeBridge={bridge} apiClient={apiClient} />);
+    const select = await screen.findByRole<HTMLSelectElement>("combobox", { name: /base model/i });
+    await waitFor(() => expect(select.value).toBe("MiniMaxH3"));
+    await screen.findByText(en.serverStatus.online);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Settings" }));
+    return screen.getByRole("combobox", { name: "Fast VAE" });
+  }
+
+  const AVAILABLE = { "4steps": true, "2steps": true, v15_4steps: true, v15_2steps: true };
+
+  it("goes back to Off, saved, when the file is reported missing", async () => {
+    const fastVae = await openWithStoredV15({ available: { ...AVAILABLE, v15_4steps: false } });
+    await waitFor(() => expect(readStoredAcceleration().piH3).toBe("off"));
+    expect(fastVae).toHaveDisplayValue("Off");
+  });
+
+  it.each([
+    ["the file is installed", { available: AVAILABLE }],
+    ["the server has no `pi_h3` block", undefined],
+  ])("stays as stored when %s", async (_name, piH3) => {
+    const fastVae = await openWithStoredV15(piH3);
+    expect(fastVae).toHaveDisplayValue("pi-H3(v1.5) 4s");
+    expect(readStoredAcceleration().piH3).toBe("v15_4steps");
+  });
 });

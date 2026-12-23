@@ -41,6 +41,7 @@ _NEXT_STEPS = (
     "(4) wait_for_job(job_id) が completed になるまで繰り返す。 "
     "(5) save_job_video(job_id, dest_dir) で保存する。 "
     "409 JOB_BUSY が出た場合は前のジョブの完了を待ってから同じ行を再試行してください。"
+    "モデルの読み込み中は 409 PIPELINE_LOADING になります（読み込みが終わってから同じ行を再試行してください）。"
 )
 
 #: ``next_steps`` for the MiniMax H3 shape (single-generate A2V).
@@ -56,6 +57,7 @@ _NEXT_STEPS_H3 = (
     "(4) wait_for_job(job_id) が completed になるまで繰り返す。 "
     "(5) save_job_video(job_id, dest_dir) で保存する。 "
     "409 JOB_BUSY が出た場合は前のジョブの完了を待ってから同じ行を再試行してください。"
+    "モデルの読み込み中は 409 PIPELINE_LOADING になります（読み込みが終わってから同じ行を再試行してください）。"
 )
 
 #: ``note`` when ``GET /models`` could not be read (the plan is the LTX shape).

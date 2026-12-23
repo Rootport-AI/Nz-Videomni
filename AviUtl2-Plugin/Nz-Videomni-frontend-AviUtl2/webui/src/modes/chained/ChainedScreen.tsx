@@ -81,6 +81,7 @@ import { ChainEndSourcePanel } from "./ChainEndSourcePanel";
 import { ChainReferencePanel } from "./ChainReferencePanel";
 import { ClipCard } from "./ClipCard";
 import { ClipReferences } from "./ClipReferences";
+import { FrameChoiceRadios } from "./FrameChoiceRadios";
 import { LatentAnchorAccordion } from "./LatentAnchorAccordion";
 import type { ClipReferenceEntry } from "./ClipReferences";
 import { buildChainReasonMessages, type ChainScreenReasonCode } from "./generateReasonMessages";
@@ -1921,28 +1922,21 @@ function ChainedScreenBody({
         </details>
 
         {/* MiniMax H3: how many frames neighbouring clips share, in the place of
-            LTX's seam-blend section. No slider while the server offers one
+            LTX's seam-blend section. Not drawn while the server offers one
             value only. */}
         {form.fixedOverlapFrames !== null &&
           form.fixedOverlapLimits &&
           form.fixedOverlapLimits.min < form.fixedOverlapLimits.max && (
             <>
               <hr className="chained-section-divider" />
-              <label className="field">
-                <span className="field-label">{strings.chained.clipOverlapLabel}</span>
-                <input
-                  type="range"
-                  min={form.fixedOverlapLimits.min}
-                  max={form.fixedOverlapLimits.max}
-                  step={form.fixedOverlapLimits.step}
-                  value={form.fixedOverlapFrames}
-                  disabled={disabled}
-                  onChange={(e) => form.setFixedOverlapFrames(Number(e.target.value))}
-                />
-                <span className="field-hint">
-                  {strings.chained.framesReadout(form.fixedOverlapFrames, form.fixedOverlapFrames / form.common.frameRate)}
-                </span>
-              </label>
+              <FrameChoiceRadios
+                label={strings.chained.clipOverlapLabel}
+                limits={form.fixedOverlapLimits}
+                value={form.fixedOverlapFrames}
+                disabled={disabled}
+                fps={form.common.frameRate}
+                onChange={form.setFixedOverlapFrames}
+              />
             </>
           )}
 

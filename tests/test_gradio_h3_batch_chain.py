@@ -575,9 +575,9 @@ def test_7_an_unreadable_row_refuses_the_scan_and_the_start(tmp_path):
 def test_8_a_video_row_is_the_chain_tabs_body_with_that_opening_video():
     """buildPayload.test.ts:201-209 (source_video with the tab's context_frames,
     no image on clip 0) and 163-192 (each clip's references)."""
-    sliders = {"overlap_pixel_frames": 39, "context_frames": 73}
+    radios = {"overlap_pixel_frames": 39, "context_frames": 73}
     row = _row("video", "S\\a.mp4", refs=[[], [("picture", 1, "P\\1.png")]])
-    body = _row_body(_form(head=sliders), row)
+    body = _row_body(_form(head=radios), row)
     assert body["source_video"] == {"video_id": "video:S\\a.mp4", "context_frames": 73}
     assert body["overlap_pixel_frames"] == 39
     assert "conditioning_images" not in body["clips"][0]
@@ -585,7 +585,7 @@ def test_8_a_video_row_is_the_chain_tabs_body_with_that_opening_video():
     assert body["clips"][1]["references"] == [
         {"kind": "picture", "id": "picture:P\\1.png", "slot": 1}]
     # The same body the chain tab sends for the same material (stage 3).
-    form = _form(head={**sliders, "start_video": "S\\a.mp4"},
+    form = _form(head={**radios, "start_video": "S\\a.mp4"},
                  slots=[{}, {"pictures": ["P\\1.png"]}])
     plan = plan_h3_chain(form)
     ids = {pair: f"{pair[0]}:{pair[1]}" for pair in chain_uploads(plan)}

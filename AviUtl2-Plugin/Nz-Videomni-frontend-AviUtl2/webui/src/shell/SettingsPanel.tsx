@@ -123,12 +123,9 @@ export interface SettingsPanelProps {
    * {@link keepResidentEmbeddingsUnsupported}; it is LTX 2.3 / 2.5 that
    * publish the name and hide this row. */
   vram16Unsupported: boolean;
-  /** Acceleration (2026-11-24): the "Fast VAE" row (MiniMax H3 only) — pi-H3
-   * (ruling 107) and Sol-H3-VAE as one six-button choice in three rows (ruling
-   * 118 ⑥). Wired to `useAccelerationSettings`'s `setFastVae`, the one setter
-   * that writes both stored fields. A pi-H3 button is greyed out only on an
-   * explicit `false` in `GET /status`'s top-level `pi_h3.available` (read off
-   * {@link serverStatus}, the Sage / Spark-H3 rule); Off and Sol never are. */
+  /** Acceleration: the "Fast VAE" dropdown (MiniMax H3 only) — pi-H3 (ruling
+   * 107) and Sol-H3-VAE as one choice. Wired to `useAccelerationSettings`'s
+   * `setFastVae`, the one setter that writes both stored fields. */
   onFastVaeChange: (value: FastVaeChoice) => void;
   /** Whether the LOADED base model's engine refuses `pi_h3` or `sol_vae` —
    * derived by `AppShell` from `GET /models`' `unsupported_features`, never
@@ -300,7 +297,7 @@ export function SettingsPanel({
   // correct on its own terms (and testable without `AppShell`).
   const keepResidentUsable = blockSwapPrefetchEffective(acceleration, prefetchAvailable);
   const keepResidentShown = keepResidentEffective(acceleration, prefetchAvailable);
-  // Fast VAE (2026-11-24): the pressed button and its plain note (none for Off).
+  // Fast VAE: the selected choice and its plain note (none for Off).
   const fastVae = fastVaeChoice(acceleration);
   const fastVaeNotes: Record<FastVaeChoice, string | null> = {
     off: null,
@@ -311,53 +308,34 @@ export function SettingsPanel({
     v15_2steps: strings.settings.accelFastVaePiH3V15TwoStepsNote,
   };
   const fastVaeNote = fastVaeNotes[fastVae];
-  // Ruling 118 ⑥: the six buttons in the owner's three rows and labels. A
-  // pi-H3 button is greyed out only on an explicit `false` in `/status`'s
-  // `pi_h3.available` (the Sage / Spark-H3 rule); Off and Sol never are.
-  const fastVaeRows: ReadonlyArray<{
-    key: string;
-    options: ReadonlyArray<{ choice: FastVaeChoice; label: string; unavailable: boolean }>;
-  }> = [
+  // The dropdown's options, in display order. A pi-H3 one is disabled only on
+  // an explicit `false` in `/status`'s `pi_h3.available` (the Sage / Spark-H3
+  // rule); Off and Sol never are.
+  const fastVaeOptions: ReadonlyArray<{ choice: FastVaeChoice; label: string; unavailable: boolean }> = [
+    { choice: "off", label: strings.settings.accelFastVaeOff, unavailable: false },
+    { choice: "sol", label: strings.settings.accelFastVaeSol, unavailable: false },
     {
-      key: "base",
-      options: [
-        { choice: "off", label: strings.settings.accelFastVaeOff, unavailable: false },
-        { choice: "sol", label: strings.settings.accelFastVaeSol, unavailable: false },
-      ],
+      choice: "4steps",
+      label: strings.settings.accelFastVaePiH3FourSteps,
+      unavailable: piH3ChoiceUnavailable(statusBody, "4steps"),
     },
     {
-      key: "piH3V10",
-      options: [
-        {
-          choice: "4steps",
-          label: strings.settings.accelFastVaePiH3FourSteps,
-          unavailable: piH3ChoiceUnavailable(statusBody, "4steps"),
-        },
-        {
-          choice: "2steps",
-          label: strings.settings.accelFastVaePiH3TwoSteps,
-          unavailable: piH3ChoiceUnavailable(statusBody, "2steps"),
-        },
-      ],
+      choice: "2steps",
+      label: strings.settings.accelFastVaePiH3TwoSteps,
+      unavailable: piH3ChoiceUnavailable(statusBody, "2steps"),
     },
     {
-      key: "piH3V15",
-      options: [
-        {
-          choice: "v15_4steps",
-          label: strings.settings.accelFastVaePiH3V15FourSteps,
-          unavailable: piH3ChoiceUnavailable(statusBody, "v15_4steps"),
-        },
-        {
-          choice: "v15_2steps",
-          label: strings.settings.accelFastVaePiH3V15TwoSteps,
-          unavailable: piH3ChoiceUnavailable(statusBody, "v15_2steps"),
-        },
-      ],
+      choice: "v15_4steps",
+      label: strings.settings.accelFastVaePiH3V15FourSteps,
+      unavailable: piH3ChoiceUnavailable(statusBody, "v15_4steps"),
+    },
+    {
+      choice: "v15_2steps",
+      label: strings.settings.accelFastVaePiH3V15TwoSteps,
+      unavailable: piH3ChoiceUnavailable(statusBody, "v15_2steps"),
     },
   ];
-  // The one line under the row while any pi-H3 button is greyed out.
-  const fastVaeAnyUnavailable = fastVaeRows.some((row) => row.options.some((option) => option.unavailable));
+  const fastVaeAnyUnavailable = fastVaeOptions.some((option) => option.unavailable);
   const settings = useSettings(nativeBridge);
   // N11/N10: fetched once here and shared by both the comfort-limit table and
   // the raw /config viewer below — `useConfig()` already caches within its
@@ -752,21 +730,15 @@ export function SettingsPanel({
           </>
         )}
 
-        {/* Fast VAE (2026-11-24) — MiniMax H3 only: pi-H3 (ruling 107) and
-            Sol-H3-VAE as ONE choice over the two stored fields
-            (`fastVaeChoice` reads the pressed button, `onFastVaeChange` writes
-            both). Since ruling 118 ⑥ it has six buttons in three rows inside
-            the ONE group ("Off" "Sol" / pi-H3 v1.0's two / pi-H3 v1.5's two),
-            each row its own `.settings-lang-toggle`. Right after the PrunaVAED
-            row (which H3 hides, so on H3 it shows directly above VRAM 16GB
-            mode).
+        {/* Fast VAE — MiniMax H3 only: pi-H3 (ruling 107) and Sol-H3-VAE as ONE
+            dropdown over the two stored fields (`fastVaeChoice` reads the
+            selected choice, `onFastVaeChange` writes both). Right after the
+            PrunaVAED row (which H3 hides, so on H3 it shows directly above VRAM
+            16GB mode).
 
-            A pi-H3 button whose file `/status` explicitly reports missing is
-            disabled with a `title`; a STORED choice that is missing stays
-            pressed (and keeps its note and warning) while greyed out — the
-            stored value is never rewritten, and a job sent with it is the
-            server's 422. While any button is grey, ONE line under the row says
-            why (the reason does not rely on the hover).
+            A pi-H3 option whose file `/status` explicitly reports missing is
+            disabled, and `AppShell` turns a stored one back to Off. While any
+            option is disabled, ONE line under the dropdown says why.
 
             Then the choice's note (none for Off) as ONE paragraph; for the
             pi-H3 choices only (`piH3 !== "off"`) the same paragraph continues
@@ -778,28 +750,20 @@ export function SettingsPanel({
             2.5). */}
         {!fastVaeUnsupported && (
           <>
-            <div className="field">
+            <label className="field">
               <span className="field-label">{strings.settings.accelFastVaeLabel}</span>
-              <div className="settings-fast-vae" role="group" aria-label={strings.settings.accelFastVaeLabel}>
-                {fastVaeRows.map((row) => (
-                  <div key={row.key} className="settings-lang-toggle">
-                    {row.options.map(({ choice, label, unavailable }) => (
-                      <button
-                        key={choice}
-                        type="button"
-                        className={`mode-tab${fastVae === choice ? " mode-tab--active" : ""}`}
-                        aria-pressed={fastVae === choice}
-                        disabled={unavailable}
-                        title={unavailable ? strings.settings.accelFastVaePiH3UnavailableTooltip : undefined}
-                        onClick={() => onFastVaeChange(choice)}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
+              <select
+                className="field-select"
+                value={fastVae}
+                onChange={(e) => onFastVaeChange(e.target.value as FastVaeChoice)}
+              >
+                {fastVaeOptions.map(({ choice, label, unavailable }) => (
+                  <option key={choice} value={choice} disabled={unavailable}>
+                    {label}
+                  </option>
                 ))}
-              </div>
-            </div>
+              </select>
+            </label>
             {fastVaeAnyUnavailable && <p className="field-hint">{strings.settings.accelFastVaePiH3NotInstalledNote}</p>}
             {fastVaeNote !== null && (
               <p className="field-hint">

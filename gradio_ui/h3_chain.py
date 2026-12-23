@@ -109,14 +109,14 @@ def _slider_default(spec, fallback: float) -> float:
 
 
 def overlap_spec(constraints: Mapping) -> Mapping | None:
-    """The served ``constraints.chain.overlap_pixel_frames`` slider (the
+    """The served ``constraints.chain.overlap_pixel_frames`` choices (the
     frames two neighbouring clips share), or ``None``."""
     spec = _chain_block(constraints).get("overlap_pixel_frames")
     return spec if isinstance(spec, Mapping) else None
 
 
 def context_spec(constraints: Mapping) -> Mapping | None:
-    """The served ``constraints.chain.source_video.context_frames`` slider
+    """The served ``constraints.chain.source_video.context_frames`` choices
     (the frames carried over from an opening video), or ``None``."""
     block = _chain_block(constraints).get("source_video")
     spec = block.get("context_frames") if isinstance(block, Mapping) else None
@@ -346,13 +346,24 @@ def _frames_text(frames, fps: float, lang: str) -> str:
         frames=n, secs=f"{math.floor(n * 100 / fps + 0.5) / 100:.2f}")
 
 
+def frame_choices(spec: Mapping, constraints: Mapping, lang: str) -> list[tuple[str, int]]:
+    """A served ``{min, max, step, default}`` of frame counts as a radio's
+    choices, each labelled with its seconds (:func:`overlap_spec`,
+    :func:`context_spec`)."""
+    fps = constraints["frame_rate"]["min"]
+    return [(_frames_text(n, fps, lang), n)
+            for n in range(int(spec["min"]), int(spec["max"]) + 1, int(spec["step"]))]
+
+
 def chain_summary(form: Mapping, plan: Mapping, config, lang: str = _DEFAULT_LANG
                   ) -> tuple[str, str, str, str, str]:
     """The five lines the screen shows for these values:
     ``(rule, guide, tags, notice, anchor_note)``.
 
-    * ``rule``: the size multiple, the clip grid and its range, the chosen
-      overlap and carried-over frames with their seconds;
+    * ``rule``: the size multiple, the clip grid, the lengths clip 1 (with
+      and without an opening video: a batch row brings its own) and the later
+      clips take, the chosen overlap and carried-over frames with their
+      seconds;
     * ``guide``: each clip's comfort-limit guide (Single's marker at the clip's
       length with clip 0's opening image and the clip's sent References,
       ``ChainedScreen.tsx``' ``clipSequenceInputs``), and the clips past it;
@@ -368,10 +379,15 @@ def chain_summary(form: Mapping, plan: Mapping, config, lang: str = _DEFAULT_LAN
         return "", "", "", "", ""
     nf = c["num_frames"]
     fps = c["frame_rate"]["min"]
+    overlap = _int_or(form.get("overlap_pixel_frames"), 0)
+    context = _int_or(form.get("context_frames"), 0)
+    # The shortest clips h3_chain_math.compute_h3_chain_layout accepts: one grid
+    # step past a fixed head; clip 1 without one holds the overlap it hands over.
     rule = L("h3c_rule_line", lang).format(
-        m=c["dimension_multiple"], rule=frame_rule(c), min=nf["min"], max=nf["max"],
-        overlap=_frames_text(form.get("overlap_pixel_frames"), fps, lang),
-        context=_frames_text(form.get("context_frames"), fps, lang))
+        m=c["dimension_multiple"], rule=frame_rule(c), max=nf["max"],
+        first=max(nf["min"], overlap), first_video=context + nf["step"],
+        later=overlap + nf["step"],
+        overlap=_frames_text(overlap, fps, lang), context=_frames_text(context, fps, lang))
 
     limits = (config or {}).get("limits") if isinstance(config, Mapping) else None
     family = (form.get("scope") or {}).get("engine_family") or ""

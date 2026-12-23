@@ -86,7 +86,6 @@ import {
   recommendedClipFrames,
   snapClipNumFrames,
   snapContextFrames,
-  snapToFrameRange,
   vTailLatents,
 } from "./chainUtils";
 import type { AudioSegmentWindow, ChainClipInput, EndSourceInput } from "./chainUtils";
@@ -1354,12 +1353,6 @@ export function useChainForm(
   const [pickedOverlap, setPickedOverlap] = useState<number | null>(null);
   const [pickedContext, setPickedContext] = useState<number | null>(null);
   const fixedOverlapFrames = chainRules ? (pickedOverlap ?? chainRules.overlapPixelFrames.default) : null;
-  const setFixedOverlapFrames = useCallback(
-    (raw: number) => {
-      if (chainRules) setPickedOverlap(snapToFrameRange(raw, chainRules.overlapPixelFrames));
-    },
-    [chainRules],
-  );
   /** §1-120: see {@link UseChainFormResult.chainAudioDistribution}. */
   const chainAudioDistribution = rules.chain?.sourceAudio != null;
   const unavailablePanels = deps.unavailablePanels;
@@ -1615,7 +1608,7 @@ export function useChainForm(
   const setContextFrames = useCallback(
     (raw: number) => {
       if (chainRules) {
-        setPickedContext(snapToFrameRange(raw, chainRules.contextFrames));
+        setPickedContext(raw);
         return;
       }
       setContextFramesState(
@@ -3500,7 +3493,7 @@ export function useChainForm(
     minFramesForOverlap,
     firstClipMinFrames,
     fixedOverlapFrames,
-    setFixedOverlapFrames,
+    setFixedOverlapFrames: setPickedOverlap,
     fixedOverlapLimits: chainRules?.overlapPixelFrames ?? null,
     chainAudioDistribution,
     applyClipLengths,

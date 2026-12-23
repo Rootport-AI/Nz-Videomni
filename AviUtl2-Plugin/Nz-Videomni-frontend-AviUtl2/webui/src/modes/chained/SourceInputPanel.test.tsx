@@ -65,17 +65,17 @@ describe("SourceInputPanel", () => {
     });
   });
 
-  describe("the carried-over frames slider", () => {
+  describe("the carried-over frames", () => {
     const H3 = {
       num_frames: { step: 17, offset: 5, min: 22, max: 481 },
       dimension_multiple: 32,
       frame_rate: { min: 24, max: 24 },
       sampling: null,
     };
-    const slider = () =>
-      screen.queryByRole<HTMLInputElement>("slider", { name: new RegExp(en.chained.sourceVideo.contextFramesLabel) });
+    const radios = () => screen.queryAllByRole<HTMLInputElement>("radio");
+    const radio = (frames: number) => radios().find((input) => input.value === String(frames))!;
 
-    it("MiniMax H3: chosen before anything is attached, read out in frames and seconds, grey while a video uploads", async () => {
+    it("MiniMax H3: radios with nothing attached and with an image, grey while a video uploads", async () => {
       const mockBridge = createMockBridge({ delayMs: 0, holdUploads: true });
       const constraints = resolveGenerationConstraints({
         ...H3,
@@ -85,33 +85,46 @@ describe("SourceInputPanel", () => {
         },
       });
       const { container } = render(<Harness nativeBridge={mockBridge} constraints={constraints} />);
-      expect(slider()).toBeEnabled();
-      expect(slider()).toMatchObject({ min: "22", max: "73", step: "17", value: "22" });
-      fireEvent.change(slider()!, { target: { value: "39" } });
-      expect(screen.getByText("39 frames (1.63s)")).toBeInTheDocument();
-      expect(ja.chained.framesReadout(39, 39 / 24)).toBe("39フレーム（1.63秒）");
+      expect(screen.getByRole("radiogroup", { name: en.chained.sourceVideo.contextFramesLabel })).toBeInTheDocument();
+      expect(radios().map((input) => input.value)).toEqual(["22", "39", "56", "73"]);
+      expect(radio(22)).toBeChecked();
+      expect(radio(39)).toHaveAccessibleName("39f(≈1.63s)");
+      expect(ja.chained.framesReadout(39, 39 / 24)).toBe("39f(≒1.63s)");
+      const drop = (fileName: string) =>
+        fireEvent.drop(container.querySelector(".source-section")!, {
+          dataTransfer: { files: [new File([], fileName)] },
+        });
 
-      fireEvent.drop(container.querySelector(".source-section")!, {
-        dataTransfer: { files: [new File([], "clip.mp4")] },
-      });
-      await waitFor(() => expect(slider()).toBeDisabled());
+      drop("clip.mp4");
+      await waitFor(() => expect(radio(39)).toBeDisabled());
       act(() => mockBridge.releaseUploads());
-      await waitFor(() => expect(slider()).toBeEnabled());
-      expect(slider()!.value).toBe("39");
+      await waitFor(() => expect(radio(39)).toBeEnabled());
+
+      drop("photo.png");
+      await screen.findByText(/photo\.png/);
+      fireEvent.click(radio(39));
+      expect(radio(39)).toBeChecked();
     });
 
-    it("none before a video is attached on LTX, nor on a server that offers 22 only", () => {
+    it("no radios on LTX, nor on a server that offers 22 only: there the bare number, with a video", async () => {
       const mockBridge = createMockBridge({ delayMs: 0 });
       const { unmount } = render(<Harness nativeBridge={mockBridge} />);
-      expect(slider()).toBeNull();
+      expect(radios()).toHaveLength(0);
       unmount();
-      render(
+      const { container } = render(
         <Harness
           nativeBridge={mockBridge}
           constraints={resolveGenerationConstraints({ ...H3, chain: { overlap_frames: 22 } })}
         />,
       );
-      expect(slider()).toBeNull();
+      expect(radios()).toHaveLength(0);
+      expect(screen.queryByText(en.chained.sourceVideo.contextFramesLabel)).toBeNull();
+      fireEvent.drop(container.querySelector(".source-section")!, {
+        dataTransfer: { files: [new File([], "clip.mp4")] },
+      });
+      expect((await screen.findByText(en.chained.sourceVideo.contextFramesLabel)).parentElement).toHaveTextContent(/22$/);
+      expect(radios()).toHaveLength(0);
+      expect(screen.queryByRole("slider")).toBeNull();
     });
   });
 });

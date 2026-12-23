@@ -94,7 +94,8 @@ export interface UseAccelerationSettingsResult {
    * does not care which setter moved the state). Not a user action — it is the
    * "cleanup" half of `shell/featureScope.ts`'s table, which `AppShell` runs
    * when the loaded base model HIDES the Settings row a persisted choice came
-   * from. Safe to call on every render: `withServerDefaults` returns the same
+   * from; `AppShell` also runs it on a pi-H3 choice whose file is not
+   * installed. Safe to call on every render: `withServerDefaults` returns the same
    * object when there is nothing to move, so `setState` bails out. */
   resetToServerDefaults: (fields: readonly (keyof AccelerationSettings)[]) => void;
 }

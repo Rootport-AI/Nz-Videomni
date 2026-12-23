@@ -36,6 +36,7 @@ from .h3_chain import (
     chain_audio_strength_spec,
     chain_summary,
     context_spec,
+    frame_choices,
     latent_anchor_rules,
     make_h3_chain_handler,
     overlap_spec,
@@ -129,21 +130,21 @@ def build_h3_chain_tab(reg) -> H3ChainControls:
                 fields["steps"] = sampling.steps
                 fields["shift_video"] = sampling.shift_video
                 fields["shift_audio"] = sampling.shift_audio
-                # The number box of this slider and of the carried-over frames
-                # one below takes no click (styles.py .slider-knob-only): a
-                # half-typed value is out of range.
-                fields["overlap_pixel_frames"] = reg(gr.Slider(
-                    5, 39, value=22, step=17, label=L("h3c_lbl_overlap"),
-                    elem_classes=["slider-knob-only"]), "h3c_lbl_overlap")
+                # The scope change puts the served choices, with their seconds,
+                # into this radio and the carried-over frames one below. These
+                # placeholders hold the value: a radio's value outside its
+                # choices fails every event that reads it, on LTX too.
+                fields["overlap_pixel_frames"] = reg(gr.Radio(
+                    [5, 22, 39], value=22, label=L("h3c_lbl_overlap")), "h3c_lbl_overlap")
 
                 fields["start_video"] = reg(gr.File(
                     label=L("h3c_lbl_start_video"), type="filepath",
                     file_count="single", file_types=["video"]), "h3c_lbl_start_video")
                 fields["start_image"] = reg(gr.Image(
                     label=L("h3c_lbl_start_image"), type="filepath"), "h3c_lbl_start_image")
-                fields["context_frames"] = reg(gr.Slider(
-                    22, 73, value=22, step=17, label=L("h3c_lbl_context"),
-                    elem_classes=["slider-knob-only"]), "h3c_lbl_context")
+                fields["context_frames"] = reg(gr.Radio(
+                    [22, 39, 56, 73], value=22, label=L("h3c_lbl_context")),
+                    "h3c_lbl_context")
                 reg(gr.Markdown(L("h3c_cap_start"), elem_classes=["note"]),
                     "h3c_cap_start", "value")
                 fields["long_audio"] = reg(gr.File(
@@ -298,6 +299,14 @@ def _slider_update(spec) -> dict:
                      value=spec["default"])
 
 
+def _frames_radio_update(spec, constraints: Mapping, lang: str) -> dict:
+    """Served frame counts as a radio update: the choices and the default (no
+    change when none is served)."""
+    if spec is None:
+        return gr.update()
+    return gr.update(choices=frame_choices(spec, constraints, lang), value=spec["default"])
+
+
 def wire_h3_chain(controls: H3ChainControls, shared: GenerationShared) -> None:
     """Wire the tab. Every wiring the scope State drives hides its progress
     (VERIFICATION_LOG §35)."""
@@ -306,19 +315,21 @@ def wire_h3_chain(controls: H3ChainControls, shared: GenerationShared) -> None:
     f = c.fields
 
     # 1) The loaded base model: the tab, the size step, the overlap and
-    #    carried-over frames sliders, the A2V Strength sliders and the Latent
+    #    carried-over frames radios, the A2V Strength sliders and the Latent
     #    anchor's accordion and sliders.
-    def h3_chain_on_scope(scope_v):
+    def h3_chain_on_scope(scope_v, lang_v=_DEFAULT_LANG):
         cons = scope_constraints(scope_v)
         if not takes(cons, "chain"):
             return (gr.update(visible=False),
                     *(gr.update() for _ in range(4 + len(strengths) + 4)))
+        lang = lang_v or _DEFAULT_LANG
         m = cons["dimension_multiple"]
         rules = latent_anchor_rules(cons)
         strength_u = _slider_update(chain_audio_strength_spec(cons))
         return (gr.update(visible=True),
                 gr.update(step=m), gr.update(step=m),
-                _slider_update(overlap_spec(cons)), _slider_update(context_spec(cons)),
+                _frames_radio_update(overlap_spec(cons), cons, lang),
+                _frames_radio_update(context_spec(cons), cons, lang),
                 *(strength_u for _ in strengths),
                 gr.update(visible=rules is not None),
                 _slider_update(rules.get("strength") if rules else None),
@@ -326,7 +337,7 @@ def wire_h3_chain(controls: H3ChainControls, shared: GenerationShared) -> None:
                 _slider_update(rules.get("cap_color_pct") if rules else None))
 
     shared.gen_scope_state.change(
-        h3_chain_on_scope, inputs=shared.gen_scope_state,
+        h3_chain_on_scope, inputs=[shared.gen_scope_state, shared.lang_dd],
         outputs=[c.tab, f["width"], f["height"],
                  f["overlap_pixel_frames"], f["context_frames"], *strengths,
                  c.anchor_accordion, f["anchor_strength"],

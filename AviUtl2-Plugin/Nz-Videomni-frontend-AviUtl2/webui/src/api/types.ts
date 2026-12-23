@@ -1108,8 +1108,9 @@ export interface StatusResponse {
    * because this poll repeats every 10 seconds, so an install while the app is
    * open reaches the panel on its own. Judged on every request, whichever base
    * model is loaded. Absent from every older backend; every field is treated as
-   * optional, and "missing" means "unknown", never "not installed" —
-   * `shell/accelerationSettings.ts`'s `piH3ChoiceUnavailable` is the single
+   * optional, and "missing" means "unknown", never "not installed"; an explicit
+   * `false` disables the choice in Settings and turns a stored one back to Off
+   * — `shell/accelerationSettings.ts`'s `piH3ChoiceUnavailable` is the single
    * reader. */
   pi_h3?: {
     available?: Partial<Record<"4steps" | "2steps" | "v15_4steps" | "v15_2steps", boolean>>;

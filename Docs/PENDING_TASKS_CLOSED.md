@@ -1275,7 +1275,7 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **実装したこと**: フロントエンドは`jobs/JobsContext.tsx`に`pipelineLoading`（自分が出した`POST /pipeline/load`が飛行中）と`serverBusy`（`hasActiveJob || pipelineLoading`）を追加し、全タブの生成ボタン・ヘッダーのベースモデル選択・Settingsの「読み込み」ボタン/カテゴリ選択が`serverBusy`だけを読むよう統一した（発行元は`shell/useBaseModels.ts`と`shell/useModels.ts`、包む口が`trackPipelineLoad`）。`modes/single/useServerStatus.ts`は`localLoading`（＝`pipelineLoading`）を受け取り、応答を待たずに`loading-models`を返す。バックエンドは`services/pipeline_manager.py`に`reject_if_loading()`を新設し、`api/generate.py`・`api/generate_chain.py`の単一ジョブガード直前で呼ぶ。設計の全体像は[`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §6.5・§5.5(b)、API契約への反映は[`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.9(f)・v0.5.45、フロントエンド実装ログは`DEVLOG.md` §98。
 - **実装との1点の乖離**: `shell/ModelsPanel.tsx`の「読み込みには数分かかることがあります」通知（`models.loadingNotice`）は、`serverBusy`ではなく`pipelineLoading`のときにだけ出す——通常の生成ジョブ中に出すと「モデルを読み込んでいる」という嘘になるため。副作用として、サーバーが仕事中（ジョブ実行中またはモデル読み込み中）の間はSettingsのモデルパネル（読み込みボタン・更新ボタン・カテゴリ選択）が1本のルールで凍結されるようになった（従来はローカルな読み込み中だけだった）。
 - **ゲート結果**: 実機ゲートG1〜G10の合否・裁定内容は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) **§83**が正本（ここには書き写さない）。G7（読み込み中の右クリック遮断）はレアケースとしてオーナーが未検証合格とし、G8（Gradio WebUIからのロード）・G9（`curl`での409確認）はGradioとAviUtl2操作パネルの併用を想定しないためオーナーが検証不要と裁定した。**G8は前提自体が成立しないことも判明している**——GradioのUIは`base_model`を露出しておらず（`gradio_ui/handlers.py:1608`の`load_pipeline_models`はカテゴリ別`models`のみ送信）、この空白を埋める課題を台帳[`PENDING_TASKS.md`](PENDING_TASKS.md) **§1-25**として新規に起票した（**2026-09-01に実装・合格し、本書§3-137としてクローズ済み**）。
-- **残作業（範囲外のまま）**: MCPサーバーのツール説明文（`mcp_server/tools/generate.py`・`mcp_server/server.py`・`mcp_server/tools/batch.py`）が`JOB_BUSY`のみ言及しており、`PIPELINE_LOADING`にも触れていない。本テーマでは`mcp_server/`を対象外としたため未対応のまま残っている（2026-12-23、[`PENDING_TASKS.md`](PENDING_TASKS.md) 3-280 の (an) に起票）。
+- **残作業（範囲外のまま）**: MCPサーバーのツール説明文（`mcp_server/tools/generate.py`・`mcp_server/server.py`・`mcp_server/tools/batch.py`）が`JOB_BUSY`のみ言及しており、`PIPELINE_LOADING`にも触れていない。本テーマでは`mcp_server/`を対象外としたため未対応のまま残っている（2026-12-23、[`PENDING_TASKS.md`](PENDING_TASKS.md) 3-280 の (an) に起票し、本書「3-280（(an)〜(aq) のみ）」でクローズ）。
 - **状態**: **クローズ（2026-08-31、実機ゲート合格）。**
 - **正本・出典**: [`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §6.5・§5.5(b)（設計正本）、[`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.9(f)・v0.5.45（API契約）、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) **§83**（実機ゲート結果の正本）、フロントエンド[`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §98。
 
@@ -2984,7 +2984,7 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **状態**: dev `6b74823`（記述子・案内ファイル・README・config.yaml.example）・`11b50b6`（仕様書・設計書・研究ノート・MCP 設計書）・記録のコミットはこの次。main への merge はオーナーの合図待ち。
   > **更新（2026-10-17）**: 記録のコミットは dev `52211ef`。main merge 済み（`1cfea51`）。
 - **正本・出典**: 設計 [`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §7、利用者向けの手順 `README.md`「Alpha Gen」、取得の定義 `scripts/manifests/20-ltx25.json`、記録 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §161。
-- **残課題**: オーナーの SNS での案内（`config.yaml` に `alpha-gen` の行が無い利用者向け。`README.md`「Alpha Gen」の手順を指す）・`Nz-HF-Rehost/verify_local_result.json` は更新していない・LTX 2.3 側の NOTICE に In-Outpainting の記載が無い既存の漏れ（今回の範囲外。2026-12-23、[`PENDING_TASKS.md`](PENDING_TASKS.md) 3-280 の (ao) に起票）。詳細は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §161.3。
+- **残課題**: オーナーの SNS での案内（`config.yaml` に `alpha-gen` の行が無い利用者向け。`README.md`「Alpha Gen」の手順を指す）・`Nz-HF-Rehost/verify_local_result.json` は更新していない・LTX 2.3 側の NOTICE に In-Outpainting の記載が無い既存の漏れ（今回の範囲外。2026-12-23、[`PENDING_TASKS.md`](PENDING_TASKS.md) 3-280 の (ao) に起票し、本書「3-280（(an)〜(aq) のみ）」でクローズ）。詳細は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §161.3。
 
 ### 3-236. 操作パネルの不安定なテスト（`App.trackRoute.test.tsx` の追尾の 2 回目の右クリックのケース）（起票・クローズ：2026-10-16）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §1-92 からクローズ）
 
@@ -4580,3 +4580,17 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **合格の根拠**: 自動の試験（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §280.6）と、オーナーの実機での確認（同 §280.13）。
 - **状態**: 完結（2026-12-23。この 2 件のみ）。コミットのハッシュは git の履歴を正とします。
 - **正本・出典**: 記録簿 §280、フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §203。
+
+### 3-280（(an)〜(aq) のみ）. 軽微なデバッグのうち、MCP の説明文・再配布している LTX 2.3 の重みの文書・Gradio の案内の行・LTX の引き継ぎのスライダーの 4 件（クローズ：2026-12-23）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-280 の小項目クローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-280（受け皿。2026-11-11 起票）に溜まっていた件のうち、(an)・(ao)・(ap)・(aq) の 4 件をクローズしました。受け皿は同書に残るので、無印の `3-280` は使いません。
+- **何をしたか**（2026-12-23）
+  - (an) MCP の説明文に、モデルの読み込み中は生成が 409 `PIPELINE_LOADING` で断られることを足しました。
+  - (ao) Hugging Face の `Rootport/Nz-LTX23-weights` の `NOTICE.md` と `README.md` に、In-Outpainting の IC-LoRA の行を足しました。あわせて、すべて無改変と誤って書いていた所を直し、PrunaVAED のデコーダを「変更したファイル」と明記しました。
+  - (ap) Gradio の「クリップ連結（MiniMax H3）」のタブの案内の行に、1 本目と 2 本目以降の、実際に必要な長さを出すようにしました。
+  - (aq) 操作パネルの LTX の「引き継ぎフレーム数」のスライダーを縦に積み、列の幅が狭くても棒が残るようにしました。素材（冒頭）の画像の「強さ」も同じ形にしました。
+- **合格の根拠**: 自動の試験と画面での確認、(ao) は公開したページを取り寄せての突き合わせ（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §282.4）。オーナーの実機での確認は起票せず、[`PENDING_TASKS.md`](PENDING_TASKS.md) §2 を経ずに閉じました（了承済みの計画のとおり）。
+- **留保**: (an) の 409 は、実際に起こしてはいません（サーバーのコードで確かめた）。
+- **派生**: 別の再配布先の文書で見つけた 1 件（Gemma 3 の置き方の説明）は、[`PENDING_TASKS.md`](PENDING_TASKS.md) 3-280 の (ar)。
+- **状態**: 完結（2026-12-23。この 4 件のみ）。コミットのハッシュは git の履歴を正とします。
+- **正本・出典**: 記録簿 §282、[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D56、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14、フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §205。

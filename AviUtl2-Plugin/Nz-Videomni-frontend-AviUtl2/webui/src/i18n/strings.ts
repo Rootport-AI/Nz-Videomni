@@ -762,12 +762,12 @@ export const en = {
     overlapHeading: "Seam blending",
     overlapFramesLabel: "Seam blend width",
     overlapStrengthLabel: "Seam blend strength",
-    /** The slider in the seam-blend section's place on MiniMax H3: how many
+    /** The radios in the seam-blend section's place on MiniMax H3: how many
      * frames neighbouring clips share. */
-    clipOverlapLabel: "Clip overlap",
-    /** The read-out beside MiniMax H3's two frame sliders (`clipOverlapLabel`,
+    clipOverlapLabel: "Clip overlap (frames)",
+    /** One choice of MiniMax H3's two frame radio groups (`clipOverlapLabel`,
      * `sourceVideo.contextFramesLabel`). */
-    framesReadout: (frames: number, seconds: number): string => `${frames} frames (${seconds.toFixed(2)}s)`,
+    framesReadout: (frames: number, seconds: number): string => `${frames}f(≈${seconds.toFixed(2)}s)`,
     chunkedUpsampleLabel: "Chunked upsample",
     chunkedUpsampleHint:
       "Upsamples in memory-saving chunks so long chains don't run out of GPU memory. Recommended to leave on.",
@@ -2681,13 +2681,11 @@ export const en = {
      * note: reassurance, not a warning — precision does not change. */
     accelVram16Note:
       "For MiniMax H3 only. Splits the denoising computation so the job fits in 16GB of VRAM. Precision does not change.",
-    /** Acceleration (2026-11-24): "Fast VAE" — MiniMax H3 only, pi-H3
-     * (ruling 107) and Sol-H3-VAE on one row. The row is HIDDEN on the engines
-     * that publish `pi_h3` / `sol_vae` in `unsupported_features` (LTX 2.3 /
-     * 2.5). The row name and the six button labels are the owner's and stay
-     * the same in both languages; since ruling 118 ⑥ they sit in three rows:
-     * "Off" "Sol" / "pi-H3(v1) 4s" "pi-H3(v1) 2s" / "pi-H3(v1.5) 4s"
-     * "pi-H3(v1.5) 2s". */
+    /** Acceleration: the "Fast VAE" dropdown — MiniMax H3 only, pi-H3 (ruling
+     * 107) and Sol-H3-VAE in one list. HIDDEN on the engines that publish
+     * `pi_h3` / `sol_vae` in `unsupported_features` (LTX 2.3 / 2.5). Its name
+     * and the six option labels are the owner's and stay the same in both
+     * languages. */
     accelFastVaeLabel: "Fast VAE",
     accelFastVaeOff: "Off",
     accelFastVaePiH3FourSteps: "pi-H3(v1) 4s",
@@ -2695,15 +2693,11 @@ export const en = {
     accelFastVaePiH3V15FourSteps: "pi-H3(v1.5) 4s",
     accelFastVaePiH3V15TwoSteps: "pi-H3(v1.5) 2s",
     accelFastVaeSol: "Sol",
-    /** Tooltip on a pi-H3 button while `GET /status` explicitly reports that
-     * version's file as not installed (never shown while it is unknown). */
-    accelFastVaePiH3UnavailableTooltip: "This pi-H3 version is not installed.",
-    /** The one line under the buttons while any pi-H3 button is greyed out
-     * (ruling 118 ⑥ — the reason does not rely on the hover). The owner's
-     * wording. */
+    /** The one line under the dropdown while any pi-H3 option is greyed out.
+     * The owner's wording. */
     accelFastVaePiH3NotInstalledNote: "Greyed-out versions are not installed. Add them with install-MiniMaxH3-pi-H3.bat.",
-    /** The plain note under the buttons, per choice (none for Off). The
-     * owner's wording; the v1.0 notes name their version since ruling 118 ⑥. */
+    /** The plain note under the dropdown, per choice (none for Off). The
+     * owner's wording. */
     accelFastVaePiH3FourStepsNote: "pi-H3 v1.0 4steps model.",
     accelFastVaePiH3TwoStepsNote: "pi-H3 v1.0 2steps model.",
     accelFastVaePiH3V15FourStepsNote: "pi-H3 v1.5 4steps model.",
@@ -3330,8 +3324,8 @@ export const ja: Strings = {
     overlapHeading: "つなぎ目のブレンド",
     overlapFramesLabel: "ブレンド幅",
     overlapStrengthLabel: "ブレンド強度",
-    clipOverlapLabel: "クリップ間の重なり",
-    framesReadout: (frames: number, seconds: number): string => `${frames}フレーム（${seconds.toFixed(2)}秒）`,
+    clipOverlapLabel: "クリップ間の重なり（フレーム数）",
+    framesReadout: (frames: number, seconds: number): string => `${frames}f(≒${seconds.toFixed(2)}s)`,
     chunkedUpsampleLabel: "チャンク化アップサンプル",
     chunkedUpsampleHint:
       "長尺でもGPUメモリを節約するチャンク方式でアップサンプルする。通常はオンのまま推奨。",
@@ -4365,7 +4359,6 @@ export const ja: Strings = {
     accelFastVaePiH3V15FourSteps: "pi-H3(v1.5) 4s",
     accelFastVaePiH3V15TwoSteps: "pi-H3(v1.5) 2s",
     accelFastVaeSol: "Sol",
-    accelFastVaePiH3UnavailableTooltip: "このバージョンの pi-H3 は導入されていません。",
     accelFastVaePiH3NotInstalledNote: "灰色の版は導入されていません。install-MiniMaxH3-pi-H3.bat で追加できます。",
     accelFastVaePiH3FourStepsNote: "pi-H3 v1.0 の 4 ステップ版で生成します。",
     accelFastVaePiH3TwoStepsNote: "pi-H3 v1.0 の 2 ステップ版で生成します。",

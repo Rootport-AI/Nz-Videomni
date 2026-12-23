@@ -538,10 +538,10 @@ try {
             Write-Host ('   ' + $plan.DisplayName + ' の追加が完了しました') -ForegroundColor Green
             Write-Host ''
             if ($plan.IsPiH3) {
-                # pi-H3 はベースモデルの一覧ではなく、Settings の Fast VAE のボタンで
+                # pi-H3 はベースモデルの一覧ではなく、Settings の「Fast VAE」で
                 # 選ぶ。導入済みかどうかはサーバーが判定して配り、画面は約 10 秒ごとに
                 # 読み直すので、開き直さなくても反映される。
-                Write-Info '次: 操作パネルの Settings の「Fast VAE」で、いま入れた版のボタンが押せるようになります。'
+                Write-Info '次: 操作パネルの Settings の「Fast VAE」で、いま入れた版が選べるようになります。'
                 Write-Info '（アプリが起動中なら、約 10 秒で反映されます。）'
                 Write-Info 'もう一方の版も入れるときは、install-MiniMaxH3-pi-H3.bat をもう一度実行してください。'
             } elseif ($plan.OptIn) {

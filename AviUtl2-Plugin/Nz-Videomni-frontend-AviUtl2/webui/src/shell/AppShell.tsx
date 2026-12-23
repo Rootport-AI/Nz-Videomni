@@ -62,7 +62,7 @@ import { PrefillPolicyProvider, usePrefillPolicy } from "./PrefillPolicyContext"
 import { ThemeProvider } from "./ThemeContext";
 import { ToastProvider, useToasts } from "./ToastContext";
 import { Toasts } from "./Toasts";
-import { blockSwapPrefetchAvailability, sageAvailability } from "./accelerationSettings";
+import { blockSwapPrefetchAvailability, piH3ChoiceUnavailable, sageAvailability } from "./accelerationSettings";
 import {
   comfortFramesForBudget,
   resolveComfortRow,
@@ -1680,6 +1680,14 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     if (accelerationResets.length === 0) return;
     resetToServerDefaults(accelerationResets);
   }, [accelerationResets, resetToServerDefaults]);
+  // A stored pi-H3 version whose file `/status` explicitly reports missing goes
+  // back to Off, so the job runs with the standard VAE instead of the server's
+  // 422. "Unknown" moves nothing (`piH3ChoiceUnavailable`).
+  const { piH3 } = accelerationControls.acceleration;
+  const piH3Missing = piH3 !== "off" && piH3ChoiceUnavailable(statusBody, piH3);
+  useEffect(() => {
+    if (piH3Missing) resetToServerDefaults(["piH3"]);
+  }, [piH3Missing, resetToServerDefaults]);
 
   // §3-102 (LTX 2.5 Chained, first stage): once an engine CAN chain, the
   // Chained tab stays live but the material panels its engine still cannot use

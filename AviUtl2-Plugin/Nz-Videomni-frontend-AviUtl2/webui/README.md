@@ -85,6 +85,7 @@ All commands run from this `webui/` directory.
 npm install       # first time only
 npm run dev       # start the Vite dev server (mock bridge, browser only)
 npm run build     # type-check (tsc -b) + production build -> dist/
+npm run build:single  # type-check + single-file build -> dist-single/ (what the plugin embeds)
 npm run preview   # serve the dist/ build locally, for a quick sanity check
 npm test          # run the vitest suite once (CI mode)
 npm run test:watch  # run vitest in watch mode
@@ -99,21 +100,16 @@ at `http://localhost:5173/` — the connection badge will show
 default the mock always answers `ping` successfully after a short simulated
 delay, so in `dev` you should see it flip to "Connected (0.0.0-mock)".
 
-### Deployment target: WebView2 virtual host
+### Deployment target
 
-`vite.config.ts` sets `base: './'` so every asset reference in the built
-`index.html` is relative (`./assets/...`) rather than root-absolute
-(`/assets/...`). This matters because the native host does not serve
-`dist/` from an HTTP root — it maps the folder to a **virtual host name**
-via WebView2's `SetVirtualHostNameToFolderMapping`
-(`https://app.nzvideomni.local/` → `webui/dist/`) and navigates to
-`https://app.nzvideomni.local/index.html`. Root-absolute asset paths would still
-resolve correctly against that virtual host, but relative paths are used so
-the exact same `dist/` output also works if it's ever opened directly from
-disk or served from a sub-path.
+AviUtl2 loads the single-file build: `scripts\build.ps1` runs `npm run
+build:single` and embeds the resulting `dist-single/index.html` in the plugin.
+The `dist/` output of `npm run build` is for checking in a browser. `base: './'`
+in `vite.config.ts` keeps its asset references relative, so it can be served
+from any path.
 
-`dist/` and `node_modules/` are git-ignored (`webui/.gitignore`, inherited
-from the Vite scaffold) — they are build artifacts, not source.
+`dist/`, `dist-single/` and `node_modules/` are git-ignored
+(`webui/.gitignore`) — they are build artifacts, not source.
 
 ## Project layout
 

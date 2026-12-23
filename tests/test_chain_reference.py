@@ -164,10 +164,9 @@ def test_clips1_control_with_reference_accepted(chain_ref_client):
 
 def test_clips1_control_without_reference_422_requires_reference(chain_ref_client, tmp_path):
     """A CONTROL adapter on a 1-clip chain WITHOUT a reference video is rejected
-    (LORA_REQUIRES_REFERENCE) — the alpha counterpart to
-    test_chain_lora.test_chain_control_lora_rejected_422 (clips>=2, no reference
-    possible at all). A bare 1-clip chain without source_video/source_audio/
-    reference_video_id fails the clip-count FLOOR first (schema-level), so this
+    (LORA_REQUIRES_REFERENCE) — the 1-clip counterpart to
+    test_chain_lora.test_chain_control_lora_without_reference_rejected_422. A
+    bare 1-clip chain fails the clip-count FLOOR first (schema-level), so this
     uses source_audio (A2V) to reach exactly 1 clip legitimately. The Gradio
     handler prechecks the missing reference video before any call (see
     test_gradio_handlers.py's

@@ -27,7 +27,7 @@
  *   for tens of minutes).
  *
  * The run only survives as long as this browser tab/window is open (same
- * caveat as A2V's, and the reason its on-screen notice says so).
+ * caveat as A2V's).
  */
 import type { GenerateChainRequest } from "../../api/types";
 import { BridgeError } from "../../bridge";
@@ -230,8 +230,8 @@ export class BatchI2vLongRunner {
    * So the row currently generating keeps polling and, when it completes, is
    * saved as `Done` exactly as if Stop had never been pressed; only the rows
    * after it are left `Waiting` for a later resume. Stopping therefore takes as
-   * long as the current image needs (possibly tens of minutes) — the panel's
-   * on-screen notice must say so. No-op while idle.
+   * long as the current image needs (possibly tens of minutes). No-op while
+   * idle.
    */
   stop(): void {
     this.stopRequested = true;

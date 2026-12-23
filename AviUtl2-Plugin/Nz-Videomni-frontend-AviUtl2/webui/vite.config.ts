@@ -3,10 +3,9 @@ import react from '@vitejs/plugin-react'
 
 // https://vite.dev/config/
 //
-// `base: './'` keeps every emitted asset reference relative so the build
-// output works when served from a WebView2 virtual host mapping
-// (https://app.nzvideomni.local/index.html -> webui/dist), which has no
-// concept of an absolute site root the way a normal HTTP server does.
+// This build (-> webui/dist) is for checking in a browser; AviUtl2 loads the
+// single-file one (`vite.config.single.ts`). `base: './'` keeps every emitted
+// asset reference relative so `dist/` can be served from any path.
 export default defineConfig({
   base: './',
   plugins: [react()],

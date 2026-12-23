@@ -988,10 +988,8 @@ H3 の音声 VAE〔音声の圧縮器〕のファイル（`minimax_h3_audio_vae_
 - **小さな参照画像**: 6.5 万画素未満の参照画像は、テキストエンコーダー側だけ画像プロセッサの下限（公式の `preprocessor_config.json` の `shortest_edge 65536`）で拡大され、DiT 側の行（`match`・拡大なし）と大きさが食い違う（ComfyUI の既定の下限 3136 とは違う。公式の設定に従っている）。
 - **A2V と音声の参照を同じジョブで指定**すると、音声の符号化器を参照用と A2V 用で 2 回組む（操作パネルは A2V が有効なら参照を送らないので、API を直接呼んだときだけ起きる。結果は正しい）。
 - **0.025 秒未満に切り詰められた音声のカード**（前の音声で合計 15 秒をほぼ使い切ったとき）は、エンジンの 800 サンプルの下限に掛かり、ジョブ全体が日本語の理由で止まる。
-- **`transformer_role` の古さ**: Gradio や MCP など別の入口で transformer を替えたとき、操作パネルが開き直すまで古い値のまま残る（`transformer_weight_class` と同じ既知の穴）。
-- **Gradio の受け口は無い**（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-259）。Gradio は知らない項目を送らないので影響は無い。MCP は `submit_generate` の `references` で受ける（裁定 109。引数の形は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D39）。
-  > **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 2 の分）。Gradio の Generate タブに、単発の受け口（Reference のアコーディオン）ができた。送る条件と注意文は上の「操作パネルの送り方と注意文」の写しで、種類ごとの合計 15 秒の切り詰め（`max_sec`）と合計 12 件での間引きは写さない（§6.14）。連結のクリップごとの受け口は、まだ無い。
-  > **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 3 の分）。連結のクリップごとの受け口も、H3 の連結のタブの各スロットにできた（§6.14 の「H3 の連結のタブ」）。
+- **`transformer_role` の古さ**: Gradio や MCP など別の入口で transformer を替えたとき、操作パネルでは、AviUtl2 を起動し直すか、操作パネルで読み込みをするまで古い値のまま残る（`transformer_weight_class` と同じ既知の穴）。
+- **Gradio の受け口**は、種類ごとの合計 15 秒の切り詰めと、合計 12 件での間引きをしない（§6.14）。
 
 ### 採らなかった案
 
@@ -3108,11 +3106,11 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
 
 | 行 | 出る系統 | 鍵を載せる送り口 |
 |---|---|---|
-| 参照素材の潜在の常駐（MiniMax H3）（`keep_reference_latents`。§6.9） | H3 だけ（LTX では `unsupported_features` で隠し、オフに戻す） | Generate タブの単発・A2V・バッチ A2V と、H3 の連結のタブ（その中のバッチChained を含む）と、Edit のタブ |
-| テキストエンコーダーの条件付けのキャッシュ（`keep_text_conditioning`。§6.10） | 3 つのベースモデルのすべて | 全部の送り口（Generate タブの単発・A2V・バッチ A2V、LTX の Clip Chain タブ、H3 の連結のタブ〔その中のバッチChained を含む〕、Edit のタブ。LTX の A2V とバッチ A2V の連結の道も含む） |
-| テキストエンコーダーのまとめ読み（`te_combined_read`。§6.12） | H3 だけ（LTX では隠し、オフに戻す） | Generate タブの単発・A2V・バッチ A2V と、H3 の連結のタブ（その中のバッチChained を含む）と、Edit のタブ |
+| 参照素材の潜在の常駐（MiniMax H3）（`keep_reference_latents`。§6.9） | H3 だけ（LTX では `unsupported_features` で隠し、オフに戻す） | MiniMax H3 の全部の送り口 |
+| テキストエンコーダーの条件付けのキャッシュ（`keep_text_conditioning`。§6.10） | 3 つのベースモデルのすべて | 全部の送り口 |
+| テキストエンコーダーのまとめ読み（`te_combined_read`。§6.12） | H3 だけ（LTX では隠し、オフに戻す） | MiniMax H3 の全部の送り口 |
 
-- どれも既定はオフで、オンのときだけ鍵を送ります（操作パネルと同じ）。オフの要求は、この 3 行が入る前と同じ本文です。バッチ A2V とバッチChained は、開始の時点の値を全部の行に使います。
+- どれも既定はオフで、オンのときだけ鍵を送ります（操作パネルと同じ）。オフの要求は、この 3 行が入る前と同じ本文です。バッチは、開始の時点の値を全部の行に使います。
 - 選択は保存しません（ページを開き直すとオフ。Gradio の Settings に共通の性質。保存機能は追加実装しないオーナー裁定でクローズ。台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 4-6）。
 
 ### 閉じる部品（台帳 3-243 の分）
@@ -3270,7 +3268,7 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
   - 既定は API と同じオフ・オフ・オンです（`dynamic_prompts.py` の 3 つの定数。API の `api/models.py` の既定の写し）。
   - 名前と説明の文は、操作パネルの `Toolbox > Prompts` の同じ意味の文に合わせました。有効にするチェックの説明は、操作パネルと同じ 2 文（基本の記法と、ワイルドカードの置き場）です。
   - ベースモデルでは出し分けません（`unsupported_features` で隠さない）。選択は保存しません（ほかの Settings と同じ。保存機能は追加実装しないオーナー裁定でクローズ。台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 4-6）。
-- **載せる送り口**: 全部です。Generate タブの単発（LTX・H3）・A2V（LTX の連結の道・H3 の単発）・バッチ A2V（両方の道。開始の時点の値で凍結）・LTX の Clip Chain タブ・H3 の連結のタブ・その中のバッチChained（開始の時点の値で凍結）・Edit のタブの 3 区画です。H3 の区画（および後続の LTX の Edit・バッチ区画）は、`generation_shared.py` の 3 つの口（Settings の部品の並び `GENERATION_SETTINGS_FIELDS`・Settings の鍵 `generation_settings_fields`・LoRA のタグの取り出し `strip_prompt_loras`）を通ります。区画のファイル（`h3_chain.py`・`h3_edit.py`・`h3_batch_chain.py`）の変更は、`strip_prompt_loras` に Settings の値を渡す 1 行ずつだけです。
+- **載せる送り口**: プロンプトを使う送り口の全部です（バッチは、開始の時点の値で凍結）。H3 の区画（および後続の LTX の Edit・バッチ区画）は、`generation_shared.py` の 3 つの口（Settings の部品の並び `GENERATION_SETTINGS_FIELDS`・Settings の鍵 `generation_settings_fields`・LoRA のタグの取り出し `strip_prompt_loras`）を通ります。区画のファイル（`h3_chain.py`・`h3_edit.py`・`h3_batch_chain.py`）の変更は、`strip_prompt_loras` に Settings の値を渡す 1 行ずつだけです。
 - **送る鍵**: 操作パネルの `dynamicPromptsRequestFields` と同じです。無効なら、ほかの 2 つの値によらず 3 つとも送りません。有効なら `dynamic_prompts_enabled: true` と、サーバーの既定と違う残りの 2 つ（シード連動がオンのときの `dynamic_prompts_link_seed: true`・記録がオフのときの `dynamic_prompts_write_template: false`）だけを送ります。
   - 鍵は、各送り口の Settings の鍵のすぐ後ろに置きます。操作パネルと鍵の位置が違う送り口があります（LTX の A2V・バッチ A2V・Clip Chain タブでは本文の最後）が、サーバーは鍵の名前で読むので、要求としては同じです。
   - **オフのときの本文は、どの送り口も、Dynamic Prompts を足す前とバイト単位で同じです**（試験で固定。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §260）。
@@ -3326,7 +3324,6 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
 - **0 バイトの一時ファイル**: Gradio の `File` の部品は、それを入力に持つ配線が走るたびに、Gradio の一時フォルダに 0 バイトの一時ファイルを残します（Gradio 6.19 の作り）。H3 の連結のタブの 5 行の配線と、Generate タブの快適上限の目安の配線（段 2）が、これに当たります。Edit のタブの目安の 2 つの配線（段 4）も、入力に元動画の欄（Inpainting はマスクの欄も）を持つので、これに当たります（配線の入力から読んだもので、一時フォルダは見ていない）。バッチChained の「バッチを開始」の配線（段 5）も、入力に H3 の連結のタブのファイルの欄を持つので、押すたびにこれに当たります（同じく、配線の入力から読んだもの）。実害は小さいと見て、直していません（オーナーの実機での確認のときに様子を見る予定でしたが、その記録〔記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §262〕に、この件の所見はありません）。
 - **RGB でない冒頭画像**（透明つきの PNG など）は、5 行の配線が走るたびに Gradio が変換し直すので、行の更新が遅れることがあります。
 - **モデル一覧の読み直しと、スライダーの値**: 同じベースモデルのままモデル一覧を読み直しても（「モデル一覧を更新」など）、スロットの強さは戻りません。ベースモデルを替えると、配信の既定へ戻ります。Generate タブの A2V の強さも同じです。Gradio の State の変化は、中身が変わったときだけ起きるためです（Gradio のコードを読んで確かめた）。Latent anchor の強さと 2 つの上限のスライダーも同じ規則で戻り、チェックと 3 つの数値の欄は戻しません。
-- **言語の切り替え**: 言語を切り替えると、見出し「クリップ一覧」の Markdown の見出しの印（`###`）が外れ、普通の文字になります（LTX の Clip Chain タブにもある、前からの振る舞い）。
 - **Edit に特有の 422 の案内**: Edit のタブには、Edit に特有の 422（音声の無い素材の `RETAKE_VIDEO_NO_AUDIO`・`OUTPAINT_VIDEO_NO_AUDIO`・`INPAINT_VIDEO_NO_AUDIO`、寸法の食い違いの `OUTPAINT_SOURCE_MISMATCH`・`INPAINT_SOURCE_MISMATCH` など）のための Gradio の案内の文がありません。サーバーの文を含む JSON が、そのまま進み具合の欄に出ます。案内を足すと新しい表示になるので、足していません（操作パネルは、音声の無い素材のときに黄色の注意で音声の Strength を 0 にするよう案内する）。
 - **Inpainting の目安の頭打ち**: Inpainting の目安は、探す範囲の上端の 345 で頭打ちになります。このため、345 を超えるフレーム数を入れると、行数が線に収まっていても、注意文が出ます（操作パネルのフレーム数の欄は 345 までなので、Gradio でだけ起きる）。
 - **Outpainting の目安と元動画の長さ**: Outpainting の目安は、元動画の長さで頭打ちになりません（Gradio は長さを測れないので、配信の格子の上端まで探す）。
@@ -3335,7 +3332,6 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
 - **バッチChained の実行中にページを開き直したとき**: 結果の表の自動の更新は止まったままです。「バッチを開始」を押すと「バッチは既に実行中です。」と出て、タイマーが動き、更新が再開する作りです（ブラウザーでは確かめていない）。
 - **バッチChained と言語の切り替え**: 言語を切り替えても、走査と開始の結果の文は前の言語のままです（件数の行と結果の表は、新しい言語で作り直す）。
 - **バッチ A2V との同時の実行**: 実行中の二重の開始を断るのは、それぞれのバッチの中だけです。バッチChained と Generate タブのバッチ A2V を同時に走らせると、サーバーは 1 度に 1 つのジョブしか受けないので、行が 409 で次々に失敗することがあります（操作パネルは、共有のロックで、バッチを同時に 1 つだけ走らせる）。
-- **Dynamic Prompts の画面**: Settings タブの 3 つのチェックの並びと、説明の文（記法の記号を含む）の見え方は、オーナーの実機での確認で合格しました（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §262）。
 
 ### 段の切り方と、まだ無いもの
 
@@ -3344,7 +3340,7 @@ Settings タブの「生成の高速化」の区画の最後（Fast VAE の行�
 - 裁定 121 の範囲で、Gradio にまだ無いものはありません。操作感のうち写さないものは、上の「操作パネルとの既知の差」です。
   > **更新（2026-12-19）**: 裁定 121 の棚卸しに入っていなかった H3 のバッチ i2v（操作パネルのバッチの i2v モード。H3 でも動く）は、台帳 1-316 で、Generate タブのアコーディオン「バッチi2v（画像1枚につき1本）」として LTX と共通に入れた（H3 ではキーフレームの強さを送らない。正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2）。
 - LTX の側の Gradio のキャッチアップは、範囲の外です（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 1-316。裁定 121 ③）。
-  > **更新（2026-12-19）**: LTX の側は台帳 1-316 で行った（Gradio の LTX の区画の正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2、記録は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §268）。これで、本節の LTX についての次の記述は今の姿と違う: 「快適上限の目安」の「LTX の溢れの警告は今までどおり」（LTX も目安の 1 行になった）・「H3 の連結のタブ」の「LTX の Clip Chain タブ」の部品の数を固定する試験（1-316 で部品を足し、数を書き直した）・「Edit のタブ」の「H3 の連結のタブのすぐ後ろ」（あいだにタブ「Edit（LTX）」が入った。H3 を読み込んでいるあいだは隠れるので、見え方は変わらない）・「Dynamic Prompts」の「載せる送り口」（Edit（LTX）・バッチ i2v・バッチ i2v-long にも載せる）。なお、LTX の区画からも共用するようになった旧 `h3_shared.py` の部品は、2026-12-21 に実態に合わせて `generation_shared.py`（`GenerationShared`・`GENERATION_SETTINGS_FIELDS`・`generation_settings_fields`・`negative_prompt_fields`。H3 専用の `h3_sampling_fields` は維持）へ改名済みである。
+  > **更新（2026-12-19）**: LTX の側は台帳 1-316 で行った（Gradio の LTX の区画の正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2、記録は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §268）。これで、本節の LTX についての次の記述は今の姿と違う: 「快適上限の目安」の「LTX の溢れの警告は今までどおり」（LTX も目安の 1 行になった）・「H3 の連結のタブ」の「LTX の Clip Chain タブ」の部品の数を固定する試験（1-316 で部品を足し、数を書き直した）・「Edit のタブ」の「H3 の連結のタブのすぐ後ろ」（あいだにタブ「Edit（LTX）」が入った。H3 を読み込んでいるあいだは隠れるので、見え方は変わらない）。なお、LTX の区画からも共用するようになった旧 `h3_shared.py` の部品は、2026-12-21 に実態に合わせて `generation_shared.py`（`GenerationShared`・`GENERATION_SETTINGS_FIELDS`・`generation_settings_fields`・`negative_prompt_fields`。H3 専用の `h3_sampling_fields` は維持）へ改名済みである。
 
 ### 採らなかった案
 

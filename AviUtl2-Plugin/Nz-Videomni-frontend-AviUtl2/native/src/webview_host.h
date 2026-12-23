@@ -4,8 +4,10 @@
 //   * Create the CoreWebView2 environment asynchronously with a per-user data
 //     folder under %LOCALAPPDATA%\NzVideomni\webview2.
 //   * Attach a CoreWebView2Controller to the plugin's HWND.
-//   * Map the virtual host app.nzvideomni.local to the "webui" folder next to the
-//     plugin DLL and navigate to https://app.nzvideomni.local/index.html.
+//   * Serve the virtual host app.nzvideomni.local from the single-file Web UI
+//     embedded in the plugin DLL (or, only when none is embedded, from the
+//     "webui" folder next to it) and navigate to
+//     https://app.nzvideomni.local/index.html.
 //   * Forward WebView2 web messages to a supplied handler and post the
 //     handler's JSON response back to the page.
 //   * Track the parent's client rect (WM_SIZE) so the control fills the window.

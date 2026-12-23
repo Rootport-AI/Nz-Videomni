@@ -245,7 +245,7 @@ async def join_job(
     source_tail_seconds: float = 5.0,
     wait_sec: float = 45,
 ) -> dict[str, Any]:
-    """V2V継続ジョブの音声を元動画に繋ぎ直します（POST /jobs/{job_id}/join）。
+    """V2V継続ジョブの続きの動画を元動画の後ろにつなぎ、joined.mp4 を作ります（POST /jobs/{job_id}/join）。
 
     V2V（``submit_chain`` の ``source_video_id`` を使ったジョブ）専用です。
     それ以外のジョブ（単発生成・A2V・source_video_id なしのチェーン）に対して

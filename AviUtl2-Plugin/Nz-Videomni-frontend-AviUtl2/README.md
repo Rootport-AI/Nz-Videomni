@@ -189,7 +189,7 @@ cannot run is greyed out. One line per screen here — the details are in
   point rounds through `snapFrameRate` (`webui/src/modes/single/paramUtils.ts`,
   §3-71/§3-72 in `Docs/PENDING_TASKS_CLOSED.md`). Only a right-click prefill that
   actually changed the value surfaces a one-shot toast; manual edits and
-  project overwrites (per right-click on Create) round silently.
+  project overwrites (per right-click on Single) round silently.
 
 ## Directory layout
 

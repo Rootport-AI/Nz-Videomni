@@ -1,11 +1,8 @@
 """The LTX 2.5 outpainting driver: its constants, its borrowings and its edges.
 
-§3-102's Outpainting increment, commit C1, added
-``engine25/outpaint25.py`` -- a two-stage driver with ZERO call sites. The
-adapter still refuses ``outpaint`` and the worker has no branch for it, so
-nothing about a shipped job changed; the evidence for that is gate G1(a)'s
-unchanged selftest digests. What is checkable HERE, without a GPU and without
-building a single model, is everything else that could go wrong later:
+``engine25/outpaint25.py`` is the two-stage driver behind LTX 2.5's
+Outpainting. What is checkable HERE, without a GPU and without building a
+single model, is:
 
 1. **The stage-2 sigma schedule is DERIVED, and is not a tensor view.** It is
    ``STAGE_2_DISTILLED_SIGMAS[1:]``, and slicing a ``torch.Tensor`` yields a

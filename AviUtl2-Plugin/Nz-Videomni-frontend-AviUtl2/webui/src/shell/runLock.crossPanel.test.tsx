@@ -104,8 +104,8 @@ function gateChainSubmit(base: NativeBridge): { wrapped: NativeBridge; release: 
 interface PanelsProps {
   bridge: NativeBridge;
   /** Bumping either key remounts just that panel — what `AppShell`'s
-   * `remountTokens` does to the whole Create/Chain screen when a right-click
-   * routes an intent at it. */
+   * `remountTokens` does to the whole Chained screen when a right-click routes
+   * an intent at it (the Single screen is not remounted by a right-click). */
   a2vKey?: number;
   i2vKey?: number;
   /** `JobsContext.serverBusy`, as both screens pass it down. */
@@ -287,8 +287,8 @@ describe("バッチA2V ↔ バッチi2v-long の相互排他（実走行・両�
     expect(getRunLockOwner()).toBeNull();
   }, 20_000);
 
-  // Create画面も右クリックのintentルーティングで`key`リマウントされる
-  // （`AppShell`の`remountTokens`）。バックエンドの `Docs/PENDING_TASKS_CLOSED.md` §3-47-02（2026-09-02）でバッチA2Vのランナーも
+  // Single画面は右クリックでは`key`リマウントされない（`AppShell`の
+  // `remountTokens`に枠が無い）が、リマウントに耐えることはここで固定する。バックエンドの `Docs/PENDING_TASKS_CLOSED.md` §3-47-02（2026-09-02）でバッチA2Vのランナーも
   // モジュールレベルのシングルトン（`modes/batch/runtime.ts`）へ移したので、
   // リマウント後も走行中のバッチに再接続でき、Stopも行の進捗もロックも保たれる。
   //
@@ -301,7 +301,7 @@ describe("バッチA2V ↔ バッチi2v-long の相互排他（実走行・両�
     await user.click(within(a2vPanel()).getByRole("button", { name: en.batch.startButton }));
     expect(getRunLockOwner()).toBe("batch-a2v");
 
-    // 走行中にCreate画面がリマウントされる（右クリック経由のintentルーティング）。
+    // 走行中にSingle画面がリマウントされる。
     remount({ a2vKey: 1 });
     openBoth(view.container);
 
@@ -340,7 +340,7 @@ describe("バッチA2V ↔ バッチi2v-long の相互排他（実走行・両�
     });
   }, 20_000);
 
-  // ページ再読み込み（プラグインのパネルを閉じて開き直す等）を跨ぐと、共有
+  // ページ再読み込み（AviUtl2 の起動し直し等）を跨ぐと、共有
   // ロックもランナーもブラウザ側の揮発状態なので消える。一方でバックエンドの
   // ジョブは動き続ける。ロックだけに頼っていたバッチA2Vは、この状態でStartが
   // 押せてしまい、押しても何も起きない（あるいは409を撃つ）ままだった。

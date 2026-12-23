@@ -198,7 +198,7 @@ interface FolderRowProps {
 }
 
 /** One "label + hand-typable text input + 📁 picker" folder row. Local copy of
- * `modes/batch/BatchSection.tsx`'s own `FolderRow` (:222-255) — that one is not
+ * `modes/batch/BatchSection.tsx`'s own `FolderRow` — that one is not
  * exported, and Batch A2V is outside this sprint's edit scope, so duplicating
  * the ~30 lines is preferable to reaching into another feature's module. The
  * local `draft` keeps keystrokes from churning the form's folder state (which

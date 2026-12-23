@@ -841,7 +841,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     //    SECOND right-click must not wipe what the first one delivered. The
     //    store is what makes either order work (実機ゲート G2);
     //  - **NO REMOUNT, and no `pendingIntent` at all** (敵対的レビュー M2/M3).
-    //    Every other route bumps `remountTokens` so the target screen re-reads
+    //    Every other Chained/Edit route bumps `remountTokens` so the target screen re-reads
     //    a one-shot payload; this one must not, because this flow takes TWO
     //    right-clicks and a remount between them throws away everything the
     //    screen itself holds — the frames field, the seed, the upload in

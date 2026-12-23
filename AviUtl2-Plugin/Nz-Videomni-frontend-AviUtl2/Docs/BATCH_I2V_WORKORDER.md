@@ -27,7 +27,7 @@
 - **2026-10-24（プロンプトの文字数の上限の撤廃）**: 台帳§1-112で、開始禁止の理由`promptTooLong`（合成後のプロンプトが2,000文字を超える行がある）と、プロンプト欄・行入力の2,000文字の打ち止めを撤廃した。§6.1の表から`promptTooLong`の行を削除してある。実装記録は[`DEVLOG.md`](DEVLOG.md) §147。あわせて§6.1の「11種」を実数の13種に直し、表から漏れていた`sourceAudioAttached`／`referenceVideoAttached`／`endSourceAttached`の3行を足した（コードの`I2vLongBlockReason`と突き合わせて確認）。
 - **2026-11-20（バッチ v2v-ref-long の追加に合わせた現行化）**: 共有ロック（`shell/runLock.ts`）の所有者に、Chain画面のバッチ v2v-ref-long が加わって3者になり、`lockedByOther`の文言は3つのバッチで同じ1文（相手のバッチの名前を言わない「別のバッチが実行中です。…」）になった。これに合わせて§6.1の表の`lockedByOther`の行と§6.3（見出しと所有者）を現行化した（バッチ v2v-ref-long の正本は[`BATCH_V2V_REF_LONG.md`](BATCH_V2V_REF_LONG.md)）。**バッチi2v-longの挙動は変えていない。**
 - **2026-12-13（MiniMax H3 では出さない。バックエンド[`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) 裁定 119）**: MiniMax H3 の Chain画面では、バッチi2v-longの区画を出さないことにした。H3 では、バッチ v2v-ref-long を改めた「バッチChained: MiniMax H3」が冒頭素材フォルダで画像も受け、画像1枚ごとの連結を作る（正本は[`BATCH_V2V_REF_LONG.md`](BATCH_V2V_REF_LONG.md)。判定は配られた能力で行い、モデル名では見ない）。**LTX では今までどおり出し、バッチi2v-longの挙動は変えていない**（バッチi2v-longのファイルは、`imageRows.ts`の`compareByName`の引数の型を広げただけ）。ただし、H3 では区画を描かないので、ベースモデルを LTX → H3 → LTX と往復すると、未実行の状態（フォルダの指定・スキャンした行・行に打ち込んだ追加プロンプト）が消える。これらは部品の中の状態で、部品の外の控え（`runtime.ts`）に写すのは実行を始めたときだけのため（実行中・実行済みの行は控えから戻る）。オーナーが受け入れた（裁定 119 ⑨）。あわせて§6.1の`lockedByOther`の行と§6.3の3番目のバッチの名前を改めた。
-- **2026-12-23（入力の置き場所を1つにした）**: フォルダ・行・追加プロンプト・add/replaceモードなどの入力を、`runtime.ts`だけに置くようにした（§6.5）。Chained行きの右クリックで画面が作り直されても、開始の前の入力が残る。すぐ上の行に書いた、ベースモデルを LTX → H3 → LTX と往復すると未実行の状態が消える性質も無くなり、残るようになった。記録はバックエンド[`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §280。
+- **2026-12-23（入力の置き場所を1つにした）**: フォルダ・行・追加プロンプト・add/replaceモードなどの入力を、`runtime.ts`だけに置くようにした（§6.5）。Chained行きの右クリックで画面が作り直されても、開始の前の入力が残る。すぐ上の行に書いた、ベースモデルを LTX → H3 → LTX と往復すると未実行の状態が消える性質も無くなり、残るようになった。記録はバックエンド[`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §280。あわせて、本書の記述を今のコードに合わせた（文書の現行化）。
 
 ## 1. 目的とオーナー確定方針
 
@@ -64,7 +64,7 @@
 テンプレート化の規則（`modes/batch-i2v-long/buildI2vLongPayload.ts`の`buildI2vLongTemplate`）:
 
 1. **`prompt`（chain全体のプロンプト）はChain画面の値のまま**（2026-07-30の再設計。プロンプトの合成は行ごとに変わるため、テンプレートでは一切触らない）。
-2. **`source_video`キーを落とす**（多重防御。ガードで既に止めているが、テンプレートにソースが残ると全行が同じ動画のV2V継続になり、行の画像が黙って無視される）。
+2. **Chained画面の素材のキーを落とす**: `source_video`・`source_audio`・`reference_video_id`（と強度2つ）・`end_source`（多重防御。ガードで既に止めているが、テンプレートに残ると全行に同じ素材が付いてしまう）。
 3. **`clips[0].conditioning_images`を空にする**（Chain画面に置かれていた冒頭キーフレームは、行ごとの画像で置き換わる）。
 4. **`clips[1..]`は完全に無改変で通す**（クリップ別プロンプト・`num_frames`とも）。
 5. **その他の全フィールドはそのまま透過**（width/height/crop/fps/seed/overlap/loras/chunked_upsample/NAG/VSF…）。
@@ -77,7 +77,7 @@
 
 ## 4. 最小スコープ（v1で作るもの）
 
-1. 画像ディレクトリ指定（テキスト入力＋📁ピッカー、手打ちはフォーカス外し＝onBlurで確定）と出力ディレクトリ（自動導出は`{画像フォルダ名}_i2vlong_out`。自分で選んだ／打ち込んだ時点で自動追従は止まり、以後戻らない）
+1. 画像ディレクトリ指定（テキスト入力＋📁ピッカー、手打ちはフォーカス外し＝onBlurで確定）と出力ディレクトリ（自動導出は`{画像フォルダ名}_i2vlong_out`。自分で選んだ出力先は上書きしない。空にするか自動の名前と同じにすると、また追従する）
 2. Scan → `fs.listFiles`で列挙 → **ファイル名昇順**で行生成（A2Vのmtime昇順は踏襲しない。連番画像が自然な想定のため。数値を意識した自然順で`img2.png`が`img10.png`より前に来る。大文字小文字・アクセントは無視し、同順のときはコード単位で決定的に並べる）
 3. 対応拡張子は**バックエンドの許可リストに一致**（`GET /config`の`upload.allowed_image_extensions`を使う。配信が壊れていた場合の保険として`.png/.jpg/.jpeg/.webp`のみのフォールバックを持つが、これは第2の正本ではない）。`*.tmp`は許可リストに関わらず常に除外する。**サイズ超過の画像はスキャン時点で`Failed`＋説明文にする**（実行の何十分後に`POST /upload/image`が4xxを返すのを待たない）
 4. 台帳テーブル（列は`#`／画像ファイル名／**プロンプト（行ごとに編集可能な入力欄＋📝でプロンプトを流し込むボタン）**／stat（絵文字付き）／output＋🔁ボタン列。**失敗理由はstatセルのツールチップ**にして、長いサーバーメッセージでも1行1行を保つ。🔁は`Done`/`Failed`の行だけ有効で、押すと`Waiting`へ戻る。サムネイルは省略＝最低限方針）
@@ -86,17 +86,17 @@
 7. 開始/中止・進捗（現在行）・失敗行スキップ継続・未完了行のみの再実行
 8. 1行＝1画像＝`upload_image`→`POST /generate/chain`→ポーリング→`backend.downloadVideo`、の直列実行
 
-件数上限は設けない（A2V同様100〜200行想定の素朴なtable）。**状態はメモリのみ**（CSVマニフェストは作らない。バッチA2Vが2026-07-18にステートレス化したのと同じ設計）。したがって**ウィンドウを閉じると行状態は消える**。
+件数上限は設けない（A2V同様100〜200行想定の素朴なtable）。**状態はメモリのみ**（CSVマニフェストは作らない。バッチA2Vが2026-07-18にステートレス化したのと同じ設計）。したがって**AviUtl2を起動し直すと行状態は消える**。
 
-**注意文について（2026-07-30変更）**: 当初はこの「ウィンドウを閉じるな」「中止しても現在の1枚は最後まで作られる」をパネル冒頭の説明文で出していたが、オーナー判断で**画面からは削除**した（文章が長すぎる）。これらの挙動の正本は本書であり、UIに残すのは`chainSummary`（クリップ本数・フレーム数・1枚あたり秒数）の1行だけとする。
+**注意文について（2026-07-30変更）**: 当初はこの「ウィンドウを閉じるな」「中止しても現在の1枚は最後まで作られる」をパネル冒頭の説明文で出していたが、オーナー判断で**画面からは削除**した（文章が長すぎる）。これらの挙動の正本は本書であり、画面に長い説明文は置かない。
 
 ## 5. ファイル構成（実装済みの実体）
 
-新ディレクトリ `webui/src/modes/batch-i2v-long/` に以下を置いた（各`.ts`/`.tsx`に対応するテストが1本ずつ並ぶ）。
+新ディレクトリ `webui/src/modes/batch-i2v-long/` に以下を置いた。
 
 | ファイル | 役割 |
 |---|---|
-| `chainSnapshot.ts` | Chainフォームから読む最小面の**構造型** `ChainSnapshotSource`（`buildRequest`／`mode`／`clips`／`isValid`／`validityReasons`／`outputFrames`／`outputSeconds`／`minClips`／`minFramesForOverlap`）。`modes/chain/`への`import`をこの型1本で回避しており、Chain画面側は**完全に無改変でこの形を満たす**。`UseChainFormResult`が構造的に代入可能であることは`buildI2vLongPayload.test.ts`のコンパイル時アサーションで固定してあり、将来Chainがフィールド名を変えたら実行時ではなく型検査で落ちる |
+| `chainSnapshot.ts` | Chainフォームから読む最小面の**構造型** `ChainSnapshotSource`。フォーム（`modes/chained/`の`useChainForm`・`chainUtils`）は`import`せず、この型1本で受けるので、Chained画面側は**完全に無改変でこの形を満たす**。`UseChainFormResult`が構造的に代入可能であることは`buildI2vLongPayload.test.ts`のコンパイル時アサーションで固定してあり、将来Chainがフィールド名を変えたら実行時ではなく型検査で落ちる |
 | `imageRows.ts` | 行モデル（`I2vLongRow`＝`queue`/`image`/**`prompt`**/`stat`/`output`/`error`、`I2vLongStat`＝`Waiting`/`Generating`/`Done`/`Failed`。A2Vにある`Skip`は無い）＋`scanImagesToRows`（拡張子フィルタ→ファイル名昇順→`queue`採番、`prompt`は常に空、サイズ超過の事前`Failed`化）＋`normalizeImageExtensions`＋`deriveI2vLongOutDir`。**I/Oは一切しない純関数群** |
 | `buildI2vLongPayload.ts` | `composeBatchPrompt`（プロンプト×追加プロンプトのadd/replace合成）＋`buildI2vLongTemplate`（§3の1〜5）＋`buildRowPayload`（clip 0への画像刻印＋追加プロンプトの合成）。すべて純粋・コピーオンライト |
 | `batchI2vLongRunner.ts` | 実行エンジン`BatchI2vLongRunner`。`modes/batch/batchRunner.ts`からの意図的な複製（A2Vは本改修の編集対象外であり、行モデルとペイロード組み立てが根本的に違うため一本化しない）。1行ずつtry/catch・409（JOB_BUSY）は**最大3回試行**（あいだに3秒バックオフ＝計約6秒で諦め、その行だけ`Failed`）・`GET /jobs/{id}`は1秒間隔で**期限なし**ポーリング（24クリップのchainは数十分走って正常）・アップロードした`image_id`は解決済みパスをキーに走行中キャッシュ |
@@ -107,10 +107,10 @@
 
 **改修した既存ファイル**:
 
-- `webui/src/modes/chain/ChainScreen.tsx`: `<BatchI2vLongSection …/>`を**1段追加**しただけ（`.create-layout`＝Chain画面の2カラムグリッドの**外**に、全幅の兄弟として置く）。加えて§1-6のトリム判定呼び出しが同ファイルに入っている（別テーマ）。
+- `webui/src/modes/chained/ChainedScreen.tsx`: `<BatchI2vLongSection …/>`を**1段追加**しただけ（`.single-layout`＝Chained画面の2カラムグリッドの**外**に、全幅の兄弟として置く）。加えて§1-6のトリム判定呼び出しが同ファイルに入っている（別テーマ）。
 - `webui/src/shell/runLock.ts`（**新規**）: バッチA2V × バッチi2v-longの相互排除ロック（§6）。
-- `webui/src/modes/batch/useBatchForm.ts`: 上記ロックの組み込み（実測+61行）。`webui/src/modes/batch/BatchSection.tsx`: ロック中の警告1行を表示（+4行）。**バッチA2Vへの変更はこの2箇所だけ**——ランナーの持ち方（`useRef`）には触れていないため、§6.5末尾の孤児化問題は残る。
-- `webui/src/i18n/strings.ts`: `batchI2vLong`名前空間をen/ja両方に新設（キー集合の一致は`strings.test.ts`が自動検証）。
+- `webui/src/modes/batch/useBatchForm.ts`: 上記ロックの組み込み（実測+61行）。`webui/src/modes/batch/BatchSection.tsx`: ロック中の警告1行を表示（+4行）。**バッチA2Vへの変更はこの2箇所だけ**。
+- `webui/src/i18n/strings.ts`: `batchI2vLong`名前空間をen/ja両方に新設（キー集合の一致は`npm run typecheck`が検証）。
 
 **ブリッジ追加は不要**（初版どおり）: フォルダ選択`ui.pickFolder`・ディレクトリ列挙`fs.listFiles`（拡張子フィルタつき・非再帰）・`backend.uploadFile`・`backend.downloadVideo`の`destDir`/`fileName`/`noClobber`——全部品が既存。
 
@@ -141,11 +141,9 @@
 
 「そうなりますが、意図していますか？」という助言であり、Startは止めない。
 
-- `clip0PromptOverride`（**最も強い注意なので警告バナー表示**）: clip 0に個別プロンプトがある。行の画像は必ずclip 0に載るので、`replace`にしてもプロンプト・追加プロンプトが画像の効く区間に届かない。
 - `seedFixed`: `seed >= 0`なので全行が同じseedになる。
-- `otherClipPromptOverride`: clip 1以降に個別プロンプトがある（案Aにより書き換えない）。
 - `startFrameIgnored`: Chain画面のclip 0に冒頭キーフレーム画像がある（行の画像で置き換わる）。
-- 同時実行に関する常設の注意（ウィンドウを閉じると行状態が消える／1本ずつしか走らない）。
+- `concurrency`（常設）: バッチは同時に1つしか走らない。実行中はChained画面の生成も使えない。
 
 ### 6.3 相互作用: ほかのバッチとの共有ロック（`shell/runLock.ts`）
 
@@ -164,7 +162,7 @@
 1. **バックエンドは実行中のchainジョブを途中で止められない**（キャンセルは、ジョブが走り切った**あと**に`cancelled`と印を付けるだけ）。DELETEを投げてもGPU時間は丸ごと消費され、そのうえ完成した動画を捨てることになる。
 2. 厳密に直列実行しているので、**安く消せる`queued`のジョブがそもそも存在しない**（走っているのは生成中の1本だけ）。
 
-したがって`BatchI2vLongRunner`には`currentJobId`フィールドが存在しない（A2V側にあるのはDELETEのためだけ）。**Stopの反応には現在の1枚が終わるまでの時間（数十分になり得る）がかかる**ため、画面上の注意文でその旨を伝える必要がある。なお、外部（ジョブパネル）からDELETEされて`cancelled`が観測された場合は、その行を`Waiting`へ巻き戻して再開できるようにする（A2Vと同じ）。
+したがって`BatchI2vLongRunner`には`currentJobId`フィールドが存在しない（A2V側にあるのはDELETEのためだけ）。**Stopの反応には現在の1枚が終わるまでの時間（数十分になり得る）がかかる**。なお、外部（ジョブパネル）からDELETEされて`cancelled`が観測された場合は、その行を`Waiting`へ巻き戻して再開できるようにする（A2Vと同じ）。
 
 ### 6.5 なぜランナーをモジュールレベルのシングルトンにしたか
 
@@ -174,14 +172,7 @@ Chain画面は右クリックのintentルーティングで`remountTokens`によ
 
 ## 7. テストの当たり（実装済み）
 
-`modes/batch/*.test.ts`の既存パターンを踏襲した:
-
-1. `imageRows`純関数（列挙→行生成・拡張子フィルタ・`.tmp`除外・ファイル名昇順の自然順・サイズ超過の事前Failed化・出力フォルダ導出）
-2. `buildI2vLongPayload`純関数（promptMode合成の3分岐・**テンプレートがpromptに触らないこと**・**`buildRowPayload`が行ごとに別のpromptを作ること**・`source_video`の除去・clip 0の`conditioning_images`置き換え・clips 1..nの無改変・テンプレートと共有部分の非破壊性・`ChainSnapshotSource`への構造的代入可能性のコンパイル時アサーション）
-3. `batchI2vLongRunner`クラス（`batchRunner.test.ts`と同型: 未完了行のみ・同時start拒否・アップロードのキャッシュ・失敗行スキップ継続・409リトライ・stopで現在行が完走・**DELETEを投げないこと**・noClobberで実際に書かれた名前を記録すること・**行ごとに別のpromptが送信ボディへ載ること**）
-4. `runtime`シングルトン（リマウント後の再接続・ロックの取得と解放・`{started:false}`時の即時解放）
-5. `useBatchI2vLongForm`フック（**リマウントしても入力が残ること**/フォルダ選択/scan/13種のガード/**追加プロンプトの編集・📝流し込み・再スキャンでの消去・空行の検出**/非ブロック注意/start再判定/**開始時にモードが凍結されること**）
-6. `BatchI2vLongSection`/テーブルのUIテスト（**プロンプト列の編集可否・6列構成・長い説明文が無いこと**を含む）
+- 試験は各ファイルの隣の`*.test.*`にある。足すときの基準は`webui/README.md`の「Testing」。
 - 検証は`npm run typecheck`（**`tsc -b`**。`npx tsc --noEmit -p .`は偽合格）＋vitest＋oxlint。
 
 ## 8. 未決事項（初版§7の決着）

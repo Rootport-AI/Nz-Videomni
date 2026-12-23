@@ -7,8 +7,7 @@
  * entirely inside the WebUI (no daemon thread — the Gradio version needed one
  * because a Gradio event handler dies when the SSE stream drops; here the
  * "thread" is simply an `async` method the caller doesn't have to await, and
- * the run only survives as long as this browser tab/window is open — see the
- * required on-screen notice in `BatchSection.tsx`).
+ * the run only survives as long as this browser tab/window is open).
  *
  * Source of truth for a row's re-run eligibility is `BatchRow.stat` alone
  * (`Docs/BATCH_A2V_CSV_SPEC.md` §3.2/§4): `Waiting`/`Failed`/`Generating` are
@@ -66,7 +65,7 @@ import type { BatchMode, BatchRow, BatchStat } from "./manifestMerge";
 /** Rows in one of these `stat`s are "unfinished" and get (re)processed on the
  * next `start()` — spec §4. `Generating` is included so a crash/close-tab
  * remnant (a row mid-flight when the browser tab was closed) is retried on
- * the next run, matching the required on-screen notice. */
+ * the next run. */
 const UNFINISHED_STATS: ReadonlySet<BatchStat> = new Set<BatchStat>(["Waiting", "Failed", "Generating"]);
 
 /** Submit 409 (JOB_BUSY) retry policy, applied to both endpoints this runner

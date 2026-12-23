@@ -70,7 +70,6 @@
 
 - **概要**: 実害が小さい、または窓が狭いと分かっている既知の不整合を溜め、ある程度の数が溜まったところでまとめて直す受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
   - (ar) 再配布している Gemma 3 の重み（Hugging Face の `Rootport/Nz-Gemma3-12B`）の `NOTICE.md` と `README.md` に、「`models/` フォルダへそのまま展開できるように配置した」という意味の文がある（英語の部分にもある）が、実際の置き方と違う。正しい置き方は、同じ `README.md` の「使い方」にある。原稿は本体の隣の `Nz-HF-Rehost/cards/gemma3-12b/`。公開側への送信は、オーナーの了承を取ってから行う。
-  - (as) 操作パネルの物体追尾の案内の文が、未導入のときにも「`install-UETrack.bat` を実行し、サーバーを再起動して」と言う（`strings.ts` の `unavailableNotInstalled` など）。導入の有無は `GET /status` のたびに見る（`services/tracking_manager.py` の `availability`）ので、再起動が要るのは、ワーカーの起動に失敗したときだけ。
 - **留意**: 新しい件が見つかったら本項に足し（次の記号は (at) から）、別番号を立てません。
 - **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11。
 

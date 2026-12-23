@@ -4594,3 +4594,11 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **派生**: 別の再配布先の文書で見つけた 1 件（Gemma 3 の置き方の説明）は、[`PENDING_TASKS.md`](PENDING_TASKS.md) 3-280 の (ar)。
 - **状態**: 完結（2026-12-23。この 4 件のみ）。コミットのハッシュは git の履歴を正とします。
 - **正本・出典**: 記録簿 §282、[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D56、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14、フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §205。
+
+### 3-280（(as) のみ）. 軽微なデバッグのうち、物体追尾を使えないときの案内の文 1 件（クローズ：2026-12-24）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-280 の小項目クローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-280（受け皿。2026-11-11 起票）に溜まっていた件のうち、(as) をクローズしました。受け皿は同書に残るので、無印の `3-280` は使いません。
+- **区分**: **オーナー裁定によるクローズ（直さない）**。
+- **内容**: 物体追尾が未導入のとき、操作パネルの案内（`strings.ts` の `unavailableNotInstalled` など）は「`install-UETrack.bat` を実行し、サーバーを再起動して」と言いますが、未導入なら再起動は要りません（`services/tracking_manager.py` の `availability` が、そのつどファイルの有無を見る）。
+- **直さない理由**: 再起動しても実害がないため。設定と生成済みの動画は残り、消えるのは画面のジョブ履歴と、読み込み済みのモデルだけです。
+- **状態**: 完結（2026-12-24。この 1 件のみ）。

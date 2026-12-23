@@ -55,7 +55,7 @@ export function BatchI2vLongSection({ config, chain, serverBusy, nativeBridge, l
   });
 
   // Everything is hand-editable only while the runner isn't writing rows (and
-  // while a scan's async `setRows` can't land mid-edit) — the same global gate
+  // while a scan's rows can't land mid-edit) — the same global gate
   // Batch A2V applies.
   const disabled = form.runnerState !== "idle" || form.isScanning;
 

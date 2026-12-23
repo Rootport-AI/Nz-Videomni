@@ -36,7 +36,7 @@ describe("V2vRefLongBody", () => {
     const lines = reasonLines();
     expect(lines).toContain(en.batchV2vRefLong.blockReasons.fl2vaLoaded);
     expect(lines).toContain(
-      "These rows would be sent with an empty prompt: 1, 5. Write a prompt on the Clip Chain form, or in each row's Main prompt edit column.",
+      "These rows would be sent with an empty prompt: 1, 5. Fill the main prompt, or each row's Main prompt edit column.",
     );
     expect(lines.some((l) => l.includes("39"))).toBe(true);
     expect(lines).toHaveLength(5);

@@ -421,7 +421,7 @@ describe("App / right-click routing -> prefill", () => {
         });
         // The confirm dialog appears (Chain form is dirty from the #1 source).
         const dialog = await screen.findByRole("dialog", undefined, { timeout: 5_000 });
-        expect(within(dialog).getByText(/discard the current edits on the chain screen/i)).toBeInTheDocument();
+        expect(within(dialog).getByText(/discard the current edits on the chained screen/i)).toBeInTheDocument();
         await user.click(within(dialog).getByRole("button", { name: /^cancel$/i }));
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       };

@@ -1378,13 +1378,13 @@ export const en = {
   /** Batch i2v-long (§1-7): the collapsible "one long video per image" panel
    * embedded in the CHAIN screen (Batch A2V, above, lives in Create — the two
    * are deliberately kept apart). Every generation parameter comes from the
-   * Clip Chain form itself, so — exactly like `batch` — no size/duration/seed
+   * Chained form itself, so — exactly like `batch` — no size/duration/seed
    * field labels are duplicated here. */
   batchI2vLong: {
     /** 2026-07-30 owner feedback: the panel is explicitly labelled a prototype,
      * and the two long explanatory paragraphs that used to sit here (`notice` /
      * `chainSettingsNote`) were removed — the behaviour they described (do not
-     * close the window, what Stop does, "settings come from the Clip Chain
+     * close the window, what Stop does, "settings come from the Chained
      * form") is documented in `Docs/BATCH_I2V_WORKORDER.md` instead. */
     heading: "Batch i2v-long (prototype)",
     /** Per-image output length readout. NEVER use a `Clip n/m` wording here —
@@ -1405,7 +1405,7 @@ export const en = {
     /** 2026-07-30 owner feedback: there is no batch-wide extra prompt any more
      * (writing one was no different from editing the prompt itself) —
      * each ROW has its own additional prompt column, and this one radio pair
-     * says how that additional prompt combines with the Clip Chain's prompt.
+     * says how that additional prompt combines with the main prompt.
      * Same wording shape as Batch A2V's `batch.promptMode`. */
     promptMode: {
       label: "How the additional prompt is used",
@@ -1426,8 +1426,8 @@ export const en = {
       /** The per-row additional prompt `<input>`'s aria-label (Batch A2V's
        * `batch.table.promptInputLabel` equivalent). */
       promptInputLabel: "Additional prompt",
-      /** 📝: overwrites a row's additional prompt with the Clip Chain's own
-       * prompt verbatim — the counterpart of Batch A2V's
+      /** 📝: overwrites a row's additional prompt with the main prompt
+       * verbatim — the counterpart of Batch A2V's
        * `batch.table.copyCommonPromptButton`. */
       copyChainPromptButton: "Use the prompt",
     },
@@ -1453,13 +1453,13 @@ export const en = {
       noRows: "Scan the image folder first.",
       noRunnableRows: "Every row has finished. Press 🔁 on a row to run it again.",
       sourceVideoAttached:
-        "A source video is attached to the Clip Chain form. Clear it — each image has to start its own chain, so the video would replace every image.",
+        "A source video is attached to the Chained form. Clear it — each image has to start its own chain, so the video would replace every image.",
       /** §1-16 長尺A2V: the audio counterpart of `sourceVideoAttached`. The batch
        * strips `source_audio` from every row it sends, so an attached track would
        * silently do nothing — better to say so than to run the whole batch
        * without the audio the user attached. */
       sourceAudioAttached:
-        "An audio file is attached to the Clip Chain form. Remove it — this batch generates from images only and does not send the audio.",
+        "An audio file is attached to the Chained form. Remove it — this batch generates from images only and does not send the audio.",
       /** §1-15 参照動画: the reference-video counterpart of the two lines above.
        * The batch strips `reference_video_id` (and both strengths) from every
        * row it sends, so an attached reference would silently do nothing. */
@@ -1468,11 +1468,11 @@ export const en = {
       /** 素材（末尾）v2: the end-slot counterpart of the three lines above. The
        * batch strips `end_source` from every row it sends, so an attached
        * material would silently do nothing — and every result would be shorter
-       * than the Clip Chain form's predicted output claimed. */
+       * than the Chained form's predicted output claimed. */
       endSourceAttached:
         "Remove the end source — this batch generates from images only, and does not send the end material.",
-      clipsTooFew: "The Clip Chain needs at least 2 clips when no source video is attached. Add a clip.",
-      promptEmpty: "Write a prompt — either on the Clip Chain form or in a row's own Additional prompt column.",
+      clipsTooFew: "Chained needs at least 2 clips when no source video is attached. Add a clip.",
+      promptEmpty: "Fill the main prompt, or a row's own Additional prompt column.",
       unknownLoraTag: "The prompt has a LoRA name that does not exist. Fix or remove the tag.",
       jobActive: "The server is busy: another job is running, or a model is being loaded. Wait for it to finish.",
       /** The shared run lock (`shell/runLock.ts`) is held by another batch
@@ -1485,13 +1485,13 @@ export const en = {
      * by `GenerateReasonsNote`) because it is a function. */
     promptRowIssues: {
       empty: (queues: string): string =>
-        `These rows would be sent with an empty prompt: ${queues}. Write a prompt on the Clip Chain form, or in each row's Additional prompt column.`,
+        `These rows would be sent with an empty prompt: ${queues}. Fill the main prompt, or each row's Additional prompt column.`,
     },
     /** Advisory notes — none of these blocks Start. */
     notes: {
-      seedFixed: "The seed is fixed, so every image is generated with the same seed. Set the seed to -1 on the Clip Chain form to vary it per image.",
-      startFrameIgnored: "The start frame on the Clip Chain form is not used — each row's own image takes its place.",
-      concurrency: "Only one batch runs at a time, and Generate on the Clip Chain form is unavailable while this batch is running.",
+      seedFixed: "The seed is fixed, so every image is generated with the same seed. Set the seed to -1 on the Chained form to vary it per image.",
+      startFrameIgnored: "The start frame on the Chained form is not used — each row's own image takes its place.",
+      concurrency: "Only one batch runs at a time, and Generate on the Chained form is unavailable while this batch is running.",
     },
   },
   /** Batch Chained: MiniMax H3 (裁定 119; the key keeps the former name, Batch
@@ -1603,15 +1603,15 @@ export const en = {
       noRunnableRows:
         "There are no rows to run. 🚫 rows are skipped. Press 🔁 on a finished row to put it back to Waiting.",
       fl2vaLoaded: "Load a Ref2VA model or a Hybrid model. The FL2VA model loaded now cannot use Reference.",
-      sourceAudioAttached: "An audio file is attached to the Clip Chain form. This batch does not use it — remove it.",
-      promptEmpty: "Write a prompt — either on the Clip Chain form or in a row's Main prompt edit column.",
+      sourceAudioAttached: "An audio file is attached to the Chained form. This batch does not use it — remove it.",
+      promptEmpty: "Fill the main prompt, or a row's Main prompt edit column.",
       unknownLoraTag: "The prompt has a LoRA name that does not exist. Fix or remove the tag.",
       jobActive: "The server is busy: another job is running, or a model is being loaded. Wait for it to finish.",
       lockedByOther: BATCH_LOCKED_BY_OTHER_EN,
     },
     promptRowIssues: {
       empty: (rowNos: readonly number[]): string =>
-        `These rows would be sent with an empty prompt: ${rowNos.join(", ")}. Write a prompt on the Clip Chain form, or in each row's Main prompt edit column.`,
+        `These rows would be sent with an empty prompt: ${rowNos.join(", ")}. Fill the main prompt, or each row's Main prompt edit column.`,
     },
     joinFailed: (message: string): string => `Join failed: ${message}`,
     startButton: "Start batch",
@@ -1619,8 +1619,8 @@ export const en = {
     stoppingButton: "Stopping…",
     stopButton: "Stop",
     notes: {
-      seedFixed: "The seed is fixed, so every row is generated with the same seed. Set the seed to -1 on the Clip Chain form to vary it per row.",
-      concurrency: "Only one batch runs at a time, and Generate on the Clip Chain form is unavailable while this batch is running.",
+      seedFixed: "The seed is fixed, so every row is generated with the same seed. Set the seed to -1 on the Chained form to vary it per row.",
+      concurrency: "Only one batch runs at a time, and Generate on the Chained form is unavailable while this batch is running.",
     },
   },
   inventory: {
@@ -2487,13 +2487,13 @@ export const en = {
     fpsSnappedToast: (from: string, to: number): string =>
       `Frame rate ${from} was rounded to ${to} fps. Generation only runs at whole frame rates.`,
   },
-  /** I8 §3-4 (※): confirmation dialogs. `chainDiscard` guards a #1/#6 Chain
+  /** I8 §3-4 (※): confirmation dialogs. `chainDiscard` guards a #1/#6 Chained
    * remount that would throw away in-progress chain editing (only shown when
-   * the Chain form is actually dirty). */
+   * the Chained form is actually dirty). */
   dialogs: {
     chainDiscard: {
-      title: "Discard Chain edits?",
-      body: "Discard the current edits on the Chain screen and load this?",
+      title: "Discard Chained edits?",
+      body: "Discard the current edits on the Chained screen and load this?",
       confirmButton: "OK",
       cancelButton: "Cancel",
     },
@@ -3651,27 +3651,27 @@ export const ja: Strings = {
       noRows: "先に画像フォルダをスキャンしてください。",
       noRunnableRows: "すべての行が完了しています。もう一度実行するには、行の🔁を押してください。",
       sourceVideoAttached:
-        "クリップチェーンに元動画が設定されています。解除してください — 各画像がそれぞれチェーンの先頭になるため、元動画があるとすべての画像が無視されます。",
+        "Chained画面に元動画が設定されています。解除してください — 各画像がそれぞれ連結の先頭になるため、元動画があるとすべての画像が無視されます。",
       sourceAudioAttached:
-        "クリップチェーンに音声が設定されています。外してください — このバッチは画像だけから生成し、音声は送信しません。",
+        "Chained画面に音声が設定されています。外してください — このバッチは画像だけから生成し、音声は送信しません。",
       referenceVideoAttached:
         "IC-LoRAの参照動画を外してください。このバッチは画像だけから生成します。",
       endSourceAttached:
         "素材（末尾）を外してください。このバッチは画像だけから生成し、末尾の素材は送信しません。",
-      clipsTooFew: "元動画を使わない場合、クリップチェーンにはクリップが2本以上必要です。クリップを追加してください。",
-      promptEmpty: "プロンプトを入力してください（クリップチェーンのプロンプトか、行ごとの追加プロンプト欄のどちらかで）。",
+      clipsTooFew: "元動画を使わない場合、Chainedには2クリップ以上が必要です。クリップを追加してください。",
+      promptEmpty: "プロンプトを入力してください（メインプロンプトか、行ごとの追加プロンプト欄のどちらかで）。",
       unknownLoraTag: "プロンプトに存在しないLoRA名が含まれています。タグを修正するか削除してください。",
       jobActive: "サーバーが処理中です（他のジョブが実行中か、モデルを読み込み中です）。終わるまで待ってください。",
       lockedByOther: BATCH_LOCKED_BY_OTHER_JA,
     },
     promptRowIssues: {
       empty: (queues: string): string =>
-        `プロンプトが空のまま送信される行があります: ${queues}。クリップチェーンのプロンプトか、その行の追加プロンプト欄に入力してください。`,
+        `プロンプトが空のまま送信される行があります: ${queues}。メインプロンプトか、その行の追加プロンプト欄に入力してください。`,
     },
     notes: {
-      seedFixed: "シードが固定されているため、すべての画像が同じシードで生成されます。画像ごとに変えたい場合は、クリップチェーンのシードを-1にしてください。",
-      startFrameIgnored: "クリップチェーンの開始フレーム画像は使われません。各行の画像がその位置に入ります。",
-      concurrency: "バッチは同時に1つしか実行できません。実行中はクリップチェーンの生成ボタンも使えなくなります。",
+      seedFixed: "シードが固定されているため、すべての画像が同じシードで生成されます。画像ごとに変えたい場合は、Chained画面のシードを-1にしてください。",
+      startFrameIgnored: "Chained画面の開始フレーム画像は使われません。各行の画像がその位置に入ります。",
+      concurrency: "バッチは同時に1つしか実行できません。実行中はChained画面の生成ボタンも使えなくなります。",
     },
   },
   batchV2vRefLong: {
@@ -3769,15 +3769,15 @@ export const ja: Strings = {
       noRunnableRows: "実行できる行がありません。🚫 の行は飛ばします。終わった行は 🔁 で待機中に戻せます。",
       fl2vaLoaded:
         "Ref2VA モデルまたは Hybrid モデルをロードしてください。現在ロードされているFL2VA モデルでは、Referenceは使えません。",
-      sourceAudioAttached: "クリップチェーンに音声が設定されています。このバッチでは使わないので外してください。",
-      promptEmpty: "プロンプトを入力してください（クリップチェーンのプロンプトか、行ごとのメインプロンプトの編集欄のどちらかで）。",
+      sourceAudioAttached: "Chained画面に音声が設定されています。このバッチでは使わないので外してください。",
+      promptEmpty: "プロンプトを入力してください（メインプロンプトか、行ごとのメインプロンプトの編集欄のどちらかで）。",
       unknownLoraTag: "プロンプトに存在しないLoRA名が含まれています。タグを修正するか削除してください。",
       jobActive: "サーバーが処理中です（他のジョブが実行中か、モデルを読み込み中です）。終わるまで待ってください。",
       lockedByOther: BATCH_LOCKED_BY_OTHER_JA,
     },
     promptRowIssues: {
       empty: (rowNos: readonly number[]): string =>
-        `プロンプトが空のまま送信される行があります: ${rowNos.join("、")}。クリップチェーンのプロンプトか、その行のメインプロンプトの編集欄に入力してください。`,
+        `プロンプトが空のまま送信される行があります: ${rowNos.join("、")}。メインプロンプトか、その行のメインプロンプトの編集欄に入力してください。`,
     },
     joinFailed: (message: string): string => `Join に失敗しました: ${message}`,
     startButton: "バッチを開始",
@@ -3785,8 +3785,8 @@ export const ja: Strings = {
     stoppingButton: "停止処理中…",
     stopButton: "停止",
     notes: {
-      seedFixed: "シードが固定されているため、すべての行が同じシードで生成されます。行ごとに変えたい場合は、クリップチェーンのシードを-1にしてください。",
-      concurrency: "バッチは同時に1つしか実行できません。実行中はクリップチェーンの生成ボタンも使えなくなります。",
+      seedFixed: "シードが固定されているため、すべての行が同じシードで生成されます。行ごとに変えたい場合は、Chained画面のシードを-1にしてください。",
+      concurrency: "バッチは同時に1つしか実行できません。実行中はChained画面の生成ボタンも使えなくなります。",
     },
   },
   inventory: {
@@ -4272,8 +4272,8 @@ export const ja: Strings = {
   },
   dialogs: {
     chainDiscard: {
-      title: "Chainの編集内容を破棄しますか？",
-      body: "Chain画面の編集中の内容を破棄して読み込みますか？",
+      title: "Chainedの編集内容を破棄しますか？",
+      body: "Chained画面の編集中の内容を破棄して読み込みますか？",
       confirmButton: "OK",
       cancelButton: "キャンセル",
     },

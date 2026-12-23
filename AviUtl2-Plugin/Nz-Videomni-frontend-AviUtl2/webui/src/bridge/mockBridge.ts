@@ -1638,7 +1638,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         tracking: { available: true },
         // Ruling 118 ④: whether each pi-H3 choice's file is installed — a
         // top-level block in the `tracking` shape. All four INSTALLED, for
-        // `tracking`'s reason (every Fast VAE button selectable), and with no
+        // `tracking`'s reason (every Fast VAE choice selectable), and with no
         // knob for the same reason as above; the Settings panel's tests that
         // need a missing version hand the panel their own /status body.
         pi_h3: { available: { "4steps": true, "2steps": true, v15_4steps: true, v15_2steps: true } },

@@ -173,18 +173,23 @@ function renderPanel(
   return { onSaved, onClose, container: rendered.container };
 }
 
-/** Ruling 118 ⑥: the Fast VAE row's six labels in the owner's order (the same
- * literals in both languages), and the same six as its three rows. */
-const FAST_VAE_ROWS: readonly (readonly string[])[] = [
-  ["Off", "Sol"],
-  ["pi-H3(v1) 4s", "pi-H3(v1) 2s"],
-  ["pi-H3(v1.5) 4s", "pi-H3(v1.5) 2s"],
+/** The Fast VAE dropdown's six labels in the owner's order (the same literals
+ * in both languages). */
+const FAST_VAE_LABELS: readonly string[] = [
+  "Off",
+  "Sol",
+  "pi-H3(v1) 4s",
+  "pi-H3(v1) 2s",
+  "pi-H3(v1.5) 4s",
+  "pi-H3(v1.5) 2s",
 ];
-const FAST_VAE_LABELS: readonly string[] = FAST_VAE_ROWS.flat();
-/** Ruling 118 ⑥: the one line under the row while any pi-H3 button is grey
- * (the owner's wording), and the greyed button's tooltip. */
+/** The one line under the dropdown while any pi-H3 option is disabled (the
+ * owner's wording). */
 const PI_H3_NOT_INSTALLED_EN = "Greyed-out versions are not installed. Add them with install-MiniMaxH3-pi-H3.bat.";
-const PI_H3_UNAVAILABLE_TOOLTIP_EN = "This pi-H3 version is not installed.";
+
+function fastVaeSelect(): HTMLSelectElement {
+  return screen.getByRole<HTMLSelectElement>("combobox", { name: "Fast VAE" });
+}
 
 describe("SettingsPanel", () => {
   beforeEach(() => {
@@ -285,11 +290,9 @@ describe("SettingsPanel", () => {
     expect(screen.getByText(/64GB or more of memory recommended/)).toBeInTheDocument();
   });
 
-  // Ruling 107 (2026-11-23) / Sol-H3-VAE (2026-11-24): the "Fast VAE" row.
-  // Six buttons in three rows since ruling 118 ⑥ (Off / Sol, pi-H3(v1) 4s /
-  // 2s, pi-H3(v1.5) 4s / 2s), default Off. Under them ONE paragraph: the
-  // choice's note (none for Off); for the pi-H3 choices only, the plain
-  // sentence and then the red bold warning in the same paragraph.
+  // The "Fast VAE" dropdown, default Off. Under it ONE paragraph: the choice's
+  // note (none for Off); for the pi-H3 choices only, the plain sentence and
+  // then the red bold warning in the same paragraph.
   const PI_H3_WARNING = "pi-H3 is not recommended when using Turbo LoRA or Turbo models.";
   const PI_H3_DETAIL = "Generation is faster, but video quality is reduced.";
   const SOL_NOTE =
@@ -312,43 +315,33 @@ describe("SettingsPanel", () => {
     return paragraph;
   }
 
-  it("Fast VAE: six buttons in three rows, per-choice notes, the warning for pi-H3 only, and both fields persisted", async () => {
+  it("Fast VAE: one dropdown of six, per-choice notes, the warning for pi-H3 only, and both fields persisted", async () => {
     const bridge = createMockBridge({ delayMs: 0, baseUrl: "http://127.0.0.1:18620" });
     const user = userEvent.setup();
     renderPanel(bridge);
 
     await screen.findByDisplayValue("http://127.0.0.1:18620");
-    const groupElement = screen.getByRole("group", { name: "Fast VAE" });
-    const row = within(groupElement);
-    expect(row.getAllByRole("button").map((b) => b.textContent)).toEqual(FAST_VAE_LABELS);
-    // Ruling 118 ⑥: three rows inside the ONE group, each its own toggle row.
-    const rows = Array.from(groupElement.children);
-    expect(rows.map((r) => r.className)).toEqual(Array(3).fill("settings-lang-toggle"));
-    expect(rows.map((r) => Array.from(r.querySelectorAll("button")).map((b) => b.textContent))).toEqual(FAST_VAE_ROWS);
-    expect(groupElement).toHaveClass("settings-fast-vae");
-    // With no `pi_h3` block in `/status` (unknown) nothing is greyed out.
-    for (const button of row.getAllByRole("button")) {
-      expect(button).toBeEnabled();
-      expect(button).not.toHaveAttribute("title");
-    }
+    const select = fastVaeSelect();
+    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(FAST_VAE_LABELS);
+    // With no `pi_h3` block in `/status` (unknown) nothing is disabled.
+    expect(Array.from(select.options).filter((o) => o.disabled)).toEqual([]);
     expect(screen.queryByText(PI_H3_NOT_INSTALLED_EN)).not.toBeInTheDocument();
-    const pressed = () => row.getAllByRole("button").filter((b) => b.getAttribute("aria-pressed") === "true");
-    expect(pressed().map((b) => b.textContent)).toEqual(["Off"]);
+    expect(select).toHaveDisplayValue("Off");
     expect(screen.queryByText("4steps model.", { exact: false })).not.toBeInTheDocument();
     expect(screen.queryByText(SOL_NOTE)).not.toBeInTheDocument();
     expect(screen.queryByText(PI_H3_WARNING)).not.toBeInTheDocument();
 
-    await user.click(row.getByRole("button", { name: "pi-H3(v1) 4s" }));
-    await waitFor(() => expect(pressed().map((b) => b.textContent)).toEqual(["pi-H3(v1) 4s"]));
+    await user.selectOptions(select, "pi-H3(v1) 4s");
+    expect(select).toHaveDisplayValue("pi-H3(v1) 4s");
     const paragraph4 = expectPiH3Paragraph("pi-H3 v1.0 4steps model.", PI_H3_DETAIL, PI_H3_WARNING, " ");
-    // Buttons, then the one paragraph.
-    expect(groupElement.compareDocumentPosition(paragraph4) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The dropdown, then the one paragraph.
+    expect(select.compareDocumentPosition(paragraph4) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await waitFor(() => {
       expect(readStoredAcceleration()).toMatchObject({ piH3: "4steps", solVae: false });
     });
 
-    await user.click(row.getByRole("button", { name: "pi-H3(v1) 2s" }));
-    await waitFor(() => expect(pressed().map((b) => b.textContent)).toEqual(["pi-H3(v1) 2s"]));
+    await user.selectOptions(select, "pi-H3(v1) 2s");
+    expect(select).toHaveDisplayValue("pi-H3(v1) 2s");
     const paragraph2 = expectPiH3Paragraph("pi-H3 v1.0 2steps model.", PI_H3_DETAIL, PI_H3_WARNING, " ");
     expect(paragraph2.textContent).not.toContain("4steps");
     await waitFor(() => {
@@ -356,25 +349,25 @@ describe("SettingsPanel", () => {
     });
 
     // Ruling 118: the two v1.5 choices — their own notes, the same warning (⑨).
-    await user.click(row.getByRole("button", { name: "pi-H3(v1.5) 4s" }));
-    await waitFor(() => expect(pressed().map((b) => b.textContent)).toEqual(["pi-H3(v1.5) 4s"]));
+    await user.selectOptions(select, "pi-H3(v1.5) 4s");
+    expect(select).toHaveDisplayValue("pi-H3(v1.5) 4s");
     expectPiH3Paragraph("pi-H3 v1.5 4steps model.", PI_H3_DETAIL, PI_H3_WARNING, " ");
     expect(screen.queryByText("pi-H3 v1.0", { exact: false })).not.toBeInTheDocument();
     await waitFor(() => {
       expect(readStoredAcceleration()).toMatchObject({ piH3: "v15_4steps", solVae: false });
     });
 
-    await user.click(row.getByRole("button", { name: "pi-H3(v1.5) 2s" }));
-    await waitFor(() => expect(pressed().map((b) => b.textContent)).toEqual(["pi-H3(v1.5) 2s"]));
+    await user.selectOptions(select, "pi-H3(v1.5) 2s");
+    expect(select).toHaveDisplayValue("pi-H3(v1.5) 2s");
     const paragraph15 = expectPiH3Paragraph("pi-H3 v1.5 2steps model.", PI_H3_DETAIL, PI_H3_WARNING, " ");
     expect(paragraph15.textContent).not.toContain("4steps");
     await waitFor(() => {
       expect(readStoredAcceleration()).toMatchObject({ piH3: "v15_2steps", solVae: false });
     });
 
-    // Sol: its note only — no warning, and pi-H3 goes off in the same click.
-    await user.click(row.getByRole("button", { name: "Sol" }));
-    await waitFor(() => expect(pressed().map((b) => b.textContent)).toEqual(["Sol"]));
+    // Sol: its note only — no warning, and pi-H3 goes off with the same choice.
+    await user.selectOptions(select, "Sol");
+    expect(select).toHaveDisplayValue("Sol");
     const solNote = screen.getByText(SOL_NOTE);
     expect(solNote).toHaveClass("field-hint");
     expect(solNote).not.toHaveClass("field-hint-error");
@@ -385,8 +378,8 @@ describe("SettingsPanel", () => {
       expect(readStoredAcceleration()).toMatchObject({ piH3: "off", solVae: true });
     });
 
-    await user.click(row.getByRole("button", { name: "Off" }));
-    await waitFor(() => expect(pressed().map((b) => b.textContent)).toEqual(["Off"]));
+    await user.selectOptions(select, "Off");
+    expect(select).toHaveDisplayValue("Off");
     expect(screen.queryByText(SOL_NOTE)).not.toBeInTheDocument();
     expect(screen.queryByText(PI_H3_WARNING)).not.toBeInTheDocument();
     await waitFor(() => {
@@ -432,11 +425,11 @@ describe("SettingsPanel", () => {
   });
 });
 
-/** Ruling 118 ④・⑥: a pi-H3 button is greyed out (with a `title`) only on an
- * explicit `false` in `GET /status`'s TOP-LEVEL `pi_h3.available`; unknown
- * leaves it usable (the Sage / Spark-H3 rule); while any button is grey, one
- * line under the row says why; a stored choice whose file is missing stays
- * pressed and stored. */
+/** A pi-H3 option is disabled only on an explicit `false` in `GET /status`'s
+ * TOP-LEVEL `pi_h3.available`; unknown leaves it usable (the Sage / Spark-H3
+ * rule); while any option is disabled, one line under the dropdown says why.
+ * Turning a stored missing choice back to Off is `AppShell`'s
+ * (`AppShell.minimaxH3.test.tsx`). */
 describe("SettingsPanel — Fast VAE availability (ruling 118)", () => {
   beforeEach(() => {
     window.localStorage.removeItem(LANG_STORAGE_KEY);
@@ -453,48 +446,22 @@ describe("SettingsPanel — Fast VAE availability (ruling 118)", () => {
 
   const V15_MISSING: PiH3Available = { "4steps": true, "2steps": true, v15_4steps: false, v15_2steps: false };
 
-  async function open(status: ServerStatusState) {
+  it("the versions reported missing are disabled, with one line saying why; the others stay selectable", async () => {
     const bridge = createMockBridge({ delayMs: 0, baseUrl: "http://127.0.0.1:18620" });
-    renderPanel(bridge, vi.fn(), vi.fn(), status);
+    renderPanel(bridge, vi.fn(), vi.fn(), { kind: "online", status: statusWithPiH3(V15_MISSING) });
     await screen.findByDisplayValue("http://127.0.0.1:18620");
-    return within(screen.getByRole("group", { name: "Fast VAE" }));
-  }
+    const select = fastVaeSelect();
+    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(FAST_VAE_LABELS);
+    expect(Array.from(select.options).filter((o) => o.disabled).map((o) => o.textContent)).toEqual([
+      "pi-H3(v1.5) 4s",
+      "pi-H3(v1.5) 2s",
+    ]);
+    expect(screen.getByText(PI_H3_NOT_INSTALLED_EN)).toHaveClass("field-hint");
 
-  it("a stored v1.5 choice whose file is missing stays pressed and active-styled while greyed out, and stays stored", async () => {
-    window.localStorage.setItem(ACCELERATION_STORAGE_KEY, JSON.stringify({ piH3: "v15_4steps" }));
-    const user = userEvent.setup();
-    const row = await open({ kind: "online", status: statusWithPiH3(V15_MISSING) });
-    const stored = row.getByRole("button", { name: "pi-H3(v1.5) 4s" });
-    expect(stored).toBeDisabled();
-    expect(stored).toHaveAttribute("aria-pressed", "true");
-    expect(stored).toHaveClass("mode-tab--active");
-    expect(stored).toHaveAttribute("title", PI_H3_UNAVAILABLE_TOOLTIP_EN);
-    expect(row.getAllByRole("button").filter((b) => b.getAttribute("aria-pressed") === "true")).toEqual([stored]);
-    // Its note and the shared warning stay, and the line says why it is grey.
-    expectPiH3Paragraph("pi-H3 v1.5 4steps model.", PI_H3_DETAIL, PI_H3_WARNING, " ");
-    expect(screen.getByText(PI_H3_NOT_INSTALLED_EN)).toBeInTheDocument();
-    // A click on the grey button does nothing; the stored value is never rewritten.
-    await user.click(stored);
-    expect(stored).toHaveAttribute("aria-pressed", "true");
-    expect(readStoredAcceleration().piH3).toBe("v15_4steps");
-    expect(JSON.parse(window.localStorage.getItem(ACCELERATION_STORAGE_KEY)!).piH3).toBe("v15_4steps");
-    // Moving off it is still possible (Off is never greyed out).
-    await user.click(row.getByRole("button", { name: "Off" }));
-    await waitFor(() => expect(readStoredAcceleration().piH3).toBe("off"));
+    await userEvent.setup().selectOptions(select, "pi-H3(v1) 4s");
+    expect(select).toHaveDisplayValue("pi-H3(v1) 4s");
+    await waitFor(() => {
+      expect(readStoredAcceleration()).toMatchObject({ piH3: "4steps", solVae: false });
+    });
   });
-
-  const PI_H3_WARNING = "pi-H3 is not recommended when using Turbo LoRA or Turbo models.";
-  const PI_H3_DETAIL = "Generation is faster, but video quality is reduced.";
-
-  /** The same paragraph check as the main describe's (one <p class="field-hint">
-   * reading note, detail, warning, with only the warning in red bold). */
-  function expectPiH3Paragraph(note: string, detail: string, warning: string, separator: string) {
-    const strong = screen.getByText(warning);
-    expect(strong.tagName).toBe("STRONG");
-    expect(strong).toHaveClass("field-hint-error");
-    const paragraph = strong.parentElement!;
-    expect(paragraph.tagName).toBe("P");
-    expect(paragraph.textContent).toBe(note + separator + detail + separator + warning);
-    expect(document.querySelectorAll("p.field-hint-error, p > strong.field-hint-error")).toHaveLength(1);
-  }
 });

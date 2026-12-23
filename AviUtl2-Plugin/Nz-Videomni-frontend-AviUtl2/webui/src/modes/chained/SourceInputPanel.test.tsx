@@ -88,8 +88,8 @@ describe("SourceInputPanel", () => {
       expect(screen.getByRole("radiogroup", { name: en.chained.sourceVideo.contextFramesLabel })).toBeInTheDocument();
       expect(radios().map((input) => input.value)).toEqual(["22", "39", "56", "73"]);
       expect(radio(22)).toBeChecked();
-      expect(radio(39)).toHaveAccessibleName("39 frames (1.63s)");
-      expect(ja.chained.framesReadout(39, 39 / 24)).toBe("39フレーム（1.63秒）");
+      expect(radio(39)).toHaveAccessibleName("39f(≈1.63s)");
+      expect(ja.chained.framesReadout(39, 39 / 24)).toBe("39f(≒1.63s)");
       const drop = (fileName: string) =>
         fireEvent.drop(container.querySelector(".source-section")!, {
           dataTransfer: { files: [new File([], fileName)] },

@@ -132,12 +132,6 @@
   min-height: 64px;
 }
 
-/* `.field-inline` wraps in a narrow window, which would drop a radio's text
- * below the radio; here the text wraps beside it instead. */
-.source-input-controls .batch-radio-row .field-inline {
-  flex-wrap: nowrap;
-}
-
 /* The one line of prose that varies in length by mode/state (see
  * `SourceInputPanel.tsx`'s `noteText`): video's `contextFramesHint` sentence
  * is the longest and may wrap onto a second line in a narrow panel, while
@@ -257,6 +251,10 @@
   border-radius: 6px;
   padding: 6px 8px;
   font: inherit;
+}
+
+.field-select option:disabled {
+  color: var(--text-muted);
 }
 
 /* W3 レイアウト再構成 (2026-08-11): a plain rule between the reference/A2V

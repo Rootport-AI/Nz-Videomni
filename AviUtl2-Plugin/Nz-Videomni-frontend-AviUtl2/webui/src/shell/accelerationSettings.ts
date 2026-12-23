@@ -114,18 +114,18 @@
  *    leftover choice back to `"off"`. Whether each choice's file is installed
  *    is published per choice by `GET /status`'s TOP-LEVEL `pi_h3.available`
  *    (ruling 118 ④, three-valued like Sage — {@link piH3ChoiceUnavailable}):
- *    the panel greys an explicitly missing one out, but never rewrites the
- *    stored choice — a job sent with it is the server's 422
- *    (`MODEL_FILE_MISSING` when the file is absent; the header check's 422
- *    for a partial file below the size floor, which passes the server's
- *    file-exists check) (ruling 118 ⑥).
+ *    the panel disables an explicitly missing one, and `AppShell` writes a
+ *    stored one back to `"off"`. A job sent with a missing file is the
+ *    server's 422 (`MODEL_FILE_MISSING` when the file is absent; the header
+ *    check's 422 for a partial file below the size floor, which passes the
+ *    server's file-exists check).
  *  - `solVae` — REAL (2026-11-24, Sol-H3-VAE). MiniMax H3's lightweight
  *    distilled video decoder: only the decode is swapped (the step count and
  *    the shifts are untouched), and the pixels differ slightly from the
  *    standard decoder's. Sent as `sol_vae`; the server default is `false`, so
  *    the key rides along only while it is ON (the `keep_resident` direction).
- *    It shares ONE Settings row ("Fast VAE") with `piH3`: the row's six
- *    buttons are written by the single {@link fastVaeSettings} rule, so the
+ *    It shares ONE Settings row ("Fast VAE") with `piH3`: the row's
+ *    dropdown writes through the single {@link fastVaeSettings} rule, so the
  *    two are never on together (the server 422s that pair), and
  *    {@link readStoredAcceleration} folds a stored pair back the same way.
  *    The fields stay separate because the existing "pi-H3 is on" checks (the
@@ -251,8 +251,8 @@ export interface AccelerationSettings {
    * the sliders are locked and those three values are not sent. Sent as
    * `pi_h3` — but only while not `"off"` (the server default). LTX 2.3 / 2.5
    * publish the name in `unsupported_features`, so the row is hidden there.
-   * A choice whose file `GET /status` reports missing is greyed out in the
-   * row but kept as stored (ruling 118 ⑥). */
+   * A choice whose file `GET /status` reports missing is disabled in the row,
+   * and `AppShell` writes a stored one back to `"off"`. */
   piH3: PiH3Mode;
   /** REAL (2026-11-24): Sol-H3-VAE — MiniMax H3 only. Swaps the video decoder
    * for the lightweight distilled one (the pixels differ slightly). Sent as
@@ -456,7 +456,7 @@ export const ACCELERATION_DEFAULTS: Readonly<AccelerationSettings> = Object.free
   embedMp4Metadata: EMBED_MP4_METADATA_SERVER_DEFAULT,
 });
 
-/** The pressed button of the "Fast VAE" row: the pi-H3 choice while it is not
+/** The selected option of the "Fast VAE" row: the pi-H3 choice while it is not
  * `"off"`, else `"sol"` while Sol-H3-VAE is on, else `"off"`. */
 export function fastVaeChoice(acceleration: Pick<AccelerationSettings, "piH3" | "solVae">): FastVaeChoice {
   if (acceleration.piH3 !== "off") return acceleration.piH3;
@@ -464,7 +464,7 @@ export function fastVaeChoice(acceleration: Pick<AccelerationSettings, "piH3" | 
   return "off";
 }
 
-/** The two stored fields one "Fast VAE" button writes — the ONLY way the row
+/** The two stored fields one "Fast VAE" choice writes — the ONLY way the row
  * changes them, so a pi-H3 choice and Sol are never on together: `"sol"` is
  * pi-H3 off + Sol on; any other choice is that pi-H3 choice + Sol off. */
 export function fastVaeSettings(choice: FastVaeChoice): Pick<AccelerationSettings, "piH3" | "solVae"> {
@@ -765,17 +765,17 @@ export function sparkH3Availability(status: StatusResponse | null | undefined): 
 }
 
 /** Whether `GET /status` EXPLICITLY reports a pi-H3 choice's file as not
- * installed (ruling 118 ④・⑥), read off the TOP-LEVEL `pi_h3.available` block —
+ * installed (ruling 118 ④), read off the TOP-LEVEL `pi_h3.available` block —
  * not `acceleration`, which carries only the environment's capabilities
  * (backend spec §6.5b). `true` ONLY on an explicit `false`: a missing block
  * (no status yet, offline, a server older than ruling 118), a missing key or a
- * non-boolean value is "unknown" and leaves the button usable — the same
- * three-valued rule as {@link sageAvailability} and {@link sparkH3Availability},
- * folded to the one question the panel asks ("grey it out?"). Greying out is a
- * courtesy, not the gate: the stored choice is never rewritten, and the
- * server's 422 at submission stays the authority (`MODEL_FILE_MISSING` when
- * the file is absent; the header check's 422 for a partial file below the
- * size floor, which `/status` already reports `false`). */
+ * non-boolean value is "unknown" and changes nothing — the same three-valued
+ * rule as {@link sageAvailability} and {@link sparkH3Availability}, folded to
+ * one question. On `true` the Settings panel disables the option and
+ * `AppShell` writes a stored one back to `"off"`; the server's 422 at
+ * submission stays the authority (`MODEL_FILE_MISSING` when the file is
+ * absent; the header check's 422 for a partial file below the size floor,
+ * which `/status` already reports `false`). */
 export function piH3ChoiceUnavailable(
   status: StatusResponse | null | undefined,
   choice: Exclude<PiH3Mode, "off">,
@@ -1034,10 +1034,10 @@ export function accelerationRequestFields(
   // only ever appears as `"4steps"` / `"2steps"` / `"v15_4steps"` /
   // `"v15_2steps"` (the `vae_mode` direction; v1.5 since ruling 118).
   // INDEPENDENT of every other row, and NOT gated on `/status`'s
-  // `pi_h3.available`: a stored choice whose file is missing or partial still
-  // rides along and the server answers 422 (`MODEL_FILE_MISSING` when the file
-  // is absent, the header check's 422 for a partial, too-small file; ruling
-  // 118 ⑥ — the panel only greys the button). The
+  // `pi_h3.available` here: `AppShell` writes a choice reported missing back to
+  // `"off"`, and one sent before that is the server's 422
+  // (`MODEL_FILE_MISSING` when the file is absent, the header check's 422 for a
+  // partial, too-small file). The
   // scope half is `AppShell`'s, as for `vram16_mode` above: LTX publishes the
   // name, the row is hidden and the stored choice is written back to `"off"`.
   // While on, the three sampling values are dropped by `samplingRequestFields`

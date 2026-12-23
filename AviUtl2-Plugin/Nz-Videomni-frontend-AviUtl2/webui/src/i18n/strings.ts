@@ -762,10 +762,10 @@ export const en = {
     overlapHeading: "Seam blending",
     overlapFramesLabel: "Seam blend width",
     overlapStrengthLabel: "Seam blend strength",
-    /** The slider in the seam-blend section's place on MiniMax H3: how many
+    /** The radios in the seam-blend section's place on MiniMax H3: how many
      * frames neighbouring clips share. */
     clipOverlapLabel: "Clip overlap",
-    /** The read-out beside MiniMax H3's two frame sliders (`clipOverlapLabel`,
+    /** One choice of MiniMax H3's two frame radio groups (`clipOverlapLabel`,
      * `sourceVideo.contextFramesLabel`). */
     framesReadout: (frames: number, seconds: number): string => `${frames} frames (${seconds.toFixed(2)}s)`,
     chunkedUpsampleLabel: "Chunked upsample",

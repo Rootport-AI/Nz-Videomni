@@ -69,7 +69,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 
 #: The overlap in pixel frames when the request does not choose one, and the
-#: choices (each ``17m + 5``, evenly spaced: published as a slider). A retake's fixed head and tail are always the 22.
+#: choices (each ``17m + 5``, evenly spaced: published as min / max / step). A retake's fixed head and tail are always the 22.
 H3_CHAIN_OVERLAP_FRAMES = 22
 H3_CHAIN_OVERLAP_CHOICES = (5, 22, 39)
 #: The same for the frames an input video hands over to clip 0 (V2V).

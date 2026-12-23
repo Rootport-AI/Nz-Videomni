@@ -3,6 +3,7 @@ import { useStrings } from "../../i18n/LanguageContext";
 import { useFileDrop } from "../../shell/useFileDrop";
 import { VIDEO_PLACEHOLDER_DATA_URL } from "../../shell/thumbnailPlaceholders";
 import { DEFAULT_STRENGTH, STRENGTH_MAX, STRENGTH_MIN, STRENGTH_STEP } from "../single/keyframeUtils";
+import { FrameChoiceRadios } from "./FrameChoiceRadios";
 import type { UseChainFormResult } from "./useChainForm";
 
 /** Contract v7 (drag-and-drop) accepted extensions for Chain's unified source
@@ -43,7 +44,7 @@ export interface SourceInputPanelProps {
    *
    * This card is one control for both, so it is greyed by half rather than
    * whole: the picker opens as `kind:"image"`, the drop target stops accepting
-   * video extensions, and the CONTEXT FRAMES slider goes dead. Everything the
+   * video extensions, and the CONTEXT FRAMES control goes dead. Everything the
    * image half needs — choose, clear, strength, the thumbnail — stays live,
    * because that half IS in scope.
    * `ChainedScreen` renders the sentence explaining it directly above the
@@ -72,16 +73,16 @@ export interface SourceInputPanelProps {
  * `StartFramePanel` and `ChainedScreen`'s inline `SourceVideoSection`.
  *
  * The thumbnail/controls area keeps the SAME footprint in every state — image
- * attached, video attached, or nothing yet — so switching between them never
- * reflows the rest of the form. To keep that true regardless of how long
- * either mode's text runs, the inline slider row is kept to "label + slider +
- * a short numeric readout" ONLY (image: strength's "0.90"; video: the bare
- * frame count) in both modes — MiniMax H3's stacked slider has no image
- * counterpart, so its height is reserved by CSS
- * (`.source-input-controls-stacked`) instead; the one piece of prose that
- * differs in length (video's `contextFramesHint` sentence vs. image having
- * none) lives in its own always-rendered `.source-input-note` line below the
- * slider, sized by CSS (`min-height` on `.source-input-controls`/
+ * attached, video attached, or nothing yet — so switching between them does
+ * not reflow the rest of the form (a note wrapping past its two reserved lines
+ * in a narrow column aside). To keep that true regardless of how long
+ * either mode's text runs, the control is kept to "label, slider, a short
+ * numeric readout" ONLY (image: strength's "0.90"; video: the bare frame
+ * count) in both modes on LTX, and is the same radio group in every state on
+ * MiniMax H3; the one piece of prose that differs in length (video's
+ * `contextFramesHint` sentence vs. image having none) lives in its own
+ * always-rendered `.source-input-note` line below the control, sized by CSS
+ * (`min-height` on `.source-input-controls`/
  * `.source-input-note` in `ChainedScreen.css`) rather than by whichever mode's
  * text happens to be present — see `noteText` below, which also absorbs the
  * "no source selected" hint so that line doesn't disappear (and shrink the
@@ -114,7 +115,7 @@ export function SourceInputPanel({
   const emptyLabel = videoUnavailable ? t.chooseImageOnlyButton : t.chooseButton;
   const chooseLabel = busy ? t.uploadingButton : hasSelection ? t.changeButton : emptyLabel;
 
-  // The one always-rendered prose line under the slider (see the class doc
+  // The one always-rendered prose line under the control (see the class doc
   // comment above): video's descriptive `contextFramesHint` sentence, the
   // "no source selected" hint when nothing is attached yet, or a non-breaking
   // space to hold the line's height in image mode (strength needs no prose).
@@ -124,13 +125,12 @@ export function SourceInputPanel({
   const noteText = kind === "video" ? svt.contextFramesHint(form.contextFrames) : kind === "image" ? " " : t.none;
 
   // 台帳 §1-121: a server that offers one carry-over value only leaves nothing
-  // to choose — a read-only number in the slider's row instead.
+  // to choose — a read-only number instead.
   const contextFramesAdjustable = form.contextFramesLimits.min < form.contextFramesLimits.max;
-  // MiniMax H3's slider: there before anything is attached too (Batch Chained's
-  // video rows use its value), and stacked, because its readout is too long to
-  // leave the slider room in one row.
-  const stackedContextFrames = form.fixedOverlapFrames !== null && contextFramesAdjustable;
-  const showContextFrames = kind === "video" || (kind === null && stackedContextFrames);
+  // MiniMax H3's radios are there in every state: Batch Chained's video rows use
+  // their value whatever is attached here.
+  const contextFramesAsRadios = form.fixedOverlapFrames !== null && contextFramesAdjustable;
+  const contextFramesDisabled = closed || videoUnavailable || (kind === "video" && videoState.status !== "ready");
 
   // Owner redesign (2026-07-18): the whole SOURCE card is the drop target now
   // (not just a `DropZone`-wrapped button row) — mirrors KeyframeCard.tsx's
@@ -213,16 +213,25 @@ export function SourceInputPanel({
           )}
         </div>
 
-        <div className={`source-input-controls${stackedContextFrames ? " source-input-controls-stacked" : ""}`}>
+        <div className="source-input-controls">
           {/* Before anything is picked (`kind === null`), LTX falls into the
            * STRENGTH branch below (disabled, at the default value) rather than
            * showing nothing — the scratch/image mode is the default, and
            * keeping the same control mounted from the start means the very
            * first pick never reflows the panel either. On LTX both branches
-           * render the SAME shape — label + slider + a short numeric readout,
+           * render the SAME shape — label, slider, a short numeric readout,
            * never a sentence — so neither can grow taller than the other. */}
-          {showContextFrames ? (
-            <label className={stackedContextFrames ? "field" : "field field-inline"}>
+          {contextFramesAsRadios ? (
+            <FrameChoiceRadios
+              label={svt.contextFramesLabel}
+              limits={form.contextFramesLimits}
+              value={form.contextFrames}
+              disabled={contextFramesDisabled}
+              fps={form.common.frameRate}
+              onChange={form.setContextFrames}
+            />
+          ) : kind === "video" ? (
+            <label className="field">
               <span className="field-label">{svt.contextFramesLabel}</span>
               {contextFramesAdjustable && (
                 <input
@@ -231,18 +240,14 @@ export function SourceInputPanel({
                   max={form.contextFramesLimits.max}
                   step={form.contextFramesLimits.step}
                   value={form.contextFrames}
-                  disabled={closed || videoUnavailable || (kind === "video" && videoState.status !== "ready")}
+                  disabled={contextFramesDisabled}
                   onChange={(e) => form.setContextFrames(Number(e.target.value))}
                 />
               )}
-              <span className="field-hint">
-                {stackedContextFrames
-                  ? strings.chained.framesReadout(form.contextFrames, form.contextFrames / form.common.frameRate)
-                  : form.contextFrames}
-              </span>
+              <span className="field-hint">{form.contextFrames}</span>
             </label>
           ) : imageStrengthHidden ? null : (
-            <label className="field field-inline">
+            <label className="field">
               <span className="field-label">{t.strengthLabel}</span>
               <input
                 type="range"

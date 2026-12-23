@@ -302,11 +302,6 @@ export function minClipFramesForFixedOverlap(copied: number, grid: Pick<FrameGri
   return copied + grid.step;
 }
 
-/** Snaps `raw` onto a served frame range (`min`, `min + step`, …, `max`). */
-export function snapToFrameRange(raw: number, range: { min: number; max: number; step: number }): number {
-  return snapNumFrames(raw, range.min, range.max, { step: range.step, offset: range.min });
-}
-
 export function clampOverlapFrames(raw: number): number {
   return clamp(Math.round(raw), MIN_OVERLAP_FRAMES, MAX_OVERLAP_FRAMES);
 }

@@ -481,11 +481,17 @@ describe("AppShell — MiniMax H3 Chained (§1-106)", () => {
       expect(within(panel).getByText("Batch Chained: MiniMax H3")).toBeInTheDocument();
       expect(within(panel).queryByText("Batch i2v-long (prototype)")).not.toBeInTheDocument();
       // No keyframe strength on H3: the opening image's strength slider is not
-      // rendered. The card's one range input is the carried-over frames'.
+      // rendered. The carried-over frames and the overlap are two radio groups,
+      // each with its own choice.
       expect(within(source).queryByText(en.chained.sourceInput.strengthLabel)).not.toBeInTheDocument();
-      expect(source.querySelectorAll("input[type='range']")).toHaveLength(1);
-      expect(within(source).getByText(en.chained.sourceVideo.contextFramesLabel)).toBeInTheDocument();
-      expect(within(panel).getByText(en.chained.clipOverlapLabel)).toBeInTheDocument();
+      expect(source.querySelectorAll("input[type='range']")).toHaveLength(0);
+      const checkedIn = (container: HTMLElement, name: string) =>
+        within(within(container).getByRole("radiogroup", { name, hidden: true })).getByRole("radio", {
+          checked: true,
+          hidden: true,
+        });
+      expect(checkedIn(source, en.chained.sourceVideo.contextFramesLabel)).toHaveAccessibleName("22 frames (0.92s)");
+      expect(checkedIn(panel, en.chained.clipOverlapLabel)).toHaveAccessibleName("22 frames (0.92s)");
       // End source and IC-LoRA are HIDDEN — not in the DOM at all, no reason line.
       expect(panel.querySelector(".chain-end-source-pick")).toBeNull();
       expect(panel.querySelector(".chain-reference-pick")).toBeNull();

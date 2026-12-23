@@ -231,9 +231,4 @@ body.dark .spill-warning * {
 body.dark .pi-h3-warning strong {
     color: #ff7b72 !important;
 }
-
-/* ---- .slider-knob-only ----------------------------------------------------
-   A slider set by its knob and the arrow keys only: its number box takes no
-   click. */
-.slider-knob-only input[type=number] { pointer-events: none; }
 """

@@ -86,6 +86,7 @@ from .h3_requests import (
 from .feature_scope import GATED_CONTROLS, RESET_VALUES, hidden_controls
 from .generation_shared import GenerationShared
 from .h3_batch_chain_ui import wire_h3_batch_chain
+from .h3_chain import context_spec, frame_choices, overlap_spec
 from .h3_chain_ui import build_h3_chain_tab, wire_h3_chain
 from .h3_edit_ui import build_h3_edit_tab, wire_h3_edit
 from .ltx_batch_i2v_ui import (
@@ -3213,6 +3214,11 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # The Generate tab's Numbers whose label follows gen_scope_state.
         _scope_labelled = {id(width): "width", id(height): "height",
                            id(num_frames): "frames"}
+        # The H3 chain tab's frame-count radios, whose choices are the loaded
+        # base model's (LTX serves none: the choices stay as they are).
+        _h3_frame_radios = {
+            id(h3_chain_controls.fields["overlap_pixel_frames"]): overlap_spec,
+            id(h3_chain_controls.fields["context_frames"]): context_spec}
         lang_switch_outputs = [c for c, _k, _a in registry] + lang_switch_extras
 
         def switch_language(lang, config, scope=None):
@@ -3251,6 +3257,11 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     kwargs["choices"] = batch_out_choices
                 elif component is nag_method:
                     kwargs["choices"] = nag_method_choices
+                elif id(component) in _h3_frame_radios:
+                    cons = scope_constraints(scope)
+                    spec = _h3_frame_radios[id(component)](cons)
+                    if spec is not None:
+                        kwargs["choices"] = frame_choices(spec, cons, lang)
                 elif id(component) in _scope_labelled and attr == "label":
                     # Width / height / frames labels carry the loaded base
                     # model's grid (LTX: the static lbl_* strings).

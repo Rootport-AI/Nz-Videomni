@@ -207,7 +207,8 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   呼ぶと 409 JOB_BUSY
   エラーになります。先に job_status か wait_for_job で完了を確認してから次を
   投げてください。pipeline の読み込み（load_pipeline）も同様に、ジョブ実行中は
-  できません。
+  できません。モデルの読み込み中に生成を投げると 409 PIPELINE_LOADING になります
+  （読み込みが終わってから呼び直してください）。
 
 ■ 基本の流れは「投げて→待つ」（submit + poll）
   生成は時間がかかるため、submit_generate / submit_chain / submit_alpha_gen は

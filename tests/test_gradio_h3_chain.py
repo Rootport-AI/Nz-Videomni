@@ -248,8 +248,8 @@ def test_1_a_clip_prompt_rides_only_when_not_blank_and_crop_only_when_both_are_s
 # -------------------------------------------------------- 2. the start video ---
 
 
-@pytest.mark.parametrize("context, overlap", [(22, 22), (73, 39), (22.0, 5.0)])
-def test_2_an_opening_video_sends_the_two_sliders_values(tmp_path, context, overlap):
+@pytest.mark.parametrize("context, overlap", [(22, 22), (73, 39)])
+def test_2_an_opening_video_sends_the_two_radios_values(tmp_path, context, overlap):
     captured = _send(head={"start_video": _file(tmp_path / "src.mp4"),
                            "context_frames": context, "overlap_pixel_frames": overlap},
                      slots=[{"frames": 90}])
@@ -579,7 +579,7 @@ def test_11_the_server_takes_the_opening_video_and_joins_it(three_family_client,
     assert out[-1][1]
 
 
-def test_11_the_server_takes_the_two_sliders_upper_ends(three_family_client, tmp_path):
+def test_11_the_server_takes_the_two_radios_last_choices(three_family_client, tmp_path):
     _need_ffmpeg()
     _activate(three_family_client, "MiniMaxH3")
     src = _make_mp4(tmp_path / "src.mp4", audio="sine", seconds=4.0)
@@ -691,12 +691,22 @@ def test_13_the_tab_is_hidden_until_the_chain_key_and_shapes_itself_from_it():
 
     tab, width, height, overlap, context, *rest = c.fns["on_scope"](H3_SCOPE)
     strengths, (accordion, strength, cap_contrast, cap_color) = rest[:24], rest[24:]
-    assert overlap == {"__type__": "update", "minimum": 5, "maximum": 39, "step": 17,
-                       "value": 22}
-    assert context == {"__type__": "update", "minimum": 22, "maximum": 73, "step": 17,
-                       "value": 22}
+    # Two radios of the served frame counts, each with its seconds; the
+    # built choices hold the same values, so 22 is valid before H3 loads.
+    assert overlap == {"__type__": "update", "value": 22, "choices": [
+        ("5 frames (0.21s)", 5), ("22 frames (0.92s)", 22), ("39 frames (1.63s)", 39)]}
+    assert context == {"__type__": "update", "value": 22, "choices": [
+        ("22 frames (0.92s)", 22), ("39 frames (1.63s)", 39), ("56 frames (2.33s)", 56),
+        ("73 frames (3.04s)", 73)]}
+    for update, name in ((overlap, "overlap_pixel_frames"), (context, "context_frames")):
+        radio = c.fields[name]
+        assert isinstance(radio, gr.Radio) and radio.value == 22
+        assert [v for _label, v in radio.choices] == [v for _label, v in update["choices"]]
+    assert c.fns["on_scope"](H3_SCOPE, "ja")[3]["choices"][1] == ("22フレーム（0.92秒）", 22)
     assert list(_dep(demo, "h3_chain_on_scope").outputs)[3:5] == [
         c.fields["overlap_pixel_frames"], c.fields["context_frames"]]
+    assert _dep(demo, "h3_chain_on_scope").inputs[1] is next(
+        comp for comp, key, _attr in demo.label_registry if key == "lbl_lang")
     assert tab["visible"] is True
     assert width["step"] == height["step"] == 32
     assert all(u == {"__type__": "update", "minimum": 0.0, "maximum": 1.0, "step": 0.05,
@@ -838,13 +848,16 @@ def test_13_the_lines_under_the_controls(tmp_path):
     big = {"width": 1920, "height": 1088, "start_image": "s.png"}
     rule, guide, tags, notice, note = lines(
         head=big, slots=[{"frames": 379}, {"frames": 362, "pictures": ["C:/x/cat.png"]}])
-    assert rule == ("Width and height: multiples of 32. Each clip: 17n+5 frames (22–481). "
+    assert rule == ("Width and height: multiples of 32. Each clip: 17n+5 frames. "
+                    "Clip 1: 22–481 (from 39 with a start source video); later clips: 39–481. "
                     "Overlaps the neighbouring clip by 22 frames (0.92s). "
                     "A start source video is continued from its last 22 frames (0.92s).")
-    # The two sliders' values, each in its place; a half of 0.01 s rounds up.
+    # The two radios' values, each in its place; a half of 0.01 s rounds up.
     rule = lines(head={"overlap_pixel_frames": 39, "context_frames": 73}, lang="ja")[0]
-    assert rule.endswith("隣のクリップと 39フレーム（1.63秒）重なります。"
-                         "素材（冒頭）が動画のときは、その末尾の 73フレーム（3.04秒）を引き継ぎます。")
+    assert rule == ("幅と高さは 32 の倍数。各クリップは 17n+5 フレーム。"
+                    "1 本目は 39〜481（素材（冒頭）が動画なら 90〜）、2 本目以降は 56〜481。"
+                    "隣のクリップと 39フレーム（1.63秒）重なります。"
+                    "素材（冒頭）が動画のときは、その末尾の 73フレーム（3.04秒）を引き継ぎます。")
     # Single's marker per clip (ChainedScreen.tsx clipSequenceInputs; the
     # numbers are test_gradio_h3_single's panel markers at 1920x1088): clip 1
     # with the opening image 345, clip 2 with its sent picture 345 (362 bare).
@@ -872,6 +885,30 @@ def test_13_the_lines_under_the_controls(tmp_path):
     # No rows line: no guide.
     form = _form()
     assert chain_summary(form, plan_h3_chain(form), {}, "en")[1] == ""
+
+
+def test_13_the_rule_line_gives_the_shortest_clips_the_server_accepts():
+    def least(index, **kw):
+        """The shortest clip ``index`` next to a 481-frame one."""
+        for frames in range(5, 482, 17):
+            clips = [481, 481]
+            clips[index] = frames
+            try:
+                h3_chain_math.compute_h3_chain_layout(clips, **kw)
+            except ValueError:
+                continue
+            return frames
+
+    for overlap, context in itertools.product(h3_chain_math.H3_CHAIN_OVERLAP_CHOICES,
+                                              h3_chain_math.H3_CHAIN_CONTEXT_CHOICES):
+        form = _form(head={"overlap_pixel_frames": overlap, "context_frames": context})
+        rule = chain_summary(form, plan_h3_chain(form), {}, "en")[0]
+        first = least(0, overlap_frames=overlap)
+        first_video = least(0, overlap_frames=overlap, source_video=True,
+                            source_context_frames=context)
+        later = least(1, overlap_frames=overlap)
+        assert (f"Clip 1: {first}–481 (from {first_video} with a start source video); "
+                f"later clips: {later}–481.") in rule, (overlap, context)
 
 
 # ------------------------------------------------------ 14. language switch ---
@@ -903,6 +940,26 @@ def test_14_the_language_switch_keeps_its_arity_and_the_new_keys_exist():
     # The Latent anchor's words are the panel's (strings.ts chained.latentAnchor).
     assert LABELS["en"]["h3c_anchor_note_pi_h3"] == "Not available while pi-H3 is on."
     assert LABELS["ja"]["h3c_anchor_note_single"] == "クリップが 1 つのときは使えません。"
+
+
+def test_14_the_language_switch_relabels_the_frame_radios_and_keeps_their_values():
+    demo = build_ui(_BASE, api_key=None)
+    fields = demo.h3_chain.fields
+    at = {name: next(i for i, (comp, _key, _attr) in enumerate(demo.label_registry)
+                     if comp is fields[name])
+          for name in ("overlap_pixel_frames", "context_frames")}
+    h3 = demo.switch_language("ja", {}, H3_SCOPE)
+    assert h3[at["overlap_pixel_frames"]] == {
+        "__type__": "update", "label": "クリップ間の重なり", "choices": [
+            ("5フレーム（0.21秒）", 5), ("22フレーム（0.92秒）", 22), ("39フレーム（1.63秒）", 39)]}
+    assert h3[at["context_frames"]] == {
+        "__type__": "update", "label": "引き継ぎフレーム数", "choices": [
+            ("22フレーム（0.92秒）", 22), ("39フレーム（1.63秒）", 39),
+            ("56フレーム（2.33秒）", 56), ("73フレーム（3.04秒）", 73)]}
+    # LTX serves no choices: the labels alone.
+    ltx = demo.switch_language("ja", {}, LTX_SCOPE)
+    assert ltx[at["overlap_pixel_frames"]] == {"__type__": "update", "label": "クリップ間の重なり"}
+    assert ltx[at["context_frames"]] == {"__type__": "update", "label": "引き継ぎフレーム数"}
 
 
 # ---------------------------------------------- 15. the LTX Clip Chain is as it was ---

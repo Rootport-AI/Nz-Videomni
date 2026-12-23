@@ -109,14 +109,14 @@
 /* `SourceInputPanel`'s thumbnail + controls row: the thumbnail
  * (`.keyframe-thumb`, 64x64) stays a fixed size in every state — image
  * attached, video attached, or nothing yet. `.source-input-controls` renders
- * the SAME two-part shape regardless of state: one `.field-inline` slider row
- * (STRENGTH for an image, CONTEXT FRAMES for a video — both trimmed to
- * "label + slider + a short numeric readout", never a sentence, so neither
- * can grow taller than the other) plus one `.source-input-note` line below it
- * for whichever prose applies (video's `contextFramesHint` sentence, the "no
- * source selected" hint, or nothing in image mode) — so the panel's overall
- * footprint never changes when switching between them. MiniMax H3 reserves its
- * room with `.source-input-controls-stacked` instead. */
+ * the SAME two-part shape regardless of state: one stacked `.field` (LTX:
+ * STRENGTH for an image, CONTEXT FRAMES for a video — both "label, slider, a
+ * short numeric readout", never a sentence, so neither can grow taller than
+ * the other; MiniMax H3: the CONTEXT FRAMES radios in every state) plus one
+ * `.source-input-note` line below it for whichever prose applies (video's
+ * `contextFramesHint` sentence, the "no source selected" hint, or nothing in
+ * image mode) — so switching between them moves the panel only where that
+ * line wraps past its reserved two lines (a narrow column). */
 .source-input-body {
   display: flex;
   gap: 10px;
@@ -132,11 +132,10 @@
   min-height: 64px;
 }
 
-/* MiniMax H3: the stacked CONTEXT FRAMES field (64px) is gone while an image is
- * attached, so its room and the note's (up to three lines in a narrow panel)
- * are reserved in every state. */
-.source-input-controls-stacked {
-  min-height: 142px;
+/* `.field-inline` wraps in a narrow window, which would drop a radio's text
+ * below the radio; here the text wraps beside it instead. */
+.source-input-controls .batch-radio-row .field-inline {
+  flex-wrap: nowrap;
 }
 
 /* The one line of prose that varies in length by mode/state (see

@@ -177,8 +177,8 @@ const a2vBox = (card: HTMLElement, slot: number) =>
     name: en.single.reference.audioToVideoLabel,
   }) as HTMLInputElement;
 
-const overlapSlider = () =>
-  screen.queryByRole<HTMLInputElement>("slider", { name: new RegExp(en.chained.clipOverlapLabel) });
+const overlapRadio = (frames: number) =>
+  screen.queryByRole<HTMLInputElement>("radio", { name: en.chained.framesReadout(frames, frames / 24) });
 
 /** S_i of each clip, from the lengths actually sent. */
 function startsOf(clips: Record<string, unknown>[], overlap = 22): number[] {
@@ -226,7 +226,7 @@ describe("ChainedScreen — §1-120 H3 long A2V (distribute to each clip)", () =
       const { container, chainBodies, uploadCount } = renderChain();
       await waitForClips();
       // This server offers no other overlap than 22.
-      expect(overlapSlider()).toBeNull();
+      expect(overlapRadio(22)).toBeNull();
       setFrames(0, 226);
       setFrames(1, 226);
       await waitFor(() => expect(clipFrames()).toEqual([226, 226]));
@@ -284,8 +284,9 @@ describe("ChainedScreen — §1-120 H3 long A2V (distribute to each clip)", () =
     async () => {
       const { container, chainBodies } = renderChain({ ...H3_PROPS, constraints: H3_A2V_OVERLAP });
       await waitForClips();
-      fireEvent.change(overlapSlider()!, { target: { value: "39" } });
-      expect(screen.getByText("39 frames (1.63s)")).toBeInTheDocument();
+      expect(overlapRadio(22)).toBeChecked();
+      fireEvent.click(overlapRadio(39)!);
+      expect(overlapRadio(39)).toBeChecked();
       setFrames(0, 226);
       setFrames(1, 226);
       await waitFor(() => expect(clipFrames()).toEqual([226, 226]));
@@ -312,7 +313,7 @@ describe("ChainedScreen — §1-120 H3 long A2V (distribute to each clip)", () =
       // 50 frames: 22 + 56 − 39 = 39 would fit, 39 + 56 − 39 = 56 does not.
       const { container } = renderChain({ ...H3_PROPS, constraints: H3_A2V_OVERLAP }, { probeMediaInfoDurationSec: 50 / 24 });
       await waitForClips();
-      fireEvent.change(overlapSlider()!, { target: { value: "39" } });
+      fireEvent.click(overlapRadio(39)!);
       const before = clipFrames();
       dropAudio(container);
       await waitFor(() => expect(toastMessages()).toContain(t.h3.toast.tooShortForChain), { timeout: 5_000 });

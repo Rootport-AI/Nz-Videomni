@@ -250,8 +250,10 @@ LABELS: dict[str, dict[str, str]] = {
         # start-source wording is the WebUI's (chained.latentAnchor,
         # chained.sourceInput, chained.clipReferenceA2vWindow).
         "tab_h3_chain": "Clip Chain (MiniMax H3)",
-        "h3c_rule_line": ("Width and height: multiples of {m}. Each clip: {rule} frames "
-                          "({min}–{max}). Overlaps the neighbouring clip by {overlap}. "
+        "h3c_rule_line": ("Width and height: multiples of {m}. Each clip: {rule} frames. "
+                          "Clip 1: {first}–{max} (from {first_video} with a start source "
+                          "video); later clips: {later}–{max}. "
+                          "Overlaps the neighbouring clip by {overlap}. "
                           "A start source video is continued from its last {context}."),
         "h3c_frames_secs": "{frames} frames ({secs}s)",
         "h3c_lbl_overlap": "Clip overlap",
@@ -1132,7 +1134,9 @@ LABELS: dict[str, dict[str, str]] = {
         "h3_comfort_over": "VRAM不足で生成に失敗する可能性があります。",
         "ltx_comfort_over": "これを超えても生成は可能ですが、大幅に低速化します。",
         "tab_h3_chain": "クリップ連結（MiniMax H3）",
-        "h3c_rule_line": ("幅と高さは {m} の倍数。各クリップは {rule} フレーム（{min}〜{max}）。"
+        "h3c_rule_line": ("幅と高さは {m} の倍数。各クリップは {rule} フレーム。"
+                          "1 本目は {first}〜{max}（素材（冒頭）が動画なら {first_video}〜）、"
+                          "2 本目以降は {later}〜{max}。"
                           "隣のクリップと {overlap}重なります。"
                           "素材（冒頭）が動画のときは、その末尾の {context}を引き継ぎます。"),
         "h3c_frames_secs": "{frames}フレーム（{secs}秒）",

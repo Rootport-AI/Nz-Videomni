@@ -2032,7 +2032,7 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **既知の限界（第1弾として意図的に入れなかったもの）**: 時間軸ののりしろ（灰色のモックのみ）、マスク描画の停止ボタン、LTX 2.5への対応（**近日対応する予定**）、マスクを外部から与える入口、マスクの表示。あわせて次の3点も仕様として受容した——書き出したマスク動画は`masks\`に残る（切り抜き〔cutouts〕と同じ扱い）、AviUtl2の終了処理の途中では一時オブジェクトが残ることがある、「元に戻す」は作成と削除の2段になる。
 - **クローズ理由**: [`PENDING_TASKS.md`](PENDING_TASKS.md) §2-10に置いていた確認項目——実機採取(k)〜(m)・実機ゲートG1〜G10・オーナー判断待ち3件——がすべて決着し、節が空になったため。判断3件の決着は、①膨張の既定値＝5と2を据え置いたうえで利用者が指定できる「のりしろ」欄を設ける、②スパイクの目視＝G6の実機結果で足りるため不要、③G10の改修前SHAの採取方法＝監督がmainの作業ツリーから一時サーバーを立てて採取する、である。
 - **状態**: **クローズ（2026-09-15。オーナー実機ゲートG1〜G10全合格、自動ゲート全緑）。実機と配布コピーの双方へデプロイ済みである。** 作業ブランチは`feature/inpainting`で、**mainへのmergeは本クローズのあとに行う。**
-- **後継**: [`PENDING_TASKS.md`](PENDING_TASKS.md) **§3-149**（物体追尾のマスク形状の変化を滑らかにする。本テーマの実機ゲート中の観察から起票した）。**LTX 2.5への対応は別途。**
+- **後継**: [`PENDING_TASKS.md`](PENDING_TASKS.md) **§3-149**（物体追尾のマスク形状の変化を滑らかにする。本テーマの実機ゲート中の観察から起票した。2026-12-23 クローズ＝本書 3-149）。**LTX 2.5への対応は別途。**
 - **正本・出典**: 設計＝[`INPAINTING_DESIGN.md`](INPAINTING_DESIGN.md)（生きた文書。**マスク受け渡し契約の正本は同書§6**で、応用先の[`PENDING_TASKS.md`](PENDING_TASKS.md) §4-8(C)・§4-25は同書を参照する）、実装・設計判断・ゲート実数・実測値の全体＝[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) **§105**（§105.1〜§105.4＝スパイク、§105.5＝バックエンド、§105.6＝プラグインと操作パネル、§105.7＝実機ゲート、§105.8＝G10）、フロントエンド側の実装記録＝[`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) **§116**、ブリッジ契約（v13）＝同[`BRIDGE_CONTRACT.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/BRIDGE_CONTRACT.md) §4.24、右クリック項目＝同[`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) #22・#23、部分フィルタのエイリアス実書式（オーナーの実機採取）＝同[`SDK_REFERENCE.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/SDK_REFERENCE.md) §16 (k)〜(m)、実機ゲートの手順と合格条件＝同[`REAL_BACKEND_CHECKLIST.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/REAL_BACKEND_CHECKLIST.md) §4.16、実装そのもの＝作業ブランチ`feature/inpainting`。本書**§3-54-02**（前提だった物体追尾）・**§3-70**（流用元の画角拡張）。
 
 ### 3-150. InpaintingをLTX 2.5でも使えるようにした（起票：2026-09-15、着手：2026-09-15、実装・機械ゲート全緑・実GPUゲート合格・オーナー目視合格・クローズ：2026-09-15）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-150からクローズ）
@@ -3154,7 +3154,7 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **合格の根拠**: 計測と裁定 86 は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §185、計画の敵対的レビュー・差分レビュー・機械の門・GPU の門（G-1・G-1b・G-2）・オーナーの実機確認（G-4）は同 §186。
 - **状態**: 完結（日付 2026-10-31）。コミットのハッシュは git の履歴を正とする。
 - **正本・出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.3 の「参照付きの連結」と裁定 86・87、契約 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md)（v0.5.105）§6.2b (h)、操作パネルはフロントエンドの `Docs/DEVLOG.md` §154。
-- **残課題**: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-259（MCP と Gradio の受け口。連結の参照も含む）・§3-263（新しい区間の展開によるショット切り替わり。既知の限界）・§3-238（散発的なテスト失敗）。
+- **残課題**: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-259（MCP と Gradio の受け口。連結の参照も含む）・§3-263（新しい区間の展開によるショット切り替わり。既知の限界。2026-12-23 クローズ＝本書 3-263）・§3-238（散発的なテスト失敗）。
 
 ### 3-265. H3 の Reference の規則の整理（Enable が親・宣言で灰色・空なら Generate 停止）・Chained の埋め込み Reference の【🔴ON】・NAG の注意文（起票：2026-10-28、クローズ：2026-11-01）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §1-117 からクローズ）
 
@@ -3304,7 +3304,7 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **何が完了したか**: H3 の連結（`POST /generate/chain`）が `retake` を受けます。窓の頭と尾の 22 フレームを固定行（潜在そのまま・時刻 0.999）にして真ん中だけを描き直し、真ん中の音声は Strength（`retake.audio_strength`。H3 だけ。既定 0.5）で元の音声へ寄せます。音声の無い素材を Strength 0 より上で送ったときの 422 は専用コード `RETAKE_VIDEO_NO_AUDIO` で返し、操作パネルは黄色の注意で Strength を 0 にするよう案内します。仕組みは設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.4・裁定 96、API の形は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) v0.5.112〜v0.5.114、操作パネルの判断はフロントエンド `Docs/DEVLOG.md` §163・§164、MCP は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D33 です。
 - **合格の根拠**: 同書 §2 のチェックリストの全項目が合格しました（オーナー確認 2026-11-08）。GPU の門の動画（Strength 0／0.5／1.0・音声の無い素材・長い窓・長い窓の Strength 0.5）は継ぎ目が自然で、Strength の既定は 0.5 に決めました（記録簿 §200.9）。AviUtl2 の実機の 7 項目（Edit タブ・右クリックから Retake の完走・Strength のスライダー・重ねて継ぎ目とずれが無い・Outpainting と Inpainting の案内・LTX へ切り替えて Retake 1 本の完走・音声の無い動画を 0.5 のまま送ると黄色の注意が出て 0 で送れる）も合格です（記録簿 §200.10・§200.11）。
 - **記録の所在**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §200（200.7 GPU の門・200.9 目視と既定 0.5・200.10 専用コードと実機・200.11 プロンプトの届き方の確認とクローズ）。門の台本と記録の写しは [`Outputs-archive/h3-retake-2026-11-08/`](Outputs-archive/h3-retake-2026-11-08/README.md)、動画の所在は記録簿 §200.7。
-- **派生**: 長い窓で真ん中に場面のカットが入ることがあるのは、既知の限界にしました（設計正本 §3.4）。プロンプトが効きやすい条件の探索は [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-277（2026-11-08 起票）。
+- **派生**: 長い窓で真ん中に場面のカットが入ることがあるのは、既知の限界にしました（設計正本 §3.4）。プロンプトが効きやすい条件の探索は [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-277（2026-11-08 起票。2026-12-23 クローズ＝本書 3-277）。
 - **状態**: 完結（日付 2026-11-08）。コミットのハッシュは git の履歴を正とします。
 
 ### 3-278. MiniMax H3 の VSF の実用域の較正（既定値と最大値の確定）（起票：2026-11-09、クローズ：2026-11-09）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-278 からクローズ）
@@ -3345,7 +3345,7 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **到達条件**: MiniMax H3 でネガティブプロンプトが効くこと（単発・連結・Retake）と、操作パネルで H3 でも使えること。**達成しました。**
 - **何が完了したか**: VSF〔Value Sign Flip。負のプロンプトの行をテキスト区画の末尾に足し、その V（値）を −scale 倍する方式〕を `engine_h3` に載せ、API は `nag_enabled=true`・`neg_method="vsf"`・`negative_prompt`・`vsf_scale`（既定 1.5・0〜10。LTX と共有）で受けます（NAG 方式は 422 のまま）。連結と Retake は負をジョブで 1 回だけ（クリップ 0 で）符号化して全クリップで使い回し、記録は単発が `h3.vsf`、連結が `h3.clips[i].vsf`（rows・scale・m_neg・m_text）です。操作パネルは機能名 `nag` を「NAG 方式だけ使えない」の意味に狭め、NAG のラジオだけ灰色（ヒント文つき）にし、LTX で NAG を選んだまま H3 に切り替えると VSF に書き換えます。既定値・最大値・刻み・ヒント文は較正（本書 3-278）の結果、LTX と共有のまま分けません。dev のコミットは `b13c7e5`・`ad0c118`・`a1a0b1d`・`33de4d5`・`f71ec2e`・`6746642`・`a44ed19`・`e783092`・`bfec848`・`e3389f6`（較正の `8784b27`・`f57047f` は 3-278）。
 - **合格の根拠**: 機械の門（単発の G0〜G3・連結の GC0〜GC3。負を使わない連結の出力は 2026-10-29 の門 G-C0 と全桁一致）、オーナーの目視（10 本。裁定「効く」）、較正の 18 本（Hugging Face の round12）、オーナーの実機確認（元 §2 のチェックリスト 7 項目すべて合格。2026-11-10）。数値と所見は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §201（第 1 弾）・§202（第 2 弾。実機確認は 202.11）・§203（較正）。
-- **留保**: Retake の画面からは負を送りません（LTX でも送っていない。オーナー裁定 2026-11-10 で現状維持。要るときに別に起票）。プロンプトの効きやすい条件は [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-277、NAG 方式の費用は同書 §4-48。
+- **留保**: Retake の画面からは負を送りません（LTX でも送っていない。オーナー裁定 2026-11-10 で現状維持。要るときに別に起票）。プロンプトの効きやすい条件は [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-277（2026-12-23 クローズ＝本書 3-277）、NAG 方式の費用は同書 §4-48。
 - **派生**: 3-278（実用域の較正。本書で CLOSED）。
 - **状態**: 完結（日付 2026-11-10）。main へは 2026-11-10 に `--no-ff` で 1 回でマージした（`3e3e6d5`）。 コミットのハッシュは git の履歴を正とします。
 - **正本・出典**: 設計は設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.5 と裁定 97、仕組みの解説は [`VSF_README_NOTES.md`](VSF_README_NOTES.md)、API の形は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2・§6.2b (h)・§6.6、操作パネルの判断はフロントエンド `Docs/DEVLOG.md` §165、記録は記録簿 §201〜§203、門の台本と記録の写しは保管庫 [`Outputs-archive/h3-vsf-2026-11-09/`](Outputs-archive/h3-vsf-2026-11-09/README.md)・[`Outputs-archive/h3-vsf-chain-2026-11-09/`](Outputs-archive/h3-vsf-chain-2026-11-09/README.md)・[`Outputs-archive/h3-vsf-calib-2026-11-09/`](Outputs-archive/h3-vsf-calib-2026-11-09/README.md)。起票はオーナー指示 2026-11-02、操作パネルの形はオーナー指示 2026-11-08、所見と裁定はオーナー 2026-11-09〜10。
@@ -4105,12 +4105,12 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-43。**同書側は欠番**。本書の旧世代無印 `3-43`（旧§4-20：素材系右クリックの尺基準のトリム追従。[`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) 第 12 版・§5-12 が参照中）とは別案件のため、元番号 `3-43` を維持しつつ見出し重複を避ける括弧ラベルを付した。
 - **区分**: **代替手段による目的の達成（MiniMax H3）／課題の陳腐化（LTX 側未実装・未検証）**。
 - **根拠・保全する知見**:
-  - MiniMax H3 はクリップ別 Reference（Ref2VA：`api/models.py` の `ChainClip.references`、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.2・§3.3、本書 3-258・3-264）により実用上の目的を達成済み（構図を変える展開でのショット切替は既知の限界＝[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-263）。
+  - MiniMax H3 はクリップ別 Reference（Ref2VA：`api/models.py` の `ChainClip.references`、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.2・§3.3、本書 3-258・3-264）により実用上の目的を達成済み（構図を変える展開でのショット切替は既知の限界＝本書 3-263）。
   - LTX 側も長尺 IC-LoRA（`chain_math.video_segment_windows`、本書 §3-78、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §57）により旧「参照はクリップ 0 のみ・1 クリップ構成限定」制約は撤廃済み。
   - 当面の緩和策（改修不要）：キャラクター LoRA を学習してチェーン全体へ一様適用すれば、現行機構のままドリフトを大きく引き戻せる。研究一次資料は [`PHASE3_CLIP_CONCAT_STATUS.md`](PHASE3_CLIP_CONCAT_STATUS.md)「キャラクター特徴注入研究の一次情報」節（URL 16 本）に保全。
 - **未実装・未検証の明記**: **LTX 側の残課題 ① Ingredients IC-LoRA（`Lightricks/LTX-2.3-22b-IC-LoRA-Ingredients` 等）の現行 LTX 機構での動作検証（入力形式・LTX 2.5 対応可否を含む）② クリップごとの静止画／参照シート個別差し替え API・エンジン機構 は、いずれも未実装・未検証のままクローズ（LTX 側まで解決済みではない）**。将来、後発モデルで同種の課題が顕在化した場合は、そのモデルの技術的特性に即して新規起票する。
 - **状態**: 完結（2026-12-20。H3 による代替達成および LTX 側課題の陳腐化によりクローズ・LTX 側 2 点は未実装／未検証）。
-- **正本・出典**: [`PHASE3_CLIP_CONCAT_STATUS.md`](PHASE3_CLIP_CONCAT_STATUS.md)「キャラクター特徴注入研究の一次情報」節、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.2・§3.3、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §57、本書 §3-78・3-258・3-264、[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-263、`api/models.py`。オーナー裁定 2026-12-20。
+- **正本・出典**: [`PHASE3_CLIP_CONCAT_STATUS.md`](PHASE3_CLIP_CONCAT_STATUS.md)「キャラクター特徴注入研究の一次情報」節、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.2・§3.3、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §57、本書 §3-78・3-258・3-263・3-264、`api/models.py`。オーナー裁定 2026-12-20。
 
 ### 3-92. グローバル音声パス（音声だけ全長一括生成する再設計）（起票：2026-08-18、クローズ：2026-12-20）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-92 からクローズ）
 
@@ -4517,3 +4517,26 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **合格の根拠**: 文だけの直しで、動きは変わらないので、同書 §2 を経ずに閉じました。
 - **状態**: 完結（2026-12-23。この 1 件のみ）。コミットのハッシュは git の履歴を正とします。
 - **正本・出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §280.12。
+
+### 3-149. Toolbox（物体追尾）のマスク形状の変化を滑らかにする（起票：2026-09-14、クローズ：2026-12-23）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-149 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-149。**同書側は欠番**。
+- **区分**: **オーナー裁定によるクローズ（調整は利用者に任せる。改修なし）**。オーナーの方針「開発者の推奨値は規定値として案内し、最適値はユーザーに試行錯誤して探してもらう」（2026-12-23）による。
+- **判断材料**: 物体追尾は 1 フレームごとに枠の形を決めるので、動画によってはマスクの縁が細かく揺れる。これを抑える調整は、すでに操作パネルにある（「動きの滑らかさ」を上げる・「枠の大きさも追従させる」を外す・「中間点を打つ間隔」を広げる）。新しい平滑化の方法は研究していない。
+- **状態**: 完結（2026-12-23）。
+
+### 3-277. Retake のプロンプトが効きやすい条件の探索（起票：2026-11-08、クローズ：2026-12-23）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-277 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-277。**同書側は欠番**。
+- **区分**: **オーナー裁定によるクローズ（条件の探索は利用者に任せる。比較の計測はしていない）**。オーナーの方針「開発者の推奨値は規定値として案内し、最適値はユーザーに試行錯誤して探してもらう」（2026-12-23）による。
+- **判断材料**: MiniMax H3 の Retake でプロンプトが効きにくいのは不具合ではない（プロンプトはエンジンまで届いている）。効きやすいと見ている使い方（仮説）は、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.4 へ移した。行わなかった比較は次のとおり: 同じ素材・窓・シードで、Turbo 4 ステップ（shift 12）／Turbo なし 20 ステップ／Turbo 8 ステップ（shift 6／3・強度 0.8）、および真ん中を長くした窓。
+- **状態**: 完結（2026-12-23）。
+- **正本・出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.4、記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §200.11。
+
+### 3-263. Ref2VA の参照付き連結で、新しい区間がショット切り替えになる事象（起票：2026-10-31、クローズ：2026-12-23）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-263 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-263。**同書側は欠番**。
+- **区分**: **オーナー裁定によるクローズ（モデルの特性として受け入れる。改修なし）**。利用者にはプロンプトの工夫で対応してもらう。起票時の再訪条件は取り下げた。
+- **判断材料**: 新しい区間の展開が人物の向きや場所を変える内容だと、続きを描かずに新しいショットへ切り替わることがある。前の区間の構図から続く内容なら連続する。原因は追記の展開で、参照の枚数ではない。実装しなかった対処の候補は記録簿 §185.7。
+- **状態**: 完結（2026-12-23）。
+- **正本・出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §2 裁定 86・§3.3「参照付きの連結」、利用者向けの案内は [`README.md`](../README.md)、記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §185.5・§185.7・§185.9、研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §16.12。

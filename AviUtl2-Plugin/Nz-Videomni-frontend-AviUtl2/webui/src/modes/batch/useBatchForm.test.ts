@@ -791,8 +791,7 @@ describe("useBatchForm", () => {
 
   // バックエンドの `Docs/PENDING_TASKS_CLOSED.md` §3-47-02（2026-09-02）: ランナー実体は`runtime.ts`のモジュールレベル・
   // シングルトン。設計判断1の両側——「復元するのは走行中のときだけ」——を、
-  // アンマウント→再マウント（Create画面の`remountTokens`リマウント相当）で
-  // 両方向ともピン留めする。
+  // アンマウント→再マウントで両方向ともピン留めする。
   describe("リマウント時の復元（バックエンドの `Docs/PENDING_TASKS_CLOSED.md` §3-47-02）", () => {
     const IMG_DIR = "C:\\voice\\ep01-images";
 

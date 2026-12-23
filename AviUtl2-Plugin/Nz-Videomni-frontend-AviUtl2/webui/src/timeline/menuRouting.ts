@@ -115,8 +115,7 @@ export type MenuRequiredKind = MaterialKind | readonly MaterialKind[] | null;
  *    (3) 配置は後続ストリームが決める — W0's `outpaintVideo`: it flows through
  *        the NORMAL route path (guard → busy-guard → prefill → Step 8) but
  *        Step 8 places nothing, because Outpainting's output geometry is W2's
- *        design decision (`Docs/OUTPAINTING_DESIGN_NOTES.md`). This is the only
- *        `null` route that reaches Step 8 at all. */
+ *        design decision (`Docs/OUTPAINTING_DESIGN_NOTES.md`). */
 export type MenuPlacement = "A" | "B" | "C" | "D" | "E" | null;
 
 /** The routing decision for one action (without the action key itself). */
@@ -138,8 +137,7 @@ export interface MenuRouteInfo {
    * Consumed by `guardMenuSelection` (`menuSelection.ts`). */
   requiredKind: MenuRequiredKind;
   /** Which provisional-object placement系統 the generated result uses (§5-9).
-   * `null` only for #5 (`addImageKeyframe`), whose placement branches on the
-   * live keyframe count at append time (see `MenuPlacement`). */
+   * `null`: see `MenuPlacement`. */
   placement: MenuPlacement;
 }
 
@@ -198,8 +196,7 @@ export const MENU_ROUTING_TABLE: Readonly<Record<string, MenuRouteInfo>> = {
     requiredKind: "video", placement: "A",
   },
   /** #2 IC-LoRA: Create画面. Use the selected video as a conditioning
-   * reference. `/generate`-only, hence create (not chain). Result overlays the
-   * material head-aligned (placement B). */
+   * reference. Result overlays the material head-aligned (placement B). */
   referenceVideo: {
     targetMode: "single", intent: "reference-video", needsSelection: true,
     requiredKind: "video", placement: "B",
@@ -317,9 +314,9 @@ export const MENU_ROUTING_TABLE: Readonly<Record<string, MenuRouteInfo>> = {
   },
 
   // --- Layer-menu commands (operate at a cursor/layer position) ------------
-  /** #9 t2v: Create画面. Insert a provisional object at the cursor and open a
-   * fresh Create form. Exempt from the type check (`requiredKind: null`);
-   * placed at the right-click position (placement C). */
+  /** #9 t2v: Create画面. Insert a provisional object at the cursor and open
+   * the Single screen without resetting its form. Exempt from the type check
+   * (`requiredKind: null`); placed at the right-click position (placement C). */
   textToVideoHere: {
     targetMode: "single", intent: "text-to-video", needsSelection: false,
     requiredKind: null, placement: "C",

@@ -1,12 +1,13 @@
 //----------------------------------------------------------------------------------
 //  Nz-Videomni - AviUtl2 general-purpose (.aux2) plugin.
 //
-//  A dockable window client that hosts a WebView2 control. The Web UI is served
-//  from the "webui" folder shipped next to this DLL through the virtual host
+//  A dockable window client that hosts a WebView2 control. The Web UI is the
+//  single-file build embedded in this DLL (or, only when none is embedded, the
+//  "webui" folder next to it). It is served through the virtual host
 //  https://app.nzvideomni.local/index.html, and talks to native code over a
 //  postMessage-based JSON-RPC bridge (the contract is Docs/BRIDGE_CONTRACT.md).
 //
-//  If WebView2 cannot start (runtime missing) or the webui folder is absent,
+//  If WebView2 cannot start (runtime missing) or no Web UI is found,
 //  a STATIC fallback label shows the error and the plugin stays alive.
 //
 //  NOTE: This translation unit is intentionally ASCII-only (including all
@@ -582,12 +583,6 @@ void RegisterTimelineMenu(HOST_APP_TABLE* host, const TimelineMenuItem* items,
 void OnProjectLoad(PROJECT_FILE* project) {
     (void)project;
     try {
-        // NOTE: "timeline.projectLoaded" is a native->WebUI trigger event with an
-        // empty payload. Adding the matching WebUI subscriber and a
-        // TIMELINE_PROJECT_LOADED constant in bridge/types.ts is a follow-up,
-        // out of this change's scope (which is "plugin.cpp emits the trigger
-        // only"). It is harmless while unsubscribed. TODO(webui): subscribe and
-        // call timeline.scanProvisionals on this event.
         PostJsonToPage("{\"event\":\"timeline.projectLoaded\",\"data\":{}}");
         nzvideomni::LogInfo(L"timeline.projectLoaded pushed (project load handler)");
     } catch (...) {

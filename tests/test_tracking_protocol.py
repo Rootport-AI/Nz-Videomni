@@ -7,9 +7,9 @@ the tracker half a frame and the other half of the next one.
 
 The awkward cases are therefore the point. In particular
 :func:`test_payload_arrives_in_fragments` and
-:func:`test_header_line_arrives_in_fragments` drive the reader through a stream
-that never returns everything asked for -- which is not a pathological case but
-the NORMAL one for an 8 MB frame over a 64 KB OS pipe buffer.
+:func:`test_header_line_arrives_one_byte_at_a_time` drive the reader through a
+stream that never returns everything asked for -- which is not a pathological
+case but the NORMAL one for an 8 MB frame over a 64 KB OS pipe buffer.
 """
 
 from __future__ import annotations

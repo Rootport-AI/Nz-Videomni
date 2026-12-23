@@ -1,10 +1,10 @@
 /**
- * バッチi2v-long（§1-7）がChainフォームから読む最小面。`modes/chained/`への
- * importはこの型経由で回避する。
+ * バッチi2v-long（§1-7）がChainフォームから読む最小面。フォーム
+ * （`useChainForm`・`chainUtils`）はimportせず、この型で受ける。
  *
- * The minimal surface Batch i2v-long reads from the Chain form. Every import
- * from `modes/chained/` is avoided by going through this structural type — the
- * batch feature never names `useChainForm`/`chainUtils` at all, so the Chain
+ * The minimal surface Batch i2v-long reads from the Chain form. The batch
+ * feature never imports the form itself (`useChainForm`/`chainUtils`) — it goes
+ * through this structural type, so the Chain
  * screen stays completely unmodified (it just happens to satisfy this shape)
  * and this module's tests can be written against a ~10-line fake.
  *

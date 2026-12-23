@@ -19,6 +19,7 @@ import h3_chain_math
 import h3_format
 import h3_pih3_format
 from api.errors import (
+    APIError,
     end_source_too_short,
     gpu_oom,
     generation_failed,
@@ -1171,7 +1172,7 @@ class PipelineManager:
                         job_id=job.job_id,
                         detail=f"could not probe the resolution of {window_path}",
                     )
-                # Rotation metadata is not supported (phase 1). ffmpeg applies a
+                # Rotation metadata is not supported. ffmpeg applies a
                 # display rotation when it cuts the window, while the endpoint
                 # measured the upload's stored width/height; a rotated upload
                 # therefore comes out with its sides swapped, and scaling it to
@@ -1189,7 +1190,7 @@ class PipelineManager:
                     raise generation_failed(
                         job_id=job.job_id,
                         detail=(
-                            "回転情報つきの素材は未対応です（第 1 弾）。"
+                            "回転情報つきの素材は未対応です。"
                             "縦横が入れ替わった動画を書き出してから入力してください。"
                         ),
                     )
@@ -1348,7 +1349,10 @@ class PipelineManager:
                 err = gpu_oom(job_id=job.job_id, detail=str(exc))
                 logger.error("Job %s OOM: %s", job.job_id, exc)
             else:
-                err = generation_failed(job_id=job.job_id, detail=str(exc))
+                # str(APIError) is its message. generation_failed's message is fixed, so its
+                # ``detail`` is carried over; the other codes are reported by their message.
+                own = isinstance(exc, APIError) and exc.code == "GENERATION_FAILED" and exc.detail
+                err = generation_failed(job_id=job.job_id, detail=exc.detail if own else str(exc))
                 logger.exception("Job %s failed", job.job_id)
             try:
                 if oom:

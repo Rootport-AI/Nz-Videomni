@@ -86,8 +86,8 @@ export async function resolveMenuSelection(
 /** One selected timeline object from `timeline.getSelection` / `menuInvoked`. */
 export type SelectionItem = TimelineSelection["selected"][number];
 
-/** The four supported kinds, or `"unknown"` when `effectName` matches none of
- * them (§4-3 "種別が判定不能な場合"). */
+/** The supported kinds, or `"unknown"` when `effectName` matches none of them
+ * (§4-3 "種別が判定不能な場合"). */
 export type SelectionKind = MaterialKind | "unknown";
 
 /**
@@ -159,7 +159,7 @@ export const GEN_FPS = 24;
  * A V2V source video, after resample to `GEN_FPS`, must have at least
  * `context_frames` frames or the server rejects it up front with
  * `422 SOURCE_VIDEO_TOO_SHORT` before any GPU work
- * (Nz-Videomni/api/errors.py:76-85 `source_video_too_short`). The Chain
+ * (Nz-Videomni/api/errors.py `source_video_too_short`). The Chain
  * screen the right-click lands on defaults `context_frames` to
  * `v2v_context_frames_default = 73` (Nz-Videomni/config.py `LimitsConfig`,
  * also config.yaml). We therefore guard at the *default* (73 frames), not the
@@ -257,7 +257,7 @@ export const RETAKE_MAX_GEN_FPS = 60;
 export type MenuGuardNote =
   /** §4-2: two or more objects selected (single-selection only in α). */
   | { noteKind: "multipleSelection" }
-  /** §4-3: `effectName` matched none of the four supported kinds. */
+  /** §4-3: `effectName` matched none of the supported kinds. */
   | { noteKind: "unsupportedType" }
   /** §4-3: a supported kind, but not the one this action requires. */
   | { noteKind: "typeMismatch"; selected: MaterialKind; required: MaterialKind }
@@ -490,9 +490,7 @@ export function lengthFloorForAction(action: string, opts: MenuGuardOptions = {}
   switch (action) {
     case "extendVideo":
       return opts.v2vContextFrames !== undefined ? opts.v2vContextFrames / GEN_FPS : V2V_MIN_DURATION_SEC;
-    // 素材（末尾）v2 (2026-08-15): 25 frames ≈ 1s — the owner-picked usefulness
-    // floor, NOT a geometry one (the band is derived from the material now, so
-    // no preset can out-run it). See END_SOURCE_MIN_DURATION_SEC's own doc.
+    // See END_SOURCE_MIN_DURATION_SEC's own doc.
     case "endWithThis":
       return END_SOURCE_MIN_DURATION_SEC;
     case "referenceVideo":

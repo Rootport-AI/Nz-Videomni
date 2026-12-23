@@ -157,7 +157,7 @@ def test_2_dynamic_syntax_is_found(text):
 
 
 @pytest.mark.parametrize("text", [
-    # loraTags.test.ts:508-517
+    # loraTags.test.ts
     "plain prompt text", '{"scene": "rain", "caption": "a|b"}', "<lora:foo__bar:1>",
     "___bar___", "foo___bar__", "____", "\\{red|blue\\}", "{red\\|blue}", "{unclosed|blue",
     "\\__not_a_wildcard__",
@@ -173,7 +173,7 @@ def _parse(prompt, on):
 
 
 def test_2_tags_inside_a_variant_block_are_left_only_while_on():
-    # loraTags.test.ts:442-460
+    # loraTags.test.ts
     _cleaned, loras = _parse(PROMPT_DYN, False)
     assert loras == [{"name": "A", "strength": 0.8}, {"name": "B", "strength": 0.6},
                      {"name": "Static", "strength": 1.0}]
@@ -185,7 +185,7 @@ def test_2_tags_inside_a_variant_block_are_left_only_while_on():
 
 
 def test_2_tags_holding_dynamic_syntax_are_left_and_a_double_underscore_name_is_not():
-    # loraTags.test.ts:462-468. Gradio's tag pattern takes numeric strengths
+    # loraTags.test.ts. Gradio's tag pattern takes numeric strengths
     # only, so <lora:A:{0.5|0.8}> was never a tag here; the result is the same.
     prompt = "<lora:__my_lora__:0.8> <lora:A:{0.5|0.8}> <lora:foo__bar:1> a cat"
     cleaned, loras = _parse(prompt, True)
@@ -194,7 +194,7 @@ def test_2_tags_holding_dynamic_syntax_are_left_and_a_double_underscore_name_is_
 
 
 def test_2_a_json_objects_braces_are_not_a_variant_block():
-    # loraTags.test.ts:470-478
+    # loraTags.test.ts
     prompt = '{"caption": "a|b", "style": "<lora:Static:1.0> {<lora:DynA:0.5>|<lora:DynB:0.8>}"}'
     cleaned, loras = _parse(prompt, True)
     assert loras == [{"name": "Static", "strength": 1.0}]
@@ -202,11 +202,11 @@ def test_2_a_json_objects_braces_are_not_a_variant_block():
 
 
 def test_2_escaped_braces_are_not_a_variant_block():
-    # loraTags.test.ts:480-487
+    # loraTags.test.ts
     _cleaned, loras = _parse("\\{<lora:A:0.8>|<lora:B:0.6>\\}", True)
     assert loras == [{"name": "A", "strength": 0.8}, {"name": "B", "strength": 0.6}]
     assert find_dynamic_variant_spans("\\{<lora:A:0.8>|<lora:B:0.6>\\}") == []
-    # loraTags.test.ts:489-495 (stripLoraTagsByName) has no Gradio twin: the
+    # loraTags.test.ts (stripLoraTagsByName) has no Gradio twin: the
     # Gradio UI holds no control-LoRA tag migration.
 
 
@@ -444,7 +444,7 @@ def _send(name, tmp_path, dp, *, prompt=PROMPT, ktc=False) -> tuple[str, bytes]:
 
 @pytest.mark.parametrize("name", SENDS)
 def test_3_off_every_send_is_byte_identical_to_the_call_before(name, tmp_path):
-    """buildA2vChainPayload.test.ts:377-381 / chainUtils.test.ts:1311-1315's
+    """buildA2vChainPayload.test.ts / chainUtils.test.ts's
     rule on every Gradio send: off, the bytes are those of the call without the
     three values (the H3 screens read every Settings value by name, so there
     their defaults are that call), whatever the other two say."""
@@ -473,7 +473,7 @@ def test_4_on_the_keys_ride_right_after_the_settings_keys(name, tmp_path):
     assert keys[i + 1:i + 4] == list(DYNAMIC_PROMPTS_FIELDS)
     assert [on[k] for k in DYNAMIC_PROMPTS_FIELDS] == [True, True, False]
     # The other two at the server's defaults: the switch alone
-    # (dynamicPromptsSettings.test.ts:107-115).
+    # (dynamicPromptsSettings.test.ts).
     on = json.loads(_send(name, tmp_path, ON)[1])
     assert [k for k in on if k.startswith("dynamic_prompts")] == ["dynamic_prompts_enabled"]
     assert on["dynamic_prompts_enabled"] is True
@@ -481,7 +481,7 @@ def test_4_on_the_keys_ride_right_after_the_settings_keys(name, tmp_path):
 
 @pytest.mark.parametrize("name", SENDS)
 def test_5_on_every_send_leaves_the_dynamic_tags_for_the_server(name, tmp_path):
-    # useGenerationForm.test.ts:1655-1690: off, all three tags are taken out;
+    # useGenerationForm.test.ts: off, all three tags are taken out;
     # on, the two inside the variant block stay in the prompt.
     off = json.loads(_send(name, tmp_path, OFF, prompt=PROMPT_DYN)[1])
     assert off["loras"] == [{"name": "A", "strength": 0.8}, {"name": "B", "strength": 0.6},
@@ -701,8 +701,8 @@ def test_6_the_clip_chain_tab_hands_the_three_to_the_chain_send():
 
 # ============================================= 7. the language switch ===
 
-#: The operation panel's Toolbox > Prompts wording (i18n/strings.ts:2254-2262
-#: English, 4175-4183 Japanese).
+#: The operation panel's Toolbox > Prompts wording (i18n/strings.ts, English
+#: and Japanese).
 PANEL = {
     "en": {"dp_section_title": "Dynamic prompts", "dp_lbl_enabled": "Dynamic prompts",
            "dp_lbl_link_seed": "Link to generation seed",
@@ -727,7 +727,7 @@ def test_7_the_texts_are_the_panels_in_both_languages():
         for key, text in PANEL[lang].items():
             assert LABELS[lang][key] == text, (lang, key)
     # The switch's note: the panel's syntax and wildcards notes
-    # (strings.ts:2265-2268 / 4186-4189), the syntax in Markdown code spans.
+    # (strings.ts), the syntax in Markdown code spans.
     for lang, words in (("en", ("Syntax:", "wildcards/", "`__name__`", "`{a|b|c}`")),
                         ("ja", ("基本記法:", "wildcards/", "`__name__`", "`{a|b|c}`"))):
         assert all(w in LABELS[lang]["dp_note"] for w in words), lang

@@ -249,7 +249,7 @@ const MOCK_LORAS: Array<{
 ];
 
 /** Model management (S1) fixed category order, mirroring
- * `services/model_registry.py:69-97` `CATEGORIES`. */
+ * `services/model_registry.py` `CATEGORIES`. */
 const MOCK_MODEL_CATEGORIES = ["transformer", "text_encoder", "video_vae", "audio"] as const;
 type MockModelCategory = (typeof MOCK_MODEL_CATEGORIES)[number];
 
@@ -482,13 +482,10 @@ function mockReferencesShapeError(value: unknown): string | null {
  * greying is driven by these exact strings, so a fixture that invented its
  * own names would let a typo in the real mapping pass every test.
  *
- * LTX 2.3's array was EMPTY until 台帳 §3-114 (2026-09-03), and that emptiness
- * was the load-bearing half — it was what proved the ordinary case stays
- * untouched. It holds ONE name now, and the direction of the whole mechanism
- * is what changed with it: `keep_resident_embeddings` names a component only
- * LTX 2.5 has (its embeddings processor), so for the first time it is the OLDER
- * engine that has to say no. Mirrors `services/engines/ltx/adapter.py`'s
- * `REJECT_TABLE`, which the real `UNSUPPORTED_FEATURES` is derived from.
+ * LTX 2.3's array holds what only another engine has: `keep_resident_embeddings`
+ * names a component of LTX 2.5 (its embeddings processor), the rest are MiniMax
+ * H3's. Mirrors `services/engines/ltx/adapter.py`'s `REJECT_TABLE`, which the
+ * real `UNSUPPORTED_FEATURES` is derived from.
  *
  * §3-102 (LTX 2.5 Chained, first stage): `"chain"` is GONE from LTX25 — the
  * engine chains now.
@@ -582,7 +579,7 @@ const MOCK_UNSUPPORTED_FEATURES: Record<string, readonly string[]> = {
     // tab's 画角拡張 sub-tab for a mode that runs. It is a one-line removal for
     // the same reason `retake` was: the single `/generate` path has no
     // per-field refusal loop in this fixture, so there was nothing else to
-    // edit. What LTX 2.5 publishes now is three ENGINE-LEVEL feature names.
+    // edit.
     //
     // `nag` LEFT THIS LIST with the NAG/VSF increment. A CFG-free model cannot
     // be pushed away from an unconditional prediction, but it can be argued
@@ -594,8 +591,6 @@ const MOCK_UNSUPPORTED_FEATURES: Record<string, readonly string[]> = {
     // `MOCK_CHAIN_FEATURE_FIELDS` below -- like `end_source` and unlike
     // `retake` -- but the row stays: what a row says is which feature name a
     // field belongs to, and membership in THIS list is what decides the 422.
-    // What that leaves is a fixture with nothing reachable left to refuse,
-    // which is why the two rows below it were added in the same commit.
     "two_stage_hq",
     "prune_vaed",
     // 台帳 §1-101 (2026-10-18): VRAM 16GB mode — see the LTX23 entry above.
@@ -613,9 +608,7 @@ const MOCK_UNSUPPORTED_FEATURES: Record<string, readonly string[]> = {
     // which is what re-lights the Edit tab's Inpainting sub-tab while a 2.5
     // base model is loaded. Like `retake` and `outpaint`, the single
     // `/generate` path has no per-field refusal loop in this fixture, so this
-    // was the only place the fixture needed editing in either direction. What
-    // LTX 2.5 publishes here is back to two ENGINE-LEVEL feature names and no
-    // mode of any kind.
+    // was the only place the fixture needed editing in either direction.
     // 高速化第2弾: `keep_resident` LEFT THIS LIST. The 2.5 engine keeps its
     // Gemma 4 text encoder resident between jobs now (opt-in, default off), so
     // the server no longer 422s the field — and publishing it here would grey
@@ -624,11 +617,9 @@ const MOCK_UNSUPPORTED_FEATURES: Record<string, readonly string[]> = {
     //
     // 高速化第3弾: `sage_attention` LEFT TOO, for the same reason and from the
     // same Settings panel. The 2.5 engine shares 2.3's sage service verbatim
-    // now (`services/sage_attention_service.py` — the two engines' attention
-    // contract is identical), so `attention_backend: "sage"` is honoured
-    // rather than 422'd, and the worker echoes back what actually ran. That
-    // leaves `prune_vaed` as the ONE acceleration name this fixture still
-    // publishes for LTX 2.5.
+    // now (`engine/transformer/sage_attention_service.py` — the two engines'
+    // attention contract is identical), so `attention_backend: "sage"` is
+    // honoured rather than 422'd, and the worker echoes back what actually ran.
     // H3 A2V: `source_audio` joined at the end — see the LTX23 entry above.
     "source_audio",
     // §1-107: `references` — see the LTX23 entry above.
@@ -698,8 +689,7 @@ const isNagMethodRequest = (req: Record<string, unknown>): boolean =>
  * The pair is what makes the refusal HONEST — the fixture never invents a
  * limitation, it only enforces what the same fixture already declared for the
  * ACTIVE base model. That is why LTX 2.3 keeps sailing through every one of
- * these fields exactly as it always did EXCEPT the one it declares itself since
- * §3-114 (`keep_resident_embeddings`) — and why the
+ * these fields exactly as it always did EXCEPT the ones it declares itself — and why the
  * `source_video` / `source_audio` rows stay put now that LTX 2.5 no longer
  * declares `v2v` / `a2v` — and, third stage, why the `loras` /
  * `reference_video_id` rows stay put too: the row only says which feature name a field belongs

@@ -217,7 +217,7 @@ export function scanImagesToBatchRows(files: readonly ScannedFile[], opts: ScanI
 
 /** Start-time re-judgment (frames / 481-frame Skip), recomputed at the
  * snapshot's current frame rate. Mirrors `gradio_ui.batch._plan_rejudgement`
- * + `_apply_plan` (`batch.py:594-641`) — those two are a plan/apply split
+ * + `_apply_plan` (`batch.py`) — those two are a plan/apply split
  * (project first, mutate only after every validation check passes) because
  * Python's rows are mutated in place under a lock; this module has no
  * mutable state to protect, so the two collapse into one pure
@@ -234,7 +234,7 @@ export function scanImagesToBatchRows(files: readonly ScannedFile[], opts: ScanI
  * 2. `rawFramesFor(duration, fps) > cap` (the effective cap: `opts.maxFrames`
  *    clamped to the 481 server hard cap) -> `Skip("over-cap")`, `frames: 0`.
  *    The gate MUST use `rawFramesFor`, never `framesFor` — the latter is
- *    clamped to `[9, 481]` (see `scanToRows` line ~129) and can never itself
+ *    clamped to `[9, 481]` (see `scanToRows`) and can never itself
  *    exceed 481, which would make this branch permanently dead.
  * 3. Otherwise -> `frames: Math.trunc(framesFor(duration, fps))`, `stat`
  *    left untouched (a `Failed` row that re-validates stays `Failed`,
@@ -242,7 +242,7 @@ export function scanImagesToBatchRows(files: readonly ScannedFile[], opts: ScanI
  *
  * `error`/`output` are never touched by this function either way.
  *
- * Intentional differences from `batch.py:594-641`:
+ * Intentional differences from `batch.py`:
  * 1. `duration <= 0` is forced to `Skip` here; the Python original silently
  *    leaves such rows alone (they're assumed to already be non-`_UNFINISHED`
  *    Skip remnants). The frontend's manual "retry" affordance (re-arming a

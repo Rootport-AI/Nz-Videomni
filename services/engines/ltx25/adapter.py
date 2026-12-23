@@ -243,8 +243,8 @@ IGNORED_FIELDS: dict[str, str] = {
 #: an absent key means to the worker), and the worker echoes back what ACTUALLY ran
 #: (``attention_used``: "sdpa" / "sage" / "sage->sdpa"). And here the
 #: implementation really IS the same thing: engine25 shares 2.3's
-#: ``services/sage_attention_service.py`` verbatim, because the two engines'
-#: attention contract (flat ``(B, S, H*D)`` q/k/v, head_dim 128/64) is
+#: ``engine/transformer/sage_attention_service.py`` verbatim, because the two
+#: engines' attention contract (flat ``(B, S, H*D)`` q/k/v, head_dim 128/64) is
 #: identical. The ONE difference is the lifetime of the wrapper it installs —
 #: 2.5 reuses one model shell across jobs, so every build strips and re-installs
 #: rather than patching a fresh transformer.

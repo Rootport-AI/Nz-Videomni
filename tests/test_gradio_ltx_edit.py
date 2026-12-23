@@ -66,19 +66,19 @@ needs_ffmpeg = pytest.mark.skipif(not _HAS_FFMPEG, reason="ffmpeg/ffprobe not on
 LTX23_SCOPE = {"engine_family": "ltx", "constraints": LTX_CONSTRAINTS}
 LTX25_SCOPE = {"engine_family": "ltx25", "constraints": LTX_CONSTRAINTS}
 
-#: The tab's shared values: the panel's seed of useRetakeForm.test.tsx 411 and
+#: The tab's shared values: the panel's seed of useRetakeForm.test.tsx and
 #: the 24 fps of the Retake and Outpainting tests.
 COMMON = {"prompt": "a cat", "seed": 1234, "fps": 24}
 #: Each area's values at the TS tests' choices (the file fields are filled per test).
 AREA = {
-    # useRetakeForm.test.tsx 408-449: 1280x768, a 113-frame window from 2.0 s.
+    # useRetakeForm.test.tsx: 1280x768, a 113-frame window from 2.0 s.
     "retake": {"video": None, "width": 1280, "height": 768, "start_sec": 2.0, "frames": 113,
                "regenerate_audio": True, "stage2_window": "standard"},
-    # OutpaintingPanel.test.tsx 508-552: a 1265x720, 8 s source; pads 7 / 8 /
+    # OutpaintingPanel.test.tsx: a 1265x720, 8 s source; pads 7 / 8 /
     # 24 / 24; 185 frames; the mask blur at its default 5.
     "outpaint": {"video": None, "source_width": 1265, "source_height": 720, "frames": 185,
                  "pad_left": 7, "pad_right": 8, "pad_top": 24, "pad_bottom": 24, "blend": 5},
-    # useInpaintForm.test.tsx 477-505: a 1920x1080 video, 241 frames, the
+    # useInpaintForm.test.tsx: a 1920x1080 video, 241 frames, the
     # window from 3.333 s, the blend margins at their defaults 5 / 2.
     "inpaint": {"video": None, "mask": None, "source_width": 1920, "source_height": 1080,
                 "frames": 241, "start_sec": 3.333, "blend_stage1": 5, "blend_stage2": 2},
@@ -168,9 +168,8 @@ def test_1_the_retake_body_is_the_panels(tmp_path):
     assert captured["paths"] == ["/api/v1/generate/chain"]
     assert captured["uploads"] == [{}]              # the source whole
     body = captured["body"]
-    # useRetakeForm.test.tsx 414-425 (1280x768, 24 fps, seed 1234, the glue
-    # 3 / 0.5, the window as clips[0], regenerate_audio on) and 445-449
-    # (window_start_sec 2).
+    # useRetakeForm.test.tsx (1280x768, 24 fps, seed 1234, the glue 3 / 0.5, the
+    # window as clips[0], regenerate_audio on, window_start_sec 2).
     assert body == {
         "prompt": "a cat", "width": 1280, "height": 768, "frame_rate": 24, "seed": 1234,
         "overlap_frames": 3, "overlap_strength": 0.5, "clips": [{"num_frames": 113}],
@@ -179,7 +178,7 @@ def test_1_the_retake_body_is_the_panels(tmp_path):
     # useRetakeForm.ts buildRequest's order (the LTX branch).
     assert list(body) == ["prompt", "width", "height", "frame_rate", "seed", "overlap_frames",
                           "overlap_strength", "clips", "retake"]
-    # useRetakeForm.test.tsx 427-432, 498-500: no stage2_window at the default,
+    # useRetakeForm.test.tsx: no stage2_window at the default,
     # no head/tail, no chunked_upsample, no source_video, no loras without a tag;
     # LTX sends no sampling.
     for key in ("stage2_window", "chunked_upsample", "source_video", "loras",
@@ -191,17 +190,17 @@ def test_1_the_retake_body_is_the_panels(tmp_path):
 
 
 def test_1_the_retake_moved_values_ride():
-    # useRetakeForm.test.tsx 436-444: a non-default Stage-2 window rides,
+    # useRetakeForm.test.tsx: a non-default Stage-2 window rides,
     # right after clips.
     body = _body("retake", area={"stage2_window": "high_resolution"})
     assert body["stage2_window"] == "high_resolution"
     assert list(body)[list(body).index("clips") + 1] == "stage2_window"
-    # 471-477: "picture only".
+    # "picture only".
     assert _body("retake", area={"regenerate_audio": False})["retake"]["regenerate_audio"] is False
 
 
 def test_1_the_retake_prompt_tags_become_loras(tmp_path):
-    # useRetakeForm.test.tsx 482-489: the tag leaves the prompt and rides as
+    # useRetakeForm.test.tsx: the tag leaves the prompt and rides as
     # loras right after it.
     body = _send("retake", tmp_path, common={"prompt": "a cat <lora:Pixar_Toon:0.8>"})["body"]
     assert body["prompt"] == "a cat"
@@ -214,7 +213,7 @@ def test_1_the_outpaint_body_is_the_panels(tmp_path):
     assert captured["paths"] == ["/api/v1/generate"]
     assert captured["uploads"] == [{}]
     body = captured["body"]
-    # OutpaintingPanel.test.tsx 527-551: the canvas 1280x768, 185 frames, the
+    # OutpaintingPanel.test.tsx: the canvas 1280x768, 185 frames, the
     # pinned LoRA, the reference video, the four pads and freeze_source_audio;
     # no blend keys at the default (toEqual).
     assert body == {
@@ -226,18 +225,18 @@ def test_1_the_outpaint_body_is_the_panels(tmp_path):
     # useOutpaintForm.ts buildRequest's order (the LTX branch).
     assert list(body) == ["prompt", "width", "height", "num_frames", "frame_rate", "seed",
                           "reference_video_id", "loras", "outpaint"]
-    # 548-550: neither conditioning_images nor crop_output.
+    # Neither conditioning_images nor crop_output.
     assert not {"conditioning_images", "crop_output"} & set(body)
     GenerateRequest.model_validate(body)
 
 
 def test_1_the_outpaint_blend_off_the_default_sends_both_stages():
-    # OutpaintingPanel.test.tsx 1093-1121: 10 -> 10 / 4, before freeze.
+    # OutpaintingPanel.test.tsx: 10 -> 10 / 4, before freeze.
     out = _body("outpaint", area={"blend": 10})["outpaint"]
     assert out == {"pad_left": 7, "pad_right": 8, "pad_top": 24, "pad_bottom": 24,
                    "blend_dilation_stage1": 10, "blend_dilation_stage2": 4,
                    "freeze_source_audio": True}
-    # outpaintGeometry.test.ts 239-247: 0 -> 0 / 0, 1 -> 1 / 1, 15 -> 15 / 6.
+    # outpaintGeometry.test.ts: 0 -> 0 / 0, 1 -> 1 / 1, 15 -> 15 / 6.
     for blend, stage2 in ((0, 0), (1, 1), (15, 6)):
         out = _body("outpaint", area={"blend": blend})["outpaint"]
         assert (out["blend_dilation_stage1"], out["blend_dilation_stage2"]) == (blend, stage2)
@@ -260,7 +259,7 @@ def test_1_the_inpaint_body_is_the_panels(tmp_path):
     # The source whole first, then the mask cut to its first num_frames frames.
     assert captured["uploads"] == [{}, {"max_frames": "241"}]
     body = captured["body"]
-    # useInpaintForm.test.tsx 482-504: the 128 canvas 1920x1152, 241 frames,
+    # useInpaintForm.test.tsx: the 128 canvas 1920x1152, 241 frames,
     # 30 fps, the reference video, the pinned LoRA first and the tag's after
     # it, inpaint's four keys with both blend margins at their defaults.
     assert body == {
@@ -279,7 +278,7 @@ def test_1_the_inpaint_body_is_the_panels(tmp_path):
 
 
 def test_1_the_inpaint_moved_values_ride_and_a_tag_free_prompt_sends_the_pin_alone():
-    # useInpaintForm.test.tsx 626-636: 0 / 7.
+    # useInpaintForm.test.tsx: 0 / 7.
     body = _body("inpaint", area={"blend_stage1": 0, "blend_stage2": 7})
     assert (body["inpaint"]["blend_dilation_stage1"],
             body["inpaint"]["blend_dilation_stage2"]) == (0, 7)
@@ -327,10 +326,10 @@ def test_2_the_fps_is_snapped_to_a_whole_number():
 
 @pytest.mark.parametrize("kind", EDIT_KINDS)
 def test_3_the_negative_fields_ride_only_with_nag_on(kind, tmp_path):
-    """The panel's ``nagRequestFields`` (台帳 3-317; useRetakeForm.test.tsx
-    599-627, OutpaintingPanel.test.tsx 938-1004, useInpaintForm.test.tsx
-    554-583): all seven on the body's top level while on, after the area's
-    block and before the Settings fields; none while off."""
+    """The panel's ``nagRequestFields`` (台帳 3-317; useRetakeForm.test.tsx,
+    OutpaintingPanel.test.tsx, useInpaintForm.test.tsx): all seven on the
+    body's top level while on, after the area's block and before the Settings
+    fields; none while off."""
     off = _send(kind, tmp_path)["body"]
     assert not set(NAG_KEYS) & set(off)
     body = _send(kind, tmp_path, nag={"nag_enabled": True, "negative_prompt": "blurry, watermark",
@@ -376,10 +375,10 @@ def test_4_the_settings_keys_are_generation_settings_fields_and_no_h3_key_rides(
 
 
 def test_5_the_inpaint_canvas_is_the_panels():
-    # inpaintWindow.test.ts 145-158 (roundUpTo128).
+    # inpaintWindow.test.ts (roundUpTo128).
     assert [ltx_inpaint_canvas(px, px)[0] for px in (1920, 1080, 768, 1)] == [1920, 1152, 768, 128]
     assert [ltx_inpaint_canvas(px, 1)[0] for px in (0, -10, math.nan, None, "")] == [0] * 5
-    # useInpaintForm.test.tsx 269-271: 1920x1080 -> 1920x1152.
+    # useInpaintForm.test.tsx: 1920x1080 -> 1920x1152.
     assert ltx_inpaint_canvas(1920, 1080) == (1920, 1152)
 
 

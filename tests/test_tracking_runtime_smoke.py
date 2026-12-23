@@ -4,7 +4,7 @@ RUN THIS ON ``.venv-utils``, NOT on the app venv::
 
     .venv-utils\\Scripts\\python.exe -m pytest --noconftest tests/test_tracking_runtime_smoke.py
 
-Two reasons, the same pair as ``tests/test_worker_vae_mode_resolve.py:23-34``:
+Two reasons, the same pair as ``tests/test_worker_vae_mode_resolve.py``:
 importing ``tracking.uetrack_runtime`` pulls in torch, numpy and cv2, which the
 app venv does not have (there the whole module skips); and ``tests/conftest.py``
 builds a FastAPI app out of packages ``.venv-utils`` does not have, so the app

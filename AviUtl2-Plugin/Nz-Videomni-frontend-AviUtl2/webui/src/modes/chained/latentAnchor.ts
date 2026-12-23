@@ -150,8 +150,8 @@ export type RampSnapDirection = "up" | "down";
  * decision, 裁定 117 ③・⑥): at or below `min - 1`
  * -> `min`; at or above `max` -> `max` (shown as it is); otherwise the first
  * frame of the latent that holds it (1-based `v` -> latent of 0-based `v - 1`
- * -> that latent's first frame + 1, so 70 stays 70). With `max <= min` (the
- * shortest later clip is 39 frames) the value is `min`, fixed.
+ * -> that latent's first frame + 1, so 70 stays 70). With `max <= min` the
+ * value is `min`, fixed.
  *
  * `direction: "up"` is for a one-step keyboard / stepper increase: snapping
  * such a value back to the start of the latent it is in would undo the step,
@@ -295,7 +295,7 @@ export interface LatentAnchorView {
   rampRange: { min: number; max: number };
   /** F, the slider's upper end (it runs from 0). */
   rampSliderMax: number;
-  /** F - margin is below `min` (the shortest later clip is 39 frames): fixed at `min`, greyed. */
+  /** F - margin is below `min`: fixed at `min`, greyed. */
   rampFixed: boolean;
   window: LatentAnchorWindow;
   windowMinFrames: number;

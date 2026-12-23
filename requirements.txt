@@ -17,8 +17,8 @@
 #   - the engine stacks pin their own torch / transformers versions (the 2.3
 #     and 2.5 stacks even need different transformers major versions), so
 #     they are kept out of this torch-free app venv and apart from each other.
-# Attention backend: PyTorch SDPA by default; SageAttention (installed into
-# the engine venvs by scripts/install_ltx.ps1) can be chosen per job.
+# Attention backend: SageAttention by default (installed into the engine venvs
+# by scripts/install_ltx.ps1); PyTorch SDPA can be chosen per job.
 # Neither xformers nor flash-attn is installed; there is no per-architecture
 # branch and no `xformers` extra (pyproject.toml declares only the `dev` extra).
 # See README "1. セットアップの詳細".

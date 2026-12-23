@@ -16,7 +16,7 @@ const READY_LORAS = [
   { name: "canny-control", kind: "control" as const, has_thumbnail: true, exists: true, source: "config" },
 ];
 
-/** Mirrors `useLoras`'s own return shape (`modes/inventory/useLoras.ts:52`,
+/** Mirrors `useLoras`'s own return shape (`modes/inventory/useLoras.ts`,
  * `return { ...state, refresh }`) — a BRAND-NEW object literal every call,
  * even though the underlying `loras` array and `status` haven't changed.
  * This is exactly the shape that made the pre-fix `useMemo(..., [config,

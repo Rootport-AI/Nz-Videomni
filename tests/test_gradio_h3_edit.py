@@ -65,9 +65,8 @@ needs_ffmpeg = pytest.mark.skipif(not _HAS_FFMPEG, reason="ffmpeg/ffprobe not on
 _SPEC_STRENGTH = {"min": 0.0, "max": 1.0, "step": 0.05, "default": 0.5}
 _SPEC_BLEND = {"min": 0, "max": 15, "step": 1, "default": 1}
 
-#: The served MiniMax H3 constraints (the TS tests' H3 blocks: useRetakeForm.test.tsx
-#: 832-843, OutpaintingPanel.h3.test.tsx 41-55, useInpaintForm.h3.test.tsx 30-50)
-#: plus one pi-H3 choice.
+#: The served MiniMax H3 constraints (the TS tests' H3 blocks: useRetakeForm.test.tsx,
+#: OutpaintingPanel.h3.test.tsx, useInpaintForm.h3.test.tsx) plus one pi-H3 choice.
 H3 = normalize_constraints({
     "num_frames": {"step": 17, "offset": 5, "min": 22, "max": 481},
     "dimension_multiple": 32,
@@ -87,21 +86,21 @@ H3_SCOPE = {"engine_family": "h3", "constraints": H3}
 LTX_SCOPE = {"engine_family": "ltx", "constraints": LTX_CONSTRAINTS}
 NO_WEIGHTS = {"transformer_role": None, "transformer_quant_class": None}
 
-#: The tab's shared values: the panel's seed of useRetakeForm.test.tsx 411 and
+#: The tab's shared values: the panel's seed of useRetakeForm.test.tsx and
 #: the served sampling defaults.
 COMMON = {"prompt": "a cat", "seed": 1234, "steps": 20, "shift_video": 12.0, "shift_audio": 3.0}
 #: Each area's values at the TS tests' choices (the file fields are filled per test).
 AREA = {
-    # useRetakeForm.test.tsx 408-449 (1280x768 material, window from 2.0 s)
-    # and 876-888 (MiniMax H3: the 5.0 s selection is a 107-frame window).
+    # useRetakeForm.test.tsx (1280x768 material, window from 2.0 s; MiniMax H3:
+    # the 5.0 s selection is a 107-frame window).
     "retake": {"video": None, "width": 1280, "height": 768, "start_sec": 2.0, "frames": 107,
                "audio_strength": 0.5},
-    # OutpaintingPanel.h3.test.tsx 224-255 (a 1280x720, 8 s source; pads
+    # OutpaintingPanel.h3.test.tsx (a 1280x720, 8 s source; pads
     # 12 / 20 / 0 / 48; 192 frames).
     "outpaint": {"video": None, "source_width": 1280, "source_height": 720, "frames": 192,
                  "pad_left": 12, "pad_right": 20, "pad_top": 0, "pad_bottom": 48,
                  "audio_strength": 0.5, "blend": 1},
-    # useInpaintForm.h3.test.tsx 272-299 (a 1920x1080 video, 209 frames, the
+    # useInpaintForm.h3.test.tsx (a 1920x1080 video, 209 frames, the
     # window from 3.333 s).
     "inpaint": {"video": None, "mask": None, "source_width": 1920, "source_height": 1080,
                 "frames": 209, "start_sec": 3.333, "audio_strength": 0.5, "blend": 1},
@@ -211,9 +210,9 @@ def test_1_the_retake_body_is_the_panels(tmp_path):
     assert captured["paths"] == ["/api/v1/generate/chain"]
     assert captured["uploads"] == ["video"]
     body = captured["body"]
-    # useRetakeForm.test.tsx 414-425 (1280x768, 24 fps, seed 1234, the window as
-    # clips[0]) and 445-449 (window_start_sec 2); 876-895 (MiniMax H3: 107
-    # frames, the three sampling values, retake.audio_strength 0.5).
+    # useRetakeForm.test.tsx (1280x768, 24 fps, seed 1234, the window as
+    # clips[0], window_start_sec 2; MiniMax H3: 107 frames, the three sampling
+    # values, retake.audio_strength 0.5).
     assert body == {
         "prompt": "a cat", "width": 1280, "height": 768, "frame_rate": 24, "seed": 1234,
         "clips": [{"num_frames": 107}],
@@ -223,7 +222,7 @@ def test_1_the_retake_body_is_the_panels(tmp_path):
     # useRetakeForm.ts buildRequest's order.
     assert list(body) == ["prompt", "width", "height", "frame_rate", "seed", "clips",
                           *SAMPLING_KEYS, "retake"]
-    # useRetakeForm.test.tsx 889-894: no glue, Stage-2, regenerate_audio, head/tail.
+    # useRetakeForm.test.tsx: no glue, Stage-2, regenerate_audio, head/tail.
     for key in ("overlap_frames", "overlap_strength", "stage2_window", "chunked_upsample",
                 "source_video", "loras"):
         assert key not in body, key
@@ -238,7 +237,7 @@ def test_1_the_outpaint_body_is_the_panels(tmp_path):
     assert captured["paths"] == ["/api/v1/generate"]
     assert captured["uploads"] == ["video"]
     body = captured["body"]
-    # OutpaintingPanel.h3.test.tsx 233-254: the canvas 1312x768, 192 frames,
+    # OutpaintingPanel.h3.test.tsx: the canvas 1312x768, 192 frames,
     # 24 fps, the sampling, outpaint's seven keys, the tag's LoRA.
     assert body == {
         "prompt": "a wide street", "loras": [{"name": "Pixar_Toon", "strength": 0.8}],
@@ -254,7 +253,7 @@ def test_1_the_outpaint_body_is_the_panels(tmp_path):
     assert list(body["outpaint"]) == ["pad_left", "pad_right", "pad_top", "pad_bottom",
                                       "source_video_id", "audio_strength",
                                       "blend_dilation_stage1"]
-    # OutpaintingPanel.h3.test.tsx 255, 273-274: no reference video, no pinned
+    # OutpaintingPanel.h3.test.tsx: no reference video, no pinned
     # in-outpainting, no stage 2, no freeze.
     assert "reference_video_id" not in body
     assert not {"blend_dilation_stage2", "freeze_source_audio"} & set(body["outpaint"])
@@ -268,7 +267,7 @@ def test_1_the_inpaint_body_is_the_panels(tmp_path):
     # The source first, then the mask.
     assert captured["uploads"] == ["video", "video"]
     body = captured["body"]
-    # useInpaintForm.h3.test.tsx 277-297: the 32 canvas 1920x1088, 209 frames,
+    # useInpaintForm.h3.test.tsx: the 32 canvas 1920x1088, 209 frames,
     # 24 fps, the sampling, inpaint's five keys, the tag's LoRA.
     assert body == {
         "prompt": "a quiet street", "loras": [{"name": "style-a", "strength": 0.7}],
@@ -300,23 +299,23 @@ def test_1_the_loras_third_number_is_the_known_difference(tmp_path):
 
 
 def test_2_the_moved_values_ride():
-    # useRetakeForm.test.tsx 987-997: Strength 0.25, steps 30.4 -> 30.
+    # useRetakeForm.test.tsx: Strength 0.25, steps 30.4 -> 30.
     body = _body("retake", common={"steps": 30.4}, area={"audio_strength": 0.25})
     assert body["retake"]["audio_strength"] == 0.25
     assert body["num_inference_steps"] == 30
-    # OutpaintingPanel.h3.test.tsx 258-275: the mask blur 5 is not left out
+    # OutpaintingPanel.h3.test.tsx: the mask blur 5 is not left out
     # (LTX's "leave the default out" is not H3's), Strength 0.8.
     out = _body("outpaint", area={"blend": 5, "audio_strength": 0.8})["outpaint"]
     assert (out["blend_dilation_stage1"], out["audio_strength"]) == (5, 0.8)
     assert _body("outpaint")["outpaint"]["blend_dilation_stage1"] == 1
-    # useInpaintForm.h3.test.tsx 310-322.
+    # useInpaintForm.h3.test.tsx.
     body = _body("inpaint", common={"steps": 30}, area={"blend": 5, "audio_strength": 0.8})
     assert (body["inpaint"]["blend_dilation_stage1"], body["inpaint"]["audio_strength"]) == (5, 0.8)
     assert body["num_inference_steps"] == 30
 
 
 def test_2_a_tag_free_prompt_sends_no_loras_and_reads_no_list(tmp_path):
-    # useInpaintForm.h3.test.tsx 301-307.
+    # useInpaintForm.h3.test.tsx.
     for kind in EDIT_KINDS:
         captured = _send(kind, tmp_path)
         assert "loras" not in captured["body"], kind
@@ -365,12 +364,12 @@ def test_3_the_negative_fields_ride_only_with_nag_on(kind, tmp_path):
 
 @pytest.mark.parametrize("kind", EDIT_KINDS)
 def test_4_pi_h3_sends_its_choice_instead_of_the_sampling(kind):
-    # useRetakeForm.test.tsx 927-935, OutpaintingPanel.h3.test.tsx 423-438,
-    # useInpaintForm.h3.test.tsx 349-359.
+    # useRetakeForm.test.tsx, OutpaintingPanel.h3.test.tsx,
+    # useInpaintForm.h3.test.tsx.
     body = _body(kind, settings={"fast_vae": "4steps"})
     assert body["pi_h3"] == "4steps"
     assert not set(SAMPLING_KEYS) & set(body)
-    # off: no pi_h3, the three values (useRetakeForm.test.tsx 949-955).
+    # off: no pi_h3, the three values (useRetakeForm.test.tsx).
     body = _body(kind)
     assert "pi_h3" not in body
     assert {k: body[k] for k in SAMPLING_KEYS} == {"num_inference_steps": 20,
@@ -399,13 +398,13 @@ def test_4_the_settings_keys_are_generation_settings_fields(kind):
 
 
 def test_5_the_canvas_is_the_panels():
-    # outpaintGeometry.test.ts 24-28.
+    # outpaintGeometry.test.ts.
     assert outpaint_canvas(1265, 720, {"pad_left": 7, "pad_right": 8, "pad_top": 24,
                                        "pad_bottom": 24}) == (1280, 768)
-    # inpaintWindow.test.ts 171-183.
+    # inpaintWindow.test.ts.
     assert [round_up_32(px) for px in (768, 1080, 1)] == [768, 1088, 32]
     assert [round_up_32(px) for px in (0, -10, math.nan, None, "")] == [0, 0, 0, 0, 0]
-    # useInpaintForm.h3.test.tsx 159: 1920x1080 -> 1920x1088.
+    # useInpaintForm.h3.test.tsx: 1920x1080 -> 1920x1088.
     assert inpaint_canvas(1920, 1080) == (1920, 1088)
 
 
@@ -767,7 +766,7 @@ def test_10_outpaintings_guide_is_singles_marker_at_the_canvas():
 
 
 def test_10_inpaintings_guide_is_singles_marker_at_the_32_canvas_within_22_345():
-    """useInpaintForm.h3.test.tsx 428-437: h3ComfortFrames(the 32 canvas with
+    """useInpaintForm.h3.test.tsx: h3ComfortFrames(the 32 canvas with
     no conditioning, the rows line, 22, 345) -- the panel's frames field
     (inpaintWindow.ts H3_INPAINT_FRAMES_MIN / MAX), not the served grid."""
     limits = {"max_num_frames": 481, "comfort_budgets": {"h3": {

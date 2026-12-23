@@ -145,7 +145,7 @@ def test_chain_loras_in_request_dump_roundtrips():
     )
     dumped = req.model_dump()
     # audio_strength rides along as null (WP4 addition) -- accepted repo
-    # policy (api/models.py:146 precedent: model_dump() is never given
+    # policy (api/models.py precedent: model_dump() is never given
     # exclude-none treatment for the request block).
     assert dumped["loras"] == [
         {"name": "style-x", "strength": 0.8, "audio_strength": None}

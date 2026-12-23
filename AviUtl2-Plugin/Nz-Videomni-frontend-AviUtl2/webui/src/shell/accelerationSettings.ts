@@ -831,9 +831,9 @@ export function keepResidentEffective(
  * that hook's own state and in `localStorage`. Applied there rather than at
  * each submission path because only `AppShell` holds the `/status` capability
  * flag; {@link accelerationRequestFields} then needs no extra argument and its
- * three call sites stay untouched. Returns the SAME reference when nothing
- * changes, so a React consumer taking `acceleration` as a dependency doesn't
- * see a new object every render. */
+ * call sites stay untouched. Returns the SAME reference when nothing changes,
+ * so a React consumer taking `acceleration` as a dependency doesn't see a new
+ * object every render. */
 export function effectiveAcceleration(
   acceleration: AccelerationSettings,
   prefetchAvailable: boolean | null,

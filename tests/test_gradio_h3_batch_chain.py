@@ -251,8 +251,8 @@ def _row(source_kind=None, source_path=None, refs=None, clips=2, queue=1, name="
 
 
 def test_1_each_field_picks_up_its_kinds_formats_from_config(tmp_path):
-    """scan.test.ts:58-85 (e.JPG in, d.txt out; Audio takes video containers),
-    folderRules.test.ts:266-279 (each kind's list); a subfolder is not a file."""
+    """scan.test.ts (e.JPG in, d.txt out; Audio takes video containers),
+    folderRules.test.ts (each kind's list); a subfolder is not a file."""
     mix = _dir(tmp_path / "mix", "a.png", "b.mp4", "c.wav", "d.txt", "e.JPG")
     (mix / "f.png").mkdir()
     folders = [(1, "picture", 1, str(mix)), (1, "video", 1, str(mix)), (1, "audio", 1, str(mix))]
@@ -276,7 +276,7 @@ def test_1_each_field_picks_up_its_kinds_formats_from_config(tmp_path):
 
 
 def test_1_natural_name_order(tmp_path):
-    """scan.test.ts:87-92 and 118-131 (the start source is one order of both kinds)."""
+    """scan.test.ts (the start source is one order of both kinds)."""
     p = _dir(tmp_path / "p", "img10.png", "img2.png", "img1.png")
     assert [f["name"] for f in list_folder(str(p), [".png"])] == [
         "img1.png", "img2.png", "img10.png"]
@@ -361,7 +361,7 @@ def test_1_a_large_clip_number_is_scanned_at_once(tmp_path):
 
 
 def test_1_a_missing_folder_and_an_empty_one_list_nothing(tmp_path):
-    """scan.test.ts:209-220."""
+    """scan.test.ts."""
     p = _dir(tmp_path / "p", "notes.txt")
     scan = scan_batch(str(tmp_path / "nowhere"),
                       [(1, "picture", 1, str(p)), (1, "video", 1, str(tmp_path / "gone"))],
@@ -371,7 +371,7 @@ def test_1_a_missing_folder_and_an_empty_one_list_nothing(tmp_path):
 
 
 def test_1_blank_paths_are_skipped_and_the_rest_trimmed(tmp_path):
-    """scan.test.ts:222-229."""
+    """scan.test.ts."""
     p = _dir(tmp_path / "p", "x.png")
     entries, bad = parse_ref_table([_ref(1, "Picture", 1, f"  {p}  "), _ref(2, "Picture", 1, " ")])
     assert bad == [] and entries == [(1, "picture", 1, str(p))]
@@ -385,7 +385,7 @@ def test_1_blank_paths_are_skipped_and_the_rest_trimmed(tmp_path):
 
 
 def test_2_a_clip_takes_its_own_folders_or_the_last_ones_while_following():
-    """folderRules.test.ts:126-135."""
+    """folderRules.test.ts."""
     assert frame_index_for_clip(2, True, 0) == 0
     assert frame_index_for_clip(2, True, 1) == 1
     assert frame_index_for_clip(2, True, 3) == 1
@@ -398,7 +398,7 @@ def test_2_a_clip_takes_its_own_folders_or_the_last_ones_while_following():
 
 
 def test_3_the_field_with_the_most_files_is_the_base():
-    """folderRules.test.ts:138-143."""
+    """folderRules.test.ts."""
     scan = _scan_of(["a.mp4"], [[_field("picture", 1, "P1", ["1.png", "2.png"])]])
     assert base_field(scan) == ("ref", 0, "picture", 1)
     assert len(plan_rows(scan, 2, True)) == 2
@@ -406,7 +406,7 @@ def test_3_the_field_with_the_most_files_is_the_base():
 
 
 def test_3_a_tie_goes_to_the_start_source_then_picture_video_audio_then_the_next_clip():
-    """folderRules.test.ts:145-159."""
+    """folderRules.test.ts."""
     two = ["1", "2"]
     assert base_field(_scan_of(two, [[_field("picture", 1, "P1", two)]])) == ("source",)
     assert base_field(_scan_of([], [[_field("audio", 1, "A1", two), _field("video", 1, "V1", two),
@@ -419,7 +419,7 @@ def test_3_a_tie_goes_to_the_start_source_then_picture_video_audio_then_the_next
 
 
 def test_3_every_clip_number_counts_whatever_the_clip_count():
-    """folderRules.test.ts:161-165."""
+    """folderRules.test.ts."""
     scan = _scan_of(["a"], [[_field("picture", 1, "P", ["1"])], [],
                             [_field("video", 1, "D:\\clip3", ["1", "2", "3"])]])
     assert base_field(scan) == ("ref", 2, "video", 1)
@@ -427,7 +427,7 @@ def test_3_every_clip_number_counts_whatever_the_clip_count():
 
 
 def test_3_a_mixed_start_source_is_one_field():
-    """folderRules.test.ts:167-178."""
+    """folderRules.test.ts."""
     source = (_openings("D:\\src", ["a.mp4"]) + _openings("D:\\src", ["b.png"], "image")
               + _openings("D:\\src", ["c.mp4"]))
     scan = _scan_of(source, [[_field("picture", 1, "P1", ["1.png", "2.png"])]])
@@ -439,7 +439,7 @@ def test_3_a_mixed_start_source_is_one_field():
 
 
 def test_3_every_field_empty_no_base_no_rows_and_the_empty_fields():
-    """folderRules.test.ts:180-194."""
+    """folderRules.test.ts."""
     scan = _scan_of([], [[_field("picture", 1, "P", [])]])
     assert base_field(scan) is None and base_folder(scan) is None
     assert plan_rows(scan, 2, True) == []
@@ -453,7 +453,7 @@ def test_3_every_field_empty_no_base_no_rows_and_the_empty_fields():
 
 
 def test_4_the_output_name_and_the_output_folder():
-    """folderRules.test.ts:197-214."""
+    """folderRules.test.ts."""
     scan = _scan_of(["clip.a.mov", "b.mp4"], [])
     assert [r.out_name for r in plan_rows(scan, 2, True)] == ["clip.a.mp4", "b.mp4"]
     scan = _scan_of(_openings("D:\\src", ["a.mp4"]) + _openings("D:\\src", ["a.png"], "image"), [])
@@ -464,7 +464,7 @@ def test_4_the_output_name_and_the_output_folder():
 
 
 def test_4_the_same_name_is_saved_with_2_and_a_blank_output_folder_is_the_out_sibling(tmp_path):
-    """folderRules.test.ts:204-214, runner.test.ts:394-399 (noClobber's _2)."""
+    """folderRules.test.ts, runner.test.ts (noClobber's _2)."""
     start = _dir(tmp_path / "src", "a.mp4", "a.png")
     server = _Server()
     lines, rows = _start(server, _batch(start, joined=False))
@@ -481,7 +481,7 @@ def test_4_the_same_name_is_saved_with_2_and_a_blank_output_folder_is_the_out_si
 
 
 def _standard_scan(source=None) -> dict:
-    """rowModel.test.ts:68-80: clip 1 has Picture 1 (2 files) and Video 1
+    """rowModel.test.ts: clip 1 has Picture 1 (2 files) and Video 1
     (1 file), clip 2 has Picture 1 (2 files)."""
     source = source if source is not None else _openings("S", ["a.mp4", "b.mp4"])
     return _scan_of(source, [
@@ -490,7 +490,7 @@ def _standard_scan(source=None) -> dict:
 
 
 def test_5_each_folders_row_file_goes_to_its_kind_and_number():
-    """rowModel.test.ts:98-134."""
+    """rowModel.test.ts."""
     rows = plan_rows(_standard_scan(), 3, True)
     assert rows[0].refs[0] == [("picture", 1, "P\\1.png"), ("video", 1, "V\\v1.mp4")]
     # A folder without the row's file adds nothing.
@@ -504,7 +504,7 @@ def test_5_each_folders_row_file_goes_to_its_kind_and_number():
 
 
 def test_5_a_row_carries_its_start_source_its_clips_and_its_name():
-    """rowModel.test.ts:354-377."""
+    """rowModel.test.ts."""
     row = plan_rows(_standard_scan(), 3, True)[1]
     assert (row.queue, row.source_kind, row.source_path) == (2, "video", "S\\b.mp4")
     assert len(row.refs) == 3 and row.refs[2] == [("picture", 1, "Q\\q2.png")]
@@ -522,7 +522,7 @@ def test_5_a_row_carries_its_start_source_its_clips_and_its_name():
 
 
 def test_6_a_row_with_no_material_in_the_chains_clips_is_skipped():
-    """rowModel.test.ts:255-263 (the base is clip 3's, past a clip count of 2)."""
+    """rowModel.test.ts (the base is clip 3's, past a clip count of 2)."""
     scan = _scan_of([], [[_field("picture", 1, "P", ["1.png"])], [],
                          [_field("video", 1, "V", ["a", "b"])]], start_dir="")
     rows = plan_rows(scan, 2, False)
@@ -573,8 +573,8 @@ def test_7_an_unreadable_row_refuses_the_scan_and_the_start(tmp_path):
 
 
 def test_8_a_video_row_is_the_chain_tabs_body_with_that_opening_video():
-    """buildPayload.test.ts:201-209 (source_video with the tab's context_frames,
-    no image on clip 0) and 163-192 (each clip's references)."""
+    """buildPayload.test.ts (source_video with the tab's context_frames, no
+    image on clip 0; each clip's references)."""
     radios = {"overlap_pixel_frames": 39, "context_frames": 73}
     row = _row("video", "S\\a.mp4", refs=[[], [("picture", 1, "P\\1.png")]])
     body = _row_body(_form(head=radios), row)
@@ -597,7 +597,7 @@ def test_8_a_video_row_is_the_chain_tabs_body_with_that_opening_video():
 
 
 def test_9_an_image_row_puts_its_image_on_clip_0_without_a_strength():
-    """buildPayload.test.ts:283-309 (omitStrength: H3), runner.test.ts:282-305."""
+    """buildPayload.test.ts (omitStrength: H3), runner.test.ts."""
     row = _row("image", "S\\a.png", refs=[[("picture", 1, "P\\1.png")], []])
     body = _row_body(_form(), row)
     assert body["clips"][0]["conditioning_images"] == [
@@ -610,7 +610,7 @@ def test_9_an_image_row_puts_its_image_on_clip_0_without_a_strength():
     plan = plan_h3_chain(form)
     ids = {pair: f"{pair[0]}:{pair[1]}" for pair in chain_uploads(plan)}
     assert body == build_h3_chain_payload(form, plan, ids, prompt="a cat", loras=[])
-    # A row with neither: no opening at all (buildPayload.test.ts:207-208).
+    # A row with neither: no opening at all (buildPayload.test.ts).
     body = _row_body(_form(), _row(refs=[[], [("picture", 1, "P\\1.png")]]))
     assert "source_video" not in body and "conditioning_images" not in body["clips"][0]
 
@@ -619,7 +619,7 @@ def test_9_an_image_row_puts_its_image_on_clip_0_without_a_strength():
 
 
 def test_10_the_chain_tabs_own_material_never_rides(tmp_path):
-    """buildPayload.test.ts:88-101 and 232-248: the opening video and image and
+    """buildPayload.test.ts: the opening video and image and
     each slot's references of the chain tab are dropped; the clips' prompts,
     frames and the rest are the tab's."""
     pics = _dir(tmp_path / "p", "r.png")
@@ -641,7 +641,7 @@ def test_10_the_chain_tabs_own_material_never_rides(tmp_path):
 
 @pytest.mark.parametrize("where", ["long_audio", "slot_audio"])
 def test_10b_an_audio_on_the_chain_tab_refuses_the_start(tmp_path, where):
-    """Supervisor ruling 1 (the panel's startGuards.ts:153 sourceAudioAttached):
+    """Supervisor ruling 1 (the panel's startGuards.ts sourceAudioAttached):
     no upload, no send, the audio line."""
     start = _dir(tmp_path / "src", "a.mp4")
     kw = ({"head": {"long_audio": str(tmp_path / "long.wav")}} if where == "long_audio"
@@ -669,7 +669,7 @@ def test_10b_an_audio_on_a_slot_out_of_the_chain_does_not_refuse(tmp_path):
 
 
 def test_11_every_row_carries_the_same_latent_anchor():
-    """buildPayload.latentAnchor.test.ts:72-115: the tab's anchor on a video
+    """buildPayload.latentAnchor.test.ts: the tab's anchor on a video
     row, an image row and a row with references only; none with one clip."""
     form = _form()
     for row in (_row("video", "S\\a.mp4"), _row("image", "S\\a.png"),
@@ -694,7 +694,7 @@ def test_12_the_same_reference_in_two_clips_is_one_upload(tmp_path):
 
 
 def test_12_the_same_file_as_a_video_and_an_audio_is_two_uploads(tmp_path):
-    """buildPayload.test.ts:110-127."""
+    """buildPayload.test.ts."""
     m = _dir(tmp_path / "m", "clip.mp4")
     server = _Server()
     _start(server, _batch(table=[_ref(1, "Video", 1, m), _ref(1, "Audio", 1, m)]))
@@ -704,7 +704,7 @@ def test_12_the_same_file_as_a_video_and_an_audio_is_two_uploads(tmp_path):
 
 
 def test_12_an_opening_image_that_is_also_a_picture_is_one_upload(tmp_path):
-    """buildPayload.test.ts:269-281."""
+    """buildPayload.test.ts."""
     s = _dir(tmp_path / "s", "a.png")
     server = _Server()
     _start(server, _batch(s, table=[_ref(1, "Picture", 1, s)]))
@@ -715,7 +715,7 @@ def test_12_an_opening_image_that_is_also_a_picture_is_one_upload(tmp_path):
 
 
 def test_12_an_upload_is_kept_for_the_run_and_a_failed_one_is_not(tmp_path):
-    """runner.test.ts:348-364. The start folder [a.mp4, b.png, c.png] is also
+    """runner.test.ts. The start folder [a.mp4, b.png, c.png] is also
     clip 1's Picture 1 ([b.png, c.png]): row 1's reference b.png is row 2's
     opening image."""
     s = _dir(tmp_path / "s", "a.mp4", "b.png", "c.png")
@@ -739,14 +739,14 @@ def test_12_an_upload_is_kept_for_the_run_and_a_failed_one_is_not(tmp_path):
 
 
 def test_13_fl2va_with_a_reference_in_the_chains_clips_refuses_the_start(tmp_path):
-    """startGuards.test.ts:128-150 (裁定 104)."""
+    """startGuards.test.ts (裁定 104)."""
     s = _dir(tmp_path / "s", "a.mp4")
     p = _dir(tmp_path / "p", "1.png")
     server = _Server()
     lines, rows = _start(server, _batch(s, table=[_ref(1, "Picture", 1, p)]), weights=FL2VA)
     assert lines[-1] == EN["h3b_msg_fl2va"] and len(rows) == 1
     assert server.attempts == [] and server.sends == []
-    # A reference past the clip count only: it runs (startGuards.test.ts:137-150).
+    # A reference past the clip count only: it runs (startGuards.test.ts).
     server = _Server()
     lines, rows = _start(server, _batch(s, table=[_ref(3, "Picture", 1, p)], joined=False),
                          weights=FL2VA)
@@ -756,7 +756,7 @@ def test_13_fl2va_with_a_reference_in_the_chains_clips_refuses_the_start(tmp_pat
 
 
 def test_13_no_row_to_run_refuses_the_start(tmp_path):
-    """startGuards.test.ts:109 (noRunnableRows: its first sentence only),
+    """startGuards.test.ts (noRunnableRows: its first sentence only),
     folderRules' all-empty line. No base folder: no output folder line."""
     server = _Server()
     lines, rows = _start(server, _batch(tmp_path / "nowhere"))
@@ -811,7 +811,7 @@ def test_14_the_loras_are_read_once_and_frozen_for_every_row(tmp_path):
 
 
 def test_15_joined_joins_a_video_row_and_saves_the_joined_video(tmp_path):
-    """runner.test.ts:240-305: the video row is joined with the Jobs panel's
+    """runner.test.ts: the video row is joined with the Jobs panel's
     defaults and its joined video saved; the image row is saved as generated."""
     s = _dir(tmp_path / "s", "a.png", "b.mp4")
     out = tmp_path / "out"
@@ -829,7 +829,7 @@ def test_15_joined_joins_a_video_row_and_saves_the_joined_video(tmp_path):
 
 
 def test_15_a_failed_join_fails_that_row_and_the_run_goes_on(tmp_path):
-    """runner.test.ts:307-325."""
+    """runner.test.ts."""
     s = _dir(tmp_path / "s", "a.mp4", "b.mp4")
     server = _Server(join_status=lambda job_id: 500 if job_id == "job-1" else 200)
     _lines, rows = _start(server, _batch(s, out_dir=tmp_path / "out"))
@@ -846,7 +846,7 @@ def test_15_a_failed_join_fails_that_row_and_the_run_goes_on(tmp_path):
 
 
 def test_16_three_409s_fail_the_row(tmp_path, monkeypatch):
-    """runner.test.ts:211-238."""
+    """runner.test.ts."""
     monkeypatch.setattr(batch_module, "_JOB_BUSY_BACKOFF_S", 0.0)
     s = _dir(tmp_path / "s", "a.mp4")
     server = _Server(busy=3)
@@ -859,7 +859,7 @@ def test_16_three_409s_fail_the_row(tmp_path, monkeypatch):
 
 
 def test_16_an_upload_failure_and_a_failed_job_fail_only_their_row(tmp_path):
-    """runner.test.ts:334-346 and 372-378."""
+    """runner.test.ts."""
     s = _dir(tmp_path / "s", "a.mp4", "b.mp4", "c.mp4")
     # Row 1 sends nothing, so row 2's job is job-1.
     server = _Server(fail_always={"a.mp4"},

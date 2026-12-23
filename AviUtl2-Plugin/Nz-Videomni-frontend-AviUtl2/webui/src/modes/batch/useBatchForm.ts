@@ -464,8 +464,8 @@ export function useBatchForm(
   const [imgDir, setImgDirState] = useState<string | null>(() => (restoring ? batchRunner.imgDir : null));
   const [outDir, setOutDirState] = useState<string | null>(() => (restoring ? batchRunner.outDir : null));
   // 復元しない（設計判断3）: `outDirIsAuto`は「利用者が出力先を自分で選んだか」
-  // という意思であって、走行入力から導出できるものではない。i2v-long側の
-  // `runner.outDir === null`という初期化子をそのまま写すと、一度走行した後は
+  // という意思であって、走行入力から導出できるものではない。
+  // 「復元した`outDir`が空なら自動」という初期化子にすると、一度走行した後は
   // 自動導出が恒久的に死に、音声フォルダを変えても出力先が前回のままになる
   // （＝別バッチの成果物が混ざる）。
   const [outDirIsAuto, setOutDirIsAuto] = useState(true);

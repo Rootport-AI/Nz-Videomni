@@ -25,7 +25,7 @@ export interface BatchI2vLongTableProps {
   /** Row `index`'s prompt cell edited to `value` (a controlled `<input>`'s
    * `onChange`) — same signature as A2V's `onUpdateRowPrompt`. */
   onUpdateRowPrompt: (index: number, value: string) => void;
-  /** 📝 on row `index`: fill it with the Clip Chain's shared prompt. */
+  /** 📝 on row `index`: fill it with the main prompt. */
   onCopyChainPrompt: (index: number) => void;
 }
 

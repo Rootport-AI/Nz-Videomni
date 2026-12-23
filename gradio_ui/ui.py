@@ -436,18 +436,18 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         return component
 
     # --- top-bar handlers ---
-    def refresh_status() -> str:
+    def refresh_status(lang: str = "en") -> str:
         try:
-            return format_status(api.get_status())
+            return format_status(api.get_status(), lang)
         except Exception as exc:
-            return L("status_error").format(err=exc)
+            return L("status_error", lang).format(err=exc)
 
-    def unload_model() -> str:
+    def unload_model(lang: str = "en") -> str:
         try:
             api.unload_pipeline()
         except Exception as exc:
-            return L("status_error").format(err=exc)
-        return refresh_status()
+            return L("status_error", lang).format(err=exc)
+        return refresh_status(lang)
 
     def _family(scope) -> str | None:
         """The loaded engine family held in a gen_scope_state value."""
@@ -458,7 +458,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
     # (build_spill_rows: LTX's table, empty for any other family and while the
     # family is unknown, ``None`` included).
     def on_page_load(current_cfg, lang, scope=None):
-        status = refresh_status()
+        status = refresh_status(lang)
         cfg, err = fetch_config_safe(api, lang)
         if err is not None:
             # Single fetch failed (races server startup, transient error, ...).
@@ -472,7 +472,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                   value=pick_default_preset(cfg))
         # Rebuild the adapter choices from /config model.ic_loras; keep the
         # current value (ADAPTER_NONE "None", which is always the first choice).
-        adapter_update = gr.update(choices=build_adapter_choices(cfg))
+        adapter_update = gr.update(choices=build_adapter_choices(cfg, lang))
         # Settings: populate the raw-config viewer + comfort-limit table.
         # NOTE: chain_preset choices are NOT returned here -- they are refreshed
         # by a dedicated config_state.change listener (see events) so this
@@ -496,7 +496,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     next_attempt, gr.update(active=keep_retrying))
         return (cfg,
                 gr.update(choices=build_preset_choices(cfg), value=pick_default_preset(cfg)),
-                gr.update(choices=build_adapter_choices(cfg)),
+                gr.update(choices=build_adapter_choices(cfg, lang)),
                 gr.update(value=cfg),
                 gr.update(value=build_spill_rows(cfg, _family(scope))),
                 next_attempt, gr.update(active=False))
@@ -514,7 +514,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 gr.update(value=cfg),
                 gr.update(value=build_spill_rows(cfg, _family(scope))),
                 gr.update(choices=build_preset_choices(cfg)),
-                gr.update(choices=build_adapter_choices(cfg)))
+                gr.update(choices=build_adapter_choices(cfg, lang)))
 
     def on_qmode_change(value: str, lang: str = "en"):
         # two_stage_hq is not consumed by the backend (the LTX 2.3 engine,
@@ -604,6 +604,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # selection is visible from whichever tab the user is on.
         prompt = reg(gr.Textbox(label=L("lbl_prompt"), lines=3,
                                 placeholder=L("ph_prompt")), "lbl_prompt")
+        reg(prompt, "ph_prompt", "placeholder")
 
         # ---- shared Negative Prompt / NAG accordion (always visible, above the
         # tabs) ----
@@ -623,6 +624,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                       info=L("info_negative"),
                                       elem_classes=["negative-greyed"]),
                            "lbl_negative")
+            reg(negative, "info_negative", "info")
             nag_enabled = reg(gr.Checkbox(value=False, label=L("nag_enable")), "nag_enable")
             # Two non-CFG-negative methods: NAG (attention run twice, blended)
             # and VSF (Value Sign Flip -- positive/negative contexts concatenated
@@ -669,6 +671,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                         preset = reg(gr.Dropdown(list(PRESETS.keys()), value="minimal",
                                                  label=L("lbl_preset"), info=L("hint_preset")),
                                      "lbl_preset")
+                        reg(preset, "hint_preset", "info")
                         with gr.Row():
                             # NOTE: no server-side ``minimum=`` here. A live
                             # .change listener (duration/comfort) preprocesses the
@@ -830,11 +833,13 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                 label=L("lbl_control_adherence"),
                                 info=L("info_control_adherence"),
                             ), "lbl_control_adherence")
+                            reg(control_adherence, "info_control_adherence", "info")
                             reference_strength_slider = reg(gr.Slider(
                                 0.0, 1.0, value=1.0, step=0.05,
                                 label=L("lbl_reference_strength"),
                                 info=L("info_reference_strength"),
                             ), "lbl_reference_strength")
+                            reg(reference_strength_slider, "info_reference_strength", "info")
                             ref_video = reg(gr.File(
                                 label=L("lbl_ref_video"), type="filepath",
                                 file_count="single", file_types=["video"],
@@ -1199,6 +1204,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                             list(PRESETS.keys()), value="minimal",
                             label=L("lbl_chain_preset"), info=L("info_chain_preset"),
                         ), "lbl_chain_preset")
+                        reg(chain_preset, "info_chain_preset", "info")
                         chain_preset_warning = gr.Markdown(
                             "", visible=False, elem_classes=["spill-warning"])
                         with gr.Row():
@@ -1301,6 +1307,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                             c1_prompt = reg(gr.Textbox(label=L("lbl_clip_prompt"),
                                                        placeholder=L("ph_clip_prompt")),
                                             "lbl_clip_prompt")
+                            reg(c1_prompt, "ph_clip_prompt", "placeholder")
                             with gr.Row():
                                 c1_frames = reg(gr.Number(value=121, label=L("lbl_frames"),
                                                           precision=0, step=8,
@@ -1329,6 +1336,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                 cN_prompt = reg(gr.Textbox(label=L("lbl_clip_prompt"),
                                                            placeholder=L("ph_clip_prompt")),
                                                 "lbl_clip_prompt")
+                                reg(cN_prompt, "ph_clip_prompt", "placeholder")
                                 cN_frames = reg(gr.Number(value=121, label=L("lbl_frames"),
                                                           precision=0, step=8,
                                                           elem_id=f"chain_c{_slot_i}_frames"),
@@ -1743,9 +1751,11 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 dp_enabled = reg(gr.Checkbox(
                     value=DYNAMIC_PROMPTS_ENABLED_DEFAULT,
                     label=L("dp_lbl_enabled"),
-                    info=L("dp_info_enabled"),
                 ), "dp_lbl_enabled")
-                reg(dp_enabled, "dp_info_enabled", "info")
+                # latex_delimiters=[]: the text has a literal "$$ and $$".
+                reg(gr.Markdown(L("dp_note"), elem_classes=["note"],
+                                latex_delimiters=[]),
+                    "dp_note", "value")
                 dp_link_seed = reg(gr.Checkbox(
                     value=DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
                     label=L("dp_lbl_link_seed"),
@@ -1831,7 +1841,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                        interactive=False, container=False)
 
         # ---- events ----
-        refresh_btn.click(refresh_status, outputs=status_box)
+        refresh_btn.click(refresh_status, inputs=lang_state, outputs=status_box)
         # Top-bar Refresh also refreshes the Settings config viewer + comfort
         # table. The table is LTX's: the three /config wirings take
         # gen_scope_state as their last input and build it for the loaded
@@ -2501,23 +2511,26 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # batch's Skip ceiling (effective cap = min(num_frames, MAX_FRAMES), the
         # same rule the WebView2 frontend uses), so a row over it is excluded
         # here and comes back on the next Set audios once the value is raised.
+        # New rows drop the selection: kept, the image dropdown's own .change
+        # (back to Shared below) would overwrite the image of the row there.
         def on_batch_set_audios(wav_dir, img_dir, width_v, height_v, fps_v,
                                 num_frames_v, config_v, lang, scope=None,
                                 engine_state=None, *accel_values):
             # Locked while a run is in flight: re-scanning would rewrite the CSV
             # the runner owns and desync the displayed rows from its state. Leave
-            # the table, rows-state, dropdown, maxdur and summary all untouched
+            # the table, rows-state, dropdown, maxdur, summary and selection untouched
             # (bare gr.update() -> the State keeps its current value, see
             # postprocess_data's stateful branch: an update with no "value").
             if get_runner().state != STATE_IDLE:
                 gr.Warning(L("batch_msg_running_locked", lang))
                 return (gr.update(), gr.update(), gr.update(),
-                        gr.update(), gr.update())
+                        gr.update(), gr.update(), gr.update(), gr.update())
             if not wav_dir or not os.path.isdir(str(wav_dir)):
                 gr.Warning(L("batch_msg_wav_dir_invalid", lang))
                 return (gr.update(value=[]), [],
                         gr.update(choices=[IMAGE_SHARED], value=IMAGE_SHARED),
-                        gr.update(), gr.update(value=""))
+                        gr.update(), gr.update(value=""),
+                        None, gr.update(value=""))
             fps = _resolve_fps(fps_v)
             # ``scope`` (gen_scope_state): on a base model that takes A2V on
             # POST /generate (MiniMax H3) the rows are sized on ITS grid
@@ -2564,7 +2577,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     gr.update(choices=batch_image_choices(img_dir),
                               value=IMAGE_SHARED),
                     gr.update(value=maxdur),
-                    gr.update(value=batch_summary_text(rows, lang)))
+                    gr.update(value=batch_summary_text(rows, lang)),
+                    None, gr.update(value=""))
 
         batch_set_btn.click(
             on_batch_set_audios,
@@ -2572,7 +2586,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     num_frames, config_state, lang_state, gen_scope_state,
                     chain_engine_state, *_accel_inputs],
             outputs=[batch_table, batch_rows_state, batch_img_dd,
-                     batch_maxdur_md, batch_summary_md],
+                     batch_maxdur_md, batch_summary_md,
+                     batch_sel_state, batch_row_info_md],
         )
 
         # Prompt-column (idx 4) inline edits. Any other column is reverted (the
@@ -2730,15 +2745,19 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                      generate_btn],
         )
 
-        # Language switch for the batch table headers + rendered rows/summary.
+        # Language switch for the batch table headers + rendered rows/summary
+        # + the selected row's note.
         # Kept as a SEPARATE lang listener (not folded into switch_language)
         # because test_gradio_handlers pins switch_language's output arity to
         # len(registry)+2; this adds no extra registry/extra outputs.
-        def on_batch_lang_switch(lang, rows):
+        def on_batch_lang_switch(lang, rows, sel_idx=None):
             rows = rows or []
+            selected = sel_idx is not None and sel_idx < len(rows)
             return (gr.update(headers=batch_table_headers(lang),
                               value=batch_rows_to_table(rows, lang)),
-                    gr.update(value=batch_summary_text(rows, lang)))
+                    gr.update(value=batch_summary_text(rows, lang)),
+                    gr.update(value=batch_row_info_text(rows[sel_idx], lang)
+                              if selected else ""))
 
         # Re-apply the batch-enabled overrides after switch_language resets the
         # Generate button to its plain label (only while batch mode is on).
@@ -3177,7 +3196,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
 
         danger_chk.change(on_danger_toggle, inputs=danger_chk,
                           outputs=[unload_confirm_btn, purge_btn])
-        unload_confirm_btn.click(unload_model, outputs=status_box)
+        unload_confirm_btn.click(unload_model, inputs=lang_state, outputs=status_box)
         purge_btn.click(lambda lang: delete_finished_jobs(api, lang),
                         inputs=lang_state, outputs=purge_msg)
 
@@ -3212,7 +3231,11 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             adapter_choices = build_adapter_choices(config, lang)
             updates = []
             for component, key, attr in registry:
-                kwargs = {attr: L(key, lang)}
+                text = L(key, lang)
+                # LABELS holds a heading without the "### " it is built with.
+                if isinstance(component, gr.Markdown) and component.value.startswith("### "):
+                    text = f"### {text}"
+                kwargs = {attr: text}
                 if component is qmode or component is chain_qmode:
                     kwargs["choices"] = qmode_choices
                 elif component is theme_dd:
@@ -3247,9 +3270,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             outputs=[generate_btn, gen_a2v_audio, num_frames],
         )
         lang_dd.change(lambda v: v, inputs=lang_dd, outputs=lang_state)
-        # Batch table headers + rendered rows/summary localize on switch too.
-        lang_dd.change(on_batch_lang_switch, inputs=[lang_dd, batch_rows_state],
-                       outputs=[batch_table, batch_summary_md])
+        # Batch table headers + rendered rows/summary + row note localize too.
+        lang_dd.change(on_batch_lang_switch,
+                       inputs=[lang_dd, batch_rows_state, batch_sel_state],
+                       outputs=[batch_table, batch_summary_md, batch_row_info_md])
         # chain_duration_md is dynamic (not label-registered), so re-format it on
         # language switch; otherwise the old-language estimate string lingers.
         lang_dd.change(on_chain_estimate, inputs=chain_est_inputs,
@@ -3509,6 +3533,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     chain_engine_state, lang_dd, *_accel_inputs],
             outputs=gen_ltx_comfort_md, show_progress="hidden",
         )
+        # The status line, by GET /status. Keep it the LAST lang_dd.change: the
+        # page runs them one after another, so a slow answer holds back the rest.
+        lang_dd.change(refresh_status, inputs=lang_dd, outputs=status_box)
+
         # show_progress="hidden": same rationale as on_page_load's show_progress.
         demo.load(refresh_model_dropdowns_quiet,
                   inputs=[lang_state, accel_pi_h3], outputs=model_refresh_outputs,

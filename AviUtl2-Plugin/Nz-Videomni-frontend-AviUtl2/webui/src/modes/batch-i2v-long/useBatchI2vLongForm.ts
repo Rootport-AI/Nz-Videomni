@@ -1,12 +1,12 @@
 /**
- * バッチi2v-long（§1-7）のフォーム状態。フォルダ選択・スキャン・行ごとの
- * プロンプト・開始ガード・実行制御をすべて持つ。
+ * バッチi2v-long（§1-7）のフォーム。フォルダ選択・スキャン・行ごとの
+ * プロンプト・開始ガード・実行制御を扱う。値そのものは`runtime.ts`が持つ。
  *
- * Batch i2v-long's whole browser-side form state: the image/output folders,
+ * What the Batch i2v-long panel reads and calls: the image/output folders,
  * the folder scan -> in-memory row list, each row's own prompt (+ the one
  * add/replace mode radio shared by every row), the start guards, and the
- * run/stop controls (through {@link useBatchI2vLongRunner}, which is backed by
- * `runtime.ts`'s singleton).
+ * run/stop controls. Every value lives in `runtime.ts`'s singleton, so the
+ * panel may unmount at any time without losing anything.
  *
  * 2026-07-30 owner feedback: the batch-wide prompt textarea this panel used to
  * own is GONE. A prompt applied to every image was indistinguishable from just
@@ -34,7 +34,7 @@
  * expected to diverge. One difference: whether the output folder is still the
  * automatic one is read off its value here, not remembered in a state.
  */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { ApiClient } from "../../api/client";
 import type { AppConfig, GenerateChainRequest } from "../../api/types";
 import { bridge as defaultBridge, BridgeError } from "../../bridge";
@@ -52,8 +52,10 @@ import type { PromptMode } from "./buildI2vLongPayload";
 import type { ChainSnapshotSource } from "./chainSnapshot";
 import { deriveI2vLongOutDir, scanImagesToRows } from "./imageRows";
 import type { I2vLongRow, ScannedImageFile } from "./imageRows";
-import { useBatchI2vLongRunner } from "./useBatchI2vLongRunner";
+import { getI2vLongRuntime } from "./runtime";
 import type { BatchI2vLongRunnerState } from "./batchI2vLongRunner";
+
+const runtime = getI2vLongRuntime();
 
 /** A source-less chain needs at least 2 clips or the server 422s
  * (`validate_chain_constraints`, `api/models.py`). */
@@ -67,6 +69,10 @@ const UNFINISHED_STATS: ReadonlySet<I2vLongRow["stat"]> = new Set(["Waiting", "F
 /** Rows 🔁 can put back into the queue. `Generating`/`Waiting` are already
  * queued, so the button is inert for them. */
 const ROWS_ELIGIBLE_FOR_RESET: ReadonlySet<I2vLongRow["stat"]> = new Set(["Done", "Failed"]);
+
+function errorMessage(err: unknown): string {
+  return err instanceof BridgeError ? `${err.code}: ${err.message}` : String(err);
+}
 
 /**
  * Every reason Start is blocked, as a stable code. Rendered ONE LINE PER CODE
@@ -136,9 +142,9 @@ export interface UseBatchI2vLongFormDeps {
    * exactly like every other `useLoras()` call site). */
   apiClient?: ApiClient;
   /** Test-only pass-throughs to `BatchI2vLongRunner.start()` (the same pair
-   * `useBatchI2vLongRunner`/`runtime.ts` already forward). Production omits
-   * both; they exist so a test can run a whole batch to completion without
-   * waiting on the 1s production poll interval. */
+   * `runtime.ts` already forwards). Production omits both; they exist so a
+   * test can run a whole batch to completion without waiting on the 1s
+   * production poll interval. */
   pollIntervalMs?: number;
   jobBusyBackoffMs?: number;
   /** 台帳 §1-104: the LOADED base model's id, used only as `useLoras`'s
@@ -234,31 +240,19 @@ export function useBatchI2vLongForm(
 ): UseBatchI2vLongFormResult {
   const nativeBridge = deps.nativeBridge ?? defaultBridge;
 
-  // The runner is a module-level singleton (`runtime.ts`), so a `key`-remount
-  // of the Chain screen must not look like "nothing is running". Seeding the
-  // folders/rows from its snapshot with LAZY initializers re-attaches the whole
-  // panel — folders included — on the remount's very first render.
-  const runner = useBatchI2vLongRunner({ nativeBridge });
-  const [imgDir, setImgDirState] = useState<string | null>(() => runner.imgDir);
-  const [outDir, setOutDirState] = useState<string | null>(() => runner.outDir);
-  const [rows, setRows] = useState<I2vLongRow[]>(() => runner.rows);
-  // Derived, not stored: a remount restores only the folders, and a stored flag
-  // could not tell a restored automatic folder from a hand-picked one.
+  // The only copy of the inputs and the run is `runtime.ts`'s snapshot, so a
+  // `key`-remount of the Chain screen shows them as they were.
+  const {
+    state: runnerState,
+    imgDir,
+    outDir,
+    rows,
+    promptMode,
+    isScanning,
+    scanError,
+  } = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot, runtime.getSnapshot);
+  // Derived from the two folders, so there is no flag to keep in step with them.
   const outDirIsAuto = outDir === null || (imgDir !== null && outDir === deriveI2vLongOutDir(imgDir));
-
-  const [promptMode, setPromptMode] = useState<PromptMode>("add");
-  const [isScanning, setIsScanning] = useState(false);
-  const [scanError, setScanError] = useState<string | null>(null);
-
-  // Live row updates while a batch runs. `runtime.ts` replaces its snapshot
-  // wholesale on every change, so this effect fires exactly once per row
-  // transition. The empty-array guard keeps a fresh (never-run) runtime from
-  // clobbering rows that were just scanned.
-  const runnerRows = runner.rows;
-  useEffect(() => {
-    if (runnerRows.length === 0) return;
-    setRows(runnerRows);
-  }, [runnerRows]);
 
   const pickFolder = useCallback(
     async (title: string | undefined): Promise<string | null> => {
@@ -281,7 +275,7 @@ export function useBatchI2vLongForm(
       try {
         await nativeBridge.request("fs.listFiles", { folderPath });
       } catch (err) {
-        setScanError(err instanceof BridgeError ? `${err.code}: ${err.message}` : String(err));
+        runtime.setInputs({ scanError: errorMessage(err) });
       }
     },
     [nativeBridge],
@@ -292,12 +286,14 @@ export function useBatchI2vLongForm(
       try {
         const folderPath = await pickFolder(title);
         if (!folderPath) return;
-        setImgDirState(folderPath);
-        setRows([]);
-        setScanError(null);
-        if (outDirIsAuto) setOutDirState(deriveI2vLongOutDir(folderPath));
+        runtime.setInputs({
+          imgDir: folderPath,
+          rows: [],
+          scanError: null,
+          ...(outDirIsAuto ? { outDir: deriveI2vLongOutDir(folderPath) } : {}),
+        });
       } catch (err) {
-        setScanError(err instanceof BridgeError ? `${err.code}: ${err.message}` : String(err));
+        runtime.setInputs({ scanError: errorMessage(err) });
       }
     },
     [pickFolder, outDirIsAuto],
@@ -308,9 +304,9 @@ export function useBatchI2vLongForm(
       try {
         const folderPath = await pickFolder(title);
         if (!folderPath) return;
-        setOutDirState(folderPath);
+        runtime.setInputs({ outDir: folderPath });
       } catch (err) {
-        setScanError(err instanceof BridgeError ? `${err.code}: ${err.message}` : String(err));
+        runtime.setInputs({ scanError: errorMessage(err) });
       }
     },
     [pickFolder],
@@ -321,10 +317,12 @@ export function useBatchI2vLongForm(
       const trimmed = value.trim();
       const next = trimmed === "" ? null : trimmed;
       if (next === imgDir) return;
-      setImgDirState(next);
-      setRows([]);
-      setScanError(null);
-      if (outDirIsAuto) setOutDirState(next ? deriveI2vLongOutDir(next) : null);
+      runtime.setInputs({
+        imgDir: next,
+        rows: [],
+        scanError: null,
+        ...(outDirIsAuto ? { outDir: next ? deriveI2vLongOutDir(next) : null } : {}),
+      });
       if (next) await probeFolder(next);
     },
     [imgDir, outDirIsAuto, probeFolder],
@@ -335,7 +333,7 @@ export function useBatchI2vLongForm(
       const trimmed = value.trim();
       const next = trimmed === "" ? null : trimmed;
       if (next === outDir) return;
-      setOutDirState(next);
+      runtime.setInputs({ outDir: next });
     },
     [outDir],
   );
@@ -373,8 +371,7 @@ export function useBatchI2vLongForm(
 
   const scan = useCallback(async () => {
     if (!imgDir) return;
-    setIsScanning(true);
-    setScanError(null);
+    runtime.setInputs({ isScanning: true, scanError: null });
     try {
       const listing = await nativeBridge.request("fs.listFiles", {
         folderPath: imgDir,
@@ -383,36 +380,37 @@ export function useBatchI2vLongForm(
       const files: ScannedImageFile[] = listing.files;
       // A re-scan always starts every row from scratch (stateless batch). Any
       // already-written output is protected by the runner's `noClobber`.
-      setRows(scanImagesToRows(files, allowedExtensions, maxImageBytes));
+      runtime.setInputs({ rows: scanImagesToRows(files, allowedExtensions, maxImageBytes) });
     } catch (err) {
-      setScanError(err instanceof BridgeError ? `${err.code}: ${err.message}` : String(err));
+      runtime.setInputs({ scanError: errorMessage(err) });
     } finally {
-      setIsScanning(false);
+      runtime.setInputs({ isScanning: false });
     }
   }, [imgDir, nativeBridge, allowedExtensions, maxImageBytes]);
 
-  // Row prompt editing (2026-07-30). Both are in-memory only and both use a
-  // functional `setRows` update so rapid keystrokes can never race each other —
-  // the same shape as Batch A2V's `setRowPromptLocal`/`copyCommonPromptToRow`.
+  const setPromptMode = useCallback((value: PromptMode) => runtime.setInputs({ promptMode: value }), []);
+
+  // Row prompt editing (2026-07-30). Both are in-memory only and both start from
+  // the store's latest rows, so rapid keystrokes can never race each other.
   // Neither is ever routed through `parseLoraPrompt`: a `<lora:>` tag typed into
   // a row stays plain text (LoRAs come from the shared prompt only).
   const setRowPromptLocal = useCallback((index: number, value: string) => {
-    setRows((prev) => prev.map((r, i) => (i === index ? { ...r, prompt: value } : r)));
+    const latest = runtime.getSnapshot().rows;
+    runtime.setInputs({ rows: latest.map((r, i) => (i === index ? { ...r, prompt: value } : r)) });
   }, []);
 
   const chainPrompt = built.template.prompt;
   const copyChainPromptToRow = useCallback(
-    (index: number) => {
-      setRows((prev) => prev.map((r, i) => (i === index ? { ...r, prompt: chainPrompt } : r)));
-    },
-    [chainPrompt],
+    (index: number) => setRowPromptLocal(index, chainPrompt),
+    [setRowPromptLocal, chainPrompt],
   );
 
   const resetRowToWaiting = useCallback((queue: number) => {
-    setRows((prev) => {
-      const target = prev.find((r) => r.queue === queue);
-      if (!target || !ROWS_ELIGIBLE_FOR_RESET.has(target.stat)) return prev;
-      return prev.map((r) => (r.queue === queue ? { ...r, stat: "Waiting" as const, error: "" } : r));
+    const latest = runtime.getSnapshot().rows;
+    const target = latest.find((r) => r.queue === queue);
+    if (!target || !ROWS_ELIGIBLE_FOR_RESET.has(target.stat)) return;
+    runtime.setInputs({
+      rows: latest.map((r) => (r.queue === queue ? { ...r, stat: "Waiting" as const, error: "" } : r)),
     });
   }, []);
 
@@ -465,7 +463,7 @@ export function useBatchI2vLongForm(
   // subscribe effect) so the very first render already sees a lock another batch
   // took before this panel mounted — the snapshot is a primitive that changes
   // only when the lock does. Our OWN hold is not a block: while this batch runs
-  // the Start button is already disabled by `runner.state !== "idle"`, and
+  // the Start button is already disabled by `runnerState !== "idle"`, and
   // reporting `lockedByOther` for ourselves would be simply wrong.
   const runLockOwner = useSyncExternalStore(subscribeRunLock, getRunLockOwner, getRunLockOwner);
   const lockedByOther = runLockOwner !== null && runLockOwner !== RUN_LOCK_OWNER_BATCH_I2V_LONG;
@@ -530,7 +528,7 @@ export function useBatchI2vLongForm(
   );
 
   const canStart =
-    runner.state === "idle" && !isScanning && blockReasons.length === 0 && chainBlockReasons.length === 0;
+    runnerState === "idle" && !isScanning && blockReasons.length === 0 && chainBlockReasons.length === 0;
 
   // --- Run -------------------------------------------------------------------
 
@@ -542,22 +540,20 @@ export function useBatchI2vLongForm(
     // `buildChainRequest`, and the runner holds THIS reference for the whole
     // run — later Chain-screen edits rebuild the memo into a NEW object and
     // cannot reach the batch in flight.
-    runner.run(
-      {
-        imgDir,
-        outDir,
-        template: templatePreview,
-        // Frozen with the template: flipping the radio mid-run must not change
-        // how the rows still queued behind it are composed.
-        // 台帳 §1-121: the strength rule is frozen with the template too.
-        settings: { promptMode, ...(omitStrength ? { omitStrength: true } : {}) },
-        rows,
-        ...(pollIntervalMs !== undefined ? { pollIntervalMs } : {}),
-        ...(jobBusyBackoffMs !== undefined ? { jobBusyBackoffMs } : {}),
-      },
-      setRows,
-    );
-  }, [canStart, imgDir, outDir, templatePreview, promptMode, omitStrength, rows, runner, pollIntervalMs, jobBusyBackoffMs]);
+    runtime.run({
+      bridge: nativeBridge,
+      imgDir,
+      outDir,
+      template: templatePreview,
+      // Frozen with the template: flipping the radio mid-run must not change
+      // how the rows still queued behind it are composed.
+      // 台帳 §1-121: the strength rule is frozen with the template too.
+      settings: { promptMode, ...(omitStrength ? { omitStrength: true } : {}) },
+      rows,
+      ...(pollIntervalMs !== undefined ? { pollIntervalMs } : {}),
+      ...(jobBusyBackoffMs !== undefined ? { jobBusyBackoffMs } : {}),
+    });
+  }, [canStart, imgDir, outDir, templatePreview, promptMode, omitStrength, rows, nativeBridge, pollIntervalMs, jobBusyBackoffMs]);
 
   const summary = useMemo<I2vLongSummary>(() => {
     const counts: I2vLongSummary = { total: rows.length, waiting: 0, generating: 0, done: 0, failed: 0 };
@@ -588,7 +584,7 @@ export function useBatchI2vLongForm(
     rows,
     isScanning,
     scanError,
-    canScan: imgDir !== null && !isScanning && runner.state === "idle",
+    canScan: imgDir !== null && !isScanning && runnerState === "idle",
     scan,
     resetRowToWaiting,
     blockReasons,
@@ -596,10 +592,10 @@ export function useBatchI2vLongForm(
     promptEmptyQueues: promptIssues.empty,
     notes,
     canStart,
-    runnerState: runner.state,
+    runnerState,
     summary,
     currentRow,
     start,
-    stop: runner.stop,
+    stop: runtime.stop,
   };
 }

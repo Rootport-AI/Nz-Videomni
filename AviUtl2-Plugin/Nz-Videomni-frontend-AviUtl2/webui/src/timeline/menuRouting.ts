@@ -155,10 +155,10 @@ export interface MenuRoute extends MenuRouteInfo {
  * Design judgments (per spec):
  *  - Object commands whose output is a *new clip that extends from / chains off
  *    the selected object* — `extendVideo` (v2v continuation) and
- *    `imageToClipChain` (long i2v via Clip Chain) — route to **chained**, whose
+ *    `imageToClipChain` (long i2v) — route to **chained**, whose
  *    `source_video`/multi-clip machinery is exactly the home for that.
  *  - `referenceVideo` (IC-LoRA) routes to **single**: it is the single-shot
- *    IC-LoRA generation, the one the Create form's reference slot serves.
+ *    IC-LoRA generation, the one the Single form's reference slot serves.
  *    (`/generate/chain` had no `reference_video_id` at all when this table was
  *    written — see Docs/TIMELINE_ALPHA_REQUIREMENTS.md §2, §7-3-A / SPEC §3-4
  *    #2 — which is why this was the ONLY IC-LoRA route for a long time.)
@@ -228,7 +228,7 @@ export const MENU_ROUTING_TABLE: Readonly<Record<string, MenuRouteInfo>> = {
     targetMode: "single", intent: "add-image-keyframe", needsSelection: true,
     requiredKind: "image", placement: null,
   },
-  /** #6 i2v Clip Chain: Chain画面. Set the selected image as the chain's
+  /** #6 long i2v: Chained画面. Set the selected image as the chain's
    * opening keyframe for a long-form generation. Result starts after the image
    * (placement A). */
   imageToClipChain: {

@@ -123,6 +123,8 @@ VALIDATION_ERROR）・LTX の 422 FEATURE_UNSUPPORTED は送る前に検査せ�
 
 送信ボディは「Noneまたは空は送らない」を徹底する（``tests/test_mcp_tools_generate.py``
 が、必須の引数だけを渡したときのボディと、引数ごとに足される鍵を固定する）。
+ただし素材の ID は空文字でも送る（捨てると素材なしで生成されるため、サーバーに
+断らせる。``Docs/MCP_SERVER_DESIGN.md`` §2 の D54）。
 ``crop_width`` / ``crop_height`` は両方指定 or 両方省略のみを許す（片側だけの
 指定はサーバーへ投げる前にここで弾く）。NAG系フィールドは ``nag_enabled=False``
 のとき丸ごと省略する（サーバーの ``negative_prompt`` 必須チェックは
@@ -173,6 +175,9 @@ logger = logging.getLogger(__name__)
 # 決める。regenerate_audio だけ ``RetakeSpec`` と同じ True を毎回送る
 # （H3 は true を断らない）。
 _RETAKE_REGENERATE_AUDIO_DEFAULT = True
+
+# 素材（末尾）の固定強度の既定値（``EndSourceSpec`` と同じ）。
+_END_SOURCE_STRENGTH_DEFAULT = 1.0
 
 
 async def active_base_model_constraints(client: Any) -> dict[str, Any] | None:
@@ -579,8 +584,8 @@ async def submit_generate(
         prompt: 生成プロンプト（必須引数。LTX 2.3 / LTX 2.5 の Inpainting のみ
             ``""`` 可。Outpainting・通常生成および MiniMax H3 全機能では空不可、
             MiniMax H3 では空白のみも 422）。
-        negative_prompt: ネガティブプロンプト。``nag_enabled=True`` のときは
-            空文字列不可。
+        negative_prompt: ネガティブプロンプト。``nag_enabled=True`` のときだけ
+            効く（そのときは空文字列不可）。
         nag_enabled: NAG（Normalized Attention Guidance、CFGを使わないネガ
             ティブプロンプト手法）を有効にするか。
         nag_scale, nag_tau, nag_alpha: NAGのパラメータ（``nag_enabled=True``
@@ -709,8 +714,9 @@ async def submit_generate(
         outpaint_pad_bottom: 画角拡張で描き足す幅（px、0〜4096、既定0）。
             **4辺すべて0なら画角拡張は行いません**（``outpaint`` はサーバーへ
             送られません）。1つでも0より大きければ画角拡張になり、
-            ``reference_video_id``（元動画）が必須になります。上の「画角拡張」の
-            節にある系統ごとの条件を必ず満たしてください。
+            ``reference_video_id``（元動画）が必須になります。負の値はサーバーが
+            断ります（422）。上の「画角拡張」の節にある系統ごとの条件を必ず
+            満たしてください。
         outpaint_blend_dilation_stage1: 継ぎ目のなじみ幅の段数（0〜15）。
             **省略（``None``）すると送らず、系統の既定になります**（LTX は5＝公式
             ワークフローの値、H3 は ``list_models`` の
@@ -890,13 +896,14 @@ async def submit_generate(
     Returns:
         job_id, status, created_at, next（次に呼ぶべきツールの案内文）。
     """
-    total_outpaint_pad = (
-        outpaint_pad_left + outpaint_pad_right + outpaint_pad_top + outpaint_pad_bottom
+    # 0 でない辺があれば画角拡張。負の値も送り、サーバーに断らせる（D54）。
+    outpaint_requested = any(
+        (outpaint_pad_left, outpaint_pad_right, outpaint_pad_top, outpaint_pad_bottom)
     )
     # 「指定が黙って消える」型のPOST前チェック（既存のCROP_SIZE_INCOMPLETEと
     # 同じカテゴリ）。幾何条件・排他はサーバーの422に任せ、ここでは二重に
     # 持たない。
-    if total_outpaint_pad == 0 and (
+    if not outpaint_requested and (
         outpaint_blend_dilation_stage1 is not None
         or outpaint_freeze_source_audio is not None
         or outpaint_audio_strength is not None
@@ -926,7 +933,7 @@ async def submit_generate(
             "INPAINT_SOURCE_REQUIRED: inpaint_mask_video_id を指定するには "
             "reference_video_id に元動画のID（upload_video で取得）も指定してください"
         )
-    if inpaint_mask_video_id is not None and total_outpaint_pad > 0:
+    if inpaint_mask_video_id is not None and outpaint_requested:
         raise ToolError(
             "INPAINT_OUTPAINT_CONFLICT: 部分の描き直し（inpaint_mask_video_id）と"
             "画角拡張（outpaint_pad_*）は同時に使えません。どちらか一方にしてください"
@@ -1056,7 +1063,7 @@ async def submit_generate(
         payload["references"] = [r.model_dump(exclude_none=True) for r in references]
     if loras:
         payload["loras"] = [lora.model_dump(exclude_none=True) for lora in loras]
-    if reference_video_id:
+    if reference_video_id is not None:
         payload["reference_video_id"] = reference_video_id
     if source_audio_id is not None:
         # 強度の既定（0.5）はサーバーの pydantic が補う。MCP は値を発明しない。
@@ -1075,7 +1082,7 @@ async def submit_generate(
     # 「使うときだけ丸ごと足す」（4辺すべて0＝使わない）。系統は名前ではなく
     # 有効なベースモデルの ``constraints.outpaint`` の有無で見分ける
     # （``Docs/MCP_SERVER_DESIGN.md`` §2 の D35。H3 だけが出す）。
-    if total_outpaint_pad > 0:
+    if outpaint_requested:
         outpaint: dict[str, Any] = {
             "pad_left": outpaint_pad_left,
             "pad_right": outpaint_pad_right,
@@ -1268,7 +1275,7 @@ async def submit_chain(
     end_source_video_id: str | None = None,
     end_source_image_id: str | None = None,
     end_source_context_frames: int = END_SOURCE_CONTEXT_FRAMES,
-    end_source_strength: float = 1.0,
+    end_source_strength: float = _END_SOURCE_STRENGTH_DEFAULT,
     retake_video_id: str | None = None,
     retake_window_start_sec: float | None = None,
     retake_head_px: int | None = None,
@@ -1602,6 +1609,7 @@ async def submit_chain(
         source_video_id: V2V継続元の動画ID（``upload_video`` で取得）。
         source_video_context_frames: 元動画から凍結するフレーム数（LTX は
             8n+1。MiniMax H3 は 22 だけ）。省略で送らず系統の既定（LTX 73・H3 22）。
+            ``source_video_id`` なしで指定すると POST 前にエラー。
         source_audio_id: A2V駆動音声のID（``upload_audio`` で取得。H3 では自分の音声を
             持たないクリップへ配る。上の「V2V / A2V」の節）。
         loras: 適用するIC-LoRAアダプタのリスト。各要素の ``audio_strength``
@@ -1656,7 +1664,8 @@ async def submit_chain(
             取得）。``end_source_video_id`` とは同時に指定できません。
         end_source_context_frames: 素材の先頭から凍結するフレーム数（8の
             倍数。既定8＝操作パネルが送る値。実機比較で最良で、錨が長いほど
-            素材の再現に窓を費やし、創造性が下がる）。
+            素材の再現に窓を費やし、創造性が下がる）。素材（末尾）の ID なしで
+            既定以外を指定すると POST 前にエラー（``end_source_strength`` も同じ）。
         end_source_strength: 素材（末尾）の固定強度（0〜1、既定1.0）。
             1.0＝素材どおりに終わる（既定）。下げるとStage-1での素材への
             なじみ方が緩くなりますが、Stage-2で改めて固定されるため最終
@@ -1860,6 +1869,25 @@ async def submit_chain(
             "source_audio_id も指定してください（強度だけでは音声が決まらず、"
             "指定が無視されます。クリップ自身の音声の強さは clips[i].source_audio.strength）"
         )
+    if source_video_context_frames is not None and source_video_id is None:
+        raise ToolError(
+            "SOURCE_VIDEO_ID_REQUIRED: source_video_context_frames を指定するには "
+            "source_video_id も指定してください（フレーム数だけでは元動画が決まらず、"
+            "指定が無視されます）"
+        )
+    if (
+        end_source_video_id is None
+        and end_source_image_id is None
+        and (
+            end_source_context_frames != END_SOURCE_CONTEXT_FRAMES
+            or end_source_strength != _END_SOURCE_STRENGTH_DEFAULT
+        )
+    ):
+        raise ToolError(
+            "END_SOURCE_ID_REQUIRED: end_source_context_frames / end_source_strength を"
+            "指定するには end_source_video_id か end_source_image_id も指定してください"
+            "（末尾の素材が決まらず、これらの指定は無視されます）"
+        )
 
     client = get_client()
     # GET /models, read once and only when something depends on it: the latent
@@ -2024,22 +2052,22 @@ async def submit_chain(
                 distributed["offset_frames"] = start
                 clip_body["source_audio"] = distributed
 
-    if source_video_id:
+    if source_video_id is not None:
         # context_frames only when given: the family's default otherwise (LTX
         # 73; H3 tells an omitted value from an explicit one and writes 22).
         source_video: dict[str, Any] = {"video_id": source_video_id}
         if source_video_context_frames is not None:
             source_video["context_frames"] = source_video_context_frames
         payload["source_video"] = source_video
-    if source_audio_id and not distribute_audio:
+    if source_audio_id is not None and not distribute_audio:
         payload["source_audio"] = {"audio_id": source_audio_id}
-    if end_source_video_id:
+    if end_source_video_id is not None:
         payload["end_source"] = {
             "video_id": end_source_video_id,
             "context_frames": end_source_context_frames,
             "strength": end_source_strength,
         }
-    elif end_source_image_id:
+    elif end_source_image_id is not None:
         payload["end_source"] = {
             "image_id": end_source_image_id,
             "context_frames": end_source_context_frames,
@@ -2050,9 +2078,9 @@ async def submit_chain(
     # video_id / window_start_sec / regenerate_audio の3キーは常に入れる。
     # head_px / tail_px / audio_strength は None のとき載せない（系統ごとの
     # 既定はサーバーが決める。LTX の25/24をここで送るとH3では22以外で422）。
-    # ``window_start_sec`` が None のまま来ることは無い（上のPOST前チェックで
-    # 弾いている）。
-    if retake_video_id:
+    # ``window_start_sec`` が None になるのは ``retake_video_id`` が空文字の
+    # ときだけ（サーバーが 422 で断る）。
+    if retake_video_id is not None:
         payload["retake"] = {
             "video_id": retake_video_id,
             "window_start_sec": retake_window_start_sec,
@@ -2067,7 +2095,7 @@ async def submit_chain(
 
     if loras:
         payload["loras"] = [lora.model_dump(exclude_none=True) for lora in loras]
-    if reference_video_id:
+    if reference_video_id is not None:
         payload["reference_video_id"] = reference_video_id
     if conditioning_attention_strength is not None:
         payload["conditioning_attention_strength"] = conditioning_attention_strength

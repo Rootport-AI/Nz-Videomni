@@ -8178,3 +8178,31 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - **Single の受け口が無いあいだに届いた命令は、最後の 1 件だけを預かり、登録のときに渡します**（`timeline/createLiveCommands.ts`）。2 件以上を続けて送る作りを足すときは、前の命令が消えてよいかを確かめます。
 - **この預かりを入れたので、§201.3 の「受け口が登録されてから送る」という注意は要らなくなりました。**
 - **生成を止める理由の表は、理由の型で守られています**（`modes/chained/generateReasonMessages.ts`・`modes/edit/editReasonMessages.ts`・`modes/single/SingleScreen.tsx`）。理由を型に足すと、文を書くまで `npm run typecheck` が通りません。§200.3 の「足し忘れると理由が出ない」は、型検査で見つかるようになりました。バッチの 2 つの表では、展開で入る余分な文だけは見つかりません。
+
+## 203. バッチ i2v-long の入力の置き場所を 1 つにする・案内の文と右クリックの名前を「Chained」に揃える（バックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) 3-280 の (ae)・(ah)。2026-12-23）
+
+### 203.1 結論
+
+- LTX の Chained の「バッチi2v-long」の入力は、右クリックなどで画面が作り直されても残ります。
+- 案内の文と右クリックの名前を、いまのタブの名前「Chained」に揃えました。
+- 直したものの一覧・数字・確かめ方・配置は、バックエンド記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §280 が正本です。オーナーの目視の確認は、同台帳 §2 にあります。本節には、操作パネルを触る人に要る分だけを書きます。
+
+### 203.2 触るときの規則
+
+**バッチ i2v-long の入力**（`webui/src/modes/batch-i2v-long/`）
+
+- **`runtime.ts` が唯一の置き場所です。** フックや部品に `useState` で写しを持たせません。Chained の画面は右クリックで作り直され、写しだけが初めの値に戻るためです。入力を足すときは、`I2vLongInputs` と `IDLE_SNAPSHOT` に足し、`setInputs` で書きます。
+- ベースモデルを LTX → MiniMax H3 → LTX と切り替えても、同じ理由で入力が残ります。§197 の (g) の「消えます」は、いまは当てはまりません。
+- **行の更新は、描画のときの `rows` ではなく、`getSnapshot().rows` から作ります。** 描画のときの行から作ると、続けて 2 回書いたとき、先の分が消えます。
+- **スキャン中かどうかも、同じ場所に置きます。** 画面の側に置くと、スキャン中の作り直しで欄が押せるようになり、前のフォルダの行が新しいフォルダに入ります。
+- 購読だけをしていた `useBatchI2vLongRunner.ts` は消しました。過去の節に出てきますが、いまは `useBatchI2vLongForm.ts` が `runtime.ts` を直接読みます。
+- 単発のバッチ A2V（`webui/src/modes/batch/`）は、前のまま、画面の側に入力を持ちます。Single の画面は、右クリックで作り直されないためです。
+
+**右クリックの名前**
+
+- **`native/src/plugin.cpp` の名前と、`Language/` の `.aul2` 2 つの左側は、同じ文字にします。** 名前を変えるときは、3 つを一緒に変えます。食い違うと、その項目だけ訳が引けません。
+- AviUtl2 の言語の設定が Default のときは、`plugin.cpp` の名前がそのまま出ます（[`RIGHTCLICK_REDESIGN_SPEC.md`](RIGHTCLICK_REDESIGN_SPEC.md) §5-14）。
+
+**案内の文**（`webui/src/i18n/strings.ts`）
+
+- タブは「Chained」、その画面は「Chained画面」と呼びます。プロンプトの入力を促す文では、行ごとの欄と取り違えないように、共通の欄を「メインプロンプト」と呼びます。

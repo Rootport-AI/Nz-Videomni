@@ -505,14 +505,14 @@ struct TimelineMenuItem {
 const TimelineMenuItem kObjectMenuItems[] = {
     { L"Nz-Videomni\\\U0001F3AC Video: continue this video (v2v)",                             "extendVideo",       &OnMenu_ExtendVideo },
     { L"Nz-Videomni\\\U0001F3AC Video: use this video as a reference input",                   "referenceVideo",    &OnMenu_ReferenceVideo },
-    { L"Nz-Videomni\\\U0001F3AC Video: long IC-LoRA reference for a clip chain",               "referenceVideoChain", &OnMenu_ReferenceVideoChain },
+    { L"Nz-Videomni\\\U0001F3AC Video: long IC-LoRA reference (Chained)",                      "referenceVideoChain", &OnMenu_ReferenceVideoChain },
     { L"Nz-Videomni\\\U0001F3AC Video: expand this video's canvas (Outpainting)",              "outpaintVideo",     &OnMenu_OutpaintVideo },
     { L"Nz-Videomni\\\U0001F3AC Video: redo the selected range (Retake)",                      "retakeRange",       &OnMenu_RetakeRange },
     { L"Nz-Videomni\\\U0001F3AC Video: inpaint this video",                                    "inpaintVideo",      &OnMenu_InpaintVideo },
     { L"Nz-Videomni\\\U0001F3AC Video: make an alpha matte (Alpha Gen)",                       "alphaGenVideo",     &OnMenu_AlphaGenVideo },
     { L"Nz-Videomni\\\U0001F5BC Image: generate a video from this image (i2v)",                "imageToVideo",      &OnMenu_ImageToVideo },
     { L"Nz-Videomni\\\U0001F5BC Image: add this image as a keyframe",                          "addImageKeyframe",  &OnMenu_AddImageKeyframe },
-    { L"Nz-Videomni\\\U0001F5BC Image: generate a long video from this image (i2v Clip Chain)", "imageToClipChain", &OnMenu_ImageToClipChain },
+    { L"Nz-Videomni\\\U0001F5BC Image: generate a long video from this image (Chained)",       "imageToClipChain",  &OnMenu_ImageToClipChain },
     { L"Nz-Videomni\\\U0001F3AC\U0001F5BC: Generate a video ending with this",                 "endWithThis",       &OnMenu_EndWithThis },
     { L"Nz-Videomni\\\U0001F3B5 Audio: use this audio as a reference input (or a2v)",                    "audioToVideo",      &OnMenu_AudioToVideo },
     { L"Nz-Videomni\\\U0001F3B5 Audio: long a2v from this audio",                              "audioToLongA2v",    &OnMenu_AudioToLongA2v },
@@ -526,7 +526,7 @@ const TimelineMenuItem kLayerMenuItems[] = {
     { L"Nz-Videomni\\\U00002728 Insert AI generation here (t2v)",                                    "textToVideoHere",           &OnMenu_TextToVideoHere },
     { L"Nz-Videomni\\\U0001F4F7 Generate a video from the current frame (i2v)",                      "imageFromCurrentFrame",     &OnMenu_ImageFromCurrentFrame },
     { L"Nz-Videomni\\\U0001F4F7 Add the current frame as a keyframe",                                "addCurrentFrameAsKeyframe", &OnMenu_AddCurrentFrameKeyframe },
-    { L"Nz-Videomni\\\U0001F4F7 Generate a long video from the current frame (i2v Clip Chain)",      "currentFrameToClipChain",   &OnMenu_CurrentFrameToClipChain },
+    { L"Nz-Videomni\\\U0001F4F7 Generate a long video from the current frame (Chained)",             "currentFrameToClipChain",   &OnMenu_CurrentFrameToClipChain },
     { L"Nz-Videomni\\\U00002B07 Insert the latest generation result here",                           "insertLatestResultHere",    &OnMenu_InsertLatestResultHere },
 };
 

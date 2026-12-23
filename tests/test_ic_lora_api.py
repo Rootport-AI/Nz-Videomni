@@ -295,10 +295,11 @@ def test_path_like_lora_name_rejected_422(lora_client):
     assert "not a path" in r.text
 
 
-def test_unknown_reference_video_404(lora_client):
+@pytest.mark.parametrize("video_id", ["does-not-exist", ""])
+def test_unknown_reference_video_404(lora_client, video_id):
     payload = _base_payload(
         loras=[{"name": REGISTERED_LORA, "strength": 1.0}],
-        reference_video_id="does-not-exist",
+        reference_video_id=video_id,
     )
     r = lora_client.post("/api/v1/generate", json=payload)
     assert r.status_code == 404

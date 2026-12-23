@@ -1,23 +1,24 @@
 /**
- * バッチi2v-longの「走行中バッチの生存点」。ランナー実体・最新の行・入出力
- * フォルダ・購読機構をすべてモジュールレベルで持つシングルトン。
+ * バッチi2v-longの状態の唯一の置き場所。パネルの入力（フォルダ・行・追加
+ * プロンプトの扱いなど）・ランナー実体・購読機構をすべてモジュールレベルで持つ
+ * シングルトン。
  *
  * こうする理由: Chain画面は右クリックのintentルーティングで`remountTokens`に
- * よる`key`リマウントが起きる（`shell/AppShell.tsx`）。フック内の`useRef`に
- * ランナーを持たせると、そのリマウントで走行中バッチが孤児化し、UIからは
- * 「実行していない」ように見えるのに共有ランロックだけが永久に握られたままに
- * なる。モジュールレベルに置けば、リマウント後のセクションは購読し直すだけで
- * 走行中バッチへ再接続できる。
+ * よる`key`リマウントが起きる（`shell/AppShell.tsx`）。フックの中に持たせると、
+ * そのリマウントで入力が消え、走行中バッチは孤児化して、UIからは「実行して
+ * いない」ように見えるのに共有ランロックだけが永久に握られたままになる。
+ * モジュールレベルに置けば、リマウント後のセクションは購読し直すだけで、入力も
+ * 走行中バッチも元どおりに見える。
  *
- * The single live home of a running Batch i2v-long: the runner instance, the
- * latest row snapshot, the folders it is running against and the subscriber
- * list all live at module level, not inside a hook.
+ * The single home of Batch i2v-long's state: the panel's inputs (folders, rows,
+ * prompt mode, ...), the runner instance and the subscriber list all live at
+ * module level, not inside a hook.
  *
  * Why: the Chain screen is `key`-remounted by the right-click intent routing
- * (`AppShell`'s `remountTokens`). With a `useRef`-owned runner, that remount
- * would orphan an in-flight batch — the UI would show "not running" while the
- * shared run lock stayed held forever. Module-level state means a remounted
- * section merely re-subscribes and is back in sync with the running batch.
+ * (`AppShell`'s `remountTokens`). Hook-owned state would lose the inputs on that
+ * remount and orphan an in-flight batch — the UI would show "not running" while
+ * the shared run lock stayed held forever. Module-level state means a remounted
+ * section merely re-subscribes and is back where it was.
  *
  * Lock protocol (see `shell/runLock.ts`):
  * - {@link I2vLongRuntime.run} acquires BEFORE calling the runner (that is the
@@ -41,21 +42,27 @@ import {
 import type { RunLockToken } from "../../shell/runLock";
 import { BatchI2vLongRunner } from "./batchI2vLongRunner";
 import type { BatchI2vLongRunnerState, I2vLongRunnerSettings, I2vLongRunnerStartResult } from "./batchI2vLongRunner";
+import type { PromptMode } from "./buildI2vLongPayload";
 import type { I2vLongRow } from "./imageRows";
 
-/** Everything a (re)mounted section needs to render the current run. Replaced
- * wholesale on every change so it can be a `useSyncExternalStore` snapshot
- * (referentially stable while nothing changes — never build it on the fly). */
-export interface I2vLongRuntimeSnapshot {
-  state: BatchI2vLongRunnerState;
-  /** The live row list of the current/most recent run, or `[]` before the
-   * first one. This is what makes a remount re-attach to a running batch. */
-  rows: I2vLongRow[];
-  /** The folders the current/most recent run was started with (`null` before
-   * the first run) — a remounted section can show what is actually running,
-   * not what its freshly-initialized form state happens to hold. */
+/** The panel's own values. The panel keeps no copy of them. */
+export interface I2vLongInputs {
   imgDir: string | null;
   outDir: string | null;
+  /** The scanned rows; a run writes its progress into the same list. */
+  rows: I2vLongRow[];
+  promptMode: PromptMode;
+  /** Shared too, so a remount mid-scan cannot unlock the folder the scan is
+   * reading. */
+  isScanning: boolean;
+  scanError: string | null;
+}
+
+/** Everything a (re)mounted section needs to render. Replaced wholesale on
+ * every change so it can be a `useSyncExternalStore` snapshot (referentially
+ * stable while nothing changes — never build it on the fly). */
+export interface I2vLongRuntimeSnapshot extends I2vLongInputs {
+  state: BatchI2vLongRunnerState;
   /** Outcome of the most recently ATTEMPTED run — notably the
    * `{started:false}` cases (nothing runnable, already running, lock held by
    * another batch), which produce no row updates at all and would otherwise be
@@ -77,9 +84,6 @@ export interface RunI2vLongParams {
    * (`I2vLongRunnerStartParams.settings`). */
   settings: I2vLongRunnerSettings;
   rows: I2vLongRow[];
-  /** Optional extra sink for row updates, on top of the snapshot store (which
-   * is the primary channel and the one that survives a remount). */
-  onRowsChanged?: (rows: I2vLongRow[]) => void;
   /** Test-only pass-throughs to the runner. */
   pollIntervalMs?: number;
   jobBusyBackoffMs?: number;
@@ -88,6 +92,9 @@ export interface RunI2vLongParams {
 export interface I2vLongRuntime {
   getSnapshot(): I2vLongRuntimeSnapshot;
   subscribe(listener: () => void): () => void;
+  /** Writes the given inputs. Build new `rows` from `getSnapshot().rows`, not
+   * from a render, so two edits in one tick both land. */
+  setInputs(patch: Partial<I2vLongInputs>): void;
   /** Fire-and-forget: never throws, never awaited by the caller. Read
    * `getSnapshot()` for the outcome. */
   run(params: RunI2vLongParams): void;
@@ -98,9 +105,12 @@ export interface I2vLongRuntime {
 
 const IDLE_SNAPSHOT: I2vLongRuntimeSnapshot = {
   state: "idle",
-  rows: [],
   imgDir: null,
   outDir: null,
+  rows: [],
+  promptMode: "add",
+  isScanning: false,
+  scanError: null,
   lastStartResult: null,
 };
 
@@ -137,6 +147,10 @@ const runtime: I2vLongRuntime = {
     return () => {
       listeners.delete(listener);
     };
+  },
+
+  setInputs(patch) {
+    setSnapshot(patch);
   },
 
   run(params) {
@@ -178,10 +192,7 @@ const runtime: I2vLongRuntime = {
         template: params.template,
         settings: params.settings,
         rows: params.rows,
-        onRowsChanged: (rows) => {
-          setSnapshot({ rows });
-          params.onRowsChanged?.(rows);
-        },
+        onRowsChanged: (rows) => setSnapshot({ rows }),
         ...(params.pollIntervalMs !== undefined ? { pollIntervalMs: params.pollIntervalMs } : {}),
         ...(params.jobBusyBackoffMs !== undefined ? { jobBusyBackoffMs: params.jobBusyBackoffMs } : {}),
       })

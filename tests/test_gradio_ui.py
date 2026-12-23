@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import inspect
+import re
 
 import gradio as gr
 import pytest
@@ -175,11 +176,40 @@ def test_control_texts_are_english_at_build_and_japanese_after_the_switch(demo, 
     for attr, key in texts.items():
         i, component = next((i, c) for i, (c, k, a) in enumerate(demo.label_registry)
                             if (k, a) == (key, attr))
-        assert _EN[key] in getattr(component, attr)     # a heading carries "### "
-        assert updates[i][attr] == _JA[key]
+        heading = "### " if key.endswith("_section_title") else ""
+        assert getattr(component, attr) == heading + _EN[key]
+        assert updates[i][attr] == heading + _JA[key]
         assert "interactive" not in updates[i]
         components.append(component)
     assert all(c is components[0] for c in components)
+
+
+def test_switching_to_the_language_of_the_build_changes_no_text(demo):
+    updates = demo.switch_language("en", {})
+    assert [(key, attr) for (c, key, attr), update in zip(demo.label_registry, updates)
+            if update[attr] != getattr(c, attr)] == []
+
+
+def test_every_translated_text_on_the_page_is_switched(demo):
+    """A text built with ``L()`` but not ``reg()``istered would stay English."""
+    switched = {(c._id, attr) for c, _key, attr in demo.label_registry}
+    texts = set(_EN.values())
+    assert [(attr, text) for c in demo.blocks.values()
+            for attr in ("label", "info", "placeholder", "value")
+            if isinstance(text := getattr(c, attr, None), str)
+            and text.removeprefix("### ") in texts
+            and (c._id, attr) not in switched] == []
+
+
+def test_no_info_text_turns_bold_or_italic(demo):
+    """Gradio's ``info`` applies these patterns everywhere, inside backticks too:
+    ``__name__`` shows as a bold "name". Such a text goes in a ``gr.Markdown``."""
+    emphasis = re.compile(r"\*\*.+?\*\*|__.+?__|\*.+?\*|(?<!\w)_.+?_(?!\w)", re.ASCII)
+    keys = {key for _c, key, attr in demo.label_registry if attr == "info"}
+    keys.add("batch_frames_auto")  # an event puts it in, not the build
+    texts = {labels[key] for labels in LABELS.values() for key in keys}
+    texts |= {c.info for c in demo.blocks.values() if isinstance(getattr(c, "info", None), str)}
+    assert [text for text in texts if emphasis.search(text)] == []
 
 
 def test_language_switch_translates_the_nag_method_choices(demo):
@@ -276,6 +306,23 @@ def test_batch_regen_refuses_skip_row(demo, tmp_path):
     upd, out_rows = demo.on_batch_regen(0, done_rows, str(tmp_path), "en")
     assert out_rows[0].stat == STAT_WAITING
     assert "value" in upd
+
+
+@pytest.mark.parametrize("selected, note", [
+    pytest.param(0, "フレーム上限超過 / disk full", id="selected"),
+    pytest.param(None, "", id="none-selected"),
+    pytest.param(1, "", id="row-gone"),
+])
+def test_language_switch_rewrites_the_selected_batch_rows_note(demo, selected, note):
+    from gradio_ui.manifest import STAT_SKIP, BatchRow
+
+    (switch,), (select,) = _flows(demo, "on_batch_lang_switch"), _flows(demo, "on_batch_row_select")
+    row_index, _image, row_note = select.outputs
+    assert list(switch.inputs) == [_one(demo, gr.Dropdown, "lbl_lang"), select.inputs[0], row_index]
+    assert switch.outputs[2] is row_note
+    rows = [BatchRow(queue=1, wav="a.wav", stat=STAT_SKIP, skip_reason="over-cap",
+                     error="disk full")]
+    assert switch.fn("ja", rows, selected)[2]["value"] == note
 
 
 @pytest.mark.parametrize("lang", ["en", "ja"])

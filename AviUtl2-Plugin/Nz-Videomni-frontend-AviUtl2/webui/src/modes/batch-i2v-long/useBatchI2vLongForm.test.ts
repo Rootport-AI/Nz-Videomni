@@ -412,12 +412,49 @@ describe("useBatchI2vLongForm", () => {
     }, { timeout: 5_000 });
   }, 10_000);
 
-  it("リマウントしても走行中バッチのフォルダ・行・状態へ再接続する", async () => {
+  it("スキャン中と「開始」の前にリマウントしても、入力が全部残る", async () => {
+    const fs = imgFolder([png("a.png"), png("b.png")]);
+    const bridge = createMockBridge({ delayMs: 0, fs, pickFolderPath: IMG_DIR });
+    const first = renderForm(bridge);
+    await act(() => first.result.current.pickImgDir());
+    await act(() => first.result.current.setOutDir("D:\\mine"));
+    let scanning = Promise.resolve();
+    act(() => {
+      scanning = first.result.current.scan();
+    });
+    first.unmount();
+
+    // スキャン中のまま戻るので、読んでいる最中のフォルダは替えられない。
+    const second = renderForm(bridge);
+    expect(second.result.current.isScanning).toBe(true);
+    await act(() => scanning);
+    expect(second.result.current.isScanning).toBe(false);
+
+    act(() => {
+      second.result.current.setPromptMode("replace");
+      second.result.current.setRowPromptLocal(0, "a dog");
+      second.result.current.setRowPromptLocal(1, "a cat");
+    });
+    second.unmount();
+
+    const third = renderForm(bridge);
+    expect(third.result.current.imgDir).toBe(IMG_DIR);
+    expect(third.result.current.outDir).toBe("D:\\mine");
+    expect(third.result.current.outDirIsAuto).toBe(false);
+    expect(third.result.current.promptMode).toBe("replace");
+    expect(third.result.current.rows.map((r) => [r.image, r.prompt])).toEqual([
+      ["a.png", "a dog"],
+      ["b.png", "a cat"],
+    ]);
+  });
+
+  it("リマウントしても走行中バッチのフォルダ・行・扱い・状態へ再接続する", async () => {
     const fs = imgFolder([png("a.png"), png("b.png")]);
     const bridge = createMockBridge({ delayMs: 0, fs, runningPollCount: 3, pickFolderPath: IMG_DIR });
     const first = renderForm(bridge);
     await scanned(first.result);
 
+    act(() => first.result.current.setPromptMode("replace"));
     act(() => first.result.current.start());
     expect(first.result.current.runnerState).toBe("running");
 
@@ -428,6 +465,7 @@ describe("useBatchI2vLongForm", () => {
     expect(second.result.current.imgDir).toBe(IMG_DIR);
     expect(second.result.current.outDir).toBe(AUTO_OUT_DIR);
     expect(second.result.current.outDirIsAuto).toBe(true);
+    expect(second.result.current.promptMode).toBe("replace");
     expect(second.result.current.rows).toHaveLength(2);
 
     await waitFor(() => {

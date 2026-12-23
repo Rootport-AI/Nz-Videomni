@@ -1,7 +1,8 @@
 """MCPツールが受け取る引数のPydanticモデル群。
 
 サーバー側（``api/models.py``）が既に全ての範囲・整合性チェックを持っている
-（422がそちらの正本）ので、ここには意図的にバリデータを置かない。フィールド
+（422がそちらの正本）ので、ここには範囲の検査を置かず、知らない名前だけを断る
+（``_StrictArg``。``Docs/MCP_SERVER_DESIGN.md`` §2 の D54）。フィールド
 名・既定値だけを ``api/models.py`` の対応するモデル（``ConditioningImage`` /
 ``LoraSpec`` / ``ChainClip`` / ``ReferenceInput`` / ``ChainClipSourceAudioSpec``）に
 合わせる（``ChainClipSourceAudioArg`` の 2 つの数だけは既定 ``None``＝送らない）。
@@ -16,10 +17,16 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
-class ConditioningImageArg(BaseModel):
+class _StrictArg(BaseModel):
+    """引数の型の共通の基底。知らない名前を、黙って捨てずに断る。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class ConditioningImageArg(_StrictArg):
     """1枚のキーフレーム画像条件付け（``submit_generate`` / ``ChainClipArg`` 共通）。
 
     ``image_id`` は ``upload_image`` が返す ID。``crf`` はサーバー側の隠し
@@ -39,7 +46,7 @@ class ConditioningImageArg(BaseModel):
     strength: float | None = None
 
 
-class LoraArg(BaseModel):
+class LoraArg(_StrictArg):
     """IC-LoRAアダプタ1件の指定（``submit_generate`` / ``submit_chain`` 共通）。
 
     ``name`` は ``list_loras`` で得られる登録済みアダプタ名（ファイルパスでは
@@ -58,7 +65,7 @@ class LoraArg(BaseModel):
     audio_strength: float | None = None
 
 
-class ReferenceArg(BaseModel):
+class ReferenceArg(_StrictArg):
     """1件の参照素材（Ref2VA。``submit_generate`` / ``ChainClipArg`` 共通。
     **MiniMax H3 専用**）。
 
@@ -78,7 +85,7 @@ class ReferenceArg(BaseModel):
     max_sec: float | None = None
 
 
-class ChainClipSourceAudioArg(BaseModel):
+class ChainClipSourceAudioArg(_StrictArg):
     """1クリップ自身の A2V の音声（``ChainClipArg.source_audio``。**MiniMax H3 専用**）。
 
     ``audio_id`` は ``upload_audio`` の ID。``strength``（0〜1）はそのクリップの
@@ -95,7 +102,7 @@ class ChainClipSourceAudioArg(BaseModel):
     offset_frames: int | None = None
 
 
-class ChainClipArg(BaseModel):
+class ChainClipArg(_StrictArg):
     """チェーンの1クリップ分の指定（``submit_chain`` の ``clips`` の1要素）。
 
     ``prompt`` は省略・空・空白だけなら、チェーン全体の共通プロンプトだけが

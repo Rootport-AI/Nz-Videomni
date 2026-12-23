@@ -974,6 +974,30 @@ def test_on_config_retry_dead_backend_no_op_until_exhausted(demo):
     assert timer_upd_final["active"] is False
 
 
+def test_every_writer_of_the_status_line_words_it_in_the_ui_language(demo):
+    demo.serve(lambda request: httpx.Response(200, json={}))
+    (page_load,) = [f for f in demo.fns.values() if f.fn is demo.on_page_load]
+    status_line, lang_state = page_load.outputs[0], page_load.inputs[1]
+    lang_dd = next(c for c, key, _a in demo.label_registry if key == "lbl_lang")
+    writers = [f for f in demo.fns.values() if status_line in f.outputs]
+    assert sorted(f.fn.__name__ for f in writers) == [
+        "on_page_load", "refresh_status", "refresh_status", "unload_model"]
+    # On a switch: last (the page runs the flows one after another), from the dropdown.
+    switch = [f for f in demo.fns.values() if (lang_dd._id, "change") in f.targets][-1]
+    assert switch in writers and list(switch.inputs) == [lang_dd]
+    for flow in writers:
+        out = flow.fn(*("ja" if c in (lang_dd, lang_state) else None for c in flow.inputs))
+        text = out if isinstance(out, str) else out[0]
+        assert "パイプライン: 未読込" in text, flow.fn.__name__
+
+
+def test_reading_config_keeps_the_adapters_none_in_the_ui_language(demo):
+    _serve_config(demo, {})
+    updates = [demo.on_page_load({}, "ja")[3], demo.on_config_retry({}, 1, "ja")[2],
+               demo.on_refresh_config({}, "ja")[4]]
+    assert [u["choices"][0] for u in updates] == [("なし", ADAPTER_NONE)] * 3
+
+
 # --------------------------------------------------------------------------- #
 # A2V audio length -> Frames.
 # --------------------------------------------------------------------------- #

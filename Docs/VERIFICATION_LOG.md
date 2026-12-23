@@ -30869,6 +30869,7 @@ A のすべての段（`3d24a889` まで）を入れた dev で 1 回流しま�
 - **結論を先に**: 実験の保管庫（`Docs/Outputs-archive/`）と、役目を終えた文書 40 本を、別のリポジトリ [Nz-Videomni-Research](https://github.com/Rootport-AI/Nz-Videomni-Research)（以下 Research）へ分けました。新しく取得する人のダウンロード量は、97.7 MB から 20.0 MB に減りました（GitHub から実際に取得して計測。前は main を履歴ごと、後は dev を `--filter=blob:none` で取得）。製品コードは変えていません。
 - 写した元は本体の `a724b5fa`、Research の最初のコミットは `077834a0`、本体から外したコミットは `66c4ffe2`（保管庫）と `89235c08`（文書と、使っていない画像 3 点）です。
 - **main への取り込みはまだです**（オーナーの合図待ち）。利用者に効くのは、main に入ってからです。
+  > **更新（2026-12-22）**: main に取り込みました（`8b42a95b`）。
 - 実機で確かめる要素が無いので、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 を経ずに 1-319 を閉じました（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-319）。
 - これから実験の記録をどこに置くかの決まりは、[`STORAGE_POLICY.md`](STORAGE_POLICY.md) §5 が正本です。
 

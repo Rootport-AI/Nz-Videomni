@@ -4,7 +4,7 @@
 
 ## 0. 状態（2026-07-31）
 
-> **全項目合格・クローズ（2026-07-31）。** クローズ記録は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) **§3-57**、実機ゲートの記録は[`REAL_BACKEND_CHECKLIST.md`](REAL_BACKEND_CHECKLIST.md) §4.13（全項目チェック済み）、実装記録は[`DEVLOG.md`](DEVLOG.md) §54（本体・§54.7の行ごとプロンプト再設計・§54.8のSTATUS表示修正・§54.9のバッチ相互排他バグ2件）。
+> **全項目合格・クローズ（2026-07-31）。** クローズ記録は[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) **§3-57**、実機ゲートの記録は[`REAL_BACKEND_CHECKLIST.md`](REAL_BACKEND_CHECKLIST.md) §4.13（全項目チェック済み）、実装記録は[`DEVLOG.md`](DEVLOG.md) §54（本体・§54.7の行ごとプロンプト再設計・§54.8のSTATUS表示修正・§54.9のバッチ相互排他バグ2件）。
 
 **残作業は無い。** 実機ゲート（[`REAL_BACKEND_CHECKLIST.md`](REAL_BACKEND_CHECKLIST.md) §4.13）は次のとおり全項目が合格した:
 
@@ -15,7 +15,7 @@
 5. **バッチA2Vとの相互ロック両方向**（2026-07-31）— §54.9の実バグ2件の修正後、双方向とも案内文つきでStartが無効化される。
 6. **バッチ完走**（2026-07-31）。
 
-派生して残った将来課題は、**2026-09-02現在で1件**である——バックエンド[`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §3-48（JobLedgerの50件級描画。実運用トリガー待ちへ分離）。**もう1件だった§3-47（バッチA2Vランナーの孤児化）は2026-09-02に解消してクローズした**——記録はバックエンド[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-47-02、実装記録は[`DEVLOG.md`](DEVLOG.md) §104（本書§6.5も同日に現行化済み）。
+派生した将来課題は2件で、**どちらもクローズした**。JobLedgerの50件級描画の記録はバックエンド[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-48-02、バッチA2Vランナーの孤児化の記録は同§3-47-02、実装記録は[`DEVLOG.md`](DEVLOG.md) §104（本書§6.5も同日に現行化済み）。
 
 ## 改訂履歴
 
@@ -184,4 +184,4 @@ Chain画面は右クリックのintentルーティングで`remountTokens`によ
 
 ## 9. 関連台帳
 
-`PENDING_TASKS_CLOSED.md` §3-57（本件のクローズ記録。起票時は`PENDING_TASKS.md` §1-7）・`PENDING_TASKS.md` §3-1（バッチA2Vのα版省略機能）・同§3-48（JobLedgerの多数件描画）・`PENDING_TASKS_CLOSED.md` §3-47-02（バッチA2Vランナーの孤児化とrunLock滞留。本書§6.5で起票し、2026-09-02にクローズ）・`PENDING_TASKS_CLOSED.md`のバッチA2V設計経緯。
+`PENDING_TASKS_CLOSED.md` §3-57（本件のクローズ記録。起票時は`PENDING_TASKS.md` §1-7）・`PENDING_TASKS.md` §3-1（バッチA2Vのα版省略機能）・`PENDING_TASKS_CLOSED.md` §3-48-02（JobLedgerの多数件描画）・`PENDING_TASKS_CLOSED.md` §3-47-02（バッチA2Vランナーの孤児化とrunLock滞留。本書§6.5で起票し、2026-09-02にクローズ）・`PENDING_TASKS_CLOSED.md`のバッチA2V設計経緯。

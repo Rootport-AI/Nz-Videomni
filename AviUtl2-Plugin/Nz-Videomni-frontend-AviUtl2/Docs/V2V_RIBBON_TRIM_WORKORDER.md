@@ -4,7 +4,7 @@
 
 ## 0. 状態（2026-08-01）
 
-> **全ゲート合格・クローズ（2026-08-01）。** 本書は完成した仕様の正本として残す（以後の改修はここを読んでから行う）。クローズ記録は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) **§3-59**（※§3-58はAcceleration。混同しないこと）、実機ゲートの記録は[`REAL_BACKEND_CHECKLIST.md`](REAL_BACKEND_CHECKLIST.md) §4.12（全5項目チェック済み）、実装記録は[`DEVLOG.md`](DEVLOG.md) §54（骨格）・§56（調査確定・仕上げ・IC-LoRA拡張・クローズ）。
+> **全ゲート合格・クローズ（2026-08-01）。** 本書は完成した仕様の正本として残す（以後の改修はここを読んでから行う）。クローズ記録は[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) **§3-59**（※§3-58はAcceleration。混同しないこと）、実機ゲートの記録は[`REAL_BACKEND_CHECKLIST.md`](REAL_BACKEND_CHECKLIST.md) §4.12（全5項目チェック済み）、実装記録は[`DEVLOG.md`](DEVLOG.md) §54（骨格）・§56（調査確定・仕上げ・IC-LoRA拡張・クローズ）。
 
 採用案は(b-1)（`/upload/video`への引数加算＋ブリッジ契約v10）。バックエンド・native・WebUIの3層とも実装とテストが完了しており、機械検証はすべて緑である（backend pytest **817 pass/6 skip**〔Accelerationの追加分を含む最新値〕、native doctest **274 pass/6 skip**、webui vitest **1604 pass/10 skip・109ファイル**〔`npm run test`をそのまま流した実測値。skipの10件は`backend.integration.test.ts`が実バックエンド未起動時に自動スキップする分〕）。
 

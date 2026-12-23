@@ -141,8 +141,8 @@ cannot run is greyed out. One line per screen here — the details are in
   this category set) with refresh/load, backed by `GET /models` and `POST
   /pipeline/load`. Load requests use a 10-minute (`timeoutMs: 600000`) budget
   and surface the backend's HTTP 409 / `JOB_BUSY` busy state with a dedicated
-  message. The same panel also hosts language/theme toggles, connection
-  settings, and the danger zone (see below).
+  message. The same panel also hosts the Acceleration and metadata-output
+  settings, language/theme toggles, connection settings, and the danger zone.
 - **i18n**: English and Japanese, switchable in the settings panel.
 - **Theme**: dark (default) and light, switchable next to the language
   toggle in the settings panel; persisted independently in `localStorage`
@@ -206,7 +206,8 @@ native/
                           alias_util.{h,cpp}, provisional.{h,cpp},
                           log.{h,cpp}, strconv.{h,cpp}
                           (plus http_client / wic_png / mf_mp4_writer /
-                          timeline_math / timeline_select, each {h,cpp})
+                          media_fps_probe / timeline_math / timeline_select /
+                          track_postprocess, each {h,cpp})
   third_party/            Vendored deps (see third_party/README.md for versions):
                             webview2/ (WebView2 SDK headers + static loader),
                             wil/, nlohmann/ (json.hpp), doctest/

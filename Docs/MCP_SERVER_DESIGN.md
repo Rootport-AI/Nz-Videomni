@@ -72,6 +72,8 @@
 
 > **更新（2026-12-18。D26 について）**: D50 で更新。`submit_alpha_gen` は `keep_text_conditioning` も受ける。Alpha Gen を断るのは LTX 2.5 以外（LTX 2.3・MiniMax H3）で、判定は今までどおりサーバーに委ねる（文の正本は仕様書 [`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.8 の `FEATURE_UNSUPPORTED` の行）。
 
+> **更新（2026-12-23。D12・D16・D31 について）**: D55 で更新。`attention_backend` の既定は `"sage"`、H3 の連結の重なりは選択式。
+
 > **更新（2026-12-19。D26 について）**: D53 で更新。出口（透過つき動画・塗りつぶし動画）は `export_alpha_rgba`・`export_alpha_chroma` で作り、`save_job_video` の `which="rgba"`・`"alpha_preview"`・`"chroma"`（＋`color`）でコピーできる。台帳 3-229 は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-229 で閉じた。ツールは 27 本。
 
 > **更新（2026-12-12。D37 について）**: D47 で更新。`pi_h3` の値は 5 つ（`"off"`・`"4steps"`・`"2steps"`・`"v15_4steps"`・`"v15_2steps"`）になった。`"4steps"`・`"2steps"` は pi-H3 v1.0 のままで、`v15_*` の 2 つが v1.5。重みの取得元は `install-MiniMaxH3-pi-H3.bat` に移った。送り方と、送る前の検査を足さないことは変わらない（[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 118 ⑧）。

@@ -127,7 +127,7 @@
 - 将来の改修項目（優先度：高）：仮オブジェクトのキャンセル、失敗仮オブジェクトの自動片付け、孤児仮オブジェクトの自動掃除。
 - 将来の研究課題（優先度：低）：部分再生成（Retake）、領域塗り替え（Inpaint）。
 
-**追記（2026-07-27）**: この5項目の追跡は[`PENDING_TASKS.md`](PENDING_TASKS.md)へ一本化しました。**以後の管理は同書で行います**（改修項目の3件＝[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-27-02・§3-28-02・§3-29-02〔2026-09-02にオーナー裁定「実用上不要」でクローズ済み〕、Retake・Inpaint＝[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §4-12〔2026-08-30に統合クローズ済み〕）。本書は設計記録として残します。
+**追記（2026-07-27）**: この5項目の追跡は[`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md)へ一本化しました。**以後の管理は同書で行います**（改修項目の3件＝[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-27-02・§3-28-02・§3-29-02〔2026-09-02にオーナー裁定「実用上不要」でクローズ済み〕、Retake・Inpaint＝[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §4-12〔2026-08-30に統合クローズ済み〕）。本書は設計記録として残します。
 
 **追記（2026-09-15）**: 上の「将来の研究課題（優先度：低）」の2件は、どちらも実装済みです——**Retakeは2026-08-10、Inpaintingは2026-09-15**。Inpaintingの設計正本はバックエンド[`INPAINTING_DESIGN.md`](../../../Docs/INPAINTING_DESIGN.md)、クローズ記録は[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-55-02です。
 
@@ -339,7 +339,7 @@ join（続き生成の結合）：
 
 beta52 実機に関わる確認項目。確認リストはこの資料にだけ置き、他の資料には載せません。各項目に【調査で決着：蓋然性高/中】または【実機のみ】のタグを付け、決着したものは根拠を1行添えます。事前調査で大半が決着したため、帰宅後の実機作業は「決着項目の最終追認」と「残件の実地検証」に絞れます。
 
-**注記（後日追記・2026-07-19〜20、右クリック再設計Phase Aの実機ゲート結果）**：本リストの右クリック生成系の未決着項目のうち、いくつかは右クリック再設計の実機ゲート（G1/G2/G3）で消化されました。実機での消化・合格の一次記録は [`RIGHTCLICK_REDESIGN_SPEC.md`](RIGHTCLICK_REDESIGN_SPEC.md) 第8節と [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-20〜§3-22に集約しています（本リストの各チェックボックスは追認容易のため原文のまま残置）。
+**注記（後日追記・2026-07-19〜20、右クリック再設計Phase Aの実機ゲート結果）**：本リストの右クリック生成系の未決着項目のうち、いくつかは右クリック再設計の実機ゲート（G1/G2/G3）で消化されました。実機での消化・合格の一次記録は [`RIGHTCLICK_REDESIGN_SPEC.md`](RIGHTCLICK_REDESIGN_SPEC.md) 第8節と [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-20〜§3-22に集約しています（本リストの各チェックボックスは追認容易のため原文のまま残置）。
 
 - `register_object_menu`／`register_layer_menu`の登録・発火・webui到達：**消化済み・合格**（v2.0.54実機、§3-20）。
 - `get_media_info`が選択オブジェクトの実寸を返すか（下記「実機でしか確認できない残件」の該当項目）：**消化済み・合格**（G1、§3-21。プロジェクト解像度と異なるpngで実寸一致を確認）。

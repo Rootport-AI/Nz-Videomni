@@ -357,6 +357,30 @@ def test_set_audios_is_wired_with_the_scope_last():
         en["accel_lbl_keep_resident_embeddings"]]
 
 
+def test_set_audios_drops_the_row_selection_unless_a_run_refuses_it(tmp_path, monkeypatch):
+    import gradio as gr
+
+    import gradio_ui.ui as ui_mod
+
+    demo = build_ui(_BASE, api_key=None)
+    set_audios, select = (next(d for d in demo.fns.values()
+                               if getattr(d.fn, "__name__", "") == name)
+                          for name in ("on_batch_set_audios", "on_batch_row_select"))
+    row_index, _image, row_note = select.outputs
+    assert list(set_audios.outputs)[-2:] == [row_index, row_note]
+
+    runner = BatchRunner()
+    monkeypatch.setattr(ui_mod, "get_runner", lambda: runner)
+    monkeypatch.setattr(gr, "Warning", lambda *a, **k: None)
+    _wav(tmp_path / "a.wav", 2.0)
+    for folder in (tmp_path, tmp_path / "missing"):
+        index, note = set_audios.fn(str(folder), "", 512, 320, 24, 481, {}, "en")[-2:]
+        assert (index, note["value"]) == (None, ""), folder
+    monkeypatch.setattr(BatchRunner, "state", "running")
+    assert set_audios.fn(str(tmp_path), "", 512, 320, 24, 481, {}, "en")[-2:] == (
+        gr.update(), gr.update())
+
+
 # ------------------------------------------- two rows to the end (mock app) ---
 
 

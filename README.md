@@ -1132,7 +1132,7 @@ MiniMax H3 の Chained で、クリップを繋ぐほどコントラストと彩
 ## 6. テスト
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m pytest
 ```
 
 pytest は **アプリ venv（`./.venv`, torch 無し）** で動きます。`tests/conftest.py` が `model.backend="mock"` を強制するため、GPU/モデル無しで T2V/I2V のバリデーション（64倍数・8n+1・キーフレーム画像の上限10枚・`frame_idx` の丸めと、同じ位置へ丸められた重複の拒否）とモックランナーによる生成疎通、`GET /status` の `vram_optimization` 契約を検証します。

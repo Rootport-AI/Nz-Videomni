@@ -48,7 +48,7 @@ _TAIL_DEFAULTS = {
     "nag_enabled": False, "nag_scale": 11.0, "nag_tau": 2.5, "nag_alpha": 0.25,
     "neg_method": "nag", "vsf_scale": 1.5,
     "src_audio": None,
-    "attention_backend": "sdpa",
+    "attention_backend": "sage",
     "block_swap_prefetch": BLOCK_SWAP_PREFETCH_DEFAULT,
     "keep_resident": KEEP_RESIDENT_DEFAULT,
     "fused_gguf_dequant_kernel": FUSED_GGUF_DEQUANT_KERNEL_DEFAULT,
@@ -195,7 +195,7 @@ def test_the_body_is_the_handlers_for_each_kind_of_chain(tmp_path, case):
         values = _values(
             negative_prompt="neg", nag_enabled=True, nag_scale=5, nag_tau=1, nag_alpha=0.5,
             neg_method="vsf", vsf_scale=2, chunked_upsample=True,
-            attention_backend="sage", block_swap_prefetch=not BLOCK_SWAP_PREFETCH_DEFAULT,
+            attention_backend="sdpa", block_swap_prefetch=not BLOCK_SWAP_PREFETCH_DEFAULT,
             keep_resident=not KEEP_RESIDENT_DEFAULT,
             fused_gguf_dequant_kernel=not FUSED_GGUF_DEQUANT_KERNEL_DEFAULT,
             vae_mode="prune_vaed", keep_resident_embeddings=not KEEP_RESIDENT_EMBEDDINGS_DEFAULT,

@@ -69,7 +69,7 @@ function scannedState(withPicture = true): V2vRefLongState {
 function input(patch: Partial<StartGuardInput> = {}): StartGuardInput {
   return {
     state: scannedState(),
-    chain: { clips: [{ numFrames: 49 }, { numFrames: 49 }], minFramesForOverlap: 39, hasSourceAudio: false },
+    chain: { clips: [{ numFrames: 49 }, { numFrames: 49 }], firstClipMinFrames: 22, minFramesForOverlap: 39, hasSourceAudio: false },
     env: ENV,
     commonPrompt: "a cat",
     role: "ref2va",
@@ -114,7 +114,7 @@ describe("startBlockReasons: the scan branch", () => {
       frames: [[], [{ kind: "picture", slot: 1, path: "P", files: [f("P", "1.png")] }]],
     };
     const state = { ...plain, inputs, scan };
-    const oneClip = { clips: [{ numFrames: 49 }], minFramesForOverlap: 39, hasSourceAudio: false };
+    const oneClip = { clips: [{ numFrames: 49 }], firstClipMinFrames: 22, minFramesForOverlap: 39, hasSourceAudio: false };
     expect(startBlockReasons(input({ role: "fl2va", state, chain: oneClip, env: { ...ENV, clipCount: 1 } })).reasons).toEqual([]);
     expect(startBlockReasons(input({ role: "fl2va", state })).reasons).toEqual(["fl2vaLoaded"]);
   });
@@ -133,10 +133,19 @@ describe("startBlockReasons: the scan branch", () => {
 });
 
 describe("startBlockReasons: the always-on checks", () => {
+  it.each([
+    [22, 22, []],
+    [22, 39, ["clipTooShortForOverlap"]],
+    [39, 39, []],
+  ])("a clip 1 of %i frames against its own floor of %i", (numFrames, firstClipMinFrames, reasons) => {
+    const chain = { clips: [{ numFrames }, { numFrames: 56 }], firstClipMinFrames, minFramesForOverlap: 56, hasSourceAudio: false };
+    expect(startBlockReasons(input({ chain })).reasons).toEqual(reasons);
+  });
+
   it("each check, in order", () => {
     const result = startBlockReasons(
       input({
-        chain: { clips: [{ numFrames: 49 }, { numFrames: 33 }], minFramesForOverlap: 39, hasSourceAudio: true },
+        chain: { clips: [{ numFrames: 49 }, { numFrames: 33 }], firstClipMinFrames: 22, minFramesForOverlap: 39, hasSourceAudio: true },
         hasUnknownLoraTag: true,
         serverBusy: true,
         lockedByOther: true,

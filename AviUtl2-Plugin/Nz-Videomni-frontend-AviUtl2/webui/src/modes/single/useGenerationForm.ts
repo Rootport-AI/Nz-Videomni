@@ -159,7 +159,7 @@ export interface UseGenerationFormDeps {
    * `DYNAMIC_PROMPTS_DEFAULTS` (disabled) when omitted. */
   dynamicPrompts?: DynamicPromptsSettings | undefined;
   /** Smart comfort marker (2026-08-18): whether the server reports
-   * SageAttention as installed (`shell/accelerationSettings.sageAvailability`),
+   * SageAttention as usable (`shell/accelerationSettings.sageAvailability`),
    * owned by `shell/AppShell.tsx` off the same `/status` poll it already reads
    * `blockSwapPrefetchAvailability` from — same "caller owns the state" shape
    * as `acceleration` above. Defaults to `null` ("unknown") when omitted

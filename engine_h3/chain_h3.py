@@ -5,11 +5,11 @@ single job's reference stage for that clip only; a clip without any runs as befo
 It may also carry its own A2V source audio (台帳 §1-120): the single A2V job's
 per-row mask on the clip's new audio rows, its fixed head unchanged.
 
-Video-to-video and a start image (台帳 §1-121): an input video's last 22
+Video-to-video and a start image (台帳 §1-121): an input video's last C
 frames (cut by the app, ``H3ChainSpec.source``) are encoded and become clip
-0's fixed head exactly as a previous clip's tail would (裁定 84-5 keeps the
-head's source replaceable); the decoded timeline then loses those 22 frames
-and their audio, and the untrimmed audio is kept as the JOIN's handle wav.
+0's fixed head as a previous clip's tail would (裁定 84-5 keeps the head's
+source replaceable; C is its own choice, not the clips' overlap); the decoded
+timeline then loses those C frames and their audio, and the untrimmed audio is kept as the JOIN's handle wav.
 Clip 0 may instead carry key frames (``H3ChainClipSpec.images``), handled as
 in a single I2V job. The two are exclusive.
 
@@ -50,7 +50,7 @@ from ``pipeline_h3.spark_record``: ``chain.clips[i].spark_h3`` per clip and
 
 Latent anchor (``H3ChainSpec.latent_anchor``, 台帳 §1-308): clip 0's anchor
 statistics are taken from its latents right after their shape check; from clip 1
-on, the new latents ``[7:T')`` are corrected (``engine_h3.latent_anchor``) after
+on, the new latents ``[k:T')`` are corrected (``engine_h3.latent_anchor``) after
 the fixed head's self-check and before the clip's record, so the joined latents
 (the decode) and the next clip's fixed head both get the corrected tensor. The
 records are ``chain.clips[i].latent_anchor`` / ``raw_latents_sha256`` (i >= 1)
@@ -75,6 +75,7 @@ from engine_h3 import latent_anchor as LA
 from engine_h3 import pipeline_h3 as P
 from h3_chain_math import (
     H3_AUDIO_SAMPLES_PER_FRAME,
+    H3_CHAIN_CONTEXT_FRAMES,
     H3_CHAIN_OVERLAP_FRAMES,
     LATENT_ANCHOR_FIELDS,
     LATENT_ANCHOR_FORMULA_VERSION,
@@ -119,7 +120,7 @@ class H3ChainClipSpec:
 @dataclass(frozen=True)
 class H3ChainSource:
     """The input video of a video-to-video chain (台帳 §1-121): the app's cut of
-    its last ``context_frames`` frames at 24 fps (with its audio, if any)."""
+    its last ``context_frames`` (C) frames at 24 fps (with its audio, if any)."""
 
     path: str
     context_frames: int
@@ -159,7 +160,8 @@ class H3ChainSpec:
     video whose tail is clip 0's fixed head (None = the chain starts from text,
     or from clip 0's key frames). ``retake``: the window whose head and tail
     are fixed and whose middle is redrawn (None = no retake; one clip only).
-    ``latent_anchor``: the colour-creep correction's settings (None = off)."""
+    ``latent_anchor``: the colour-creep correction's settings (None = off).
+    ``overlap_frames``: the clips' overlap in frames (O)."""
 
     base: P.H3GenerateRequest
     clips: tuple[H3ChainClipSpec, ...]
@@ -167,6 +169,7 @@ class H3ChainSpec:
     source: H3ChainSource | None = None
     retake: H3ChainRetake | None = None
     latent_anchor: H3ChainLatentAnchor | None = None
+    overlap_frames: int = H3_CHAIN_OVERLAP_FRAMES
 
 
 def _sha_text(text: str) -> str:
@@ -351,18 +354,25 @@ def _check_spec(spec: H3ChainSpec) -> None:
     if source is not None:
         if spec.clips and spec.clips[0].images:
             raise ValueError("入力動画の続き（V2V）とクリップ 0 のキーフレームは同時には使えません")
-        if int(source.context_frames) != H3_CHAIN_OVERLAP_FRAMES:
-            raise ValueError(
-                f"入力動画から引き継ぐフレーム数は {H3_CHAIN_OVERLAP_FRAMES} 固定です（{source.context_frames}）"
-            )
     _check_latent_anchor(spec)
+
+
+def _layout(spec: H3ChainSpec) -> H3ChainLayout:
+    """The chain's geometry (its ValueErrors are the refusals of the counts, O and C)."""
+    source = spec.source
+    return compute_h3_chain_layout(
+        [c.num_frames for c in spec.clips], source_video=source is not None, retake=spec.retake is not None,
+        overlap_frames=spec.overlap_frames,
+        source_context_frames=H3_CHAIN_CONTEXT_FRAMES if source is None else source.context_frames,
+    )
 
 
 def _latent_anchor_settings(spec: H3ChainSpec) -> dict:
     """The latent anchor's settings with the defaults filled in (``LATENT_ANCHOR_FIELDS`` order)."""
     anchor = spec.latent_anchor
     return resolve_latent_anchor_defaults(
-        [c.num_frames for c in spec.clips], **{name: getattr(anchor, name) for name in LATENT_ANCHOR_FIELDS},
+        [c.num_frames for c in spec.clips], overlap_frames=spec.overlap_frames,
+        **{name: getattr(anchor, name) for name in LATENT_ANCHOR_FIELDS},
     )
 
 
@@ -372,10 +382,11 @@ def _check_latent_anchor(spec: H3ChainSpec) -> None:
     refusals come first. None = off, nothing to check."""
     if spec.latent_anchor is None:
         return
-    frames = [c.num_frames for c in spec.clips]
-    compute_h3_chain_layout(frames, source_video=spec.source is not None, retake=spec.retake is not None)
+    _layout(spec)
     problem = latent_anchor_violation(
-        frames, _latent_anchor_settings(spec), retake=spec.retake is not None, pi_h3=spec.base.pi_h3 is not None,
+        [c.num_frames for c in spec.clips], _latent_anchor_settings(spec), retake=spec.retake is not None,
+        pi_h3=spec.base.pi_h3 is not None, overlap_frames=spec.overlap_frames,
+        source_context_frames=None if spec.source is None else spec.source.context_frames,
     )
     if problem is not None:
         raise ValueError(problem)
@@ -576,12 +587,13 @@ def run_chain_h3(
     anchor_mu0 = anchor_sigma0 = None
     try:
         _check_spec(spec)
-        layout = compute_h3_chain_layout(
-            [c.num_frames for c in spec.clips], source_video=source is not None, retake=retake is not None,
-        )
+        layout = _layout(spec)
         if anchor is not None:
             anchor_settings = _latent_anchor_settings(spec)
-            anchor_geo = latent_anchor_geometry(anchor_settings, source_video=spec.source is not None)
+            anchor_geo = latent_anchor_geometry(
+                anchor_settings, overlap_frames=layout.overlap_frames,
+                source_context_frames=layout.source_context_px,
+            )
             log(f"chain: latent anchor {anchor_settings} N={anchor_geo.ramp_latents} "
                 f"anchor_latents={list(anchor_geo.anchor_latents)} applied={latent_anchor_applies(anchor_settings)}")
         requests = clip_requests(spec)
@@ -770,10 +782,12 @@ def run_chain_h3(
                             ka = int(entry["freeze_ka"])
                         src_frames = src_wave = None
                         v2v_runtime["freeze_ka"] = ka
-                        # The input video's tail is clip 0's fixed head, as a previous clip's.
+                        # The input video's tail is clip 0's fixed head, as a previous clip's
+                        # (its own length n_ctx_v, not the seams' k).
                         prev_video, audio_cat = src_video, src_audio
                         video_fix, audio_fix = carry_fix(
-                            prev_video, audio_cat, layout.clip_latent_frames[0], layout.clip_audio_latents[0], k, ka,
+                            prev_video, audio_cat, layout.clip_latent_frames[0], layout.clip_audio_latents[0],
+                            layout.n_ctx_v, ka,
                         )
                         del src_video, src_audio
                     if from_retake:
@@ -867,7 +881,8 @@ def run_chain_h3(
                 # Self-check: the fixed head must come back as the previous tail (or the
                 # input video's) bit for bit (denoise_mask.finish puts the m = 0 rows
                 # back to their clean latents).
-                head_equal = bool(torch.equal(video[:, :, :k], prev_video[:, :, -k:])) and (
+                head_v = layout.n_ctx_v if from_source else k
+                head_equal = bool(torch.equal(video[:, :, :head_v], prev_video[:, :, -head_v:])) and (
                     ka == 0 or bool(torch.equal(audio[:, :, :ka], audio_cat[:, :, -ka:]))
                 )
                 if not head_equal:
@@ -879,7 +894,7 @@ def run_chain_h3(
             anchor_record = raw_video_sha = None
             if anchor is not None and i:
                 # From here on ``video`` is the corrected clip: its record, the joined
-                # latents and the next clip's fixed head all take it ([0:7] untouched).
+                # latents and the next clip's fixed head all take it ([0:k] untouched).
                 raw_video_sha = latents_sha256(video)
                 video, stats = LA.apply_latent_anchor(
                     video, anchor_mu0, anchor_sigma0, strength=float(anchor_settings["strength"]),

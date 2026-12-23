@@ -139,13 +139,14 @@ Protocol (one JSON object per line; parent -> worker):
   {"op": "generate_chain", seed, width, height, frame_rate, clips,
    [prompt], [num_inference_steps], [shift_video], [shift_audio], output_path,
    [keep_resident], [attention_backend], [block_swap_prefetch], [vram16_mode],
-   [loras], [source], [retake], [nag], [keep_reference_latents], [keep_text_conditioning], [pi_h3], [sol_vae],
-   [spark_h3], [te_combined_read]}
+   [loras], [overlap_frames], [source], [retake], [latent_anchor], [nag], [keep_reference_latents],
+   [keep_text_conditioning], [pi_h3], [sol_vae], [spark_h3], [te_combined_read]}
       One chain (台帳 §1-106; ``engine_h3.chain_h3``): ``clips`` is a list
       of ``{"prompt", "num_frames", [references], [images], [source_audio]}`` (2..24 clips, 1..24
       with a ``source``, exactly 1 with a ``retake``; each prompt is the clip's whole text, the top-level
       ``prompt`` is not used), clip i runs with seed ``seed + i``, and the clips
-      are joined on a fixed 22-frame overlap into ONE mp4 at ``output_path``.
+      are joined on ``overlap_frames`` shared frames (5 / 22 / 39; absent / null =
+      22) into ONE mp4 at ``output_path``.
       ``clips[i].references`` (台帳 §1-109): that clip's own Ref2VA references,
       the entries of ``generate``'s ``references`` (absent / null / [] = none;
       unknown inner keys are logged as ``clips[].references[].<key>`` and
@@ -153,9 +154,9 @@ Protocol (one JSON object per line; parent -> worker):
       frames, the entries of ``generate``'s ``images`` (unknown inner keys
       logged as ``clips[].images[].<key>``). ``source`` (台帳 §1-121): absent /
       null = none, else ``{"path", "context_frames"}``, the app's cut of an
-      input video's last 22 frames, whose latents become clip 0's fixed head
-      (video-to-video; the mp4 then lacks those 22 frames; unknown inner keys
-      logged as ``source.<key>``). ``retake`` (台帳 §1-123): absent / null =
+      input video's last ``context_frames`` frames (22 / 39 / 56 / 73), whose
+      latents become clip 0's fixed head (video-to-video; the mp4 then lacks
+      those frames; unknown inner keys logged as ``source.<key>``). ``retake`` (台帳 §1-123): absent / null =
       none, else ``{"path", "audio_strength"}``, the app's cut of an input
       video's window (exactly the one clip's frames) whose first and last 22
       frames are kept and whose middle is redrawn, its audio held toward the
@@ -361,12 +362,12 @@ _NAG_FIELDS = frozenset({"negative_prompt", "method", "vsf_scale"})
 #: The generate_chain payload's keys this engine reads (台帳 §1-106): the single
 #: job's, less what is per clip or unused (the frame count, the key frames and
 #: references are per clip; ``nag`` is read as the single job reads it), plus
-#: ``clips``, the input video ``source`` (台帳 §1-121), ``retake`` (台帳 §1-123)
+#: ``clips``, the clip overlap ``overlap_frames``, the input video ``source`` (台帳 §1-121), ``retake`` (台帳 §1-123)
 #: and ``latent_anchor`` (台帳 §1-308; a chain only: a single job ignores it).
 _CHAIN_FIELDS = (
     _GENERATE_FIELDS - {"num_frames", "images", "source_audio", "references", "outpaint", "inpaint"}
 ) | {
-    "clips", "source", "retake", "latent_anchor",
+    "clips", "overlap_frames", "source", "retake", "latent_anchor",
 }
 #: The keys of one ``clips`` entry this engine reads (``references``: 台帳 §1-109;
 #: ``images``: 台帳 §1-121, clip 0 only; ``source_audio``: 台帳 §1-120, the
@@ -398,6 +399,8 @@ _PIPE = None
 #: (effective backend, degraded) resolved at load: the default of the jobs that
 #: do not send their own ``attention_backend``.
 _ATTENTION: tuple[str, bool] = ("sdpa", False)
+#: What :func:`_sage_usable` found (None = not checked yet).
+_SAGE_USABLE: bool | None = None
 
 
 def _value_or(msg: dict, key: str, default, cast):
@@ -411,6 +414,38 @@ def _value_or(msg: dict, key: str, default, cast):
     return default if value is None else cast(value)
 
 
+def _sage_usable() -> bool:
+    """Does SageAttention run on THIS GPU? Checked once per process; never raises.
+
+    ``probe_sage`` only finds the installed wheel; a GPU without a kernel for it
+    fails in the call itself. So the DiT's own sage call runs once here on tiny
+    tensors. The guard is ``BaseException``, as ``probe_sage``'s.
+    """
+    global _SAGE_USABLE
+    if _SAGE_USABLE is not None:
+        return _SAGE_USABLE
+    from engine.transformer.sage_attention_service import probe_sage  # noqa: PLC0415
+
+    _SAGE_USABLE = False
+    if not probe_sage():
+        return False
+    import torch  # noqa: PLC0415
+
+    if not torch.cuda.is_available():
+        return False
+    from engine_h3 import dit  # noqa: PLC0415
+
+    try:
+        x = torch.ones((128, 1, 128), dtype=torch.bfloat16, device="cuda")  # [S, H, D]
+        dit._attention(x, x, x, "sage").sum().item()  # reading a value waits for the kernel, so its failure is seen here
+        _SAGE_USABLE = True
+    except BaseException as exc:  # noqa: BLE001 -- see docstring
+        _log(f"SageAttention does not run on this GPU, 'sage' requests will run on SDPA: {ascii(exc)}")
+    x = None
+    torch.cuda.empty_cache()
+    return _SAGE_USABLE
+
+
 def _resolve_attention(msg: dict) -> tuple[str, bool]:
     """``attention_backend`` -> ``(effective, degraded)``, the LTX workers' rule.
 
@@ -419,16 +454,14 @@ def _resolve_attention(msg: dict) -> tuple[str, bool]:
     warning and is reported as ``attention_used="sage->sdpa"``: a speed knob,
     so "ran, just not faster" beats "failed".
     """
-    from engine.transformer.sage_attention_service import probe_sage  # noqa: PLC0415
-
     backend = _value_or(msg, "attention_backend", "sdpa", str)
     if backend not in ATTENTION_BACKENDS:
         raise RuntimeError(f"h3 worker: unknown attention_backend {backend!r} - expected one of {ATTENTION_BACKENDS}.")
-    if backend == "sage" and not probe_sage():
+    if backend == "sage" and not _sage_usable():
         # ASCII only: STDERR is cp932 with backslashreplace on a Japanese Windows.
         _log(
-            "WARNING attention_backend='sage' requested but SageAttention is not available "
-            "in this engine venv - falling back to sdpa (reported as attention_used='sage->sdpa')."
+            "WARNING attention_backend='sage' requested but SageAttention is not usable "
+            "here - falling back to sdpa (reported as attention_used='sage->sdpa')."
         )
         return "sdpa", True
     return backend, False
@@ -446,10 +479,8 @@ def _do_load(msg: dict) -> None:
     """Check the handed-down paths and headers, pin the int8 path, answer ``ready``."""
     global _PIPE, _ATTENTION
     if _PIPE is not None:
-        from engine.transformer.sage_attention_service import probe_sage  # noqa: PLC0415
-
         _log("load: already loaded -- re-answering ready")
-        _emit("ready", sampler=_PIPE.sampler, sage_available=probe_sage(),
+        _emit("ready", sampler=_PIPE.sampler, sage_available=_sage_usable(),
               spark_h3_available=_spark_h3_available())
         return
 
@@ -461,10 +492,8 @@ def _do_load(msg: dict) -> None:
     ):
         _log(line)
 
-    # After the path checks: this pulls in sageattention + triton (seconds).
-    from engine.transformer.sage_attention_service import probe_sage  # noqa: PLC0415
-
-    sage_available = probe_sage()
+    # After the path checks: this pulls in sageattention + triton and runs sage once on the GPU (seconds).
+    sage_available = _sage_usable()
     attention = _resolve_attention(msg)
 
     import torch  # noqa: PLC0415
@@ -1033,12 +1062,25 @@ def _chain_clip_source_audio(entry: dict) -> tuple:
     return H3ChainClipAudio(path=audio.path, strength=audio.strength, offset_frames=offset), ignored
 
 
+def _chain_overlap_frames(msg: dict) -> int:
+    """``overlap_frames``: absent / null = the chain's default. Only the type is
+    checked here; the choices are the chain's."""
+    from h3_chain_math import H3_CHAIN_OVERLAP_FRAMES  # noqa: PLC0415
+
+    frames = msg.get("overlap_frames")
+    if frames is None:
+        return H3_CHAIN_OVERLAP_FRAMES
+    if isinstance(frames, bool) or not isinstance(frames, int):
+        raise ValueError(f"overlap_frames は整数で渡してください（{frames!r}）")
+    return frames
+
+
 def _chain_source(msg: dict) -> tuple:
     """``source`` -> ``(H3ChainSource | None, ignored inner keys)``.
 
     Absent / null = no input video. The shape (an object with a non-empty
     string ``path`` and an integer ``context_frames``) is checked here; the
-    value (22) and the file itself are the chain's.
+    value and the file itself are the chain's.
     """
     from engine_h3.chain_h3 import H3ChainSource  # noqa: PLC0415
 
@@ -1138,6 +1180,7 @@ def _do_generate_chain(msg: dict) -> None:
 
     clips, clip_ignored = _chain_clips(msg)
     loras, lora_ignored = _loras(msg)
+    overlap_frames = _chain_overlap_frames(msg)
     source, source_ignored = _chain_source(msg)
     retake, retake_ignored = _chain_retake(msg)
     latent_anchor, anchor_ignored = _chain_latent_anchor(msg)
@@ -1170,10 +1213,10 @@ def _do_generate_chain(msg: dict) -> None:
     effective, degraded = _resolve_attention(msg) if msg.get("attention_backend") is not None else _ATTENTION
     base.attention_backend = effective
     spec = H3ChainSpec(base=base, clips=tuple(clips), seed=base.seed, source=source, retake=retake,
-                       latent_anchor=latent_anchor)
+                       latent_anchor=latent_anchor, overlap_frames=overlap_frames)
     _log(
         f"generate_chain: seed={base.seed} {base.width}x{base.height} clips={[c.num_frames for c in clips]} "
-        f"steps={base.num_inference_steps} shift={base.shift_video}/{base.shift_audio} "
+        f"overlap={overlap_frames} steps={base.num_inference_steps} shift={base.shift_video}/{base.shift_audio} "
         f"attention={effective} keep_resident={base.keep_resident} "
         f"keep_reference_latents={base.keep_reference_latents} "
         f"keep_text_conditioning={base.keep_text_conditioning} "

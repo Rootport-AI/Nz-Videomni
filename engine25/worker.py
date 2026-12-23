@@ -709,8 +709,8 @@ def _resolve_attention(msg: dict) -> tuple[str, bool]:
     ``degraded`` means "sage was asked for but this process cannot deliver it",
     which is what turns into ``attention_used="sage->sdpa"`` below.
 
-    Missing key -> "sdpa": the payload is additive, and a default request does
-    not send the key at all. That is what keeps a default job's digest
+    Missing key -> "sdpa": the payload is additive, and the app sends the key
+    only for a value other than "sdpa". That is what keeps an sdpa job's digest
     comparable to the frozen baseline.
 
     An UNKNOWN value fails the job loudly. It can only mean the app and the
@@ -1992,9 +1992,9 @@ def _add_acceleration_arguments(parser) -> None:
     # time with RAM. This one defaults to sdpa because it is the only knob that
     # CHANGES THE OUTPUT: sage is a quantized kernel, so a sage round's digest
     # cannot be compared against the frozen baseline the other gates use. The
-    # app ships it off for the same reason (the default is a scope decision, not
-    # a performance one), and a selftest whose default did not match would make
-    # every digest comparison in this file a different measurement.
+    # app's own default is sage (api/models.py's ATTENTION_BACKEND_DEFAULT); a
+    # selftest that followed it would make every digest comparison in this file
+    # a different measurement.
     parser.add_argument(
         "--attention",
         choices=("sdpa", "sage"),

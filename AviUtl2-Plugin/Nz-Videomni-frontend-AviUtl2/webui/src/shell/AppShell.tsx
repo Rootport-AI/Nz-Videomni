@@ -740,9 +740,9 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     // guard. On any failure, show the guidance note and do NOTHING else — no tab switch, no remount, no reservation, no
     // prefill (§4 "破壊的な動作をしない"). Layer-menu items (#9/#10,
     // requiredKind null) always pass the guard.
-    // 台帳 §1-121: #1's length floor follows the loaded base model's carried-over
-    // frame count — a server-fixed seam (MiniMax H3: 22) is what its V2V
-    // carries over; LTX keeps the slider's default (73).
+    // 台帳 §1-121: #1's length floor follows the loaded base model's default
+    // carried-over frame count — MiniMax H3's is the same 22 as its published
+    // `overlapFrames`; LTX keeps the slider's default (73).
     const guard = guardMenuSelection(route, command.selection, {
       v2vContextFrames: baseModels.activeConstraints.chain?.overlapFrames,
     });
@@ -1956,7 +1956,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
               batchI2vLongUnavailable={batchI2vLongDisabledFor(baseModels.unsupportedFeatures)}
               /* §1-106: the same `audio_strength` rule as Create, and the loaded
                  base model's numeric rules (clip grid, size multiple, fixed
-                 fps, sampling sliders, a server-fixed seam). */
+                 fps, sampling sliders, a pixel-frame overlap). */
               loraAudioHidden={loraAudioHidden}
               constraints={baseModels.activeConstraints}
               /* §1-109: the per-clip Reference cards follow the same role

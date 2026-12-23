@@ -291,7 +291,7 @@ export interface SingleScreenProps {
   /** Dynamic Prompts settings owned by `AppShell`. */
   dynamicPrompts?: DynamicPromptsSettings | undefined;
   /** Smart comfort marker (2026-08-18): whether the server reports
-   * SageAttention as installed (`shell/accelerationSettings.sageAvailability`,
+   * SageAttention as usable (`shell/accelerationSettings.sageAvailability`,
    * off the same `/status` poll `AppShell` already threads
    * `blockSwapPrefetchAvailability` from). `undefined`/omitted defaults to
    * `null` ("unknown") in `useGenerationForm`, same optional-dep shape as

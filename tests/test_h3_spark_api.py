@@ -155,7 +155,7 @@ def test_spark_payload_carries_the_numbers_and_the_echo(tmp_path, used):
     assert keys[-3:] == ["spark_h3", "output_path", "keep_resident"]
     assert [k for k in keys if k not in ("spark_h3", "keep_resident")] == GOLDEN_GENERATE_KEYS_H3
     # The attention backend still rides as today (Spark is layered on it).
-    assert payload["attention_backend"] == "sdpa"
+    assert payload["attention_backend"] == "sage"
     assert outcome.spark_h3_used == used
 
 

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockBridge } from "../bridge/mockBridge";
 import { LanguageProvider } from "../i18n/LanguageContext";
-import { LANG_STORAGE_KEY } from "../i18n/strings";
+import { en, LANG_STORAGE_KEY } from "../i18n/strings";
 import { JobsProvider } from "../jobs/JobsContext";
 import { SettingsPanel } from "./SettingsPanel";
 import { ToastProvider } from "./ToastContext";
@@ -224,6 +224,11 @@ describe("SettingsPanel", () => {
     const attention = within(screen.getByRole("group", { name: "Attention" }));
     expect(attention.getByRole("button", { name: "sage attention" })).toBeDisabled();
     expect(attention.getByRole("button", { name: "sdpa" })).toBeEnabled();
+    // The stored sage stays; what the server runs (sdpa) is what the row shows.
+    expect(readStoredAcceleration().attentionBackend).toBe("sage");
+    expect(attention.getByRole("button", { name: "sage attention" })).toHaveAttribute("aria-pressed", "false");
+    expect(attention.getByRole("button", { name: "sdpa" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText(en.settings.accelSageNote)).not.toBeInTheDocument();
   });
 
   const KEEP_RESIDENT_GROUP = "Keep the model skeleton resident (cache between jobs)";

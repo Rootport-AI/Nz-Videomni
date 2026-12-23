@@ -20,7 +20,7 @@ The rules are the operation panel's ``webui/src/modes/batch-v2v-ref-long/``
   following clips" is on;
 * a row's body: the chain screen's body (``h3_chain.build_h3_chain_payload``)
   with the screen's own material taken out and the row's put in: a video row
-  continues its video (``source_video`` with the served overlap as
+  continues its video (``source_video`` with the screen's
   ``context_frames``), an image row puts its image on clip 0 (no strength);
   each clip sends its row's references (none on FL2VA); no audio rides;
 * Start refuses an attached audio on the chain screen, an FL2VA weight with a

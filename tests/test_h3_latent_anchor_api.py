@@ -159,7 +159,7 @@ def test_h3_honours_it_and_does_not_publish_it():
 def test_constraints_publish_the_rule_for_h3_only():
     chain = engines.request_constraints("h3")["chain"]
     assert chain["latent_anchor"] == PUBLISHED
-    assert list(chain) == ["overlap_frames", "source_audio", "latent_anchor"]
+    assert list(chain) == ["overlap_frames", "overlap_pixel_frames", "source_video", "source_audio", "latent_anchor"]
     assert "chain" not in engines.request_constraints("ltx")
     assert "chain" not in engines.request_constraints("ltx25")
 
@@ -301,6 +301,34 @@ def test_the_edges_are_accepted(clips, spec):
     chain = _validated_chain(clips=[{"num_frames": f} for f in clips], latent_anchor=spec)
     for name, value in spec.items():
         assert getattr(chain.latent_anchor, name) == value
+
+
+V2V_73 = {"source_video": {"video_id": "v", "context_frames": 73}}
+
+
+@pytest.mark.parametrize(
+    ("overrides", "spec", "message"),
+    [
+        # The ramp's range is the overlap's.
+        ({"overlap_pixel_frames": 39}, {"ramp_end_frame": 39},
+         "latent_anchor.ramp_end_frame must be an integer in 40..204 (39; the upper end is F - 39, "
+         "F = 243 frames, the shortest clip from clips[1] on)"),
+        ({"overlap_pixel_frames": 5}, {"ramp_end_frame": 239},
+         "latent_anchor.ramp_end_frame must be an integer in 6..238 (239; the upper end is F - 5, "
+         "F = 243 frames, the shortest clip from clips[1] on)"),
+        # The window must end past the input video's frames.
+        (V2V_73, {"anchor_end_frame": 68},
+         "latent_anchor.anchor_end_frame must be past the input video's 73 context frames (68)"),
+    ],
+)
+def test_the_overlap_and_the_context_bound_the_ranges(overrides, spec, message):
+    assert _refusal(_chain(clips=SIX_243, latent_anchor=spec, **overrides)) == message
+
+
+def test_the_overlap_and_the_context_edges_are_accepted():
+    chain = _validated_chain(clips=SIX_243, overlap_pixel_frames=39, **V2V_73,
+                             latent_anchor={"ramp_end_frame": 40, "anchor_end_frame": 85})
+    assert (chain.latent_anchor.ramp_end_frame, chain.latent_anchor.anchor_end_frame) == (40, 85)
 
 
 @pytest.mark.parametrize(
@@ -509,15 +537,18 @@ def test_the_mock_records_for_six_243():
     }
 
 
-def test_the_mock_records_on_v2v_start_the_latents_at_7():
+@pytest.mark.parametrize(("overlap", "context", "first", "n"), [(22, 22, 7, 14), (39, 73, 22, 9)])
+def test_the_mock_records_on_v2v_start_the_latents_past_the_context(overlap, context, first, n):
     """V2V (裁定 120): as the engine's, the window's latents skip the input video's
-    7 encoded ones; ``settings`` and ``anchor_frames`` stay the resolved values."""
-    chain = _validated_chain(clips=SIX_243, source_video={"video_id": "v", "context_frames": 22}, latent_anchor={})
+    encoded ones, and N counts from the overlap's end; ``settings`` and
+    ``anchor_frames`` stay the resolved values."""
+    chain = _validated_chain(clips=SIX_243, source_video={"video_id": "v", "context_frames": context},
+                             overlap_pixel_frames=overlap, latent_anchor={})
     whole, clip = h3._mock_latent_anchor_records(chain)
-    assert whole["anchor_latents"] == [7, 71]
+    assert whole["anchor_latents"] == [first, 71]
     assert whole["anchor_frames"] == [1, 243]
     assert whole["settings"] == SIX_243_SETTINGS == chain.latent_anchor.model_dump()
-    assert clip["N"] == 14
+    assert clip["N"] == n
 
 
 @pytest.mark.parametrize(
@@ -574,21 +605,34 @@ def test_mock_chain_off_over_http_records_null(three_family_client):
 # --------------------------------------------------------------------------- #
 
 
+#: The chain-only fields LTX refuses without publishing them, in the table's order (last).
+GATED_FIELDS = {
+    FIELD: ({}, LTX_DETAIL),
+    "overlap_pixel_frames": (22, "クリップ間の重なり（overlap_pixel_frames）は MiniMax H3 専用です。LTX では使えません。"),
+}
+
+
+@pytest.mark.parametrize("field", GATED_FIELDS)
 @pytest.mark.parametrize("adapter", [ltx23, ltx25], ids=["ltx23", "ltx25"])
-def test_ltx_refuses_with_the_h3_only_sentence(adapter):
+def test_ltx_refuses_with_the_h3_only_sentence(adapter, field):
+    value, detail = GATED_FIELDS[field]
     with pytest.raises(APIError) as ei:
-        adapter.reject_chain(_chain(latent_anchor={}))
+        adapter.reject_chain(_chain(**{field: value}))
     assert ei.value.code == "FEATURE_UNSUPPORTED" and ei.value.status_code == 422
-    assert ei.value.detail == LTX_DETAIL == ltx23.H3_ONLY_CHAIN_REFUSALS[FIELD]
-    assert "'latent_anchor'" in ei.value.message
+    assert ei.value.detail == detail == ltx23.H3_ONLY_CHAIN_REFUSALS[field]
+    assert f"'{field}'" in ei.value.message
     adapter.reject_chain(_chain())  # off (None) is not refused
-    # The newest chain row, chain-only (the single table has none) and not published.
-    assert adapter.CHAIN_REJECT_TABLE[-1][:2] == (FIELD, FIELD)
-    assert FIELD not in {feat for _f, feat, _p in adapter.REJECT_TABLE}
-    assert FIELD not in ltx23.H3_ONLY_REFUSALS
-    assert adapter.CHAIN_ONLY_CONSTRAINT_GATED == frozenset({FIELD})
-    assert FIELD not in adapter.UNSUPPORTED_FEATURES
+    # Chain-only (the single table has none) and not published.
+    assert field not in {feat for _f, feat, _p in adapter.REJECT_TABLE}
+    assert field not in ltx23.H3_ONLY_REFUSALS
+    assert field not in adapter.UNSUPPORTED_FEATURES
     assert len(adapter.UNSUPPORTED_FEATURES) == 10
+
+
+@pytest.mark.parametrize("adapter", [ltx23, ltx25], ids=["ltx23", "ltx25"])
+def test_the_gated_rows_are_the_last_chain_rows(adapter):
+    assert [row[:2] for row in adapter.CHAIN_REJECT_TABLE[-2:]] == [(f, f) for f in GATED_FIELDS]
+    assert adapter.CHAIN_ONLY_CONSTRAINT_GATED == frozenset(GATED_FIELDS)
 
 
 def test_the_gated_set_is_one_object():

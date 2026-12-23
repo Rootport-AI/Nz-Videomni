@@ -606,18 +606,18 @@ describe("useChainForm", () => {
     // Acceleration (2026-07-31): `deps.acceleration` reaches `buildRequest`
     // through the single `accelerationRequestFields` contract.
     describe("acceleration", () => {
-      it("sage: exactly one key more", () => {
+      it("sdpa: exactly one key more", () => {
         const baseline = setup().result.current.buildRequest();
-        const sage = setup(undefined, 0, undefined, undefined, {
+        const sdpa = setup(undefined, 0, undefined, undefined, {
           ...ACCELERATION_DEFAULTS,
-          attentionBackend: "sage",
+          attentionBackend: "sdpa",
         }).result.current.buildRequest();
-        expect(sage.attention_backend).toBe("sage");
+        expect(sdpa.attention_backend).toBe("sdpa");
         // Exactly ONE key more. Compared as a SET, not a sequence: the key
         // lands inside `buildChainRequest`'s object literal (right after the
         // NAG block), so the conditional fields assigned afterwards —
         // `crop_output` here — still trail it.
-        expect(Object.keys(sage).sort()).toEqual([...Object.keys(baseline), "attention_backend"].sort());
+        expect(Object.keys(sdpa).sort()).toEqual([...Object.keys(baseline), "attention_backend"].sort());
       });
     });
 

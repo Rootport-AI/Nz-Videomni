@@ -393,12 +393,12 @@ describe("OutpaintingPanel", () => {
     "keep_resident_embeddings",
   ] as const;
 
-  it("acceleration with sage: exactly attention_backend rides along", async () => {
+  it("acceleration with sdpa: exactly attention_backend rides along", async () => {
     const user = userEvent.setup();
     const { bridge, request } = createPanelBridge();
     const panel = renderPanel(bridge, {
       prompt: PROMPT,
-      acceleration: { ...ACCELERATION_DEFAULTS, attentionBackend: "sage" },
+      acceleration: { ...ACCELERATION_DEFAULTS, attentionBackend: "sdpa" },
     });
     await attachSource(panel, user);
 
@@ -415,7 +415,7 @@ describe("OutpaintingPanel", () => {
     if (!call) throw new Error("no POST /generate call was made");
     const body = call[1].body;
 
-    expect(body.attention_backend).toBe("sage");
+    expect(body.attention_backend).toBe("sdpa");
     for (const key of ACCELERATION_KEYS) {
       if (key === "attention_backend") continue;
       expect(body).not.toHaveProperty(key);

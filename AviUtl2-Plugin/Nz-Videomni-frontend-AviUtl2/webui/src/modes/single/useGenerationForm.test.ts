@@ -154,19 +154,19 @@ describe("useGenerationForm", () => {
   // `toGenerateRequest`/`buildA2vRequest` through the single
   // `accelerationRequestFields` contract (`shell/accelerationSettings.ts`).
   describe("Acceleration (deps.acceleration)", () => {
-    const SAGE: AccelerationSettings = { ...ACCELERATION_DEFAULTS, attentionBackend: "sage" };
+    const SDPA: AccelerationSettings = { ...ACCELERATION_DEFAULTS, attentionBackend: "sdpa" };
 
-    it("sage: exactly ONE key more than the default request", () => {
+    it("sdpa: exactly ONE key more than the default request", () => {
       const baseline = renderHook(() =>
         useGenerationForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard"),
       ).result.current.toGenerateRequest();
-      const sage = renderHook(() =>
-        useGenerationForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard", { acceleration: SAGE }),
+      const sdpa = renderHook(() =>
+        useGenerationForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard", { acceleration: SDPA }),
       ).result.current.toGenerateRequest();
 
-      expect(sage.attention_backend).toBe("sage");
-      expect(Object.keys(sage)).toEqual([...Object.keys(baseline), "attention_backend"]);
-      expect(sage).toEqual({ ...baseline, attention_backend: "sage" });
+      expect(sdpa.attention_backend).toBe("sdpa");
+      expect(Object.keys(sdpa)).toEqual([...Object.keys(baseline), "attention_backend"]);
+      expect(sdpa).toEqual({ ...baseline, attention_backend: "sdpa" });
     });
 
     it("block-swap prefetch off: exactly ONE key more than the default request", () => {
@@ -205,7 +205,7 @@ describe("useGenerationForm", () => {
       expect(keepResident).toEqual({ ...baseline, keep_resident: true });
     });
 
-    it("A2V: the same rule applies to buildA2vRequest (absent by default, one key under sage)", async () => {
+    it("A2V: the same rule applies to buildA2vRequest (absent by default, one key under sdpa)", async () => {
       const plain = setupA2V(2.0);
       act(() => {
         void plain.result.current.sourceAudio.pick();
@@ -214,16 +214,16 @@ describe("useGenerationForm", () => {
       const plainPayload = plain.result.current.buildA2vRequest([]);
       expect(plainPayload).not.toHaveProperty("attention_backend");
 
-      const sage = setupA2V(2.0, "a music video", { acceleration: SAGE });
+      const sdpa = setupA2V(2.0, "a music video", { acceleration: SDPA });
       act(() => {
-        void sage.result.current.sourceAudio.pick();
+        void sdpa.result.current.sourceAudio.pick();
       });
-      await waitFor(() => expect(sage.result.current.isA2v).toBe(true));
-      const sagePayload = sage.result.current.buildA2vRequest([]);
-      expect(sagePayload.attention_backend).toBe("sage");
+      await waitFor(() => expect(sdpa.result.current.isA2v).toBe(true));
+      const sdpaPayload = sdpa.result.current.buildA2vRequest([]);
+      expect(sdpaPayload.attention_backend).toBe("sdpa");
       // `source_audio.audio_id` differs per run, so compare key sets rather
       // than whole payloads.
-      expect(Object.keys(sagePayload)).toEqual([...Object.keys(plainPayload), "attention_backend"]);
+      expect(Object.keys(sdpaPayload)).toEqual([...Object.keys(plainPayload), "attention_backend"]);
     });
   });
 

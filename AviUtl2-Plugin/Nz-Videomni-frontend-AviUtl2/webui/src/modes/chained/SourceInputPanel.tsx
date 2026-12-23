@@ -43,10 +43,9 @@ export interface SourceInputPanelProps {
    *
    * This card is one control for both, so it is greyed by half rather than
    * whole: the picker opens as `kind:"image"`, the drop target stops accepting
-   * video extensions, and the CONTEXT FRAMES slider (reachable only with a
-   * video already attached — i.e. one attached before the base model was
-   * switched) goes dead. Everything the image half needs — choose, clear,
-   * strength, the thumbnail — stays live, because that half IS in scope.
+   * video extensions, and the CONTEXT FRAMES slider goes dead. Everything the
+   * image half needs — choose, clear, strength, the thumbnail — stays live,
+   * because that half IS in scope.
    * `ChainedScreen` renders the sentence explaining it directly above the
    * card. Omitted -> no restriction. No shipped engine publishes `v2v` since
    * 台帳 §1-121 (MiniMax H3's chain continues a source video too); the prop
@@ -77,14 +76,16 @@ export interface SourceInputPanelProps {
  * reflows the rest of the form. To keep that true regardless of how long
  * either mode's text runs, the inline slider row is kept to "label + slider +
  * a short numeric readout" ONLY (image: strength's "0.90"; video: the bare
- * frame count) in both modes; the one piece of prose that differs in length
- * (video's `contextFramesHint` sentence vs. image having none) lives in its
- * own always-rendered `.source-input-note` line below the slider, sized by
- * CSS (`min-height` on `.source-input-controls`/`.source-input-note` in
- * `ChainedScreen.css`) rather than by whichever mode's text happens to be
- * present — see `noteText` below, which also absorbs the "no source
- * selected" hint so that line doesn't disappear (and shrink the panel) the
- * moment something IS selected. */
+ * frame count) in both modes — MiniMax H3's stacked slider has no image
+ * counterpart, so its height is reserved by CSS
+ * (`.source-input-controls-stacked`) instead; the one piece of prose that
+ * differs in length (video's `contextFramesHint` sentence vs. image having
+ * none) lives in its own always-rendered `.source-input-note` line below the
+ * slider, sized by CSS (`min-height` on `.source-input-controls`/
+ * `.source-input-note` in `ChainedScreen.css`) rather than by whichever mode's
+ * text happens to be present — see `noteText` below, which also absorbs the
+ * "no source selected" hint so that line doesn't disappear (and shrink the
+ * panel) the moment something IS selected. */
 export function SourceInputPanel({
   form,
   disabled,
@@ -122,9 +123,14 @@ export function SourceInputPanel({
   // every unselected/image/video transition.
   const noteText = kind === "video" ? svt.contextFramesHint(form.contextFrames) : kind === "image" ? " " : t.none;
 
-  // 台帳 §1-121: a server-fixed carry-over (MiniMax H3: min === max === 22)
-  // has nothing to choose — a read-only number in the slider's row instead.
+  // 台帳 §1-121: a server that offers one carry-over value only leaves nothing
+  // to choose — a read-only number in the slider's row instead.
   const contextFramesAdjustable = form.contextFramesLimits.min < form.contextFramesLimits.max;
+  // MiniMax H3's slider: there before anything is attached too (Batch Chained's
+  // video rows use its value), and stacked, because its readout is too long to
+  // leave the slider room in one row.
+  const stackedContextFrames = form.fixedOverlapFrames !== null && contextFramesAdjustable;
+  const showContextFrames = kind === "video" || (kind === null && stackedContextFrames);
 
   // Owner redesign (2026-07-18): the whole SOURCE card is the drop target now
   // (not just a `DropZone`-wrapped button row) — mirrors KeyframeCard.tsx's
@@ -207,29 +213,33 @@ export function SourceInputPanel({
           )}
         </div>
 
-        <div className="source-input-controls">
-          {/* Before anything is picked (`kind === null`), this falls into the
+        <div className={`source-input-controls${stackedContextFrames ? " source-input-controls-stacked" : ""}`}>
+          {/* Before anything is picked (`kind === null`), LTX falls into the
            * STRENGTH branch below (disabled, at the default value) rather than
            * showing nothing — the scratch/image mode is the default, and
            * keeping the same control mounted from the start means the very
-           * first pick never reflows the panel either. Both branches render
-           * the SAME shape — label + slider + a short numeric readout, never
-           * a sentence — so neither can grow taller than the other. */}
-          {kind === "video" ? (
-            <label className="field field-inline">
+           * first pick never reflows the panel either. On LTX both branches
+           * render the SAME shape — label + slider + a short numeric readout,
+           * never a sentence — so neither can grow taller than the other. */}
+          {showContextFrames ? (
+            <label className={stackedContextFrames ? "field" : "field field-inline"}>
               <span className="field-label">{svt.contextFramesLabel}</span>
               {contextFramesAdjustable && (
                 <input
                   type="range"
                   min={form.contextFramesLimits.min}
                   max={form.contextFramesLimits.max}
-                  step={8}
+                  step={form.contextFramesLimits.step}
                   value={form.contextFrames}
-                  disabled={closed || videoUnavailable || videoState.status !== "ready"}
+                  disabled={closed || videoUnavailable || (kind === "video" && videoState.status !== "ready")}
                   onChange={(e) => form.setContextFrames(Number(e.target.value))}
                 />
               )}
-              <span className="field-hint">{form.contextFrames}</span>
+              <span className="field-hint">
+                {stackedContextFrames
+                  ? strings.chained.framesReadout(form.contextFrames, form.contextFrames / form.common.frameRate)
+                  : form.contextFrames}
+              </span>
             </label>
           ) : imageStrengthHidden ? null : (
             <label className="field field-inline">

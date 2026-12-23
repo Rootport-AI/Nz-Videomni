@@ -278,7 +278,7 @@ def _dispatch_args(width, scope, rows, wav_dir):
         0.65, {"transformer_role": None, "transformer_quant_class": None},
         False, None, None, None, True, True, True,
         False, False, True,     # the Dynamic Prompts checkboxes (stage 6), off
-        False, 11.0, 2.5, 0.25, "vsf", 1.0, "sdpa", True, False, True, "default",
+        False, 11.0, 2.5, 0.25, "vsf", 1.0, "sage", True, False, True, "default",
         False, True,
     ]
 
@@ -504,7 +504,7 @@ _LTX_ALL_ON_REQ = {
     "keep_resident": True, "fused_gguf_dequant_kernel": True,
     "vae_mode": "prune_vaed",
 }
-_ACCEL_DEFAULTS = ("sdpa", True, False, True, "default", False)
+_ACCEL_DEFAULTS = ("sage", True, False, True, "default", False)
 _ACCEL_ALL_ON = ("sage", True, True, True, "prune_vaed", False)
 
 COMFORT_CFG = {"limits": {

@@ -117,17 +117,17 @@ def test_1_the_default_body_is_the_panels():
 def test_1_only_the_six_pass_through_settings_ride_off_their_defaults():
     # useAlphaGenForm.test.tsx 446-474: keep_resident at its default, vae_mode
     # and embed_mp4_metadata are not keys of the endpoint.
-    body = _body(settings={"attention_backend": "sage", "block_swap_prefetch": False,
+    body = _body(settings={"attention_backend": "sdpa", "block_swap_prefetch": False,
                            "keep_resident": False, "fused_gguf_dequant_kernel": False,
                            "vae_mode": "prune_vaed", "keep_resident_embeddings": True,
                            "embed_mp4_metadata": False})
-    assert body == {**DEFAULT_BODY, "attention_backend": "sage", "block_swap_prefetch": False,
+    assert body == {**DEFAULT_BODY, "attention_backend": "sdpa", "block_swap_prefetch": False,
                     "keep_resident_embeddings": True, "fused_gguf_dequant_kernel": False}
     # useAlphaGenForm.test.tsx 429-443: the conditioning cache only when on.
     assert _body(settings={"keep_text_conditioning": True})["keep_text_conditioning"] is True
     assert "keep_text_conditioning" not in _body(settings={"keep_text_conditioning": False})
     # All six on: the panel's order, which is the endpoint's.
-    body = _body(settings={"attention_backend": "sage", "block_swap_prefetch": False,
+    body = _body(settings={"attention_backend": "sdpa", "block_swap_prefetch": False,
                            "keep_resident": True, "keep_resident_embeddings": True,
                            "fused_gguf_dequant_kernel": False, "keep_text_conditioning": True})
     assert list(body)[len(DEFAULT_BODY):] == list(ALPHA_SETTINGS_KEYS)
@@ -143,7 +143,7 @@ def test_1_no_other_key_rides():
                            "vae_mode": "prune_vaed", "embed_mp4_metadata": False},
                  nag={"nag_enabled": True})
     assert body == DEFAULT_BODY
-    assert set(_body(settings={"attention_backend": "sage"})) <= set(AlphaGenRequest.model_fields)
+    assert set(_body(settings={"attention_backend": "sdpa"})) <= set(AlphaGenRequest.model_fields)
 
 
 def test_1_the_window_the_seed_and_light_mode_ride_as_typed():

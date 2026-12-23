@@ -292,27 +292,27 @@ describe("App / Edit screens receive Settings' acceleration (§1-27)", () => {
 
   /** Pins ONLY `attentionBackend` off its server default. `readStoredAcceleration`
    * falls back per-field to `STORED_DEFAULTS` for whatever is absent from the
-   * JSON blob (its own doc comment), so this is "sage, everything else
+   * JSON blob (its own doc comment), so this is "sdpa, everything else
    * untouched" — unlike `App.prefill.test.tsx`'s `pinAllOnAcceleration`, which
    * pins all five for a different purpose (matching the comfort marker's
    * `requires` row) this test has no need of. Written BEFORE render:
    * `useAccelerationSettings`'s lazy initializer reads `localStorage` once, on
    * mount. */
-  function pinSageAcceleration(): void {
-    window.localStorage.setItem(ACCELERATION_STORAGE_KEY, JSON.stringify({ attentionBackend: "sage" }));
+  function pinSdpaAcceleration(): void {
+    window.localStorage.setItem(ACCELERATION_STORAGE_KEY, JSON.stringify({ attentionBackend: "sdpa" }));
   }
 
   it(
-    "retakeRange's POST /generate/chain carries the pinned acceleration (attention_backend: sage)",
+    "retakeRange's POST /generate/chain carries the pinned acceleration (attention_backend: sdpa)",
     async () => {
-      pinSageAcceleration();
+      pinSdpaAcceleration();
       const bridge = await renderShell();
       const spy = vi.spyOn(bridge, "request");
       emit(bridge, "retakeRange", retakeReadySelection());
       await waitForEditPanel();
 
       const body = await submitRetakeChainBody(spy);
-      expect(body.attention_backend).toBe("sage");
+      expect(body.attention_backend).toBe("sdpa");
     },
     20_000,
   );

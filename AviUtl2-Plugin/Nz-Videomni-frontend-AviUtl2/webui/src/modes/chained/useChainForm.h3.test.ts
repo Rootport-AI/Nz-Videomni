@@ -11,7 +11,7 @@ import type { ChainHiddenPanels, ChainUnavailablePanels, UseChainFormDeps } from
 // §1-106: Chained's form under the served constraints. Every pre-existing
 // `useChainForm` test omits `constraints` and so pins the LTX side; this file
 // pins what changes on MiniMax H3 (17n+5 clips, 32 multiple, 24fps, sampling,
-// the server-fixed seam) and that a served LTX block changes nothing.
+// the pixel-frame overlap) and that a served LTX block changes nothing.
 
 const H3_BLOCK: BaseModelConstraints = {
   num_frames: { step: 17, offset: 5, min: 22, max: 481 },
@@ -30,7 +30,25 @@ const LTX_BLOCK: BaseModelConstraints = {
   frame_rate: { min: 1, max: 60 },
   sampling: null,
 };
+/** A server that publishes no range for the overlap and the carried-over
+ * frames: both stay at 22. */
 const H3 = resolveGenerationConstraints(H3_BLOCK);
+const H3_RANGES = resolveGenerationConstraints({
+  ...H3_BLOCK,
+  chain: {
+    overlap_frames: 22,
+    overlap_pixel_frames: { min: 5, max: 39, step: 17, default: 22 },
+    source_video: { context_frames: { min: 22, max: 73, step: 17, default: 22 } },
+    latent_anchor: {
+      strength: { min: 0, max: 1, step: 0.1, default: 1 },
+      cap_contrast_pct: { min: 0, max: 100, step: 1, default: 20 },
+      cap_color_pct: { min: 0, max: 200, step: 1, default: 100 },
+      ramp_end_frame: { min: 23, default: 70, max_margin: 22 },
+      anchor_window: { step: 17, min_frames: 51, fixed_below: 56 },
+      formula_version: 1,
+    },
+  },
+});
 const LTX = resolveGenerationConstraints(LTX_BLOCK);
 
 /** 台帳 §1-121: what `AppShell` derives from MiniMax H3's list — the SOURCE card
@@ -87,6 +105,8 @@ describe("useChainForm — MiniMax H3 constraints (§1-106)", () => {
     expect(req.shift_video).toBe(12);
     expect(req.shift_audio).toBe(3);
     expect(req.frame_rate).toBe(24);
+    // The overlap is sent at its default too.
+    expect(req.overlap_pixel_frames).toBe(22);
     for (const key of ["overlap_frames", "overlap_strength", "chunked_upsample", "stage2_window"]) {
       expect(req).not.toHaveProperty(key);
     }
@@ -98,6 +118,7 @@ describe("useChainForm — MiniMax H3 constraints (§1-106)", () => {
     expect(Object.keys(served)).toEqual(Object.keys(fallback));
     expect(served).toMatchObject({ overlap_frames: 3, overlap_strength: 0.5, chunked_upsample: true });
     expect(served).not.toHaveProperty("num_inference_steps");
+    expect(served).not.toHaveProperty("overlap_pixel_frames");
   });
 
   it("a base-model switch re-snaps the clips, the size and fps, and resets the sampling sliders", () => {
@@ -152,7 +173,7 @@ describe("useChainForm — MiniMax H3 V2V and the opening image (台帳 §1-121)
     await waitFor(() => expect(result.current.sourceVideo.state.status).toBe("ready"));
   }
 
-  it("carries over the fixed 22 frames: no range to choose, clip 0 re-fit to 39, output Σ − 22 × n", async () => {
+  it("a server with no ranges carries over 22 frames: nothing to choose, clip 0 re-fit to 39, output Σ − 22 × n", async () => {
     const { result } = renderForm(H3, { unavailablePanels: H3_CLOSED, hiddenPanels: H3_HIDDEN });
     const [c0, c1] = result.current.clips;
     act(() => {
@@ -160,7 +181,8 @@ describe("useChainForm — MiniMax H3 V2V and the opening image (台帳 §1-121)
       result.current.setClipNumFrames(c1!.id, 124);
     });
     expect(result.current.contextFrames).toBe(22);
-    expect(result.current.contextFramesLimits).toEqual({ min: 22, max: 22 });
+    expect(result.current.contextFramesLimits).toMatchObject({ min: 22, max: 22 });
+    expect(result.current.fixedOverlapLimits).toMatchObject({ min: 22, max: 22 });
 
     await attachVideo(result);
     // 22 + one 17 step.
@@ -173,6 +195,88 @@ describe("useChainForm — MiniMax H3 V2V and the opening image (台帳 §1-121)
     const req = result.current.buildRequest();
     expect(req.source_video).toEqual({ video_id: result.current.sourceVideo.state.id, context_frames: 22 });
     expect(req.clips[0]).not.toHaveProperty("conditioning_images");
+  });
+
+  it("the overlap and the carried-over frames move independently, each into its own floors, length and field", async () => {
+    const { result, rerender } = renderForm(H3_RANGES, { unavailablePanels: H3_CLOSED, hiddenPanels: H3_HIDDEN });
+    const ltxContext = renderForm(undefined).result.current.contextFrames;
+    const [c0, c1] = result.current.clips;
+    const floors = () => [result.current.firstClipMinFrames, result.current.minFramesForOverlap];
+    // The overlap alone is unsaved work; the carried-over frames are not, as on LTX.
+    act(() => result.current.setContextFrames(39));
+    expect(result.current.isDirty).toBe(false);
+    act(() => result.current.setFixedOverlapFrames(39));
+    expect(result.current.isDirty).toBe(true);
+    act(() => {
+      result.current.setContextFrames(22);
+      result.current.setFixedOverlapFrames(22);
+    });
+
+    act(() => {
+      result.current.setClipNumFrames(c0!.id, 22);
+      result.current.setClipNumFrames(c1!.id, 124);
+    });
+    expect(floors()).toEqual([22, 39]);
+
+    // Without a source video clip 1 has to hold the overlap itself.
+    act(() => result.current.setFixedOverlapFrames(39));
+    expect(result.current.contextFrames).toBe(22);
+    expect(floors()).toEqual([39, 56]);
+    expect(result.current.validityReasons).toContain("clipTooShortForOverlap");
+    act(() => result.current.setClipNumFrames(c0!.id, 39));
+    expect(result.current.validityReasons).toEqual([]);
+    expect(result.current.outputFrames).toBe(124);
+
+    act(() => result.current.setContextFrames(73));
+    expect(result.current.fixedOverlapFrames).toBe(39);
+    expect(floors()).toEqual([39, 56]);
+    await attachVideo(result);
+    // 73 + one 17 step.
+    expect(result.current.clips[0]!.numFrames).toBe(90);
+    expect(floors()).toEqual([90, 56]);
+    // 90 + 124 − 39 (seam) − 73 (the carried-over head).
+    expect(result.current.outputFrames).toBe(102);
+    expect(result.current.validityReasons).toEqual([]);
+    const req = result.current.buildRequest();
+    expect(req.overlap_pixel_frames).toBe(39);
+    expect(req.source_video?.context_frames).toBe(73);
+
+    act(() => result.current.setFixedOverlapFrames(5));
+    expect(result.current.contextFrames).toBe(73);
+    expect(floors()).toEqual([90, 22]);
+
+    // A base-model switch: LTX's own value was never touched, H3's go back to 22.
+    rerender({ c: LTX });
+    expect(result.current.contextFrames).toBe(ltxContext);
+    expect(result.current.contextFramesLimits.step).toBe(8);
+    rerender({ c: H3_RANGES });
+    expect([result.current.fixedOverlapFrames, result.current.contextFrames]).toEqual([22, 22]);
+  });
+
+  it("the latent anchor follows both: the ramp starts after the overlap, the window ends past the carried-over frames", async () => {
+    const { result } = renderForm(H3_RANGES, { unavailablePanels: H3_CLOSED, hiddenPanels: H3_HIDDEN });
+    act(() => {
+      for (const clip of result.current.clips) result.current.setClipNumFrames(clip.id, 243);
+      result.current.setFixedOverlapFrames(39);
+      result.current.setContextFrames(73);
+    });
+    // 1..51: the shortest window from the first frame.
+    act(() => result.current.latentAnchorControls.setWindow(0, 3));
+    expect(result.current.latentAnchor?.rampRange).toEqual({ min: 40, max: 204 });
+    expect(result.current.buildRequest().latent_anchor?.anchor_end_frame).toBe(51);
+    await attachVideo(result);
+    expect(result.current.buildRequest().latent_anchor?.anchor_end_frame).toBe(85);
+    // Without the video the user's own window is back.
+    act(() => result.current.clearSource());
+    expect(result.current.buildRequest().latent_anchor?.anchor_end_frame).toBe(51);
+    // A batch row's opening video uses the same window.
+    const batch = renderForm(H3_RANGES, { batchClipFloorRelaxed: true }).result;
+    act(() => {
+      for (const clip of batch.current.clips) batch.current.setClipNumFrames(clip.id, 243);
+      batch.current.setContextFrames(73);
+    });
+    act(() => batch.current.latentAnchorControls.setWindow(0, 3));
+    expect(batch.current.buildRequest().latent_anchor?.anchor_end_frame).toBe(85);
   });
 
   it("sends the opening image without `strength` while the strength is hidden; LTX keeps sending it", async () => {

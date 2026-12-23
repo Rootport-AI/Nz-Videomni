@@ -36,6 +36,7 @@ from .formatting import (
     jobs_table_headers,
 )
 from .handlers import (
+    ATTENTION_BACKEND_DEFAULT,
     BLOCK_SWAP_PREFETCH_DEFAULT,
     EMBED_MP4_METADATA_DEFAULT,
     FUSED_GGUF_DEQUANT_KERNEL_DEFAULT,
@@ -292,7 +293,7 @@ _UNSET = object()
 #: order, used when a caller invokes :func:`batch_maxdur_text` /
 #: :func:`_ltx_comfort_frames_for` without live UI acceleration inputs.
 _DEFAULT_ACCEL_VALUES = (
-    "sdpa",
+    ATTENTION_BACKEND_DEFAULT,
     BLOCK_SWAP_PREFETCH_DEFAULT,
     KEEP_RESIDENT_DEFAULT,
     FUSED_GGUF_DEQUANT_KERNEL_DEFAULT,
@@ -1545,7 +1546,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 # source of truth.
                 attention_backend = reg(gr.Radio(
                     choices=[("sdpa", "sdpa"), ("sage attention", "sage")],
-                    value="sdpa", label=L("accel_lbl_attention"),
+                    value=ATTENTION_BACKEND_DEFAULT, label=L("accel_lbl_attention"),
                     info=L("accel_info_attention"),
                 ), "accel_lbl_attention")
                 reg(attention_backend, "accel_info_attention", "info")
@@ -2285,8 +2286,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 vsf_scale=float(vsf_scale_v),
                 # Acceleration: the batch runner builds its payloads from THIS
                 # snapshot, not from handler args — without this line an
-                # overnight batch would silently stay on sdpa.
-                attention_backend=attention_backend_v or "sdpa",
+                # overnight batch would silently stay at the default.
+                attention_backend=attention_backend_v or ATTENTION_BACKEND_DEFAULT,
                 block_swap_prefetch=bool(accel_prefetch_v),
                 keep_resident=bool(accel_keep_resident_v),
                 fused_gguf_dequant_kernel=bool(accel_fused_dequant_v),

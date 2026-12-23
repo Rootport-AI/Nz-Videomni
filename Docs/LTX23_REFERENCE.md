@@ -45,7 +45,7 @@
 |---|---|---|---|
 | GGUF/fp8 量子化 ＋ block-swap / sequential offload / `--reserve-vram` | **重み** | △ | 支配項。我々が採用（GGUF transformer＋GGUF Gemma） |
 | **FFN チャンキング**（RandomInternetPreson ノード） | **アクティベーション** | ◎ | FFN中間を系列分割。数学的に等価。"81→800+フレーム"・~8-10倍削減 [実測on author] |
-| SDPA / FlashAttention | attention 活性 | ◎ | O(N²)→O(N)。我々は SDPA 既定 |
+| SDPA / FlashAttention | attention 活性 | ◎ | O(N²)→O(N)。我々の既定は SageAttention で、使えないときと利用者が選んだときに SDPA（[仕様書](../Videomni_Backend_Specification.md) §5.4） |
 | **tiled VAE decode**（空間+時間） | **VAEデコード** | ○ | 末端スパイク対策。2048²で 56→8GB [実測] |
 | 2段パイプライン（半解像度→アップスケール） | 全体のピーク平準化 | △ | 公式推奨。ただし**アップスケール段が16GBの最大OOM地点** |
 | recursive extend / windowed denoise | — | ◎ | peak が窓サイズで決まり総尺に依存しない。LTX は Kijai NativeLooping 等（実験的） |

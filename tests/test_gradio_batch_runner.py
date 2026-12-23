@@ -442,7 +442,7 @@ _H3_BODY = {
     pytest.param({"nag_enabled": True, "neg_method": "vsf", "vsf_scale": 2.0},
                  {"nag_enabled": True, "nag_scale": 11.0, "nag_tau": 2.5, "nag_alpha": 0.25,
                   "neg_method": "vsf", "vsf_scale": 2.0}, id="vsf"),
-    pytest.param({"attention_backend": "sage"}, {"attention_backend": "sage"}, id="sage"),
+    pytest.param({"attention_backend": "sdpa"}, {"attention_backend": "sdpa"}, id="sdpa"),
     pytest.param({"block_swap_prefetch": False}, {"block_swap_prefetch": False},
                  id="prefetch-off"),
     pytest.param({"keep_resident": True}, {"keep_resident": True}, id="keep-resident"),

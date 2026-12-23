@@ -43,13 +43,12 @@ export interface ChainReasonMessageParams {
    * it; omitted -> the standard step's 161, which never binds (the server caps
    * `context_frames` at 145 anyway), so the line simply never fires. */
   stage2MaxContextFrames?: number;
-  /** §1-106: `UseChainFormResult.fixedOverlapFrames` — non-null in the
+  /** §1-106: `UseChainFormResult.firstClipMinFrames` — non-null in the
    * fixed-overlap mode, where `clipTooShortForOverlap` gets its own sentence
-   * (there is no seam-blend setting to name), and (台帳 §1-121)
-   * `sourceVideoTooShortForContext` too (there is no carried-over frame count
-   * to lower). Optional for the same reason as `stage2MaxContextFrames`;
-   * omitted/`null` = the LTX sentences. */
-  fixedOverlapFrames?: number | null;
+   * with the first clip's floor and the later clips' (there is no seam-blend
+   * setting to name). Optional for the same reason as
+   * `stage2MaxContextFrames`; omitted/`null` = the LTX sentence. */
+  firstClipMinFrames?: number | null;
   /** §1-120: the 1-based clip numbers `ChainedScreen` puts into the two
    * per-clip A2V lines (`h3ChainAudio.h3ChainA2vReasons`). Optional for the
    * same reason as `stage2MaxContextFrames`; omitted = empty (the codes never
@@ -85,7 +84,7 @@ export function buildChainReasonMessages(
     minFramesForOverlap,
     minClips,
     stage2MaxContextFrames = 161,
-    fixedOverlapFrames = null,
+    firstClipMinFrames = null,
     clipA2vAudioTooShortClips = [],
     clipA2vAudioMissingClips = [],
   }: ChainReasonMessageParams,
@@ -96,8 +95,8 @@ export function buildChainReasonMessages(
     cropInvalid: strings.single.generateReasons.cropInvalid,
     clipFramesOffGrid: strings.chained.generateReasons.clipFramesOffGrid,
     clipTooShortForOverlap:
-      fixedOverlapFrames !== null
-        ? strings.chained.generateReasons.clipTooShortForFixedOverlap(minFramesForOverlap)
+      firstClipMinFrames !== null
+        ? strings.chained.generateReasons.clipTooShortForFixedOverlap(firstClipMinFrames, minFramesForOverlap)
         : strings.chained.generateReasons.clipTooShortForOverlap(minFramesForOverlap),
     minClips: strings.chained.minClipsError(minClips),
     totalFramesExceeded: strings.chained.totalFramesExceeded(MAX_CHAIN_TOTAL_FRAMES),
@@ -106,10 +105,7 @@ export function buildChainReasonMessages(
     // §1-6 (source trim): both lines describe the SOURCE VIDEO's material, and
     // both name a concrete way out (shorten the carry-over / lengthen the
     // range; update the plugin / re-pick the file).
-    sourceVideoTooShortForContext:
-      fixedOverlapFrames !== null
-        ? strings.chained.generateReasons.sourceVideoTooShortForFixedContext(fixedOverlapFrames)
-        : strings.chained.generateReasons.sourceVideoTooShortForContext,
+    sourceVideoTooShortForContext: strings.chained.generateReasons.sourceVideoTooShortForContext,
     sourceTrimFailed: strings.chained.generateReasons.sourceTrimFailed,
     // §1-14/§3-57: also a source-video line (it only fires with one attached),
     // so it joins CHAIN_SOURCE_REASON_CODES below.

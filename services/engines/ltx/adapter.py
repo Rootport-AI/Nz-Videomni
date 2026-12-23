@@ -179,12 +179,13 @@ H3_ONLY_REFUSALS: dict[str, str] = {
 #: ``reject_chain``: on the chain schema ``source_audio`` names a clip's own
 #: A2V (``clips[i].source_audio``, 台帳 §1-120), so its sentence differs from
 #: the single path's. The single ``reject_unsupported`` keeps the table above.
-#: ``latent_anchor`` (台帳 §1-308) is chain-only: the single schema has no such
-#: field, so it has a sentence here and none above.
+#: ``latent_anchor`` (台帳 §1-308) and ``overlap_pixel_frames`` are chain-only:
+#: the single schema has no such field, so they have a sentence here and none above.
 H3_ONLY_CHAIN_REFUSALS: dict[str, str] = {
     **H3_ONLY_REFUSALS,
     "source_audio": "クリップごとの A2V は MiniMax H3 専用です。LTX の A2V は Chained の音声で使えます。",
     "latent_anchor": "Latent anchor は MiniMax H3 専用です。LTX では使えません。",
+    "overlap_pixel_frames": "クリップ間の重なり（overlap_pixel_frames）は MiniMax H3 専用です。LTX では使えません。",
 }
 
 #: The chain-only features both LTX families refuse (their ``CHAIN_REJECT_TABLE``
@@ -195,7 +196,7 @@ H3_ONLY_CHAIN_REFUSALS: dict[str, str] = {
 #: invariant "every chain refusal is published" holds for the chain table minus
 #: this set (tests/test_ltx25_adapter.py, tests/test_h3_chain_a2v_api.py).
 #: Shared with the 2.5 adapter.
-CHAIN_ONLY_CONSTRAINT_GATED: frozenset[str] = frozenset({"latent_anchor"})
+CHAIN_ONLY_CONSTRAINT_GATED: frozenset[str] = frozenset({"latent_anchor", "overlap_pixel_frames"})
 
 #: The ignore half of the four-way classification: fields 2.3's
 #: :meth:`_RealBackend.generate` never forwards to the worker, with the reason.
@@ -323,6 +324,10 @@ CHAIN_REJECT_TABLE: tuple[
     # ``constraints.chain.latent_anchor``, so its name is NOT published
     # (:data:`CHAIN_ONLY_CONSTRAINT_GATED`).
     ("latent_anchor", "latent_anchor", lambda r: r.latent_anchor is not None),
+    # MiniMax H3 only (the clip overlap in pixel frames; LTX's is
+    # ``overlap_frames``). The field's default is None. LAST, and not published,
+    # as the row above.
+    ("overlap_pixel_frames", "overlap_pixel_frames", lambda r: r.overlap_pixel_frames is not None),
 )
 
 #: Everything GET /models publishes as this engine's ``unsupported_features``.
@@ -2539,11 +2544,10 @@ class _RealBackend:
             payload["nag"]["method"] = request.neg_method
             payload["nag"]["vsf_scale"] = request.vsf_scale
 
-        # Acceleration (additive): the attention backend is sent ONLY when it is
-        # not the default, so a default job's payload carries no
-        # attention_backend key (regression contract, same style as nag above).
-        # The worker fails loud on an unknown value and degrades sage -> sdpa
-        # when the import is unavailable.
+        # Acceleration (additive): the attention backend is sent only when it is
+        # not "sdpa", what an absent key means to the worker. The worker fails
+        # loud on an unknown value and degrades sage -> sdpa when the import is
+        # unavailable.
         if request.attention_backend != "sdpa":
             payload["attention_backend"] = request.attention_backend
         # block_swap_prefetch: sent only when True; its default follows
@@ -2902,8 +2906,7 @@ class _RealBackend:
             payload["nag"]["vsf_scale"] = chain.vsf_scale
 
         # Acceleration (additive): mirrors the single-generate block in
-        # :meth:`generate` — sent only when non-default, so a default chain
-        # carries no ``attention_backend`` key. See there for the full rationale.
+        # :meth:`generate` — an absent key is "sdpa".
         if chain.attention_backend != "sdpa":
             payload["attention_backend"] = chain.attention_backend
         # block_swap_prefetch: sent only when True; its default follows

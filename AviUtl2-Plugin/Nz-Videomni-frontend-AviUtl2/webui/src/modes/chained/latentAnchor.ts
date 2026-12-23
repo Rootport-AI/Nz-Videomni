@@ -8,9 +8,10 @@
  * the server accepts. `latentAnchor.test.ts` checks it against the backend's
  * shared table (`tests/test_h3_chain_math.py`'s `LATENT_ANCHOR_TABLE`).
  *
- * Every number that is a rule (23, the 22 margin, 17, 51, 56, the defaults)
- * comes from the served `constraints.chain.latent_anchor`
- * ({@link LatentAnchorRules}); only H3's VAE geometry (a 17-frame block is 5
+ * Every number that is a rule (17, 51, 56, the defaults) comes from the served
+ * `constraints.chain.latent_anchor` ({@link LatentAnchorRules}), except the
+ * ramp's floor and margin, which follow the clips' overlap
+ * ({@link latentAnchorRulesForOverlap}); only H3's VAE geometry (a 17-frame block is 5
  * latents: its first frame alone, then four of 4 frames) is fixed here.
  *
  * Frames are counted from 1 in the request (`ramp_end_frame`,
@@ -33,6 +34,13 @@ export interface LatentAnchorRules {
    * when clip 1 is under `fixedBelow` frames. */
   anchorWindow: { step: number; minFrames: number; fixedBelow: number };
   formulaVersion: number;
+}
+
+/** The served rules for an overlap of `overlap` frames: the ramp starts right
+ * after the overlap and leaves it free at the end (the served floor and margin
+ * are the 22-frame overlap's). */
+export function latentAnchorRulesForOverlap(rules: LatentAnchorRules, overlap: number): LatentAnchorRules {
+  return { ...rules, rampEndFrame: { ...rules.rampEndFrame, min: overlap + 1, maxMargin: overlap } };
 }
 
 /** `POST /generate/chain`'s `latent_anchor` as the form sends it: all six keys,
@@ -192,13 +200,16 @@ export interface LatentAnchorWindow {
  * Clip 1 が縮んだとき). Under `fixedBelow` frames the
  * window is the whole clip. Otherwise an end past `f1` (or `"last"`) is the last
  * frame, and a start that no longer leaves `minFrames` before that end moves to
- * the largest boundary that does. The choice itself is not changed, so a clip
- * that grows back gets the user's window back.
+ * the largest boundary that does. An end within the first `carriedFrames`
+ * frames (a source video's own, which cannot be the reference) moves to the
+ * first boundary past them. The choice itself is not changed, so a clip that
+ * grows back gets the user's window back.
  */
 export function fitLatentAnchorWindow(
   choice: LatentAnchorWindowChoice,
   f1: number,
   rules: LatentAnchorRules["anchorWindow"],
+  carriedFrames = 0,
 ): LatentAnchorWindow {
   const stops = latentAnchorWindowStops(f1, rules.step);
   const lastIndex = stops.length - 1;
@@ -207,8 +218,12 @@ export function fitLatentAnchorWindow(
   }
   const endIndex = choice.end === "last" || choice.end >= f1 ? -1 : stops.indexOf(choice.end);
   let high = endIndex < 0 ? lastIndex : endIndex;
-  // An end too early for any window (never produced by the slider) moves to the first that holds one.
-  if (stops[high]! < rules.minFrames) high = Math.max(high, stops.findIndex((s) => s >= rules.minFrames));
+  // An end too early for any window moves to the first boundary that holds one (none: the last).
+  const minEnd = Math.max(rules.minFrames, carriedFrames + 1);
+  if (stops[high]! < minEnd) {
+    const first = stops.findIndex((s) => s >= minEnd);
+    high = first < 0 ? lastIndex : first;
+  }
   // A start that is not on a boundary (never produced by the slider) falls back to the first one.
   let low = Math.max(0, stops.indexOf(choice.start - 1));
   if (stops[high]! - stops[low]! < rules.minFrames) {
@@ -261,7 +276,7 @@ export function latentAnchorInitialSettings(rules: LatentAnchorRules | null): La
 /** Why the correction cannot run on this chain, in the server's order
  * (`latent_anchor_violation`: retake, pi-H3, one clip — a retake never
  * comes from the Chained screen). A V2V source video is no reason
- * (裁定 120: the server leaves clip 1's first 22 frames out of the window). */
+ * (裁定 120: the server leaves the carried-over frames out of the window). */
 export type LatentAnchorUnavailableReason = "piH3" | "singleClip";
 
 /** What the accordion shows and the request carries, for the current chain. */
@@ -299,6 +314,8 @@ export interface LatentAnchorChainFacts {
   clipCount: number;
   /** A pi-H3 choice other than off (`accelerationRequestFields`' condition). */
   piH3On: boolean;
+  /** Clip 1's leading frames that are a source video's own (0 = none). */
+  carriedFrames: number;
 }
 
 /** The first reason the correction cannot be used, or `null`. */
@@ -326,7 +343,7 @@ export function latentAnchorView(
     rampRange,
     rampSliderMax: Math.max(rampRange.max, facts.rampBasis),
     rampFixed: rampRange.max <= rampRange.min,
-    window: fitLatentAnchorWindow(settings.window, facts.firstClipFrames, rules.anchorWindow),
+    window: fitLatentAnchorWindow(settings.window, facts.firstClipFrames, rules.anchorWindow, facts.carriedFrames),
     windowMinFrames: rules.anchorWindow.minFrames,
     capContrastPct: settings.capContrastPct,
     capContrastRange: rules.capContrastPct,

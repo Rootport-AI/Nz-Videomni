@@ -4,14 +4,15 @@ of the screen's values, the request body and the handler.
 The body is the operation panel's for the same choices
 (``webui/src/modes/chained/chainUtils.ts``' ``buildChainRequest`` in its
 fixed-overlap mode, plus what ``ChainedScreen.tsx``' ``buildSubmission`` adds
-per clip): the shared size, seed and sampling, clip 0's opening image without
-a strength, an opening video with the served overlap as ``context_frames``,
-each clip's References, each clip's A2V audio (a clip's own audio from its
-start, the long audio from the clip's start ``S_i`` on it), the Negative and
-Settings fields, and the Latent anchor while it applies. None of the LTX seam
-keys (``overlap_frames``, ``overlap_strength``, ``chunked_upsample``,
-``stage2_window``) and none of the Gradio single body's default keys
-(``negative_prompt`` with NAG off, ``guidance_scale``, ``pipeline``) ride.
+per clip): the shared size, seed and sampling, the clip overlap
+(``overlap_pixel_frames``), clip 0's opening image without a strength, an
+opening video with its ``context_frames``, each clip's References, each
+clip's A2V audio (a clip's own audio from its start, the long audio from the
+clip's start ``S_i`` on it), the Negative and Settings fields, and the Latent
+anchor while it applies. None of the LTX seam keys (``overlap_frames``,
+``overlap_strength``, ``chunked_upsample``, ``stage2_window``) and none of the
+Gradio single body's default keys (``negative_prompt`` with NAG off,
+``guidance_scale``, ``pipeline``) ride.
 
 :func:`plan_h3_chain`, :func:`chain_uploads`, :func:`latent_anchor_body` and
 :func:`build_h3_chain_payload` take values, paths and ids only and call no
@@ -21,6 +22,7 @@ size, a frame count or a clip count: the server's 422 does.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 
 import h3_client_math
@@ -60,7 +62,8 @@ H3_CHAIN_HEAD_FIELDS: tuple[str, ...] = (
     "prompt",
     "width", "height", "crop_enabled", "crop_w", "crop_h", "seed",
     "steps", "shift_video", "shift_audio",
-    "start_video", "start_image",
+    "overlap_pixel_frames",
+    "start_video", "start_image", "context_frames",
     "long_audio",
     "anchor_enabled", "anchor_strength", "anchor_ramp_end",
     "anchor_start", "anchor_end", "anchor_cap_contrast", "anchor_cap_color")
@@ -105,9 +108,19 @@ def _slider_default(spec, fallback: float) -> float:
     return float(fallback)
 
 
-def overlap_frames(constraints: Mapping) -> int:
-    """The served seam (``constraints.chain.overlap_frames``, 22 on H3)."""
-    return _int_or(_chain_block(constraints).get("overlap_frames"), 0)
+def overlap_spec(constraints: Mapping) -> Mapping | None:
+    """The served ``constraints.chain.overlap_pixel_frames`` slider (the
+    frames two neighbouring clips share), or ``None``."""
+    spec = _chain_block(constraints).get("overlap_pixel_frames")
+    return spec if isinstance(spec, Mapping) else None
+
+
+def context_spec(constraints: Mapping) -> Mapping | None:
+    """The served ``constraints.chain.source_video.context_frames`` slider
+    (the frames carried over from an opening video), or ``None``."""
+    block = _chain_block(constraints).get("source_video")
+    spec = block.get("context_frames") if isinstance(block, Mapping) else None
+    return spec if isinstance(spec, Mapping) else None
 
 
 def latent_anchor_rules(constraints: Mapping) -> Mapping | None:
@@ -171,7 +184,7 @@ def plan_h3_chain(form: Mapping) -> dict:
     One entry per slot whose Use is on, in slot order. A clip's audio is its
     own (from its start, ``offset_frames`` 0) or, without one, the long audio
     from the clip's start on it (``h3_client_math.clip_start_frames`` with the
-    served overlap). A clip's References are not sent on an FL2VA
+    chosen overlap). A clip's References are not sent on an FL2VA
     transformer, nor on a clip that has audio (``h3_requests.references_sent``,
     the operation panel's ``buildReferenceBody``)."""
     c = form["constraints"]
@@ -179,7 +192,7 @@ def plan_h3_chain(form: Mapping) -> dict:
     enabled = [(number, slot) for number, slot in enumerate(form["slots"], start=1)
                if slot.get("enabled")]
     frames = [_int_or(slot.get("frames"), 0) for _n, slot in enabled]
-    starts = h3_client_math.clip_start_frames(frames, overlap_frames(c))
+    starts = h3_client_math.clip_start_frames(frames, _int_or(form.get("overlap_pixel_frames"), 0))
     long_audio = form.get("long_audio") or None
     strength_spec = chain_audio_strength_spec(c)
     clips: list[dict] = []
@@ -235,10 +248,11 @@ def latent_anchor_body(form: Mapping, clip_frames: Sequence[int]) -> dict | None
     the box is checked and it can run: no pi-H3 choice locks the sampling and
     there are two clips or more (``useChainForm.ts``; an opening video is no
     reason, 裁定 120). All six values, in the server's order; a frame field
-    at 0 or blank takes the served rule's default for these clips
-    (``latentAnchor.ts``' ``resolveLatentAnchorDefaults``; frames count from
-    1, and Gradio's Number shows an empty field as 0), a value typed in is
-    sent as it is (the server's 422 judges it)."""
+    at 0 or blank takes the default for these clips (``latentAnchor.ts``'
+    ``resolveLatentAnchorDefaults``; the blend-in span ends between the chosen
+    overlap + 1 and the shortest later clip's length - the overlap; frames
+    count from 1, and Gradio's Number shows an empty field as 0), a value
+    typed in is sent as it is (the server's 422 judges it)."""
     c = form["constraints"]
     rules = latent_anchor_rules(c)
     if rules is None or not form.get("anchor_enabled"):
@@ -246,9 +260,8 @@ def latent_anchor_body(form: Mapping, clip_frames: Sequence[int]) -> dict | None
     if pi_h3_locked_values(c, _pi_h3(form)) is not None or len(clip_frames) < 2:
         return None
     ramp = rules.get("ramp_end_frame") or {}
-    basis = min(clip_frames[1:])
-    default_ramp = max(ramp.get("min", 0),
-                       min(ramp.get("default", 0), basis - ramp.get("max_margin", 0)))
+    overlap = _int_or(form.get("overlap_pixel_frames"), 0)
+    default_ramp = max(overlap + 1, min(ramp.get("default", 0), min(clip_frames[1:]) - overlap))
 
     def frame(value, default: int) -> int:
         return default if value is None or value == "" or value == 0 else _int_or(value, default)
@@ -301,6 +314,7 @@ def build_h3_chain_payload(form: Mapping, plan: Mapping, ids: Mapping, *,
         "seed": _int_or(form.get("seed"), -1),
         **h3_sampling_fields(c, settings, form.get("steps"), form.get("shift_video"),
                              form.get("shift_audio")),
+        "overlap_pixel_frames": _int_or(form.get("overlap_pixel_frames"), 0),
         "clips": clips,
         **negative_prompt_fields(form["nag"]),
         **generation_settings_fields(c, settings),
@@ -311,7 +325,7 @@ def build_h3_chain_payload(form: Mapping, plan: Mapping, ids: Mapping, *,
         payload["crop_output"] = {"width": crop_w, "height": crop_h}
     if plan["start_video"]:
         payload["source_video"] = {"video_id": ids[("video", str(plan["start_video"]))],
-                                   "context_frames": overlap_frames(c)}
+                                   "context_frames": _int_or(form.get("context_frames"), 0)}
     if loras:
         payload["loras"] = loras
     anchor = latent_anchor_body(form, [clip["num_frames"] for clip in plan["clips"]])
@@ -325,12 +339,20 @@ def build_h3_chain_payload(form: Mapping, plan: Mapping, ids: Mapping, *,
 # --------------------------------------------------------------------------- #
 
 
+def _frames_text(frames, fps: float, lang: str) -> str:
+    """``39 frames (1.63s)``: a frame count with its seconds, a half rounded up."""
+    n = _int_or(frames, 0)
+    return L("h3c_frames_secs", lang).format(
+        frames=n, secs=f"{math.floor(n * 100 / fps + 0.5) / 100:.2f}")
+
+
 def chain_summary(form: Mapping, plan: Mapping, config, lang: str = _DEFAULT_LANG
                   ) -> tuple[str, str, str, str, str]:
     """The five lines the screen shows for these values:
     ``(rule, guide, tags, notice, anchor_note)``.
 
-    * ``rule``: the size multiple, the clip grid and its range, the seam;
+    * ``rule``: the size multiple, the clip grid and its range, the chosen
+      overlap and carried-over frames with their seconds;
     * ``guide``: each clip's comfort-limit guide (Single's marker at the clip's
       length with clip 0's opening image and the clip's sent References,
       ``ChainedScreen.tsx``' ``clipSequenceInputs``), and the clips past it;
@@ -345,9 +367,11 @@ def chain_summary(form: Mapping, plan: Mapping, config, lang: str = _DEFAULT_LAN
     if not takes(c, "chain"):
         return "", "", "", "", ""
     nf = c["num_frames"]
+    fps = c["frame_rate"]["min"]
     rule = L("h3c_rule_line", lang).format(
         m=c["dimension_multiple"], rule=frame_rule(c), min=nf["min"], max=nf["max"],
-        overlap=overlap_frames(c))
+        overlap=_frames_text(form.get("overlap_pixel_frames"), fps, lang),
+        context=_frames_text(form.get("context_frames"), fps, lang))
 
     limits = (config or {}).get("limits") if isinstance(config, Mapping) else None
     family = (form.get("scope") or {}).get("engine_family") or ""

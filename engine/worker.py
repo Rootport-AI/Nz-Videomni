@@ -632,8 +632,8 @@ def _resolve_attention(msg: dict) -> tuple[str, bool]:
     ``degraded`` means "sage was asked for but this process cannot deliver it",
     which is what turns into ``attention_used="sage->sdpa"`` below.
 
-    Missing key -> "sdpa": the payload is additive, and a default request does
-    not send the key at all.
+    Missing key -> "sdpa": the payload is additive, and the app sends the key
+    only for a value other than "sdpa".
 
     An UNKNOWN value fails the job loudly, exactly like ``_resolve_nag``'s
     unknown method: it can only mean the app and the engine disagree about the

@@ -416,7 +416,7 @@ def test_dispatch_forwards_the_h3_values_to_generate(monkeypatch):
         0.65, {"transformer_role": "ref2va", "transformer_quant_class": "int8"},
         True, ["a.png"], ["b.mp4"], ["c.wav"], True, True, True,
         False, False, True,     # the Dynamic Prompts checkboxes (stage 6), off
-        False, 11.0, 2.5, 0.25, "vsf", 1.0, "sdpa", True, False, True, "default",
+        False, 11.0, 2.5, 0.25, "vsf", 1.0, "sage", True, False, True, "default",
         False, True,
     ]
     assert len(args) == 62
@@ -529,7 +529,7 @@ def test_the_clip_chain_tab_sends_the_cache_only_when_on_and_is_otherwise_byte_i
     Off: the bytes on the wire are those of the handler called without the
     new keyword -- the call the tab made before -- and the body is the pinned
     one. On: the same body plus ``keep_text_conditioning`` last."""
-    defaults = ["sdpa", True, False, True, "default", False, True, "standard",
+    defaults = ["sage", True, False, True, "default", False, True, "standard",
                 False, 20, 2]
 
     def via_tab(cache):
@@ -542,7 +542,7 @@ def test_the_clip_chain_tab_sends_the_cache_only_when_on_and_is_otherwise_byte_i
 
     before = _raw_chain_body(
         make_chain_handler, *_chain_args_ui(),
-        attention_backend="sdpa", block_swap_prefetch=True, keep_resident=False,
+        attention_backend="sage", block_swap_prefetch=True, keep_resident=False,
         fused_gguf_dequant_kernel=True, vae_mode="default",
         keep_resident_embeddings=False, embed_mp4_metadata=True,
         stage2_window="standard", spark_h3=False, spark_h3_ratio_percent=20,

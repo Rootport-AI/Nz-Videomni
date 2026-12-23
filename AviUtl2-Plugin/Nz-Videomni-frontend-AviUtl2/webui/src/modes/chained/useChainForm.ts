@@ -40,6 +40,7 @@ import {
   isDimensionOnGrid,
   isNumFramesOnGrid,
   isValidPrompt,
+  LTX_FRAME_GRID,
   roundToMultiple,
   snapFrameRate,
 } from "../single/paramUtils";
@@ -85,6 +86,7 @@ import {
   recommendedClipFrames,
   snapClipNumFrames,
   snapContextFrames,
+  snapToFrameRange,
   vTailLatents,
 } from "./chainUtils";
 import type { AudioSegmentWindow, ChainClipInput, EndSourceInput } from "./chainUtils";
@@ -100,6 +102,7 @@ import {
   latentAnchorInitialSettings,
   latentAnchorRampBasis,
   latentAnchorRampRangeFor,
+  latentAnchorRulesForOverlap,
   latentAnchorRequestOf,
   latentAnchorView,
   latentAnchorWindowChoiceOf,
@@ -168,7 +171,7 @@ export interface UseChainFormDeps {
    * `DYNAMIC_PROMPTS_DEFAULTS` (disabled) when omitted. */
   dynamicPrompts?: DynamicPromptsSettings | undefined;
   /** Smart comfort marker (2026-08-31): whether the server reports
-   * SageAttention as installed (`shell/accelerationSettings.sageAvailability`),
+   * SageAttention as usable (`shell/accelerationSettings.sageAvailability`),
    * owned by `shell/AppShell.tsx` — same optional-dep shape as `acceleration`
    * above. `null` ("unknown", the default when omitted) never demotes sage. */
   sageAvailable?: boolean | null | undefined;
@@ -196,7 +199,7 @@ export interface UseChainFormDeps {
   /** §1-106: the loaded base model's numeric rules
    * (`useBaseModels().activeConstraints`), the same object Create reads —
    * the clip grid and bounds, the size multiple, a fixed fps, the sampling
-   * sliders and, through `chain`, the server-fixed seam. Omitted = the LTX
+   * sliders and, through `chain`, the pixel-frame overlap. Omitted = the LTX
    * rules (`LTX_GENERATION_CONSTRAINTS`), so every pre-existing caller and
    * test keeps today's behaviour. */
   constraints?: GenerationConstraints | undefined;
@@ -218,8 +221,10 @@ export interface UseChainFormDeps {
   hiddenPanels?: ChainHiddenPanels | undefined;
   /** Batch v2v-ref-long: a scanned row carries an opening video, so the clip
    * list may be trimmed to one clip (see
-   * {@link UseChainFormResult.clipRemovalFloor}). It never relaxes the manual
-   * Generate's own clip-count check (`minClips`). Omitted = false. */
+   * {@link UseChainFormResult.clipRemovalFloor}), and the latent anchor's
+   * window counts the carried-over frames as with an attached source video. It
+   * never relaxes the manual Generate's own clip-count check (`minClips`).
+   * Omitted = false. */
   batchClipFloorRelaxed?: boolean | undefined;
 }
 
@@ -702,19 +707,29 @@ export interface UseChainFormResult {
    * `overlapFrames` (= `8 * overlapFrames + 1`), the exact threshold behind the
    * `clipTooShortForOverlap` validity reason. Exposed so `ChainedScreen` can
    * interpolate it into the Generate-disabled note (`n`). §1-106: in the
-   * fixed-overlap mode it is the floor of every clip AFTER the first (and of clip 0 when a source video is attached, since §1-121)
-   * (`overlap + grid step`, 39 on MiniMax H3). */
+   * fixed-overlap mode it is the floor of every clip AFTER the first
+   * (`overlap + grid step`); the first has {@link firstClipMinFrames}. */
   minFramesForOverlap: number;
+  /** The first clip's own floor in the fixed-overlap mode: the carried-over
+   * frames plus one grid step with a source video attached, else the overlap
+   * (never below the grid's floor). `null` on LTX, where every clip has
+   * {@link minFramesForOverlap}. */
+  firstClipMinFrames: number | null;
 
   // ── §1-106: the loaded base model's rules (`UseChainFormDeps.constraints`) ──
 
-  /** The server-fixed seam in PIXEL frames (`constraints.chain.overlap_frames`
-   * — 22 on MiniMax H3), or `null` while the seam is the user's (LTX). Non-null
-   * is the fixed-overlap mode: one condition that currently also means "no
+  /** How many PIXEL frames neighbouring clips share (MiniMax H3: the user's
+   * choice inside {@link fixedOverlapLimits}, 22 by default), or `null` while
+   * the loaded base model publishes no `constraints.chain` (LTX). Non-null is
+   * the fixed-overlap mode: one condition that currently also means "no
    * Stage-2" (no blend sliders, no chunked upsample, no stage-2 window, no
    * stage-2 comfort guide); the four LTX seam fields are left out of the
-   * request. */
+   * request. Back to the served default on a base-model switch. */
   fixedOverlapFrames: number | null;
+  setFixedOverlapFrames: (value: number) => void;
+  /** The served range of {@link fixedOverlapFrames} (`min === max`: nothing to
+   * choose), or `null` on LTX. */
+  fixedOverlapLimits: { min: number; max: number; step: number } | null;
   /** §1-120: the long-audio card runs in the "distribute to each clip" mode
    * (`constraints.chain.sourceAudio` published — MiniMax H3). While `true`
    * the LTX long-A2V machinery stays out of the way: no auto-fit (on attach
@@ -801,9 +816,13 @@ export interface UseChainFormResult {
   stage2MaxContextFrames: number;
 
   sourceVideo: UseSourceUploadResult;
+  /** The frames carried over from a source video. LTX and the fixed-overlap
+   * mode keep separate values: the latter's goes back to its served default on
+   * a base-model switch, LTX's stays. */
   contextFrames: number;
   setContextFrames: (value: number) => void;
-  contextFramesLimits: { min: number; max: number };
+  /** The loaded base model's range (`min === max`: nothing to choose). */
+  contextFramesLimits: { min: number; max: number; step: number };
   isContextFramesValid: boolean;
 
   /** `"image"` when the from-scratch start frame is set, `"video"` when a
@@ -1319,7 +1338,8 @@ export function useChainForm(
   // §1-106: the loaded base model's numeric rules — the same object Create
   // reads (`useGenerationForm`'s `rules`). Omitted = LTX, i.e. exactly the
   // constants this hook used to hard-code: the 8n+1 clip grid from 9 to 481,
-  // the 64 size multiple, a free 1-60 fps, no sampling sliders and no fixed seam.
+  // the 64 size multiple, a free 1-60 fps, no sampling sliders and no
+  // pixel-frame overlap.
   const rules = deps.constraints ?? LTX_GENERATION_CONSTRAINTS;
   const clipGrid = rules.frameGrid;
   const clipMin = rules.minNumFrames;
@@ -1328,7 +1348,18 @@ export function useChainForm(
   const clipMax = Math.max(clipMin, floorToGrid(Math.min(rules.maxNumFrames, MAX_CLIP_NUM_FRAMES), clipGrid));
   const generalMultiple = rules.dimensionMultiple;
   const fixedFps = fixedFrameRate(rules);
-  const fixedOverlapFrames = rules.chain?.overlapFrames ?? null;
+  // The fixed-overlap mode's two frame counts (MiniMax H3): `null` = not moved,
+  // i.e. the served default.
+  const chainRules = rules.chain;
+  const [pickedOverlap, setPickedOverlap] = useState<number | null>(null);
+  const [pickedContext, setPickedContext] = useState<number | null>(null);
+  const fixedOverlapFrames = chainRules ? (pickedOverlap ?? chainRules.overlapPixelFrames.default) : null;
+  const setFixedOverlapFrames = useCallback(
+    (raw: number) => {
+      if (chainRules) setPickedOverlap(snapToFrameRange(raw, chainRules.overlapPixelFrames));
+    },
+    [chainRules],
+  );
   /** §1-120: see {@link UseChainFormResult.chainAudioDistribution}. */
   const chainAudioDistribution = rules.chain?.sourceAudio != null;
   const unavailablePanels = deps.unavailablePanels;
@@ -1447,7 +1478,14 @@ export function useChainForm(
   // 台帳 §1-308 Latent anchor: the user's settings (see
   // `UseChainFormResult.latentAnchor`). Declared here so the base-model switch
   // below can put them back to the defaults.
-  const latentAnchorRules = rules.chain?.latentAnchor ?? null;
+  const servedLatentAnchorRules = rules.chain?.latentAnchor ?? null;
+  const latentAnchorRules = useMemo(
+    () =>
+      servedLatentAnchorRules && fixedOverlapFrames !== null
+        ? latentAnchorRulesForOverlap(servedLatentAnchorRules, fixedOverlapFrames)
+        : null,
+    [servedLatentAnchorRules, fixedOverlapFrames],
+  );
   const [latentAnchorSettings, setLatentAnchorSettings] = useState<LatentAnchorSettings>(() =>
     latentAnchorInitialSettings(latentAnchorRules),
   );
@@ -1559,28 +1597,32 @@ export function useChainForm(
     ),
   );
 
-  // 台帳 §1-121: in the fixed-overlap mode the carried-over frame count is the
-  // server's seam (MiniMax H3: 22) — `{min, max}` collapse onto it and the
-  // user's own (LTX) value is kept untouched underneath, for a switch back.
+  // 台帳 §1-121: the fixed-overlap mode has its own range and value; the user's
+  // LTX value is kept untouched underneath, for a switch back.
   const contextFramesLimits = useMemo(
     () =>
-      fixedOverlapFrames !== null
-        ? { min: fixedOverlapFrames, max: fixedOverlapFrames }
-        : { min: config.limits.v2v_context_frames_min, max: config.limits.v2v_context_frames_max },
-    [fixedOverlapFrames, config.limits.v2v_context_frames_min, config.limits.v2v_context_frames_max],
+      chainRules?.contextFrames ?? {
+        min: config.limits.v2v_context_frames_min,
+        max: config.limits.v2v_context_frames_max,
+        step: LTX_FRAME_GRID.step,
+      },
+    [chainRules, config.limits.v2v_context_frames_min, config.limits.v2v_context_frames_max],
   );
   const [userContextFrames, setContextFramesState] = useState(() =>
     snapContextFrames(config.limits.v2v_context_frames_default, config.limits.v2v_context_frames_min, config.limits.v2v_context_frames_max),
   );
-  const contextFrames = fixedOverlapFrames ?? userContextFrames;
-  // Snapped against the CONFIG range (never the fixed one), so the user's
-  // value stays an LTX value whatever base model is loaded.
+  const contextFrames = chainRules ? (pickedContext ?? chainRules.contextFrames.default) : userContextFrames;
   const setContextFrames = useCallback(
-    (raw: number) =>
+    (raw: number) => {
+      if (chainRules) {
+        setPickedContext(snapToFrameRange(raw, chainRules.contextFrames));
+        return;
+      }
       setContextFramesState(
         snapContextFrames(raw, config.limits.v2v_context_frames_min, config.limits.v2v_context_frames_max),
-      ),
-    [config.limits.v2v_context_frames_min, config.limits.v2v_context_frames_max],
+      );
+    },
+    [chainRules, config.limits.v2v_context_frames_min, config.limits.v2v_context_frames_max],
   );
 
   // NOTE the source-attach clip re-fit effect is NOT here any more: its "cleared"
@@ -1751,6 +1793,8 @@ export function useChainForm(
     // on a return to LTX).
     setAddedClipFramesState((prev) => snapClipNumFrames(prev, clipMax, clipGrid, clipMin));
     setSampling(samplingDefaults(rules.sampling));
+    setPickedOverlap(null);
+    setPickedContext(null);
     // 台帳 §1-308: the Latent anchor goes back to its defaults (checkbox on).
     setLatentAnchorSettings(latentAnchorInitialSettings(rules.chain?.latentAnchor ?? null));
   }, [rules, active, fixedFps, clipMax, clipGrid, clipMin]);
@@ -2543,7 +2587,7 @@ export function useChainForm(
         const first = fitted[0];
         if (first && first.numFrames <= contextFrames) {
           // One grid step past the carried-over frames, on the loaded grid:
-          // LTX 73 + 8 → 81 (as always), MiniMax H3 22 + 17 → 39.
+          // LTX 73 + 8 → 81 (as always), MiniMax H3 22 + 17 → 39 at its default.
           const bumped = snapClipNumFrames(contextFrames + clipGrid.step, clipMax, clipGrid, clipMin);
           return fitted.map((clip, index) => (index === 0 ? { ...clip, numFrames: bumped } : clip));
         }
@@ -2649,9 +2693,9 @@ export function useChainForm(
 
   const firstClipNumFrames = clips[0]?.numFrames ?? 0;
   // 台帳 §1-121: the fixed-overlap mode skips LTX's three context checks
-  // (8n+1, range, "< clip 0") — the value is the server's own, and clip 0's
-  // minimum (`clipsMeetOverlapMinimum`, overlap + one grid step) already
-  // keeps it below clip 0.
+  // (8n+1, range, "< clip 0") — the value is always inside the served range,
+  // and clip 0's minimum (`clipsMeetOverlapMinimum`, the carried-over frames +
+  // one grid step) already keeps it below clip 0.
   const contextFramesValid =
     fixedOverlapFrames !== null ||
     isContextFramesValid(contextFrames, contextFramesLimits.min, contextFramesLimits.max, firstClipNumFrames);
@@ -2750,7 +2794,7 @@ export function useChainForm(
   // 素材（末尾）adds NOTHING to this (2026-08-17): the anchor is frozen inside the
   // last clip's window instead of being appended after it, so the delivered file
   // is exactly as long with end material as without it.
-  // §1-106: a server-fixed seam is plain pixel arithmetic — `Σ − overlap ×
+  // §1-106: the pixel-frame overlap is plain arithmetic — `Σ − overlap ×
   // (n − 1)` — rather than the LTX latent copy. 台帳 §1-121: with a source
   // video the carried-over frames are cut off the delivered file, like LTX's.
   const outputFrames =
@@ -2800,16 +2844,20 @@ export function useChainForm(
   // here with an imperative note so the user fixes it before submitting (the
   // server 422 stays as a fallback). Boundary `num_frames == 8*overlap+1` passes.
   //
-  // §1-106: the fixed-overlap mode has its own rule — every clip AFTER the
-  // first must reach `overlap + grid step` (39 on MiniMax H3; the server's
-  // own floor), the first only the grid's (already the slider's minimum).
-  // 台帳 §1-121: with a source video clip 0 carries the source's tail as its
-  // head, so it needs the same minimum.
+  // §1-106: the fixed-overlap mode has its own two floors (the server's): every
+  // clip AFTER the first reaches one grid step past the overlap it copies, and
+  // the first one grid step past the source video's frames (台帳 §1-121) or,
+  // without a source video, the overlap the next clip copies from it.
   const minFramesForOverlap =
     fixedOverlapFrames !== null ? minClipFramesForFixedOverlap(fixedOverlapFrames, clipGrid) : 8 * overlapFrames + 1;
+  const firstClipMinFrames =
+    fixedOverlapFrames === null
+      ? null
+      : hasSourceVideo
+        ? minClipFramesForFixedOverlap(contextFrames, clipGrid)
+        : Math.max(clipMin, fixedOverlapFrames);
   const clipsMeetOverlapMinimum = clips.every(
-    (clip, index) =>
-      (fixedOverlapFrames !== null && index === 0 && !hasSourceVideo) || clip.numFrames >= minFramesForOverlap,
+    (clip, index) => clip.numFrames >= (index === 0 ? (firstClipMinFrames ?? minFramesForOverlap) : minFramesForOverlap),
   );
   // Ruling 84-6: the seams that do not land on an audio-latent boundary
   // (fixed-overlap mode only — LTX's own seams are blended, not placed).
@@ -3210,10 +3258,11 @@ export function useChainForm(
       return true;
     // Seam-blend params vs. defaults.
     if (overlapFrames !== DEFAULT_OVERLAP_FRAMES || overlapStrength !== DEFAULT_OVERLAP_STRENGTH) return true;
+    if (chainRules && fixedOverlapFrames !== chainRules.overlapPixelFrames.default) return true;
     // Output crop vs. its config-default seed.
     if (!cropOutputEquals(cropOutput, baselineCrop)) return true;
     return false;
-  }, [activeSourceKind, hasSourceAudio, hasReferenceVideo, hasEndSource, controlLora, clips, defaultClipNumFrames, common, baselineCommon, overlapFrames, overlapStrength, cropOutput, baselineCrop, initial.forceSingleClip]);
+  }, [activeSourceKind, hasSourceAudio, hasReferenceVideo, hasEndSource, controlLora, clips, defaultClipNumFrames, common, baselineCommon, overlapFrames, overlapStrength, chainRules, fixedOverlapFrames, cropOutput, baselineCrop, initial.forceSingleClip]);
 
   // ── 台帳 §1-308 Latent anchor: the view, its setters and its request ──────
   // Usable = pi-H3 off (the same condition `accelerationRequestFields` sends
@@ -3223,6 +3272,9 @@ export function useChainForm(
   // request would not change.
   const latentAnchorBasis = latentAnchorRampBasis(clipNumFramesList);
   const piH3On = piH3 !== PI_H3_DEFAULT;
+  // The batch's video rows use this form's window too, so a scanned opening
+  // video counts like an attached one.
+  const carriedFrames = hasSourceVideo || batchClipFloorRelaxed ? contextFrames : 0;
   const latentAnchor = useMemo(
     () =>
       latentAnchorRules
@@ -3231,9 +3283,10 @@ export function useChainForm(
             rampBasis: latentAnchorBasis,
             clipCount: clips.length,
             piH3On,
+            carriedFrames,
           })
         : null,
-    [latentAnchorRules, latentAnchorSettings, firstClipNumFrames, latentAnchorBasis, clips.length, piH3On],
+    [latentAnchorRules, latentAnchorSettings, firstClipNumFrames, latentAnchorBasis, clips.length, piH3On, carriedFrames],
   );
   const latentAnchorRequest = useMemo(() => latentAnchorRequestOf(latentAnchor), [latentAnchor]);
   const latentAnchorControls = useMemo((): LatentAnchorControls => {
@@ -3337,9 +3390,10 @@ export function useChainForm(
       seed: common.seed,
       overlapFrames,
       overlapStrength,
-      // §1-106: the fixed-overlap mode leaves the four LTX seam fields out, and
-      // the sampling values ride along exactly as Create sends them.
-      fixedOverlap: fixedOverlapFrames !== null,
+      // §1-106: the fixed-overlap mode sends its overlap in place of the four
+      // LTX seam fields, and the sampling values ride along exactly as Create
+      // sends them.
+      fixedOverlapFrames,
       sampling,
       clips: clipInputs,
       // 台帳 §1-121: no keyframe strength on the loaded base model.
@@ -3444,7 +3498,10 @@ export function useChainForm(
     endSourceStrength,
     setEndSourceStrength,
     minFramesForOverlap,
+    firstClipMinFrames,
     fixedOverlapFrames,
+    setFixedOverlapFrames,
+    fixedOverlapLimits: chainRules?.overlapPixelFrames ?? null,
     chainAudioDistribution,
     applyClipLengths,
     omitStartImageStrength,

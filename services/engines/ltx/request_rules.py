@@ -120,6 +120,8 @@ class LatentAnchorLimits:
     ``window_fixed_below`` frames. ``formula_version`` is the correction's
     formula (``metadata.h3.latent_anchor.formula_version``). The adapter
     builds it from ``h3_chain_math``'s constants, the rule it enforces.
+    ``ramp_min`` / ``ramp_max_margin`` are the values of the default 22-frame
+    overlap O; in general they are ``O + 1`` and ``O``.
     """
 
     strength: SamplingRange
@@ -189,13 +191,19 @@ class RequestRules:
     are also enforced by :meth:`violation`. ``None`` for a family without them
     (LTX: its ``reject_unsupported`` refuses ``references`` first), and then the
     key is left out and nothing is checked.
-    ``chain_overlap_frames`` is the fixed overlap (pixel frames) of a family
+    ``chain_overlap_frames`` is the default overlap (pixel frames) of a family
     whose ``POST /generate/chain`` carries the previous clip's tail over as the
-    next clip's fixed head (MiniMax H3: 22), published as
-    ``constraints["chain"]`` so the Chained screen draws that chain (a fixed
-    overlap and no blend controls) from the server's word. ``None`` for a
-    family without it (LTX: its overlap is a request field), and then the key
-    is left out entirely.
+    next clip's fixed head (MiniMax H3: 22, also the length of a retake's fixed
+    head and tail), published as ``constraints["chain"]["overlap_frames"]`` so
+    the Chained screen draws that chain (no blend controls) from the server's
+    word. ``None`` for a family without it (LTX: its overlap is the request's
+    ``overlap_frames``), and then ``constraints["chain"]`` is left out entirely.
+    ``chain_overlap_pixel_frames`` / ``chain_context_frames`` are the choices of
+    ``POST /generate/chain``'s ``overlap_pixel_frames`` and
+    ``source_video.context_frames`` on that family (min, max, step, default),
+    published inside the chain key as ``overlap_pixel_frames`` and
+    ``source_video.context_frames``. Not applied here (the family's chain
+    validation is).
     ``retake_audio_strength`` is the range of ``POST /generate/chain``'s
     ``retake.audio_strength`` (MiniMax H3), published as
     ``constraints["retake"]``; its ``default`` is what an omitted value becomes
@@ -257,6 +265,8 @@ class RequestRules:
     source_audio_strength: SamplingRange | None = None
     reference: ReferenceLimits | None = None
     chain_overlap_frames: int | None = None
+    chain_overlap_pixel_frames: SamplingRange | None = None
+    chain_context_frames: SamplingRange | None = None
     retake_audio_strength: SamplingRange | None = None
     chain_source_audio_strength: SamplingRange | None = None
     chain_latent_anchor: LatentAnchorLimits | None = None
@@ -293,10 +303,14 @@ class RequestRules:
             published["source_audio"] = {"strength": self.source_audio_strength.as_dict()}
         if self.reference is not None:
             published["reference"] = self.reference.as_dict()
-        # Only a fixed-overlap chain family (MiniMax H3) publishes the key, so
-        # LTX publishes the same block as before.
+        # Only a family whose chain carries the previous clip's tail over
+        # (MiniMax H3) publishes the key.
         if self.chain_overlap_frames is not None:
             chain: dict = {"overlap_frames": self.chain_overlap_frames}
+            if self.chain_overlap_pixel_frames is not None:
+                chain["overlap_pixel_frames"] = self.chain_overlap_pixel_frames.as_dict()
+            if self.chain_context_frames is not None:
+                chain["source_video"] = {"context_frames": self.chain_context_frames.as_dict()}
             # Only a family whose chain clips take their own A2V (MiniMax H3)
             # adds the inner key: the operation panel opens its distribution on it.
             if self.chain_source_audio_strength is not None:

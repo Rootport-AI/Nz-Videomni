@@ -690,7 +690,7 @@ export const en = {
       strengthLabel: "Correction strength",
       strengthHint: "How closely to bring the colour tone to clip 1's. Higher strength may blur fine detail.",
       rampLabel: "Blend-in span",
-      /** The なじませ区間's hover; `frames` is the served `ramp_end_frame` minimum - 1 (22 today). */
+      /** The なじませ区間's hover; `frames` is the clips' overlap. */
       rampHint: (frames: number): string =>
         `The span until the correction reaches full strength. Prevents sudden colour-tone changes at the clip seams and blends them in naturally. (The first and last ${frames} frames cannot be selected.)`,
       windowLabel: "Colour reference range",
@@ -762,6 +762,12 @@ export const en = {
     overlapHeading: "Seam blending",
     overlapFramesLabel: "Seam blend width",
     overlapStrengthLabel: "Seam blend strength",
+    /** The slider in the seam-blend section's place on MiniMax H3: how many
+     * frames neighbouring clips share. */
+    clipOverlapLabel: "Clip overlap",
+    /** The read-out beside MiniMax H3's two frame sliders (`clipOverlapLabel`,
+     * `sourceVideo.contextFramesLabel`). */
+    framesReadout: (frames: number, seconds: number): string => `${frames} frames (${seconds.toFixed(2)}s)`,
     chunkedUpsampleLabel: "Chunked upsample",
     chunkedUpsampleHint:
       "Upsamples in memory-saving chunks so long chains don't run out of GPU memory. Recommended to leave on.",
@@ -1150,10 +1156,6 @@ export const en = {
        * is shorter than `context_frames` (the server would 422). */
       sourceVideoTooShortForContext:
         "The range used from the source video is too short for the number of carried-over frames. Use a longer range, or lower the carried-over frame count.",
-      /** 台帳 §1-121: the same gate where the carried-over frame count is fixed
-       * by the base model (MiniMax H3: 22) — there is no count to lower. */
-      sourceVideoTooShortForFixedContext: (frames: number): string =>
-        `The range used from the source video is too short: this base model carries over ${frames} frames. Use a longer range or a longer video.`,
       /** §1-6: the trim was requested but not applied — the stored upload is the
        * whole file, so generating would continue from the wrong footage. */
       sourceTrimFailed:
@@ -1236,12 +1238,11 @@ export const en = {
        * length. */
       endSourceAudioOverlapBudget:
         "This end source's clip lengths leave no audio overlap budget for the joins. Raise the seam blend width.",
-      /** §1-106: the fixed-seam twin of `clipTooShortForOverlap` (no seam
-       * blend setting exists there to blame) — every clip after the first
-       * must reach `n` frames; 台帳 §1-121: the first one too while a source
-       * video is attached. */
-      clipTooShortForFixedOverlap: (n: number): string =>
-        `Make every clip that continues earlier footage at least ${n} frames long — every clip after the first, and the first too when a source video is attached (the overlap with that footage is fixed).`,
+      /** §1-106: `clipTooShortForOverlap`'s twin on MiniMax H3 (no seam blend
+       * setting exists there to blame): the first clip's floor, then every
+       * later clip's. */
+      clipTooShortForFixedOverlap: (first: number, later: number): string =>
+        `Make the first clip at least ${first} frames long, and every later clip at least ${later} frames long.`,
       /** §1-106: material left in a panel the selected base model has
        * closed (attached before a base-model switch). */
       materialInClosedPanel:
@@ -2607,8 +2608,8 @@ export const en = {
     accelVaeNote:
       "A pruned decoder speeds up video reconstruction. Output quality may be slightly reduced. If the pruned decoder is missing on the server, the usual one is used automatically and generation is unaffected.",
     /** Tooltip on the sage button while `GET /status` explicitly reports
-     * SageAttention as missing (never shown while availability is unknown). */
-    accelSageUnavailableTooltip: "SageAttention is not installed on the server, so it cannot be selected.",
+     * SageAttention as unusable (never shown while availability is unknown). */
+    accelSageUnavailableTooltip: "SageAttention is not usable on the server, so it cannot be selected.",
     /** 裁定 113: the "Off / Spark-H3" row under the Attention row (MiniMax H3
      * only). The buttons' own labels are technical names, not translated
      * (`SettingsPanel.tsx`'s `SPARK_H3_OPTIONS`); this is the row's accessible
@@ -3329,6 +3330,8 @@ export const ja: Strings = {
     overlapHeading: "つなぎ目のブレンド",
     overlapFramesLabel: "ブレンド幅",
     overlapStrengthLabel: "ブレンド強度",
+    clipOverlapLabel: "クリップ間の重なり",
+    framesReadout: (frames: number, seconds: number): string => `${frames}フレーム（${seconds.toFixed(2)}秒）`,
     chunkedUpsampleLabel: "チャンク化アップサンプル",
     chunkedUpsampleHint:
       "長尺でもGPUメモリを節約するチャンク方式でアップサンプルする。通常はオンのまま推奨。",
@@ -3472,8 +3475,6 @@ export const ja: Strings = {
         `現在のつなぎ目ブレンド設定では、各クリップは${n}フレーム以上が必要です`,
       sourceVideoTooShortForContext:
         "元動画の使用範囲が、引き継ぎフレーム数に対して短すぎます。範囲を長くするか、引き継ぎフレーム数を下げてください。",
-      sourceVideoTooShortForFixedContext: (frames: number): string =>
-        `元動画の使用範囲が短すぎます。このベースモデルは元動画から ${frames} フレームを引き継ぎます。範囲を長くするか、長い動画を使ってください。`,
       sourceTrimFailed:
         "元動画の範囲切り出しが適用されませんでした。プラグインが古い可能性があります。プラグインを更新するか、ファイルを選び直すと全体を使って実行できます。",
       contextFramesTooLongForWindow: (maxFrames: number): string =>
@@ -3511,8 +3512,8 @@ export const ja: Strings = {
       endSourceNeedsOverlap: "素材（末尾）はのりしろ1では使えません。ブレンド幅を2以上にしてください。",
       endSourceAudioOverlapBudget:
         "このクリップ構成では、素材（末尾）のつなぎ目に必要な音声のりしろが足りません。ブレンド幅を上げてください。",
-      clipTooShortForFixedOverlap: (n: number): string =>
-        `2本目以降のクリップ（元動画を付けたときは1本目も）は${n}フレーム以上にしてください（前の映像との重なりは固定です）。`,
+      clipTooShortForFixedOverlap: (first: number, later: number): string =>
+        `1本目は${first}フレーム以上、2本目以降は${later}フレーム以上にしてください。`,
       materialInClosedPanel:
         "このベースモデルでは使えない素材が残っています。外してください。",
     },
@@ -4328,7 +4329,7 @@ export const ja: Strings = {
     accelVaePruneVaed: "PrunaVAED",
     accelVaeNote:
       "枝刈りした復元処理で映像の書き出しを高速化します。出力品質がわずかに低下する可能性があります。サーバー側に枝刈り版が入っていない場合は自動的に通常の処理に切り替わり、生成そのものには影響しません。",
-    accelSageUnavailableTooltip: "サーバーにSageAttentionが導入されていないため選択できません",
+    accelSageUnavailableTooltip: "サーバーで SageAttention を使えないため選択できません",
     accelSparkH3Label: "Spark-H3",
     accelSparkH3UnavailableTooltip: "この環境では Spark-H3 を使えません。",
     accelSparkH3TopkLabel: "フルで演算する割合",

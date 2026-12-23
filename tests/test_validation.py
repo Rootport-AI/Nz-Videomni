@@ -59,7 +59,7 @@ DEFAULTS = {
     "nag_alpha": 0.25,
     "neg_method": "nag",
     "vsf_scale": 1.5,
-    "attention_backend": "sdpa",
+    "attention_backend": "sage",
     "block_swap_prefetch": True,
     "fused_gguf_dequant_kernel": True,
     "vae_mode": "default",
@@ -85,7 +85,7 @@ def test_an_omitted_setting_is_the_default(model):
 @pytest.mark.parametrize(
     "field, value",
     [
-        ("attention_backend", "sage"),
+        ("attention_backend", "sdpa"),
         ("block_swap_prefetch", False),
         ("fused_gguf_dequant_kernel", False),
         ("vae_mode", "prune_vaed"),

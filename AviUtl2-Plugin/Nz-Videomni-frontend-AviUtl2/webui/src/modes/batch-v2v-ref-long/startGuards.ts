@@ -25,9 +25,10 @@ export type V2vBlockReason =
 /**
  * Which of the Chain form's own reasons the batch keeps. `keep` = a setting
  * that applies to every row. `drop` = re-judged per row (`promptEmpty`, the
- * clip-1 floor, the clip count → 🚫), re-computed for clips 2+
- * (`clipTooShortForOverlap`), or about Chain-screen material the template
- * strips (opening material, audio, IC-LoRA reference video, end source).
+ * clip-1 floor with an opening video, the clip count → 🚫), re-computed
+ * without the screen's own opening video (`clipTooShortForOverlap`), or about
+ * Chain-screen material the template strips (opening material, audio, IC-LoRA
+ * reference video, end source).
  */
 export const CHAIN_REASON_POLICY: Record<ChainValidityReason, "keep" | "drop"> = {
   promptEmpty: "drop",
@@ -75,16 +76,22 @@ export function chainSettingReasons(chain: Pick<V2vRefLongChainSource, "validity
   return chain.validityReasons.filter((code) => CHAIN_REASON_POLICY[code] === "keep");
 }
 
-/** The part of the Chain form the clip-floor check reads. */
+/** What the clip-floor check reads: the Chain form's clips and the two floors
+ * every row shares. */
 export interface ClipFloorSource {
   clips: readonly { readonly numFrames: number }[];
+  /** Clip 1's floor on a row without an opening video. */
+  firstClipMinFrames: number;
+  /** The floor of clips 2+. */
   minFramesForOverlap: number;
 }
 
-/** Clips 2+ (index ≥ 1) shorter than the fixed-overlap floor. Clip 1's own
- * floor is a per-row 🚫 (`clip0TooShort`). */
+/** A clip under its shared floor. Clip 1's longer floor with an opening video
+ * is a per-row 🚫 (`clip0TooShort`). */
 export function clipsTooShortForOverlap(chain: ClipFloorSource): boolean {
-  return chain.clips.some((clip, index) => index >= 1 && clip.numFrames < chain.minFramesForOverlap);
+  return chain.clips.some(
+    (clip, index) => clip.numFrames < (index === 0 ? chain.firstClipMinFrames : chain.minFramesForOverlap),
+  );
 }
 
 const RUNNABLE_STATS = new Set(["Waiting", "Failed", "Generating"]);

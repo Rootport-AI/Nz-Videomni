@@ -306,11 +306,15 @@ H3_CONSTRAINTS = {
     },
     "keyframes": {"step": 1, "offset": 0},
     "source_audio": {"strength": {"min": 0.0, "max": 1.0, "step": 0.05, "default": 0.5}},
-    # The chain's fixed overlap (台帳 §1-106, 裁定 84-3). H3 only: LTX has no key.
+    # The chain (台帳 §1-106, 裁定 84-3). H3 only: LTX has no key.
+    # ``overlap_frames``: the default overlap; the choices of the overlap and of
+    # an input video's context are ``overlap_pixel_frames`` / ``source_video``.
     # ``source_audio``: a chain clip's own A2V Strength (台帳 §1-120).
     # ``latent_anchor``: the colour-creep correction's rule (台帳 §1-308).
     "chain": {
         "overlap_frames": 22,
+        "overlap_pixel_frames": {"min": 5, "max": 39, "step": 17, "default": 22},
+        "source_video": {"context_frames": {"min": 22, "max": 73, "step": 17, "default": 22}},
         "source_audio": {"strength": {"min": 0.0, "max": 1.0, "step": 0.05, "default": 0.5}},
         "latent_anchor": {
             "strength": {"min": 0.0, "max": 1.0, "step": 0.1, "default": 1.0},
@@ -524,7 +528,7 @@ def test_load_payload_golden(h3_paths):
         "audio_vae_path": str(paths["av"]),
         "tokenizer_dir": str(paths["tok"]),
         "blocks_on_gpu": 8,
-        "attention_backend": "sdpa",
+        "attention_backend": "sage",
         "block_swap_prefetch": True,
         "deterministic": True,
     }
@@ -629,7 +633,7 @@ def test_generate_payload_t2v_golden(tmp_path):
     assert (payload["shift_video"], payload["shift_audio"]) == (12.0, 3.0)
     assert payload["images"] == []
     assert payload["loras"] == []  # always sent
-    assert payload["attention_backend"] == "sdpa"
+    assert payload["attention_backend"] == "sage"
     assert payload["block_swap_prefetch"] is True
     assert payload["vram16_mode"] is True  # the H3 default, sent every job
     assert "keep_resident" not in payload  # absent = the release request
@@ -1746,8 +1750,14 @@ def test_chain_lora_audio_strength_is_nulled():
     assert chain.loras[0].audio_strength is None
 
 
-def test_chain_constraints_publish_the_fixed_overlap_from_the_geometry():
-    assert engines.request_constraints("h3")["chain"]["overlap_frames"] == h3_chain_math.H3_CHAIN_OVERLAP_FRAMES
+def test_chain_constraints_publish_the_geometrys_choices():
+    chain = engines.request_constraints("h3")["chain"]
+    assert chain["overlap_frames"] == h3_chain_math.H3_CHAIN_OVERLAP_FRAMES
+    for published, choices in (
+        (chain["overlap_pixel_frames"], h3_chain_math.H3_CHAIN_OVERLAP_CHOICES),
+        (chain["source_video"]["context_frames"], h3_chain_math.H3_CHAIN_CONTEXT_CHOICES),
+    ):
+        assert tuple(range(published["min"], published["max"] + 1, published["step"])) == choices
     assert "chain" not in engines.request_constraints("ltx")
     assert "chain" not in engines.request_constraints("ltx25")
 
@@ -1793,7 +1803,7 @@ def test_chain_clip_two_onward_needs_39_frames():
     with pytest.raises(APIError) as ei:
         _validated_chain(clips=[{"num_frames": 124}, {"num_frames": 22}])
     assert ei.value.code == "VALIDATION_ERROR"
-    assert str(h3_chain_math.H3_CHAIN_MIN_NEXT_FRAMES) in ei.value.detail[0]["msg"]
+    assert "at least 39 " in ei.value.detail[0]["msg"]
     _validated_chain(clips=[{"num_frames": 22}, {"num_frames": 39}, {"num_frames": 39}])
 
 
@@ -1905,6 +1915,29 @@ def test_generate_chain_payload_v2v_golden(tmp_path):
         tmp_path / "job", seed=42, source_tail_path=tail, source_context_frames=22,
     )
     assert list(captured[0]) == GOLDEN_CHAIN_KEYS_H3_V2V + ["keep_resident"]
+
+
+def test_generate_chain_payload_sends_the_chosen_overlap_and_context(tmp_path):
+    """``overlap_frames`` rides only when it is not 22; ``source`` carries the request's own context."""
+    captured: list[dict] = []
+    be = _capturing_backend(captured, CHAIN_DONE_EVENT)
+
+    def payload(**overrides) -> dict:
+        captured.clear()
+        chain = _validated_chain(**overrides)
+        source = chain.source_video
+        be.generate_chain(
+            chain, tmp_path / "job", seed=42,
+            source_tail_path=None if source is None else tmp_path / "tail.mp4",
+            source_context_frames=None if source is None else source.context_frames,
+        )
+        return captured[0]
+
+    sent = payload(overlap_pixel_frames=39, source_video={"video_id": "vid-1", "context_frames": 73})
+    assert list(sent) == GOLDEN_CHAIN_KEYS_H3 + ["overlap_frames", "source"]
+    assert sent["overlap_frames"] == 39 and sent["source"]["context_frames"] == 73
+    assert payload(overlap_pixel_frames=5)["overlap_frames"] == 5
+    assert payload(overlap_pixel_frames=22) == payload()
 
 
 def test_generate_chain_v2v_needs_the_cut_tail(tmp_path):
@@ -2063,30 +2096,54 @@ def test_chain_key_frames_are_snapped_as_on_the_single_path():
     )
 
 
-def test_chain_source_context_frames_is_22_written_back_or_refused():
-    chain = _validated_chain(source_video={"video_id": "vid-1"}, clips=[{"num_frames": 39}])
-    assert chain.source_video.context_frames == 22
+@pytest.mark.parametrize("overlap, context", [(39, 22), (22, 39)])
+def test_chain_overlap_and_context_are_kept(overlap, context):
     chain = _validated_chain(
-        source_video={"video_id": "vid-1", "context_frames": 22}, clips=[{"num_frames": 39}]
+        overlap_pixel_frames=overlap, source_video={"video_id": "vid-1", "context_frames": context}
     )
-    assert chain.source_video.context_frames == 22
+    assert (chain.overlap_pixel_frames, chain.source_video.context_frames) == (overlap, context)
+
+
+@pytest.mark.parametrize("source", [None, {"video_id": "vid-1"}])
+def test_chain_overlap_and_context_omitted_are_22(source):
+    chain = _validated_chain(source_video=source)
+    assert chain.overlap_pixel_frames == 22
+    assert source is None or chain.source_video.context_frames == 22
+
+
+@pytest.mark.parametrize(
+    "overrides, message",
+    [
+        ({"overlap_pixel_frames": 21}, "overlap_pixel_frames must be one of 5, 22, 39 (21)"),
+        (
+            {"source_video": {"video_id": "vid-1", "context_frames": 21}},
+            "source_video.context_frames must be one of 22, 39, 56, 73 on MiniMax H3 (21)",
+        ),
+        (
+            {"overlap_pixel_frames": 39, "clips": [{"num_frames": 124}],
+             "retake": {"video_id": "vid-1", "window_start_sec": 0.0}},
+            "overlap_pixel_frames must be 22 with a retake (its fixed head and tail; got 39)",
+        ),
+        # A clip must reach past its fixed head: the context's on clip 0, the overlap's from clip 1 on.
+        (
+            {"source_video": {"video_id": "vid-1"}, "clips": [{"num_frames": 22}]},
+            "clips[0]: num_frames must be at least 39 (source context 22 + one grid step)",
+        ),
+        (
+            {"source_video": {"video_id": "vid-1", "context_frames": 73}, "clips": [{"num_frames": 73}]},
+            "clips[0]: num_frames must be at least 90 (source context 73 + one grid step)",
+        ),
+        (
+            {"overlap_pixel_frames": 39, "clips": [{"num_frames": 39}, {"num_frames": 39}]},
+            "clips[1]: num_frames must be at least 56 (overlap 39 + one grid step)",
+        ),
+    ],
+)
+def test_chain_overlap_and_context_refusals(overrides, message):
     with pytest.raises(APIError) as ei:
-        _validated_chain(
-            source_video={"video_id": "vid-1", "context_frames": 73}, clips=[{"num_frames": 124}]
-        )
+        _validated_chain(**overrides)
     assert ei.value.code == "VALIDATION_ERROR"
-    assert ei.value.detail == [{
-        "loc": ["body"],
-        "msg": "Value error, source_video.context_frames must be 22 on MiniMax H3 "
-               "(the chain's fixed 22-frame overlap); send 22 or omit it",
-        "type": "value_error",
-    }]
-    # With a source, clip 0 must reach past the 22-frame context too.
-    with pytest.raises(APIError) as ei:
-        _validated_chain(source_video={"video_id": "vid-1"}, clips=[{"num_frames": 22}])
-    assert ei.value.detail[0]["msg"] == (
-        "Value error, clips[0]: num_frames must be at least 39 (source context 22 + one grid step)"
-    )
+    assert ei.value.detail == [{"loc": ["body"], "msg": f"Value error, {message}", "type": "value_error"}]
 
 
 _V2V_LAYOUT = h3_chain_math.compute_h3_chain_layout([56, 39], source_video=True)

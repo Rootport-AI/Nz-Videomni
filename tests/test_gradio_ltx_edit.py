@@ -336,7 +336,7 @@ def test_3_the_negative_fields_ride_only_with_nag_on(kind, tmp_path):
     body = _send(kind, tmp_path, nag={"nag_enabled": True, "negative_prompt": "blurry, watermark",
                                       "nag_scale": 9.0, "nag_tau": 3.0, "nag_alpha": 0.5,
                                       "vsf_scale": 2.5},
-                 settings={"attention_backend": "sage"})["body"]
+                 settings={"attention_backend": "sdpa"})["body"]
     assert {k: body[k] for k in NAG_KEYS} == {
         "negative_prompt": "blurry, watermark", "nag_enabled": True, "nag_scale": 9.0,
         "nag_tau": 3.0, "nag_alpha": 0.5, "neg_method": "vsf", "vsf_scale": 2.5}
@@ -360,7 +360,7 @@ def test_4_the_settings_keys_are_generation_settings_fields_and_no_h3_key_rides(
     assert not {"attention_backend", "vram16_mode", "pi_h3", "sol_vae", "spark_h3",
                 "keep_reference_latents", "te_combined_read",
                 "dynamic_prompts_enabled"} & set(_body(kind))
-    s = {**LTX_SETTINGS, "attention_backend": "sage", "keep_resident": True,
+    s = {**LTX_SETTINGS, "attention_backend": "sdpa", "keep_resident": True,
          "vae_mode": "prune_vaed", "keep_resident_embeddings": True,
          "embed_mp4_metadata": False, "keep_text_conditioning": True,
          "dynamic_prompts_enabled": True}
@@ -798,7 +798,7 @@ def test_8_the_other_tabs_are_as_they_were():
     for kind, n in (("retake", 41), ("outpaint", 45), ("inpaint", 43)):
         assert len(_dep(demo, f"h3_edit_{kind}_generate").inputs) == n
     h3_chain = _dep(demo, "h3_chain_generate")
-    assert len(h3_chain.inputs) == 242
+    assert len(h3_chain.inputs) == 244
     dispatch = next(d for d in demo.fns.values() if getattr(d.fn, "__name__", "") == "dispatch")
     for dep in (chain, h3_chain, dispatch,
                 *(_dep(demo, f"h3_edit_{k}_generate") for k in EDIT_KINDS)):

@@ -330,8 +330,8 @@ _SETTINGS = {
              {"crop": (False, 448, 256)}),
     "frame_rate": ({"fps": 29.97}, {"frame_rate": 30.0}, {"fps": 23.976}),
     "nag": (_NAG, _NAG, {**_NAG, "nag_enabled": False}),
-    "attention_backend": ({"attention_backend": "sage"}, {"attention_backend": "sage"},
-                          {"attention_backend": "sdpa"}),
+    "attention_backend": ({"attention_backend": "sdpa"}, {"attention_backend": "sdpa"},
+                          {"attention_backend": "sage"}),
     "block_swap_prefetch": ({"block_swap_prefetch": False}, {"block_swap_prefetch": False},
                             {"block_swap_prefetch": True}),
     "keep_resident": ({"keep_resident": True}, {"keep_resident": True},
@@ -402,6 +402,7 @@ def test_spark_h3_payload_is_empty_when_off_and_three_keys_when_on():
 
 
 @pytest.mark.parametrize("name, value", [
+    ("ATTENTION_BACKEND_DEFAULT", "sage"),
     ("BLOCK_SWAP_PREFETCH_DEFAULT", True),
     ("KEEP_RESIDENT_DEFAULT", False),
     ("FUSED_GGUF_DEQUANT_KERNEL_DEFAULT", True),
@@ -411,8 +412,8 @@ def test_spark_h3_payload_is_empty_when_off_and_three_keys_when_on():
 ])
 def test_the_default_constants_mirror_the_apis(name, value):
     # "Send only what differs from the default" breaks when the two part.
-    assert getattr(handlers, name) is value
-    assert getattr(api_models, name) is value
+    assert getattr(handlers, name) == value
+    assert getattr(api_models, name) == value
 
 
 # --------------------------------------------------------------------------- #
@@ -592,14 +593,14 @@ def test_generate_a2v_precheck_uses_snapped_fps(tmp_path):
         {**_NAG, **_SPARK, "chunked_upsample": True,
          "loras": [{"name": "canny", "strength": 0.9}], "use_adapter": True,
          "reference_video_id": "vid-2", "control_adherence": 0.5, "reference_strength": 0.25,
-         "attention_backend": "sage", "block_swap_prefetch": False, "keep_resident": True,
+         "attention_backend": "sdpa", "block_swap_prefetch": False, "keep_resident": True,
          "fused_gguf_dequant_kernel": False, "vae_mode": "prune_vaed",
          "keep_resident_embeddings": True, "embed_mp4_metadata": False},
         {"chunked_upsample": True, "stage2_window": "full_length",
          "loras": [{"name": "canny", "strength": 0.9}], "reference_video_id": "vid-2",
          "conditioning_attention_strength": 0.5, "reference_video_strength": 0.25,
          "nag_enabled": True, "nag_scale": 9.0, "nag_tau": 3.0, "nag_alpha": 0.4,
-         "neg_method": "vsf", "vsf_scale": 2.0, "attention_backend": "sage",
+         "neg_method": "vsf", "vsf_scale": 2.0, "attention_backend": "sdpa",
          "block_swap_prefetch": False, "keep_resident": True,
          "fused_gguf_dequant_kernel": False, "vae_mode": "prune_vaed",
          "keep_resident_embeddings": True, "embed_mp4_metadata": False,

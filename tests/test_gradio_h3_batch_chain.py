@@ -573,17 +573,20 @@ def test_7_an_unreadable_row_refuses_the_scan_and_the_start(tmp_path):
 
 
 def test_8_a_video_row_is_the_chain_tabs_body_with_that_opening_video():
-    """buildPayload.test.ts:201-209 (source_video with context_frames 22, no
-    image on clip 0) and 163-192 (each clip's references)."""
+    """buildPayload.test.ts:201-209 (source_video with the tab's context_frames,
+    no image on clip 0) and 163-192 (each clip's references)."""
+    sliders = {"overlap_pixel_frames": 39, "context_frames": 73}
     row = _row("video", "S\\a.mp4", refs=[[], [("picture", 1, "P\\1.png")]])
-    body = _row_body(_form(), row)
-    assert body["source_video"] == {"video_id": "video:S\\a.mp4", "context_frames": 22}
+    body = _row_body(_form(head=sliders), row)
+    assert body["source_video"] == {"video_id": "video:S\\a.mp4", "context_frames": 73}
+    assert body["overlap_pixel_frames"] == 39
     assert "conditioning_images" not in body["clips"][0]
     assert "references" not in body["clips"][0]
     assert body["clips"][1]["references"] == [
         {"kind": "picture", "id": "picture:P\\1.png", "slot": 1}]
     # The same body the chain tab sends for the same material (stage 3).
-    form = _form(head={"start_video": "S\\a.mp4"}, slots=[{}, {"pictures": ["P\\1.png"]}])
+    form = _form(head={**sliders, "start_video": "S\\a.mp4"},
+                 slots=[{}, {"pictures": ["P\\1.png"]}])
     plan = plan_h3_chain(form)
     ids = {pair: f"{pair[0]}:{pair[1]}" for pair in chain_uploads(plan)}
     assert body == build_h3_chain_payload(form, plan, ids, prompt="a cat", loras=[])
@@ -967,15 +970,15 @@ def test_18_the_wirings_inputs_and_outputs():
     start = _dep(demo, "h3_batch_chain_start")
     ins = list(start.inputs)
     n_chain = 1 + len(H3_CHAIN_HEAD_FIELDS) - 1 + len(H3_CHAIN_SLOT_FIELDS) * CHAIN_MAX_CLIPS
-    assert len(ins) == n_chain + TAIL_LENGTH + len(H3_BATCH_FIELDS) + 1 == 248
+    assert len(ins) == n_chain + TAIL_LENGTH + len(H3_BATCH_FIELDS) + 1 == 250
     assert ins[:n_chain + TAIL_LENGTH] == list(gen.inputs)
     assert ins[-6:-1] == b.own_inputs() == [b.fields[k] for k in H3_BATCH_FIELDS]
     assert isinstance(ins[-1], gr.State)
     assert list(start.outputs) == [b.status_md, b.summary_md, b.result_table, b.rows_state,
                                    b.timer]
-    head, batch = split_batch_values(list(range(248)))
-    assert len(head) == n_chain + TAIL_LENGTH and batch["config"] == 247
-    assert [batch[k] for k in H3_BATCH_FIELDS] == [242, 243, 244, 245, 246]
+    head, batch = split_batch_values(list(range(250)))
+    assert len(head) == n_chain + TAIL_LENGTH and batch["config"] == 249
+    assert [batch[k] for k in H3_BATCH_FIELDS] == [244, 245, 246, 247, 248]
 
     scan = _dep(demo, "h3_batch_chain_scan")
     assert list(scan.inputs) == [*b.own_inputs(), *(s["enabled"] for s in c.slots),

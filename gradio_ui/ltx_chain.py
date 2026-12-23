@@ -30,6 +30,7 @@ from .adapters import ADAPTER_NONE, _FALLBACK_MAX_VIDEO_MB, _FALLBACK_VIDEO_EXTS
 from .dynamic_prompts import dynamic_prompts_fields
 from .h3_requests import settings_rows_body
 from .handlers import (
+    ATTENTION_BACKEND_DEFAULT,
     BLOCK_SWAP_PREFETCH_DEFAULT,
     EMBED_MP4_METADATA_DEFAULT,
     FUSED_GGUF_DEQUANT_KERNEL_DEFAULT,
@@ -406,7 +407,7 @@ def build_ltx_chain_payload(form: Mapping, plan: Mapping, *, prompt, loras,
     # Acceleration (additive, conditional): appended AFTER the NAG/VSF block
     # and only for a non-default backend, mirroring the single-generate path
     # and build_a2v_chain_payload.
-    if form["attention_backend"] != "sdpa":
+    if form["attention_backend"] != ATTENTION_BACKEND_DEFAULT:
         payload["attention_backend"] = form["attention_backend"]
     # Block-swap prefetch (additive, conditional): appended right after
     # attention_backend, only when it differs from BLOCK_SWAP_PREFETCH_DEFAULT,

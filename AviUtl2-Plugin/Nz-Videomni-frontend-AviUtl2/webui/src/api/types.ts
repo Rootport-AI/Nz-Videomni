@@ -23,7 +23,7 @@
  * Acceleration (2026-07-31, backend §43) follows the same additive rule:
  * `attention_backend` is built exclusively by `shell/accelerationSettings.ts`'s
  * `accelerationRequestFields` and is omitted entirely while the server default
- * (`"sdpa"`) is selected. Every sibling in that block follows the same rule and
+ * (`"sage"`) is selected. Every sibling in that block follows the same rule and
  * every one of them is REAL as of 2026-08-05, when `vae_mode` — the last mock —
  * went live with backend §52. (`fused_gguf_dequant_gemm` used to sit beside
  * them; it was removed from both sides on 2026-08-04 and replaced by the REAL
@@ -279,7 +279,7 @@ export interface GenerateRequest {
   /** Acceleration (2026-07-31, backend §43): which attention implementation
    * the job runs with. Built exclusively by
    * `shell/accelerationSettings.ts`'s `accelerationRequestFields` and spread
-   * in — omitted entirely while the server default (`"sdpa"`) is selected. */
+   * in — omitted entirely while the server default (`"sage"`) is selected. */
   attention_backend?: "sdpa" | "sage";
   /** Acceleration (2026-08-01, backend §44): async block-swap prefetch. Built
    * exclusively by `shell/accelerationSettings.ts`'s `accelerationRequestFields`
@@ -505,8 +505,8 @@ export interface ChainClipSourceAudio {
 /** V2V continuation source (Docs/API_REFERENCE.md §5.2 `SourceVideoSpec`).
  * `context_frames` follows the base model's rule: on LTX 8n+1 in
  * `[v2v_context_frames_min, v2v_context_frames_max]` and strictly less than
- * `clips[0].num_frames`; on MiniMax H3 exactly
- * `constraints.chain.overlap_frames` (22). */
+ * `clips[0].num_frames`; on MiniMax H3 one of the steps of
+ * `constraints.chain.source_video.context_frames` (22 by default). */
 export interface SourceVideoSpec {
   video_id: string;
   context_frames: number;
@@ -637,11 +637,16 @@ export interface GenerateChainRequest {
   crop_output?: CropOutput | null;
   frame_rate: number;
   seed: number;
-  /** The seam blend (LTX). Omitted on a base model whose seams are fixed by
-   * the server (`constraints.chain` published — MiniMax H3), which ignores
-   * the two fields; always sent otherwise. */
+  /** The seam blend (LTX). Omitted on a base model that publishes
+   * `constraints.chain` (MiniMax H3), which ignores the two fields; always sent
+   * otherwise. */
   overlap_frames?: number;
   overlap_strength?: number;
+  /** How many PIXEL frames neighbouring clips share (MiniMax H3; one of the
+   * steps of `constraints.chain.overlap_pixel_frames`, 22 by default). Sent only
+   * while the loaded base model publishes `constraints.chain`, and then always:
+   * LTX refuses it. */
+  overlap_pixel_frames?: number;
   /** The three sampling values (§1-106). Same rule as
    * {@link GenerateRequest.num_inference_steps}: sent only while the loaded
    * base model publishes `constraints.sampling` (and then always), omitted
@@ -774,7 +779,7 @@ export interface GenerateChainRequest {
   /** Acceleration (2026-07-31, backend §43): mirrors
    * `GenerateRequest.attention_backend` — same single builder
    * (`shell/accelerationSettings.ts`'s `accelerationRequestFields`), same
-   * "omitted while `sdpa`" rule. */
+   * "omitted while `sage`" rule. */
   attention_backend?: "sdpa" | "sage";
   /** Acceleration (2026-08-01, backend §44): mirrors
    * `GenerateRequest.block_swap_prefetch` — same single builder
@@ -835,11 +840,13 @@ export interface GenerateChainRequest {
 export interface LatentAnchorSpec {
   /** 補正の強さ（0〜1、既定 1.0）。 */
   strength?: number;
-  /** なじませ区間: 補正の強さが最大になるフレーム（[23, max(23, F−22)]、F は
-   * クリップ 2 以降で最も短いクリップの長さ。23 = ランプなし）。 */
+  /** なじませ区間: 補正の強さが最大になるフレーム（[O+1, max(O+1, F−O)]、O は
+   * クリップ間の重なり、F はクリップ 2 以降で最も短いクリップの長さ。
+   * O+1 = ランプなし）。 */
   ramp_end_frame?: number;
   /** 色調の基準区間（クリップ 1 の中、17m+1 から 17 の倍数または最終フレームまで、
-   * 51 フレーム以上。クリップ 1 が 56 フレーム未満なら全体だけ）。 */
+   * 51 フレーム以上。クリップ 1 が 56 フレーム未満なら全体だけ。V2V では、終わりは
+   * 引き継いだフレームより後ろ）。 */
   anchor_start_frame?: number;
   anchor_end_frame?: number;
   /** 補正の上限・濃さ（整数 %、0〜100、既定 20）。 */
@@ -1600,14 +1607,20 @@ export interface BaseModelConstraints {
    * engine that takes references (MiniMax H3); absent/`null` = no Reference
    * accordion (LTX, or a backend that predates the key). */
   reference?: ReferenceConstraint | null;
-  /** §1-106: present only for an engine whose chain seams are fixed by the
-   * server (MiniMax H3: `{ overlap_frames: 22 }`, in PIXEL frames). Absent =
-   * the Chained screen keeps its own seam-blend controls (LTX, or a backend
-   * that predates the key). §1-120: `source_audio` (MiniMax H3 only) opens
-   * the per-clip A2V of the chain (the long-audio card's "distribute" mode)
-   * with its Strength slider's range, step and default. */
+  /** §1-106: present only for an engine whose clips share PIXEL frames
+   * instead of a blended seam (MiniMax H3). Absent = the Chained screen keeps
+   * its own seam-blend controls (LTX, or a backend that predates the key).
+   * `overlap_frames` (22) is Retake's glue at both ends;
+   * `overlap_pixel_frames` and `source_video.context_frames` are the ranges of
+   * the clip overlap and of the frames carried over from a source video — a
+   * backend that omits them runs both at `overlap_frames`. §1-120:
+   * `source_audio` (MiniMax H3 only) opens the per-clip A2V of the chain (the
+   * long-audio card's "distribute" mode) with its Strength slider's range,
+   * step and default. */
   chain?: {
     overlap_frames: number;
+    overlap_pixel_frames?: SamplingParamConstraint;
+    source_video?: { context_frames: SamplingParamConstraint };
     source_audio?: { strength: SamplingParamConstraint } | null;
     /** 台帳 §1-308 (MiniMax H3 only): the latent anchor's rules
      * ({@link LatentAnchorConstraint}). Its presence alone shows the Chained

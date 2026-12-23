@@ -481,8 +481,11 @@ describe("AppShell — MiniMax H3 Chained (§1-106)", () => {
       expect(within(panel).getByText("Batch Chained: MiniMax H3")).toBeInTheDocument();
       expect(within(panel).queryByText("Batch i2v-long (prototype)")).not.toBeInTheDocument();
       // No keyframe strength on H3: the opening image's strength slider is not
-      // rendered (the SOURCE card's only range input with nothing attached).
-      expect(source.querySelector("input[type='range']")).toBeNull();
+      // rendered. The card's one range input is the carried-over frames'.
+      expect(within(source).queryByText(en.chained.sourceInput.strengthLabel)).not.toBeInTheDocument();
+      expect(source.querySelectorAll("input[type='range']")).toHaveLength(1);
+      expect(within(source).getByText(en.chained.sourceVideo.contextFramesLabel)).toBeInTheDocument();
+      expect(within(panel).getByText(en.chained.clipOverlapLabel)).toBeInTheDocument();
       // End source and IC-LoRA are HIDDEN — not in the DOM at all, no reason line.
       expect(panel.querySelector(".chain-end-source-pick")).toBeNull();
       expect(panel.querySelector(".chain-reference-pick")).toBeNull();

@@ -395,8 +395,9 @@ const MOCK_CONSTRAINTS_BY_FAMILY: Record<string, BaseModelConstraints> = {
       audio_total_sec: 15,
       clip_min_sec: 2,
     },
-    // §1-106: the server-fixed chain seam (22 PIXEL frames), as the real
-    // `GET /models` publishes it. LTX publishes no `chain` block.
+    // §1-106: the chain's pixel-frame rules (Retake's glue, the clip overlap's
+    // range and the carried-over frames' range), as the real `GET /models`
+    // publishes them. LTX publishes no `chain` block.
     // §1-120: `source_audio` = the per-clip A2V of the chain (the Strength
     // slider's range, step and default), as the real `GET /models` publishes
     // it (`RequestRules.chain_source_audio_strength`).
@@ -404,6 +405,8 @@ const MOCK_CONSTRAINTS_BY_FAMILY: Record<string, BaseModelConstraints> = {
     // as the real `GET /models` publishes them. LTX publishes none.
     chain: {
       overlap_frames: 22,
+      overlap_pixel_frames: { min: 5, max: 39, step: 17, default: 22 },
+      source_video: { context_frames: { min: 22, max: 73, step: 17, default: 22 } },
       source_audio: { strength: { min: 0, max: 1, step: 0.05, default: 0.5 } },
       latent_anchor: {
         strength: { min: 0, max: 1, step: 0.1, default: 1 },

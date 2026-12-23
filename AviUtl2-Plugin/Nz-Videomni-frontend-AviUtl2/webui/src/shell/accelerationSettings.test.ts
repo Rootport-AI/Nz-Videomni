@@ -153,9 +153,9 @@ describe("piH3 (ruling 107)", () => {
     });
 
     it("reads a JSON blob without the key (written before ruling 107) as off", () => {
-      window.localStorage.setItem(ACCELERATION_STORAGE_KEY, JSON.stringify({ attentionBackend: "sage" }));
+      window.localStorage.setItem(ACCELERATION_STORAGE_KEY, JSON.stringify({ attentionBackend: "sdpa" }));
       expect(readStoredAcceleration().piH3).toBe("off");
-      expect(readStoredAcceleration().attentionBackend).toBe("sage");
+      expect(readStoredAcceleration().attentionBackend).toBe("sdpa");
     });
 
     it("reads an unknown value as off", () => {

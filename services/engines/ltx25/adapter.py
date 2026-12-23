@@ -239,9 +239,8 @@ IGNORED_FIELDS: dict[str, str] = {
 #: worker logs is comparing the same names.
 #:
 #: ``attention_backend``. THE CONTRACT IS 2.3's WORD FOR WORD once more: the key
-#: rides ONLY when the request asked for something other than the default
-#: ``"sdpa"``, so a plain job's payload carries no ``attention_backend`` key,
-#: and the worker echoes back what ACTUALLY ran
+#: rides ONLY when the request's value is something other than ``"sdpa"`` (what
+#: an absent key means to the worker), and the worker echoes back what ACTUALLY ran
 #: (``attention_used``: "sdpa" / "sage" / "sage->sdpa"). And here the
 #: implementation really IS the same thing: engine25 shares 2.3's
 #: ``services/sage_attention_service.py`` verbatim, because the two engines'
@@ -396,6 +395,10 @@ CHAIN_REJECT_TABLE: tuple[
     # ``constraints.chain.latent_anchor``, so its name is NOT published
     # (``CHAIN_ONLY_CONSTRAINT_GATED``, the 2.3 adapter's).
     ("latent_anchor", "latent_anchor", lambda r: r.latent_anchor is not None),
+    # MiniMax H3 only (the clip overlap in pixel frames; LTX's is
+    # ``overlap_frames``). The field's default is None. LAST, and not published,
+    # as the row above.
+    ("overlap_pixel_frames", "overlap_pixel_frames", lambda r: r.overlap_pixel_frames is not None),
 )
 
 # ``CHAIN_ONLY_CONSTRAINT_GATED`` (imported above from the 2.3 adapter, so
@@ -469,7 +472,7 @@ CHAIN_IGNORED_FIELDS: dict[str, str] = {
 #: produces is LTX 2.3's, not this engine's.
 #:
 #: ``attention_backend``, with the same contract as on the single path: the
-#: key rides only when the request asked for something other than ``"sdpa"``,
+#: key rides only when the request's value is something other than ``"sdpa"``,
 #: and the worker echoes what ran. A chain is where the wrapper's lifetime
 #: matters most — it rebuilds the transformer once per stage, and every one of
 #: those builds strips the previous job's wrapper before installing a fresh
@@ -1026,11 +1029,10 @@ class _RealBackend25(_RealBackend):
         if request.keep_resident:
             payload["keep_resident"] = True
         # attention_backend, appended after the keys above so no existing key
-        # order moves. The key rides only when the request picks something
-        # other than "sdpa" (the pydantic default), so a plain job carries NO
-        # key. An absent key means "sdpa" on the worker side (2.3's contract
-        # restated verbatim), and the worker echoes back what actually ran
-        # rather than what was asked for.
+        # order moves. The key rides only when the request's value is something
+        # other than "sdpa": an absent key means "sdpa" on the worker side
+        # (2.3's contract restated verbatim), and the worker echoes back what
+        # actually ran rather than what was asked for.
         if request.attention_backend != "sdpa":
             payload["attention_backend"] = request.attention_backend
         # Outpainting, appended after the blocks above so no existing key order
@@ -1497,8 +1499,7 @@ class _RealBackend25(_RealBackend):
         if chain.keep_resident:
             payload["keep_resident"] = True
         # attention_backend, appended after the blocks above for the same reason.
-        # Default "sdpa", so a plain chain carries no ``attention_backend`` key;
-        # the key rides only when the user asked for something else, and an
+        # The key rides only when the value is something other than "sdpa": an
         # absent key is "sdpa" on the worker side rather than silence.
         if chain.attention_backend != "sdpa":
             payload["attention_backend"] = chain.attention_backend

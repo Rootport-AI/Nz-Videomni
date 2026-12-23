@@ -39,6 +39,8 @@ function makeChain(clips = 2): V2vRefLongChainSource {
     clips: list,
     minFramesForOverlap: 39,
     fixedOverlapFrames: 22,
+    contextFrames: 22,
+    clipFrameLimits: { min: 22, step: 17 },
     common: { frameRate: 24 },
     hasSourceAudio: false,
     validityReasons: [],

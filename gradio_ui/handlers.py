@@ -55,6 +55,12 @@ MODE_NONE = "none"
 MODE_V2V = "v2v"
 MODE_A2V = "a2v"
 
+# Acceleration: the attention radio's default. Mirrors api/models.py's
+# ATTENTION_BACKEND_DEFAULT for the same reason as the constants below (this
+# module talks to the backend purely over HTTP, so it does not import from
+# api/); the key is sent only when the choice differs from it.
+ATTENTION_BACKEND_DEFAULT = "sage"
+
 # Acceleration: block-swap prefetch checkbox default. Default-on was approved
 # by the owner after the real-device gate (bit-exact output + VRAM headroom)
 # passed (VERIFICATION_LOG §44.7). Every default= below (this module, ui.py,
@@ -642,7 +648,7 @@ def build_a2v_chain_payload(
     nag_alpha=0.25,
     neg_method="nag",
     vsf_scale=1.5,
-    attention_backend="sdpa",
+    attention_backend=ATTENTION_BACKEND_DEFAULT,
     block_swap_prefetch=BLOCK_SWAP_PREFETCH_DEFAULT,
     keep_resident=KEEP_RESIDENT_DEFAULT,
     fused_gguf_dequant_kernel=FUSED_GGUF_DEQUANT_KERNEL_DEFAULT,
@@ -687,7 +693,7 @@ def build_a2v_chain_payload(
     (still inside the same ``if nag_enabled:`` block, regardless of which
     method is actually selected) so the key-order contract stays simple.
     ``attention_backend`` follows the same discipline one step further out: the
-    key is emitted ONLY when it differs from the ``"sdpa"`` default, right
+    key is emitted ONLY when it differs from ``ATTENTION_BACKEND_DEFAULT``, right
     after the NAG/VSF block, so a request that keeps the default carries no
     such key and the exact-match/key-order tests locked on it hold.
     ``block_swap_prefetch`` follows immediately after ``attention_backend``,
@@ -788,7 +794,7 @@ def build_a2v_chain_payload(
     # Acceleration (additive, conditional): sent ONLY for a non-default backend,
     # and appended after the NAG/VSF block so the default payload keeps its
     # frozen key order.
-    if attention_backend != "sdpa":
+    if attention_backend != ATTENTION_BACKEND_DEFAULT:
         chain_payload["attention_backend"] = attention_backend
     # Block-swap prefetch (additive, conditional): sent ONLY when it differs
     # from BLOCK_SWAP_PREFETCH_DEFAULT (which mirrors the server's own
@@ -864,7 +870,7 @@ def build_generate_payload(
     nag_alpha=0.25,
     neg_method="nag",
     vsf_scale=1.5,
-    attention_backend="sdpa",
+    attention_backend=ATTENTION_BACKEND_DEFAULT,
     block_swap_prefetch=BLOCK_SWAP_PREFETCH_DEFAULT,
     keep_resident=KEEP_RESIDENT_DEFAULT,
     fused_gguf_dequant_kernel=FUSED_GGUF_DEQUANT_KERNEL_DEFAULT,
@@ -956,9 +962,9 @@ def build_generate_payload(
         payload["neg_method"] = neg_method
         payload["vsf_scale"] = float(vsf_scale)
     # Acceleration (additive, conditional): appended AFTER the NAG/VSF block
-    # and only for a non-default backend, so an sdpa request carries no
-    # attention_backend key.
-    if attention_backend != "sdpa":
+    # and only for a non-default backend, so a request at the default carries
+    # no attention_backend key.
+    if attention_backend != ATTENTION_BACKEND_DEFAULT:
         payload["attention_backend"] = attention_backend
     # Block-swap prefetch (additive, conditional): appended right after
     # attention_backend, only when it differs from BLOCK_SWAP_PREFETCH_DEFAULT
@@ -1050,7 +1056,7 @@ def make_generate_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                  # selector. ui.py's dispatch() passes it as a KEYWORD, so it
                  # sits after every positional parameter and no positional call
                  # site shifts.
-                 attention_backend="sdpa",
+                 attention_backend=ATTENTION_BACKEND_DEFAULT,
                  # Acceleration (keyword): the Settings-tab block-swap
                  # prefetch checkbox. Same discipline as attention_backend --
                  # keyword-only from ui.py's dispatch(), appended after it.
@@ -1616,7 +1622,7 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                        # fills it is tests/test_gradio_v2v_a2v.py's _chain_args),
                        # so the attention selector goes AFTER it and ui.py's
                        # chain_dispatch forwards it as a KEYWORD.
-                       attention_backend="sdpa",
+                       attention_backend=ATTENTION_BACKEND_DEFAULT,
                        # Acceleration (keyword): the block-swap prefetch
                        # checkbox, same discipline -- appended after
                        # attention_backend, forwarded as a KEYWORD by ui.py's

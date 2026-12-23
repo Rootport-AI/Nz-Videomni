@@ -42,7 +42,7 @@ PLAIN_REQUEST = {
         "clips": [{"num_frames": 33}, {"num_frames": 41}],
     },
 }
-#: The plain payloads in wire order, without the two keys that are on by default.
+#: The plain payloads in wire order, without the three keys a default job adds.
 PLAIN_PAYLOAD = {
     "ltx23-generate": {
         "op": "generate",
@@ -103,6 +103,7 @@ def _check_payload(path, out, overrides=None, material=None, changes=None) -> No
     [payload], _outcome = _run(path, out, overrides, material)
     expected = PLAIN_PAYLOAD[path] | {
         "output_path": str(out / "output.mp4"),
+        "attention_backend": "sage",
         "block_swap_prefetch": True,
         "fused_gguf_dequant_kernel": True,
     }
@@ -127,12 +128,12 @@ def _per_path(rows: list[tuple]) -> list:
 
 @pytest.mark.parametrize("path", ALL)
 def test_default_payload_key_set_is_unchanged_by_acceleration(path, tmp_path):
-    """A plain job's whole payload. The only knobs in it are the two whose default is on."""
+    """A plain job's whole payload. The only knobs in it are the three whose default is on."""
     _check_payload(path, tmp_path)
 
 
 # --------------------------------------------------------------------------- #
-# knobs: a key rides only when the request moved it off its default
+# knobs: a key rides only when it is not what an absent key means to the worker
 # --------------------------------------------------------------------------- #
 
 _NAG = {
@@ -151,7 +152,7 @@ _NAG_BLOCK = {
     "method": "nag",
     "vsf_scale": 3.0,
 }
-_SHARED_KNOBS = {"keep_resident": True, "attention_backend": "sage", "keep_text_conditioning": True}
+_SHARED_KNOBS = {"keep_resident": True, "keep_text_conditioning": True}
 _NO_PREFETCH = {"block_swap_prefetch": _NO_KEY}
 _NO_FUSED = {"fused_gguf_dequant_kernel": _NO_KEY}
 
@@ -160,7 +161,7 @@ KNOBS = [
     # The frontend sends the whole schema, so a default arrives spelt out.
     ("defaults_spelt_out", ALL, {
         "block_swap_prefetch": True, "fused_gguf_dequant_kernel": True, "keep_resident": False,
-        "keep_resident_embeddings": False, "attention_backend": "sdpa", "vae_mode": "default",
+        "keep_resident_embeddings": False, "attention_backend": "sage", "vae_mode": "default",
         "nag_enabled": False, "negative_prompt": "", "nag_scale": 11.0, "nag_tau": 2.5,
         "nag_alpha": 0.25, "neg_method": "nag", "vsf_scale": 1.5,
     }, {}),
@@ -172,7 +173,7 @@ KNOBS = [
     ("keep_resident", ALL, {"keep_resident": True}, {"keep_resident": True}),
     ("keep_resident_embeddings", LTX25,
      {"keep_resident_embeddings": True}, {"keep_resident_embeddings": True}),
-    ("attention_backend", ALL, {"attention_backend": "sage"}, {"attention_backend": "sage"}),
+    ("attention_backend", ALL, {"attention_backend": "sdpa"}, {"attention_backend": _NO_KEY}),
     ("vae_mode", LTX23, {"vae_mode": "prune_vaed"}, {"vae_mode": "prune_vaed"}),
     ("nag", ALL, _NAG, {"nag": _NAG_BLOCK}),
     ("nag_off_text_kept", ALL, {**_NAG, "nag_enabled": False}, {}),

@@ -2,9 +2,9 @@
 over HTTP on the mock (台帳 §1-121).
 
 Pins the app half: the family's ``context_frames`` rule (omitted -> 22 written
-back, any other explicit value -> 422 in the H3 wording), clip 0's 39-frame
+back, a value that is not a choice -> 422 in the H3 wording), clip 0's 39-frame
 floor with a source (``h3_chain_math``), the app's tail cut / preflight running
-on 22 (``SOURCE_VIDEO_TOO_SHORT``), the mock's ``metadata.v2v`` block (the
+on that context (``SOURCE_VIDEO_TOO_SHORT``), the mock's ``metadata.v2v`` block (the
 engine's sixteen keys plus the app's three provenance keys), the audio-handle
 sidecar, the delivered duration, ``is_v2v`` and JOIN; clip 0's key frames
 (accepted without a strength, counted as ``images_used``; a strength is the
@@ -43,7 +43,7 @@ ENGINE_V2V_KEYS = {
 #: What the app adds to ``metadata.v2v`` (provenance of the upload).
 APP_V2V_KEYS = {"source_video_id", "source_fps", "resampled"}
 
-H3_CONTEXT_WORDING = "source_video.context_frames must be 22 on MiniMax H3"
+H3_CONTEXT_WORDING = "source_video.context_frames must be one of 22, 39, 56, 73 on MiniMax H3 (90)"
 CHAIN_BODY = {"prompt": PROMPT, "width": 640, "height": 384}
 
 
@@ -70,36 +70,47 @@ def _completed(client, response) -> str:
 # --------------------------------------------------------------------------- #
 
 
-def test_v2v_two_clips_metadata_handle_duration_and_join(three_family_client, tmp_path):
+@pytest.mark.parametrize("clips, sent, context, overlap, n_ctx_v, n_ctx_a", [
+    ((56, 39), {}, 22, 22, 7, 37),
+    ((124, 56), {"context_frames": 73, "overlap_pixel_frames": 39}, 73, 39, 22, 122),
+])
+def test_v2v_two_clips_metadata_handle_duration_and_join(
+    three_family_client, tmp_path, clips, sent, context, overlap, n_ctx_v, n_ctx_a
+):
     client = three_family_client
     _activate(client, "MiniMaxH3")
-    vid = _upload_av_source(client, tmp_path)
-    r = _post_chain(
-        client, [{"num_frames": 56}, {"num_frames": 39}], source_video={"video_id": vid}
-    )
+    vid = _upload_av_source(client, tmp_path, seconds=4.0)
+    source = {"video_id": vid, **{k: v for k, v in sent.items() if k == "context_frames"}}
+    extra = {k: v for k, v in sent.items() if k == "overlap_pixel_frames"}
+    r = _post_chain(client, [{"num_frames": f} for f in clips], source_video=source, **extra)
     job_id = _completed(client, r)
-    total = 56 + 39 - 22  # the timeline before the trim (one seam)
+    total = sum(clips) - overlap  # the timeline before the trim (one seam)
 
     meta = _metadata(client, job_id)
     v2v = meta["v2v"]
     assert set(v2v) == ENGINE_V2V_KEYS | APP_V2V_KEYS
     assert v2v["source_video_id"] == vid and v2v["resampled"] is False
     assert abs(v2v["source_fps"] - 24.0) < 0.5
-    assert (v2v["context_frames"], v2v["source_context_px"], v2v["trim_px"]) == (22, 22, 22)
-    assert (v2v["n_ctx_v"], v2v["n_ctx_a"], v2v["v2v_context_junction_px"]) == (7, 37, 21)
-    assert v2v["new_frames_px"] == total - 22
+    assert (v2v["context_frames"], v2v["source_context_px"], v2v["trim_px"]) == (context,) * 3
+    assert (v2v["n_ctx_v"], v2v["n_ctx_a"], v2v["v2v_context_junction_px"]) == (n_ctx_v, n_ctx_a, context - 1)
+    assert v2v["new_frames_px"] == total - context
     assert v2v["decoded_frames_px"] == total
     assert v2v["source_had_audio"] is True and v2v["audio_head_frozen"] is True
-    assert v2v["freeze_ka"] == 37
-    assert v2v["handle_context_seconds"] == round(22 / 24, 6)
+    assert v2v["freeze_ka"] == n_ctx_a
+    assert v2v["handle_context_seconds"] == round(context / 24, 6)
+    # The seam is the overlap's, not the context's.
+    assert meta["chain"]["overlap_frames"] == meta["h3"]["overlap_frames"] == overlap
+    assert meta["chain"]["segment_seam_junctions"] == [clips[0] - 1]
+    assert meta["chain"]["total_frames"] == total
     # The engine's clip 0 head proof is the real latents' only (the mock fabricates none).
     assert meta["h3"]["clips"][0]["head_equals_prev_tail"] is None
 
     job_dir = client.app_context.config.output_dir / job_id
     assert v2v["audio_handle_filename"] == "output_audio_handle.wav"
     assert (job_dir / v2v["audio_handle_filename"]).stat().st_size > 0
-    assert meta["output"]["duration_seconds"] == round((total - 22) / 24, 3)
-    assert meta["request"]["source_video"]["context_frames"] == 22
+    assert meta["output"]["duration_seconds"] == round((total - context) / 24, 3)
+    assert meta["request"]["source_video"]["context_frames"] == context
+    assert meta["request"]["overlap_pixel_frames"] == overlap
 
     job = client.get(f"/api/v1/jobs/{job_id}").json()
     assert job["is_v2v"] is True
@@ -132,16 +143,15 @@ def test_v2v_clip0_needs_39_frames(three_family_client):
     assert "clips[0]: num_frames must be at least 39 (source context 22 + one grid step)" in r.text
 
 
-def test_v2v_explicit_context_other_than_22_is_422(three_family_client):
+def test_v2v_context_that_is_not_a_choice_is_422(three_family_client):
     _activate(three_family_client, "MiniMaxH3")
     r = _post_chain(
         three_family_client, [{"num_frames": 124}],
-        source_video={"video_id": "not-looked-up", "context_frames": 73},
+        source_video={"video_id": "not-looked-up", "context_frames": 90},
     )
     assert r.status_code == 422, r.text
     assert r.json()["error"]["code"] == "VALIDATION_ERROR"
     assert H3_CONTEXT_WORDING in r.text
-    assert "send 22 or omit it" in r.text
 
 
 def test_v2v_omitted_context_is_stored_as_22(three_family_client, tmp_path):
@@ -152,11 +162,12 @@ def test_v2v_omitted_context_is_stored_as_22(three_family_client, tmp_path):
     assert _metadata(client, job_id)["request"]["source_video"]["context_frames"] == 22
 
 
-def test_v2v_source_shorter_than_22_frames_is_422(three_family_client, tmp_path):
+@pytest.mark.parametrize("n_frames, source", [(15, {}), (50, {"context_frames": 56})])
+def test_v2v_source_shorter_than_its_context_is_422(three_family_client, tmp_path, n_frames, source):
     client = three_family_client
     _activate(client, "MiniMaxH3")
-    vid = _upload_source(client, _make_source_mp4(tmp_path / "short.mp4", n_frames=15, fps=24.0))
-    r = _post_chain(client, [{"num_frames": 39}], source_video={"video_id": vid})
+    vid = _upload_source(client, _make_source_mp4(tmp_path / "short.mp4", n_frames=n_frames, fps=24.0))
+    r = _post_chain(client, [{"num_frames": 73}], source_video={"video_id": vid, **source})
     assert r.status_code == 422, r.text
     assert r.json()["error"]["code"] == "SOURCE_VIDEO_TOO_SHORT"
 

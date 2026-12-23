@@ -6,7 +6,7 @@ comfort markers as the panel:
 
 * the single-generate A2V fit (``suggest_frames_for_single_audio``,
   ``audio_covers_frames``);
-* where each clip of a fixed-overlap chain starts on the timeline
+* where each clip of a chain starts on the timeline
   (``clip_start_frames``, the ``S_i`` a distributed long audio is offset by);
 * the DiT sequence rows and the comfort marker (``h3_sequence_rows``,
   ``h3_comfort_frames``).
@@ -59,7 +59,7 @@ def audio_covers_frames(seconds: float, num_frames: int, fps: float) -> bool:
 
 
 # --------------------------------------------------------------------------- #
-# Fixed-overlap chain (webui/src/modes/chained/chainUtils.ts)
+# Chain (webui/src/modes/chained/chainUtils.ts)
 # --------------------------------------------------------------------------- #
 
 
@@ -68,8 +68,9 @@ def clip_start_frames(clip_frames: Sequence[int], overlap: int) -> list[int]:
 
     Port of ``webui/src/modes/chained/chainUtils.ts``'s ``clipStartFrames``
     (``[0] + h3_chain_math.compute_h3_chain_layout(...).seam_start_frames``).
-    ``overlap`` is the served ``constraints.chain.overlap_frames``. One entry
-    per clip; an invalid list is computed through, not refused.
+    ``overlap`` is the chain's ``overlap_pixel_frames`` (when not chosen, the
+    served ``constraints.chain.overlap_frames``). One entry per clip; an invalid
+    list is computed through, not refused.
     """
     starts: list[int] = []
     start = 0

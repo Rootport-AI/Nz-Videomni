@@ -184,7 +184,7 @@ export interface ChainedScreenProps {
   /** Dynamic Prompts settings owned by `AppShell`. */
   dynamicPrompts?: DynamicPromptsSettings | undefined;
   /** Smart comfort marker (2026-08-31): whether the server reports
-   * SageAttention as installed (`shell/accelerationSettings.sageAvailability`,
+   * SageAttention as usable (`shell/accelerationSettings.sageAvailability`,
    * resolved once by `AppShell` off the `/status` poll). Together with
    * {@link ChainedScreenProps.engineFamily} it selects the served
    * `config.limits.comfort_budgets` row whose CHAIN budget draws the stage-2
@@ -263,7 +263,7 @@ export interface ChainedScreenProps {
   /** §1-106: the loaded base model's numeric rules
    * (`useBaseModels().activeConstraints`, the object Create reads) — the clip
    * grid, the size multiple, a fixed fps, the sampling sliders and the
-   * server-fixed seam. Omitted = LTX, so direct-render tests are unchanged. */
+   * pixel-frame overlap. Omitted = LTX, so direct-render tests are unchanged. */
   constraints?: GenerationConstraints | undefined;
   /** §1-109: the loaded MiniMax H3 transformer's role
    * (`useBaseModels().activeTransformerRole`) — on FL2VA the clips' Reference
@@ -942,6 +942,7 @@ function ChainedScreenBody({
   );
 
   const { step: clipGridStep, offset: clipGridOffset } = (constraints ?? LTX_GENERATION_CONSTRAINTS).frameGrid;
+  const firstClipMin = form.firstClipMinFrames ?? clipFrameMin;
   const intactList = useMemo(() => clips.map((clip) => clip.intact !== false), [clips]);
   const distribute = useCallback(() => {
     if (!h3Distribution || longAudioReadyId === null || hasSourceVideo) return;
@@ -955,7 +956,7 @@ function ChainedScreenBody({
       intact: intactList,
       audioSec: audioDurationForDistribution,
       fps: clipFps,
-      grid: { step: clipGridStep, offset: clipGridOffset, min: clipFrameMin, max: clipFrameMax },
+      grid: { step: clipGridStep, offset: clipGridOffset, min: firstClipMin, max: clipFrameMax },
       overlap: overlapForDistribution,
       laterMin: form.minFramesForOverlap,
       addedMaxSec: 10,
@@ -982,7 +983,7 @@ function ChainedScreenBody({
     clipFps,
     clipGridStep,
     clipGridOffset,
-    clipFrameMin,
+    firstClipMin,
     clipFrameMax,
     overlapForDistribution,
     form.minFramesForOverlap,
@@ -1656,7 +1657,7 @@ function ChainedScreenBody({
     minFramesForOverlap: form.minFramesForOverlap,
     minClips: form.minClips,
     stage2MaxContextFrames: form.stage2MaxContextFrames,
-    fixedOverlapFrames: form.fixedOverlapFrames,
+    firstClipMinFrames: form.firstClipMinFrames,
     clipA2vAudioTooShortClips: h3A2v.tooShortClips,
     clipA2vAudioMissingClips: h3A2v.missingClips,
   });
@@ -1919,10 +1920,36 @@ function ChainedScreenBody({
           </div>
         </details>
 
-        {/* §1-106: the seam-blend section and the stage-2 window are the
-            user's only while the seam is (LTX). A server-fixed seam
-            (fixed-overlap mode) hides all of it — the two blend sliders, the
-            reverse-chain hint, chunked upsample and the window select. */}
+        {/* MiniMax H3: how many frames neighbouring clips share, in the place of
+            LTX's seam-blend section. No slider while the server offers one
+            value only. */}
+        {form.fixedOverlapFrames !== null &&
+          form.fixedOverlapLimits &&
+          form.fixedOverlapLimits.min < form.fixedOverlapLimits.max && (
+            <>
+              <hr className="chained-section-divider" />
+              <label className="field">
+                <span className="field-label">{strings.chained.clipOverlapLabel}</span>
+                <input
+                  type="range"
+                  min={form.fixedOverlapLimits.min}
+                  max={form.fixedOverlapLimits.max}
+                  step={form.fixedOverlapLimits.step}
+                  value={form.fixedOverlapFrames}
+                  disabled={disabled}
+                  onChange={(e) => form.setFixedOverlapFrames(Number(e.target.value))}
+                />
+                <span className="field-hint">
+                  {strings.chained.framesReadout(form.fixedOverlapFrames, form.fixedOverlapFrames / form.common.frameRate)}
+                </span>
+              </label>
+            </>
+          )}
+
+        {/* §1-106: the seam-blend section and the stage-2 window are LTX's
+            only. The fixed-overlap mode hides all of it — the two blend
+            sliders, the reverse-chain hint, chunked upsample and the window
+            select. */}
         {!fixedOverlap && (
         <>
         <hr className="chained-section-divider" />

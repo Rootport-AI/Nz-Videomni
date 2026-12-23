@@ -10,10 +10,11 @@ The engine (``engine_h3.chain_h3``) lays out its clips from the same function.
 
 Clip i has ``F_i = 17 a_i + 5`` frames, ``T'_i = 5 a_i + 2`` video latent
 frames and ``A_i = round(F_i * 5/3)`` audio latents (40 per second at 24 fps).
-The overlap is fixed at 22 frames = ``k`` = 7 video latent frames (裁定 84-3).
-Clip i >= 1 starts at frame ``S_i`` of the timeline (``S_1 = F_0 - 22``,
-``S_i = S_{i-1} + F_{i-1} - 22``) and its new content starts at
-``J_i = S_i + 22``. Its fixed head is the previous clip's last ``k`` video
+The overlap ``O`` is one of :data:`H3_CHAIN_OVERLAP_CHOICES` frames (22 when
+not chosen); ``O = 17m + 5`` frames are ``k = 5m + 2`` video latent frames.
+Clip i >= 1 starts at frame ``S_i`` of the timeline (``S_1 = F_0 - O``,
+``S_i = S_{i-1} + F_{i-1} - O``) and its new content starts at
+``J_i = S_i + O``. Its fixed head is the previous clip's last ``k`` video
 latents and the CONCATENATED audio's last ``ka_i = A_acc - round(S_i * 5/3)``
 audio latents (``A_acc`` = the concatenated audio's actual length so far).
 Concatenation: video ``cat(prev, cur[:, :, k:])``, audio
@@ -27,20 +28,21 @@ cuts or keeps the audio at the video's length). Both are accepted and
 recorded (裁定 84-6); ``audio_drift_flags`` tells the UI which seams drift.
 
 Video-to-video (``source_video=True``, 台帳 §1-121): the tail of an input
-video, 22 frames, is clip 0's fixed head. It is a leading segment that
-overlaps clip 0 by exactly the fixed overlap, so it adds no frame to the
-timeline: ``S_i``, ``J_i``, ``ka_i``, the drift flags, the totals and the
-junctions are those of the same clips without it, all on the timeline BEFORE
-the 22 context frames are trimmed off the delivered mp4 (the LTX chain's
-convention). The layout then also carries the LTX chain's V2V fields
-(``source_context_px`` ... ``new_frames_px``), and only then ``to_dict()``
-appends them as ``"v2v"``. With a source a chain may have a single clip, and
-clip 0 needs one new latent frame past its head (39 frames, as a later clip).
+video, ``C`` frames (one of :data:`H3_CHAIN_CONTEXT_CHOICES`, 22 when not
+chosen; independent of ``O``), is clip 0's fixed head. It lies wholly inside
+clip 0, so it adds no frame to the timeline: ``S_i``, ``J_i``, ``ka_i``, the
+drift flags, the totals and the junctions are those of the same clips without
+it, all on the timeline BEFORE the ``C`` context frames are trimmed off the
+delivered mp4 (the LTX chain's convention). The layout then also carries the
+LTX chain's V2V fields (``source_context_px`` ... ``new_frames_px``), and only
+then ``to_dict()`` appends them as ``"v2v"``. With a source a chain may have a
+single clip, and clip 0 needs new frames past its head (``C + 17``, as a later
+clip's ``O + 17``).
 
 Retake (``retake=True``, 台帳 §1-123): the one clip IS a window cut out of an
 input video, and only its middle is redrawn. The window's first and last 22
-frames (``k`` = 7 video latents each, indices ``[0, 7)`` and ``[T' - 7, T')``)
-are fixed rows; the free middle is ``T' - 14`` latents, so the window needs
+frames (always 22, whatever ``O`` can be; 7 video latents each, indices
+``[0, 7)`` and ``[T' - 7, T')``) are fixed rows; the free middle is ``T' - 14`` latents, so the window needs
 ``F >= 73``. The audio's fixed head is ``h_a = floor(22 * 5/3)`` (36) latents,
 its fixed tail starts at ``ts_a = ceil((F - 22) * 5/3)`` and ends (exclusive)
 where the encoder's output does, ``min(A, samples // 800)`` (a latent holding
@@ -52,7 +54,7 @@ then also carries the LTX chain's retake fields (``window_px`` ...
 
 Latent anchor (台帳 §1-308; the spike and the owner's design:
 Docs/Outputs-archive/h3-latent-anchor-spike-2026-12-08/README.md 「設計の決定」):
-clip i >= 1's new latents ``[7:T')`` are pulled per channel toward clip 0's
+clip i >= 1's new latents ``[k:T')`` are pulled per channel toward clip 0's
 statistics over an anchor window, ramped in from the seam. This module holds
 its frame / latent bookkeeping (``h3_latent_of_frame`` ... ``latent_anchor_geometry``),
 shared by the app's request check, the mock and the engine; the correction
@@ -66,8 +68,13 @@ import math
 from dataclasses import dataclass, field
 from fractions import Fraction
 
-#: The overlap in pixel frames (裁定 84-3: fixed; the choice is 台帳 §4-44).
+#: The overlap in pixel frames when the request does not choose one, and the
+#: choices (each ``17m + 5``, evenly spaced: published as a slider). A retake's fixed head and tail are always the 22.
 H3_CHAIN_OVERLAP_FRAMES = 22
+H3_CHAIN_OVERLAP_CHOICES = (5, 22, 39)
+#: The same for the frames an input video hands over to clip 0 (V2V).
+H3_CHAIN_CONTEXT_FRAMES = 22
+H3_CHAIN_CONTEXT_CHOICES = (22, 39, 56, 73)
 #: The fixed rows' strength (裁定 84-1: fixed at 1.0, not a setting).
 H3_CHAIN_OVERLAP_STRENGTH = 1.0
 #: The clip count a chain accepts (the same range as the LTX chain).
@@ -97,11 +104,8 @@ def _audio_latents(frames: int) -> int:
     return round(Fraction(frames) * _AUDIO_PER_FRAME)
 
 
-#: The overlap in video latent frames: k = 5m + 2 for an overlap of 17m + 5 frames.
+#: The default overlap in video latent frames (7).
 H3_CHAIN_OVERLAP_LATENTS = _latent_frames(H3_CHAIN_OVERLAP_FRAMES)
-#: Clip i >= 1 needs at least one new latent frame past its fixed head:
-#: T'_i - k >= 1, i.e. F_i >= overlap + 17 (39).
-H3_CHAIN_MIN_NEXT_FRAMES = H3_CHAIN_OVERLAP_FRAMES + _FRAMES_STEP
 #: The clip count a chain with an input video accepts (one clip continues it).
 H3_CHAIN_MIN_CLIPS_WITH_SOURCE = 1
 #: The shortest retake window: 17 * 4 + 5, the least 17n+5 count that leaves a
@@ -153,8 +157,8 @@ class H3ChainLayout:
     audio_place_error_latents: list[float]   # |round(S_i*5/3) - S_i*5/3| per seam
     audio_head_shift_latents: list[float]    # round(S_i*5/3) - S_i*5/3 per seam (signed)
     audio_drift_flags: list[bool]       # per clip: its seam's audio is off a latent boundary (clip 0: False)
-    overlap_frames: int = H3_CHAIN_OVERLAP_FRAMES
-    overlap_latents: int = H3_CHAIN_OVERLAP_LATENTS
+    overlap_frames: int                 # O
+    overlap_latents: int                # k
     overlap_strength: float = H3_CHAIN_OVERLAP_STRENGTH
     # The LTX metadata writer's junction keys, same meaning: 0-based last frame
     # before the new content (the boundary is J / J+1), and the +-1 spread.
@@ -163,9 +167,9 @@ class H3ChainLayout:
     # Video-to-video (an input video's tail is clip 0's fixed head), the LTX
     # chain layout's fields with the same meaning; None / 0 without a source,
     # where ``new_frames_px`` is simply the whole timeline.
-    source_context_px: int | None = None      # the context frames (22)
-    n_ctx_v: int = 0                          # their video latent frames (7)
-    n_ctx_a: int = 0                          # their audio latents, round(22 * 5/3) (37)
+    source_context_px: int | None = None      # the context frames, C
+    n_ctx_v: int = 0                          # their video latent frames
+    n_ctx_a: int = 0                          # their audio latents, round(C * 5/3)
     trim_px: int = 0                          # frames trimmed off the front of the mp4
     v2v_context_junction_px: int | None = None   # last context frame (the boundary is it / +1)
     new_frames_px: int = 0                    # frames delivered (after the trim)
@@ -239,10 +243,11 @@ class H3ChainLayout:
         return out
 
 
-def _check_clip_frames(clip_frames, source_video: bool = False, retake: bool = False) -> list[int]:
+def _check_clip_frames(clip_frames, overlap: int, context: int | None, retake: bool) -> list[int]:
+    """``context``: the input video's frames, or None without one."""
     frames = list(clip_frames)
     n = len(frames)
-    least_clips = H3_CHAIN_MIN_CLIPS_WITH_SOURCE if (source_video or retake) else H3_CHAIN_MIN_CLIPS
+    least_clips = H3_CHAIN_MIN_CLIPS_WITH_SOURCE if (context is not None or retake) else H3_CHAIN_MIN_CLIPS
     if not least_clips <= n <= H3_CHAIN_MAX_CLIPS:
         raise ValueError(f"chain needs {least_clips}..{H3_CHAIN_MAX_CLIPS} clips (got {n})")
     out: list[int] = []
@@ -251,21 +256,16 @@ def _check_clip_frames(clip_frames, source_video: bool = False, retake: bool = F
             raise ValueError(f"clips[{i}]: num_frames must be an integer ({f!r})")
         if f < _FRAMES_OFFSET or (f - _FRAMES_OFFSET) % _FRAMES_STEP:
             raise ValueError(f"clips[{i}]: num_frames must be 17n+5")
-        # A clip with a fixed head (every clip i >= 1, and clip 0 with a source)
-        # needs one new latent frame past it.
-        least = H3_CHAIN_MIN_NEXT_FRAMES if (i > 0 or source_video) else _MIN_FIRST_FRAMES
+        # A clip with a fixed head (every clip i >= 1, and clip 0 with a source) needs
+        # one grid step past it; clip 0 without one must hold the head it hands over.
+        if i > 0:
+            least, why = overlap + _FRAMES_STEP, f" (overlap {overlap} + one grid step)"
+        elif context is not None:
+            least, why = context + _FRAMES_STEP, f" (source context {context} + one grid step)"
+        else:
+            least, why = max(_MIN_FIRST_FRAMES, overlap), ""
         if f < least:
-            if i == 0 and source_video:
-                raise ValueError(
-                    f"clips[0]: num_frames must be at least {least} "
-                    f"(source context {H3_CHAIN_OVERLAP_FRAMES} + one grid step)"
-                )
-            if i == 0:
-                raise ValueError(f"clips[0]: num_frames must be at least {least}")
-            raise ValueError(
-                f"clips[{i}]: num_frames must be at least {least} "
-                f"(overlap {H3_CHAIN_OVERLAP_FRAMES} + one grid step)"
-            )
+            raise ValueError(f"clips[{i}]: num_frames must be at least {least}{why}")
         out.append(f)
     return out
 
@@ -279,28 +279,48 @@ def _spread(junctions: list[int], total: int) -> list[int]:
 
 
 def compute_h3_chain_layout(
-    clip_frames, *, source_video: bool = False, retake: bool = False
+    clip_frames, *, source_video: bool = False, retake: bool = False,
+    overlap_frames: int = H3_CHAIN_OVERLAP_FRAMES, source_context_frames: int = H3_CHAIN_CONTEXT_FRAMES,
 ) -> H3ChainLayout:
     """The chain's geometry for ``clip_frames`` (one 17n+5 count per clip, 2..24 clips).
 
     Raises ValueError (English, the 422 message; a clip's is prefixed with
-    ``clips[i]: ``) for a count off the grid, ``clips[0]`` shorter than 22
-    frames, a later clip shorter than 39 frames (it would have no new latent
+    ``clips[i]: ``) for an ``overlap_frames`` (O) or ``source_context_frames``
+    (C) that is not one of the choices (the one place they are checked), a
+    count off the grid, ``clips[0]`` shorter than ``max(22, O)`` frames, a
+    later clip shorter than ``O + 17`` frames (it would have no new latent
     frame past its fixed head), a clip count outside 2..24 or a timeline
     longer than 11,544 frames.
 
-    ``source_video``: an input video's 22-frame tail is clip 0's fixed head
-    (module docstring): 1..24 clips, ``clips[0]`` at least 39 frames, and the
-    V2V fields are filled. Everything else is the same as without it.
+    ``source_video``: an input video's C-frame tail is clip 0's fixed head
+    (module docstring): 1..24 clips, ``clips[0]`` at least ``C + 17`` frames,
+    and the V2V fields are filled. Everything else is the same as without it
+    (C is not read then).
 
     ``retake``: the one clip is a window of an input video whose head and tail
     are fixed (module docstring): exactly one clip of at least 73 frames, not
-    together with ``source_video``, and the retake fields are filled.
-    Everything else is the same as a one-clip chain.
+    together with ``source_video`` or an O other than 22, and the retake
+    fields are filled. Everything else is the same as a one-clip chain.
     """
     if retake and source_video:
         raise ValueError("retake cannot be combined with an input video (source_video)")
-    frames = _check_clip_frames(clip_frames, source_video, retake)
+    if overlap_frames not in H3_CHAIN_OVERLAP_CHOICES:
+        raise ValueError(
+            f"overlap_pixel_frames must be one of {', '.join(map(str, H3_CHAIN_OVERLAP_CHOICES))} ({overlap_frames!r})"
+        )
+    if source_video and source_context_frames not in H3_CHAIN_CONTEXT_CHOICES:
+        raise ValueError(
+            "source_video.context_frames must be one of "
+            f"{', '.join(map(str, H3_CHAIN_CONTEXT_CHOICES))} on MiniMax H3 ({source_context_frames!r})"
+        )
+    if retake and overlap_frames != H3_CHAIN_OVERLAP_FRAMES:
+        raise ValueError(
+            f"overlap_pixel_frames must be {H3_CHAIN_OVERLAP_FRAMES} with a retake "
+            f"(its fixed head and tail; got {overlap_frames})"
+        )
+    frames = _check_clip_frames(
+        clip_frames, overlap_frames, source_context_frames if source_video else None, retake,
+    )
     if retake:
         if len(frames) != 1:
             raise ValueError(f"retake needs exactly 1 clip (got {len(frames)})")
@@ -309,7 +329,7 @@ def compute_h3_chain_layout(
                 f"clips[0]: retake window ({frames[0]}) must be at least {H3_RETAKE_MIN_FRAMES} frames "
                 f"(head {H3_CHAIN_OVERLAP_FRAMES} + tail {H3_CHAIN_OVERLAP_FRAMES} + a free middle)"
             )
-    overlap, k = H3_CHAIN_OVERLAP_FRAMES, H3_CHAIN_OVERLAP_LATENTS
+    overlap, k = overlap_frames, _latent_frames(overlap_frames)
     total = sum(frames) - overlap * (len(frames) - 1)
     if total > H3_CHAIN_MAX_TOTAL_FRAMES:
         raise ValueError(
@@ -329,7 +349,7 @@ def compute_h3_chain_layout(
         place = round(exact)
         ka_i = a_acc - place
         if not 0 <= ka_i <= a_lat[i]:
-            # No 17n+5 input reaches this (the head is about 22 * 5/3 latents).
+            # No 17n+5 input reaches this (the head is about O * 5/3 latents).
             raise AssertionError(f"audio overlap ka={ka_i} out of [0, {a_lat[i]}] at S={start_frame}")
         starts.append(start_frame)
         news.append(start_frame + overlap)
@@ -343,13 +363,14 @@ def compute_h3_chain_layout(
     junctions = [j - 1 for j in news]
     v2v: dict = {"new_frames_px": total}
     if source_video:
+        context = source_context_frames
         v2v = {
-            "source_context_px": overlap,
-            "n_ctx_v": k,
-            "n_ctx_a": _audio_latents(overlap),
-            "trim_px": overlap,
-            "v2v_context_junction_px": overlap - 1,
-            "new_frames_px": total - overlap,
+            "source_context_px": context,
+            "n_ctx_v": _latent_frames(context),
+            "n_ctx_a": _audio_latents(context),
+            "trim_px": context,
+            "v2v_context_junction_px": context - 1,
+            "new_frames_px": total - context,
         }
     rt: dict = {}
     if retake:
@@ -382,6 +403,8 @@ def compute_h3_chain_layout(
         audio_place_error_latents=[abs(x) for x in shift],
         audio_head_shift_latents=shift,
         audio_drift_flags=[False] + [x != 0.0 for x in shift],
+        overlap_frames=overlap,
+        overlap_latents=k,
         segment_seam_junctions=junctions,
         all_junctions=_spread(junctions, total),
         **v2v,
@@ -410,7 +433,7 @@ LATENT_ANCHOR_DEFAULT_CAP_COLOR_PCT = 100
 #: The caps' upper ends (integer percent from 0).
 LATENT_ANCHOR_MAX_CAP_CONTRAST_PCT = 100
 LATENT_ANCHOR_MAX_CAP_COLOR_PCT = 200
-#: The ramp's least end: a later clip's first new frame (overlap + 1 = 23), i.e. no ramp.
+#: The ramp's least end at the default overlap: a later clip's first new frame (O + 1 = 23), i.e. no ramp.
 LATENT_ANCHOR_RAMP_MIN_FRAME = H3_CHAIN_OVERLAP_FRAMES + 1
 #: The anchor window's grid (one latent block: 17 frames = 5 latents), its least
 #: length, and the clip 0 length below which only the whole clip is taken (the
@@ -466,14 +489,15 @@ def latent_anchor_ramp_basis(clip_frames) -> int:
     return min(frames[1:]) if len(frames) > 1 else frames[0]
 
 
-def latent_anchor_ramp_range(clip_frames) -> tuple[int, int]:
-    """``ramp_end_frame``'s range ``(23, max(23, F - 22))``, 1-based and inclusive.
+def latent_anchor_ramp_range(clip_frames, overlap_frames: int = H3_CHAIN_OVERLAP_FRAMES) -> tuple[int, int]:
+    """``ramp_end_frame``'s range ``(O + 1, max(O + 1, F - O))``, 1-based and inclusive
+    (O = ``overlap_frames``).
 
-    Up to F - 22 every later clip's last 22 frames (the 7 latents the next clip
+    Up to F - O every later clip's last O frames (the k latents the next clip
     takes over) stay at full strength, so the ramp never changes what is handed over.
     """
-    f = latent_anchor_ramp_basis(clip_frames)
-    return LATENT_ANCHOR_RAMP_MIN_FRAME, max(LATENT_ANCHOR_RAMP_MIN_FRAME, f - H3_CHAIN_OVERLAP_FRAMES)
+    lo = overlap_frames + 1
+    return lo, max(lo, latent_anchor_ramp_basis(clip_frames) - overlap_frames)
 
 
 def latent_anchor_window_stops(first_frames: int) -> list[int]:
@@ -492,20 +516,21 @@ def latent_anchor_window_stops(first_frames: int) -> list[int]:
 
 
 def resolve_latent_anchor_defaults(
-    clip_frames, *, strength=None, ramp_end_frame=None, anchor_start_frame=None, anchor_end_frame=None,
+    clip_frames, *, overlap_frames: int = H3_CHAIN_OVERLAP_FRAMES,
+    strength=None, ramp_end_frame=None, anchor_start_frame=None, anchor_end_frame=None,
     cap_contrast_pct=None, cap_color_pct=None,
 ) -> dict:
     """The settings with each None replaced by its default, in ``LATENT_ANCHOR_FIELDS`` order.
 
-    Defaults: ``strength`` 1.0; ``ramp_end_frame`` ``max(23, min(70, F - 22))``
-    (inside :func:`latent_anchor_ramp_range`); the window ``clips[0]``'s whole
+    Defaults: ``strength`` 1.0; ``ramp_end_frame`` 70, clamped into
+    :func:`latent_anchor_ramp_range`; the window ``clips[0]``'s whole
     length, ``anchor_start_frame`` 1 and ``anchor_end_frame`` ``F1`` (each on its
     own); the caps 20 / 100. A value given is returned as it is (the check is
     :func:`latent_anchor_violation`).
     """
     frames = _anchor_clip_frames(clip_frames)
-    f = latent_anchor_ramp_basis(frames)
-    ramp = max(LATENT_ANCHOR_RAMP_MIN_FRAME, min(LATENT_ANCHOR_DEFAULT_RAMP_END_FRAME, f - H3_CHAIN_OVERLAP_FRAMES))
+    lo, hi = latent_anchor_ramp_range(frames, overlap_frames)
+    ramp = max(lo, min(LATENT_ANCHOR_DEFAULT_RAMP_END_FRAME, hi))
     given = {
         "strength": strength, "ramp_end_frame": ramp_end_frame, "anchor_start_frame": anchor_start_frame,
         "anchor_end_frame": anchor_end_frame, "cap_contrast_pct": cap_contrast_pct, "cap_color_pct": cap_color_pct,
@@ -518,13 +543,19 @@ def resolve_latent_anchor_defaults(
     return {name: defaults[name] if given[name] is None else given[name] for name in LATENT_ANCHOR_FIELDS}
 
 
-def latent_anchor_violation(clip_frames, settings, *, retake: bool = False, pi_h3: bool = False) -> str | None:
+def latent_anchor_violation(
+    clip_frames, settings, *, retake: bool = False, pi_h3: bool = False,
+    overlap_frames: int = H3_CHAIN_OVERLAP_FRAMES, source_context_frames: int | None = None,
+) -> str | None:
     """Why the latent anchor cannot run, or None. English: the 422 message.
 
     ``settings``: the six keys, resolved (:func:`resolve_latent_anchor_defaults`).
     The conflicts first, in this order: a retake, pi-H3 (its decode reads the
     denoiser's rows, not the latents, so a correction would not show) and a
-    single clip; then the values in ``LATENT_ANCHOR_FIELDS`` order. The app's
+    single clip; then the values in ``LATENT_ANCHOR_FIELDS`` order. With an
+    input video (``source_context_frames`` = C, None without one) the window
+    must end past its C frames: they are not the DiT's, and
+    :func:`latent_anchor_geometry` leaves them out of the statistics. The app's
     ``validate_chain`` (after ``compute_h3_chain_layout``) and the engine's
     ``_check_spec`` both use it.
     """
@@ -538,12 +569,12 @@ def latent_anchor_violation(clip_frames, settings, *, retake: bool = False, pi_h
     s = settings.get("strength")
     if isinstance(s, bool) or not isinstance(s, (int, float)) or not (math.isfinite(s) and 0.0 <= s <= 1.0):
         return f"latent_anchor.strength must be a number in 0..1 ({s!r})"
-    lo, hi = latent_anchor_ramp_range(frames)
+    lo, hi = latent_anchor_ramp_range(frames, overlap_frames)
     r = settings.get("ramp_end_frame")
     if _not_int(r) or not lo <= r <= hi:
         return (
             f"latent_anchor.ramp_end_frame must be an integer in {lo}..{hi} ({r!r}; the upper end is F - "
-            f"{H3_CHAIN_OVERLAP_FRAMES}, F = {latent_anchor_ramp_basis(frames)} frames, the shortest clip from clips[1] on)"
+            f"{overlap_frames}, F = {latent_anchor_ramp_basis(frames)} frames, the shortest clip from clips[1] on)"
         )
     f1 = frames[0]
     start, end = settings.get("anchor_start_frame"), settings.get("anchor_end_frame")
@@ -572,6 +603,11 @@ def latent_anchor_violation(clip_frames, settings, *, retake: bool = False, pi_h
                 f"latent_anchor: the anchor window {start}..{end} is {end - start + 1} frames, "
                 f"at least {least} are needed"
             )
+        if source_context_frames is not None and end <= source_context_frames:
+            return (
+                f"latent_anchor.anchor_end_frame must be past the input video's {source_context_frames} "
+                f"context frames ({end})"
+            )
     for name, top in (("cap_contrast_pct", LATENT_ANCHOR_MAX_CAP_CONTRAST_PCT),
                       ("cap_color_pct", LATENT_ANCHOR_MAX_CAP_COLOR_PCT)):
         v = settings.get(name)
@@ -596,25 +632,26 @@ class LatentAnchorGeometry:
     anchor_latents: tuple[int, int]   # clips[0]'s anchor window, inclusive
 
 
-def latent_anchor_geometry(settings, *, source_video: bool = False) -> LatentAnchorGeometry:
-    """``N = latent(ramp_end_frame - 1) - 7`` and the window's latents
-    ``[latent(start - 1), latent(end - 1)]`` (inclusive) for valid, resolved
-    ``settings`` (23 gives N = 0, 70 gives 14; the default window of a 243-frame
-    clip 0 is ``[0, 71]``).
+def latent_anchor_geometry(
+    settings, *, overlap_frames: int = H3_CHAIN_OVERLAP_FRAMES, source_context_frames: int | None = None,
+) -> LatentAnchorGeometry:
+    """``N = latent(ramp_end_frame - 1) - k`` (k = the seams' ``overlap_frames`` in
+    latents) and the window's latents ``[latent(start - 1), latent(end - 1)]``
+    (inclusive) for valid, resolved ``settings`` (at an overlap of 22, 23 gives
+    N = 0 and 70 gives 14; the default window of a 243-frame clip 0 is ``[0, 71]``).
 
-    ``source_video`` (V2V, Docs/MINIMAX_H3_DESIGN.md 裁定 120): clip 0's first
-    7 latents are the input video's encoded tail, not the DiT's, so the window
-    starts at latent 7 at the earliest: ``[max(first, 7), last]`` (the default
-    243-frame window is ``[7, 71]``). ``last`` is always past 7: a window of at
-    least 51 frames ends at latent 14 or later, and on a clip 0 under 56 frames it is the
-    whole clip 0, at least 39 frames with an input video (latent 11). N is
-    unchanged."""
+    ``source_context_frames`` (V2V, None without an input video;
+    Docs/MINIMAX_H3_DESIGN.md 裁定 120): clip 0's first latents are the input
+    video's C encoded frames, not the DiT's, so the window starts past them:
+    ``[max(first, latents(C)), last]`` (at C = 22 the default 243-frame window
+    is ``[7, 71]``). It is never empty: :func:`latent_anchor_violation` refuses
+    a window that ends within the C frames. N is unchanged."""
     ramp = int(settings["ramp_end_frame"])
-    n = h3_latent_of_frame(ramp - 1) - H3_CHAIN_OVERLAP_LATENTS
+    n = h3_latent_of_frame(ramp - 1) - _latent_frames(overlap_frames)
     if n < 0:
         raise ValueError(f"latent_anchor.ramp_end_frame {ramp} is before the first new frame")
     first = h3_latent_of_frame(int(settings["anchor_start_frame"]) - 1)
     last = h3_latent_of_frame(int(settings["anchor_end_frame"]) - 1)
-    if source_video:
-        first = max(first, H3_CHAIN_OVERLAP_LATENTS)
+    if source_context_frames is not None:
+        first = max(first, _latent_frames(source_context_frames))
     return LatentAnchorGeometry(ramp_latents=n, anchor_latents=(first, last))

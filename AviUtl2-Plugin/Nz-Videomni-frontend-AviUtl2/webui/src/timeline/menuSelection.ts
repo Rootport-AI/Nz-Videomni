@@ -168,9 +168,8 @@ export const GEN_FPS = 24;
  * §4-5 intent is to prevent that known rejection before Generate. 73 / 24 ≈
  * 3.04s.
  *
- * 台帳 §1-121: this is the DEFAULT. A base model whose chain seam is fixed by the
- * server (MiniMax H3: `constraints.chain.overlap_frames` = 22) carries over
- * exactly that many frames, so the shell passes it as
+ * 台帳 §1-121: this is LTX's. MiniMax H3 carries over 22 frames by default (the
+ * same number as `constraints.chain.overlap_frames`), so the shell passes it as
  * {@link MenuGuardOptions.v2vContextFrames} and the floor becomes 22 / 24.
  */
 export const V2V_MIN_DURATION_SEC = 73 / GEN_FPS;

@@ -144,7 +144,7 @@ describe("guardMenuSelection — length guard (§4-5)", () => {
 
   // --- #1 extendVideo: measured on the trim window, or the full file without one ---
 
-  it("台帳 §1-121: extendVideo's floor follows a server-fixed carry-over (22 frames ≈ 0.92 s)", () => {
+  it("台帳 §1-121: extendVideo's floor follows the given carry-over (MiniMax H3's default: 22 frames ≈ 0.92 s)", () => {
     const opts = { v2vContextFrames: 22 };
     expect(lengthFloorForAction("extendVideo", opts)).toBe(22 / 24);
     // A 2-second clip — under LTX's 73-frame floor — passes on 22 …

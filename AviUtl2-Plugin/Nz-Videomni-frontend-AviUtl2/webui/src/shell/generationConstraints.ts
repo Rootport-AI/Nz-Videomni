@@ -68,11 +68,15 @@ export interface GenerationConstraints {
    * no Reference accordion. Its presence alone decides that (no featureScope
    * entry, like {@link singleSourceAudio}). */
   reference: ReferenceRules | null;
-  /** §1-106: the server-fixed chain seam, flattened from `constraints.chain`
-   * (`overlapFrames` in PIXEL frames), or `null` when the server publishes no
-   * `chain` block (LTX, fallback) — Chained then keeps its own seam-blend
-   * controls. Its presence alone switches Chained into the fixed-overlap mode
-   * (no featureScope entry, like {@link reference}). §1-120: `sourceAudio`
+  /** §1-106: the chain's pixel-frame rules, flattened from
+   * `constraints.chain`, or `null` when the server publishes no `chain` block
+   * (LTX, fallback) — Chained then keeps its own seam-blend controls. Its
+   * presence alone switches Chained into the fixed-overlap mode (no
+   * featureScope entry, like {@link reference}). `overlapPixelFrames` is the
+   * range of the overlap between clips, `contextFrames` the range of the frames
+   * carried over from a source video; a server that publishes neither runs both
+   * at `overlapFrames`, so each is then that one value (`min === max`).
+   * `overlapFrames` itself is Retake's glue. §1-120: `sourceAudio`
    * (flattened from `constraints.chain.source_audio`, MiniMax H3) is present
    * only when the server takes a per-clip A2V on the chain; its presence opens
    * the long-audio card's "distribute" mode. The key is left out entirely when
@@ -81,6 +85,8 @@ export interface GenerationConstraints {
    * published, and its presence alone shows the Latent anchor accordion. */
   chain: {
     overlapFrames: number;
+    overlapPixelFrames: SamplingParamConstraint;
+    contextFrames: SamplingParamConstraint;
     sourceAudio?: { strength: SamplingParamConstraint };
     latentAnchor?: LatentAnchorRules;
   } | null;
@@ -185,10 +191,16 @@ export function resolveGenerationConstraints(
 }
 
 /** `constraints.chain` in the form's vocabulary (see
- * {@link GenerationConstraints.chain}): an inner key the server does not
- * publish stays out of the object. */
+ * {@link GenerationConstraints.chain}): `source_audio` / `latent_anchor` stay
+ * out of the object when the server does not publish them, and the two frame
+ * ranges collapse onto `overlap_frames`. */
 function flattenChain(raw: NonNullable<BaseModelConstraints["chain"]>): NonNullable<GenerationConstraints["chain"]> {
-  const out: NonNullable<GenerationConstraints["chain"]> = { overlapFrames: raw.overlap_frames };
+  const onlyOverlap = { min: raw.overlap_frames, max: raw.overlap_frames, step: 1, default: raw.overlap_frames };
+  const out: NonNullable<GenerationConstraints["chain"]> = {
+    overlapFrames: raw.overlap_frames,
+    overlapPixelFrames: raw.overlap_pixel_frames ?? onlyOverlap,
+    contextFrames: raw.source_video?.context_frames ?? onlyOverlap,
+  };
   if (raw.source_audio) out.sourceAudio = { strength: raw.source_audio.strength };
   const anchor = raw.latent_anchor;
   if (anchor) {

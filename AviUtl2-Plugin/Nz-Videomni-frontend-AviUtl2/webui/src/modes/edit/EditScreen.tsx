@@ -86,7 +86,7 @@ export interface EditScreenProps {
    * Outpainting and Inpainting form hooks (Alpha Gen sends no prompt).
    * Omitted ⇒ each hook falls back to `NAG_OFF` (nothing sent). */
   nag?: NagSettings | undefined;
-  /** §3-165: whether the server reports SageAttention as installed — with
+  /** §3-165: whether the server reports SageAttention as usable — with
    * {@link engineFamily} and {@link acceleration} it picks the served comfort
    * row whose CHAIN budget sizes the Retake stage-2 window labels (the same
    * three inputs `ChainedScreen` passes to `useChainForm`) and the row Alpha

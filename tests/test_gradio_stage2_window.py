@@ -338,7 +338,7 @@ def _labels(lang, state, *accel):
 
 def test_choices_for_follow_engine_weight_class_and_acceleration():
     all_on = ("sage", True, True, True, "prune_vaed", False)
-    default = ("sdpa", True, False, True, "default", False)
+    default = ("sage", True, False, True, "default", False)
     ltx25 = {"engine_family": "ltx25", "engine_label": "LTX 2.5"}
     ltx = {"engine_family": "ltx", "engine_label": "LTX 2.3"}
     # LTX 2.5 4bit (46,376) with the default configuration.
@@ -480,14 +480,14 @@ def test_chain_dispatch_forwards_the_trailing_values_as_keywords():
     # "Text encoder conditioning cache" checkbox, off here, then the three
     # Dynamic Prompts checkboxes at the server's defaults), then the tab's
     # extras block at its defaults.
-    args = _chain_args()[:-1] + ["sage", False, True, False, "prune_vaed", True,
+    args = _chain_args()[:-1] + ["sdpa", False, True, False, "prune_vaed", True,
                                  False, "w61", True, 13, 1, False, False, False, True,
                                  *CHAIN_EXTRA_DEFAULTS.values()]
     list(demo.chain_dispatch(*args))
     assert captured["spark_h3"] is True
     assert captured["spark_h3_topk_ratio"] == 0.13
     assert captured["spark_h3_full_steps"] == 1
-    assert captured["attention_backend"] == "sage"
+    assert captured["attention_backend"] == "sdpa"
     assert captured["block_swap_prefetch"] is False
     assert captured["keep_resident"] is True
     assert captured["fused_gguf_dequant_kernel"] is False
@@ -553,7 +553,7 @@ def test_labels_are_rebuilt_on_engine_config_accel_and_language_changes():
     upd = demo.relabel_stage2_window(
         "ja", {"limits": _LIMITS},
         {"engine_family": "ltx25", "engine_label": "LTX 2.5", "weight_class": "4bit"},
-        "sdpa", True, False, True, "default", False)
+        "sage", True, False, True, "default", False)
     assert dict((v, lab) for lab, v in upd["choices"])["w46"] == "46f（LTX 2.5 1344×768）"
 
 

@@ -220,7 +220,7 @@ describe("chainUtils", () => {
   });
 });
 
-// ── §1-106: the server-fixed seam (MiniMax H3) ──────────────────────────────
+// ── §1-106: the pixel-frame overlap (MiniMax H3) ────────────────────────────
 // Expected values are the measurement table (VERIFICATION_LOG §183.8) — the
 // same table `tests/test_h3_chain_math.py` uses for `h3_chain_math.py`.
 describe("chainUtils — fixed-overlap geometry (§1-106)", () => {

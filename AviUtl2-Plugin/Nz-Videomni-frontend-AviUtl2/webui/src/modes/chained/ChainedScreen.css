@@ -115,7 +115,8 @@
  * can grow taller than the other) plus one `.source-input-note` line below it
  * for whichever prose applies (video's `contextFramesHint` sentence, the "no
  * source selected" hint, or nothing in image mode) — so the panel's overall
- * footprint never changes when switching between them. */
+ * footprint never changes when switching between them. MiniMax H3 reserves its
+ * room with `.source-input-controls-stacked` instead. */
 .source-input-body {
   display: flex;
   gap: 10px;
@@ -129,6 +130,13 @@
   /* Floors the whole controls column at the thumbnail's height so it never
    * looks shorter than the thumbnail it sits beside, regardless of state. */
   min-height: 64px;
+}
+
+/* MiniMax H3: the stacked CONTEXT FRAMES field (64px) is gone while an image is
+ * attached, so its room and the note's (up to three lines in a narrow panel)
+ * are reserved in every state. */
+.source-input-controls-stacked {
+  min-height: 142px;
 }
 
 /* The one line of prose that varies in length by mode/state (see

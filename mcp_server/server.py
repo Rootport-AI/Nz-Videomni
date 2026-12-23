@@ -108,15 +108,16 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   frame_idx は 0〜num_frames−1 の任意のフレーム・strength は指定しない）
   と単発の A2V（submit_generate の source_audio_id と
   source_audio_strength。H3 専用）と、クリップの連結（submit_chain。
-  重なりは 22 フレーム固定・2 本目以降は 39 フレーム以上。ステップ数と shift は
+  重なりは overlap_pixel_frames で 5 / 22 / 39 フレーム（省略で 22）・2 本目以降は
+  重なり＋17 フレーム以上。ステップ数と shift は
   submit_chain の num_inference_steps / shift_video / shift_audio で選べ、
   省略で既定の 20 / 12 / 3。pi_h3 を選んだときは選択の値で動きます）に
   対応します。連結の
   冒頭画像（clips[0].conditioning_images。strength は指定しない。指定すると
   422 FEATURE_UNSUPPORTED の keyframe_strength）も使えます。V2V
-  （source_video_id）は H3 では引き継ぐフレーム数が 22 固定で、
-  source_video_context_frames は省略します（省略で系統の既定。H3 は 22、
-  LTX は 73。入力動画があればクリップ 0 は 39 フレーム以上で、
+  （source_video_id）で引き継ぐフレーム数 source_video_context_frames は、
+  H3 では 22 / 39 / 56 / 73 です（省略で系統の既定。H3 は 22、
+  LTX は 73。H3 で入力動画があればクリップ 0 は引き継ぎ＋17 フレーム以上で、
   1 本でも可）。撮り直し（Retake）は H3 でも使えます（下の「撮り直し」の節）。
   ネガティブプロンプトは H3 では VSF 方式だけで、submit_generate でも
   submit_chain でも nag_enabled=true と neg_method="vsf" を指定すれば使えます
@@ -154,10 +155,10 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   （LTX 2.3・MiniMax H3）を選んでいるときに true を送ると 422
   FEATURE_UNSUPPORTED になります。
   attention_backend（SageAttention）も LTX 2.5 で使えます
-  （既定 "sdpa"）。ただしこれは他の高速化と違い、"sage" にすると
-  同じシードでも生成結果の細部が変わります。速さは動画の大きさに強く依存し、
+  （既定 "sage"）。ただしこれは他の高速化と違い、"sage" と "sdpa" では
+  同じシードでも生成結果の細部が違います。速さは動画の大きさに強く依存し、
   大きい動画ほど効きます。小さい動画では効かないか、かえって遅く
-  なることがあります。sageattention が入っていない環境では 422 にはならず
+  なることがあります。SageAttention を使えない環境では 422 にはならず
   自動的に "sdpa" へ降格して完走します（この降格の規律は 2.3 と同じです）。
   loras（スタイルLoRA・制御系IC-LoRA）と reference_video_id、および
   conditioning_attention_strength / reference_video_strength は LTX 2.5 でも

@@ -29,36 +29,13 @@ describe("useAccelerationSettings", () => {
 
   it("restores the persisted attention backend on mount (unlike NAG, this one survives a reload)", () => {
     // Old bare-string form (pre-2026-08-01) — still accepted.
-    window.localStorage.setItem(ACCELERATION_STORAGE_KEY, "sage");
+    window.localStorage.setItem(ACCELERATION_STORAGE_KEY, "sdpa");
     const { result } = renderHook(() => useAccelerationSettings());
-    expect(result.current.acceleration.attentionBackend).toBe("sage");
+    expect(result.current.acceleration.attentionBackend).toBe("sdpa");
   });
 
   it("setAttentionBackend updates state and writes through to localStorage", async () => {
     const { result } = renderHook(() => useAccelerationSettings());
-
-    act(() => result.current.setAttentionBackend("sage"));
-    expect(result.current.acceleration.attentionBackend).toBe("sage");
-    await waitFor(() => {
-      expect(JSON.parse(window.localStorage.getItem(ACCELERATION_STORAGE_KEY)!)).toEqual({
-        attentionBackend: "sage",
-        blockSwapPrefetch: BLOCK_SWAP_PREFETCH_SERVER_DEFAULT,
-        keepResident: KEEP_RESIDENT_SERVER_DEFAULT,
-        fusedGgufDequantKernel: FUSED_GGUF_DEQUANT_KERNEL_SERVER_DEFAULT,
-        vaeMode: VAE_MODE_DEFAULT,
-        keepResidentEmbeddings: KEEP_RESIDENT_EMBEDDINGS_SERVER_DEFAULT,
-        vram16Mode: VRAM16_MODE_SERVER_DEFAULT,
-        piH3: PI_H3_DEFAULT,
-        solVae: SOL_VAE_SERVER_DEFAULT,
-        keepReferenceLatents: KEEP_REFERENCE_LATENTS_SERVER_DEFAULT,
-        keepTextConditioning: KEEP_TEXT_CONDITIONING_SERVER_DEFAULT,
-        sparkH3: false,
-        sparkH3TopkPercent: 20,
-        sparkH3FullSteps: 2,
-        teCombinedRead: false,
-        embedMp4Metadata: EMBED_MP4_METADATA_SERVER_DEFAULT,
-      });
-    });
 
     act(() => result.current.setAttentionBackend("sdpa"));
     expect(result.current.acceleration.attentionBackend).toBe("sdpa");
@@ -82,19 +59,42 @@ describe("useAccelerationSettings", () => {
         embedMp4Metadata: EMBED_MP4_METADATA_SERVER_DEFAULT,
       });
     });
+
+    act(() => result.current.setAttentionBackend("sage"));
+    expect(result.current.acceleration.attentionBackend).toBe("sage");
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem(ACCELERATION_STORAGE_KEY)!)).toEqual({
+        attentionBackend: "sage",
+        blockSwapPrefetch: BLOCK_SWAP_PREFETCH_SERVER_DEFAULT,
+        keepResident: KEEP_RESIDENT_SERVER_DEFAULT,
+        fusedGgufDequantKernel: FUSED_GGUF_DEQUANT_KERNEL_SERVER_DEFAULT,
+        vaeMode: VAE_MODE_DEFAULT,
+        keepResidentEmbeddings: KEEP_RESIDENT_EMBEDDINGS_SERVER_DEFAULT,
+        vram16Mode: VRAM16_MODE_SERVER_DEFAULT,
+        piH3: PI_H3_DEFAULT,
+        solVae: SOL_VAE_SERVER_DEFAULT,
+        keepReferenceLatents: KEEP_REFERENCE_LATENTS_SERVER_DEFAULT,
+        keepTextConditioning: KEEP_TEXT_CONDITIONING_SERVER_DEFAULT,
+        sparkH3: false,
+        sparkH3TopkPercent: 20,
+        sparkH3FullSteps: 2,
+        teCombinedRead: false,
+        embedMp4Metadata: EMBED_MP4_METADATA_SERVER_DEFAULT,
+      });
+    });
   });
 
   it("setBlockSwapPrefetch updates state, writes through, and does not disturb attentionBackend", async () => {
     const { result } = renderHook(() => useAccelerationSettings());
 
-    act(() => result.current.setAttentionBackend("sage"));
+    act(() => result.current.setAttentionBackend("sdpa"));
     act(() => result.current.setBlockSwapPrefetch(true));
 
     expect(result.current.acceleration.blockSwapPrefetch).toBe(true);
-    expect(result.current.acceleration.attentionBackend).toBe("sage");
+    expect(result.current.acceleration.attentionBackend).toBe("sdpa");
     await waitFor(() => {
       expect(JSON.parse(window.localStorage.getItem(ACCELERATION_STORAGE_KEY)!)).toEqual({
-        attentionBackend: "sage",
+        attentionBackend: "sdpa",
         blockSwapPrefetch: true,
         keepResident: KEEP_RESIDENT_SERVER_DEFAULT,
         fusedGgufDequantKernel: FUSED_GGUF_DEQUANT_KERNEL_SERVER_DEFAULT,
@@ -117,7 +117,7 @@ describe("useAccelerationSettings", () => {
     expect(result.current.acceleration.blockSwapPrefetch).toBe(false);
     await waitFor(() => {
       expect(JSON.parse(window.localStorage.getItem(ACCELERATION_STORAGE_KEY)!)).toEqual({
-        attentionBackend: "sage",
+        attentionBackend: "sdpa",
         blockSwapPrefetch: false,
         keepResident: KEEP_RESIDENT_SERVER_DEFAULT,
         fusedGgufDequantKernel: FUSED_GGUF_DEQUANT_KERNEL_SERVER_DEFAULT,
@@ -159,7 +159,7 @@ describe("useAccelerationSettings", () => {
   it("folds keepResident to false when /status reports prefetch unavailable, and back when it does not", () => {
     window.localStorage.setItem(
       ACCELERATION_STORAGE_KEY,
-      JSON.stringify({ attentionBackend: "sdpa", blockSwapPrefetch: true, keepResident: true }),
+      JSON.stringify({ attentionBackend: "sage", blockSwapPrefetch: true, keepResident: true }),
     );
     const unavailable = renderHook(() => useAccelerationSettings(false));
     expect(unavailable.result.current.acceleration.keepResident).toBe(false);
@@ -174,16 +174,16 @@ describe("useAccelerationSettings", () => {
   it("setFusedGgufDequantKernel updates state, writes through, and does not disturb the other three", async () => {
     const { result } = renderHook(() => useAccelerationSettings());
 
-    act(() => result.current.setAttentionBackend("sage"));
+    act(() => result.current.setAttentionBackend("sdpa"));
     act(() => result.current.setKeepResident(true));
     act(() => result.current.setFusedGgufDequantKernel(true));
 
     expect(result.current.acceleration.fusedGgufDequantKernel).toBe(true);
-    expect(result.current.acceleration.attentionBackend).toBe("sage");
+    expect(result.current.acceleration.attentionBackend).toBe("sdpa");
     expect(result.current.acceleration.keepResident).toBe(true);
     await waitFor(() => {
       expect(JSON.parse(window.localStorage.getItem(ACCELERATION_STORAGE_KEY)!)).toEqual({
-        attentionBackend: "sage",
+        attentionBackend: "sdpa",
         blockSwapPrefetch: true,
         keepResident: true,
         fusedGgufDequantKernel: true,
@@ -212,17 +212,17 @@ describe("useAccelerationSettings", () => {
   it("setKeepResidentEmbeddings updates state, writes through, and does not disturb the other five", async () => {
     const { result } = renderHook(() => useAccelerationSettings());
 
-    act(() => result.current.setAttentionBackend("sage"));
+    act(() => result.current.setAttentionBackend("sdpa"));
     act(() => result.current.setKeepResident(true));
     act(() => result.current.setKeepResidentEmbeddings(true));
 
     expect(result.current.acceleration.keepResidentEmbeddings).toBe(true);
-    expect(result.current.acceleration.attentionBackend).toBe("sage");
+    expect(result.current.acceleration.attentionBackend).toBe("sdpa");
     expect(result.current.acceleration.keepResident).toBe(true);
     expect(result.current.acceleration.vaeMode).toBe(VAE_MODE_DEFAULT);
     await waitFor(() => {
       expect(JSON.parse(window.localStorage.getItem(ACCELERATION_STORAGE_KEY)!)).toEqual({
-        attentionBackend: "sage",
+        attentionBackend: "sdpa",
         blockSwapPrefetch: true,
         keepResident: true,
         fusedGgufDequantKernel: FUSED_GGUF_DEQUANT_KERNEL_SERVER_DEFAULT,
@@ -256,7 +256,7 @@ describe("useAccelerationSettings", () => {
     window.localStorage.setItem(
       ACCELERATION_STORAGE_KEY,
       JSON.stringify({
-        attentionBackend: "sdpa",
+        attentionBackend: "sage",
         blockSwapPrefetch: false,
         keepResident: true,
         keepResidentEmbeddings: true,
@@ -284,7 +284,7 @@ describe("useAccelerationSettings", () => {
   it("resetToServerDefaults moves the named field back AND writes that through to localStorage", async () => {
     window.localStorage.setItem(
       ACCELERATION_STORAGE_KEY,
-      JSON.stringify({ attentionBackend: "sage", blockSwapPrefetch: true, vaeMode: "prune_vaed" }),
+      JSON.stringify({ attentionBackend: "sdpa", blockSwapPrefetch: true, vaeMode: "prune_vaed" }),
     );
     const { result } = renderHook(() => useAccelerationSettings());
     expect(result.current.acceleration.vaeMode).toBe("prune_vaed");
@@ -296,7 +296,7 @@ describe("useAccelerationSettings", () => {
     // `prune_vaed` straight back on the next reload of a base model that 422s it.
     await waitFor(() => {
       expect(JSON.parse(window.localStorage.getItem(ACCELERATION_STORAGE_KEY)!)).toEqual({
-        attentionBackend: "sage",
+        attentionBackend: "sdpa",
         blockSwapPrefetch: true,
         keepResident: KEEP_RESIDENT_SERVER_DEFAULT,
         fusedGgufDequantKernel: FUSED_GGUF_DEQUANT_KERNEL_SERVER_DEFAULT,

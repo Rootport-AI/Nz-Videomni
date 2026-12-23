@@ -41,7 +41,7 @@ export function V2vRefLongBody({ form, nativeBridge }: V2vRefLongBodyProps) {
     ...buildChainReasonMessages(strings, {
       minFramesForOverlap: form.minFramesForOverlap,
       minClips: 1,
-      fixedOverlapFrames: form.fixedOverlapFrames,
+      firstClipMinFrames: form.firstClipMinFrames,
     }),
     ...t.blockReasons,
     ...(form.promptEmptyRows.length > 0

@@ -117,6 +117,7 @@ LTX23_CHAIN_REFUSED = {
     "keep_reference_latents": {"keep_reference_latents": True},
     "te_combined_read": {"te_combined_read": True},
     "latent_anchor": {"latent_anchor": {}},
+    "overlap_pixel_frames": {"overlap_pixel_frames": 22},
 }
 
 

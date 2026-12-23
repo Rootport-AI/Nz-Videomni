@@ -668,8 +668,6 @@ def test_worker_chain_reads_spark_h3(monkeypatch):
 
 @pytest.mark.parametrize("reason, available", [(None, True), ("CUDA が使えません", False)])
 def test_worker_ready_carries_spark_h3_available_after_the_load(monkeypatch, reason, available):
-    import engine.transformer.sage_attention_service as sage
-
     from engine_h3 import pipeline_h3 as P
     from engine_h3 import worker
 
@@ -695,7 +693,7 @@ def test_worker_ready_carries_spark_h3_available_after_the_load(monkeypatch, rea
     monkeypatch.setattr(worker, "_emit", lambda event, **f: events.append({"event": event, **f}))
     monkeypatch.setattr(worker, "_log", lambda m: None)
     monkeypatch.setattr(h3_format, "check_model_paths", lambda files, dirs: [])
-    monkeypatch.setattr(sage, "probe_sage", lambda: True)
+    monkeypatch.setattr(worker, "_sage_usable", lambda: True)
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.setattr(P, "H3Pipeline", FakePipeline)
     monkeypatch.setattr(SP, "probe", probe)

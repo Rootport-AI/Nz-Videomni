@@ -76,6 +76,18 @@ def _is_oom(exc: BaseException) -> bool:
     return "outofmemory" in name or "out of memory" in msg or "cuda oom" in msg
 
 
+def _failure_reason(exc: BaseException) -> str:
+    """The reason a failed job's ``error`` shows. ``str(APIError)`` is its message only.
+    These two codes have a fixed message and put the reason in ``detail``; the other codes
+    a job can raise name the reason in their message."""
+    if isinstance(exc, APIError) and exc.detail:
+        if exc.code == "GENERATION_FAILED":
+            return exc.detail
+        if exc.code == "PIPELINE_LOAD_FAILED":
+            return f"{exc.message}: {exc.detail}"
+    return str(exc)
+
+
 # Console job-info logging (owner requirement): the operator watches the uvicorn
 # console and needs to see, per job, the real seed, the base weight file, the
 # LoRAs, and the prompt. These helpers build that one INFO line safely.
@@ -1349,10 +1361,7 @@ class PipelineManager:
                 err = gpu_oom(job_id=job.job_id, detail=str(exc))
                 logger.error("Job %s OOM: %s", job.job_id, exc)
             else:
-                # str(APIError) is its message. generation_failed's message is fixed, so its
-                # ``detail`` is carried over; the other codes are reported by their message.
-                own = isinstance(exc, APIError) and exc.code == "GENERATION_FAILED" and exc.detail
-                err = generation_failed(job_id=job.job_id, detail=exc.detail if own else str(exc))
+                err = generation_failed(job_id=job.job_id, detail=_failure_reason(exc))
                 logger.exception("Job %s failed", job.job_id)
             try:
                 if oom:
@@ -2142,7 +2151,7 @@ class PipelineManager:
                 err = gpu_oom(job_id=job.job_id, detail=str(exc))
                 logger.error("Chain job %s OOM: %s", job.job_id, exc)
             else:
-                err = generation_failed(job_id=job.job_id, detail=str(exc))
+                err = generation_failed(job_id=job.job_id, detail=_failure_reason(exc))
                 logger.exception("Chain job %s failed", job.job_id)
             try:
                 if oom:

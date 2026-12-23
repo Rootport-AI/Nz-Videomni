@@ -783,7 +783,7 @@ def pipeline_loading(detail: str | None = None) -> APIError:
 
     THE MESSAGE IS BILINGUAL ON PURPOSE. Auto-load-on-generate calls the same
     load path from inside a job, where this error is re-wrapped as
-    ``generation_failed(detail=str(exc))`` — and ``str(APIError)`` is the
+    ``GENERATION_FAILED`` — and ``str(APIError)`` is the
     MESSAGE, not the detail. The Japanese half is therefore the only part that
     survives into what the operator reads on a failed job.
     """
@@ -834,7 +834,7 @@ def feature_unsupported(feature: str, detail: str | None = None) -> APIError:
     the MCP server, a base-model switch between page load and submit.
 
     THE MESSAGE IS BILINGUAL for the same reason as :func:`pipeline_loading`:
-    when a job path re-wraps this as ``generation_failed(detail=str(exc))``,
+    when a job path re-wraps this as ``GENERATION_FAILED``,
     only the MESSAGE survives into what the operator reads.
     """
     return APIError(

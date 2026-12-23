@@ -590,6 +590,38 @@ def test_auto_load_during_a_load_fails_the_job_readably(client23):
     assert "読み込み中" in job.error
 
 
+@pytest.mark.parametrize(
+    "path,clips",
+    [
+        ("/api/v1/generate", {"num_frames": 17}),
+        ("/api/v1/generate/chain", {"clips": [{"num_frames": 25}, {"num_frames": 25}]}),
+    ],
+    ids=["single", "chain"],
+)
+@pytest.mark.parametrize(
+    "auto_load,reason",
+    [(True, "the worker refused to start"), (False, "auto_load_on_generate is disabled")],
+    ids=["load-raises", "auto-load-off"],
+)
+def test_a_failed_auto_load_leaves_its_reason_on_the_job(
+    client23, monkeypatch, path, clips, auto_load, reason
+):
+    """PIPELINE_LOAD_FAILED keeps its reason in ``detail``; the job's ``error``
+    shows it for a single generate and for a chain."""
+    ctx = client23.app_context
+    monkeypatch.setattr(ctx.pipeline_manager.runner, "load", _fail)
+    monkeypatch.setattr(ctx.config.model, "auto_load_on_generate", auto_load)
+    r = client23.post(path, json={
+        "prompt": "A red ball rolling on a white floor",
+        "width": 384, "height": 256, "seed": 42, **clips,
+    })
+    assert r.status_code == 202, r.text
+    job = client23.get(f"/api/v1/jobs/{r.json()['job_id']}").json()
+    assert job["status"] == "failed", job
+    assert job["error"].startswith("GENERATION_FAILED:"), job["error"]
+    assert f"Failed to load the pipeline: {reason}" in job["error"]
+
+
 # --------------------------------------------------------------------------- #
 # GET /status
 # --------------------------------------------------------------------------- #

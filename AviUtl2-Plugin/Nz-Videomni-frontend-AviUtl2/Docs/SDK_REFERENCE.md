@@ -4,7 +4,7 @@
 
 関連ドキュメント: [API_REFERENCE.md](API_REFERENCE.md) ／ [WEB_RESEARCH.md](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/WEB_RESEARCH.md) ／ [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) ／ [BRIDGE_CONTRACT.md](BRIDGE_CONTRACT.md) ／ [DEVLOG.md](DEVLOG.md)
 
-対象: `aviutl2_sdk/`(本フロントエンド同梱のSDK、2026/7/5版＝beta53a世代)。開発対象の本体は **AviUtl ExEdit2 beta52固定**。両者にバージョン差があるため、本ドキュメント§10「本体バージョン整合表」を必ず確認すること。
+対象: `aviutl2_sdk/`(本フロントエンド同梱のSDK、2026/7/5版＝beta53a世代)。開発対象の本体は **v2.0.54ポータブルに固定**（下の注記を参照）。両者にバージョン差があるため、本ドキュメント§10「本体バージョン整合表」を必ず確認すること。
 
 **注記（後日追記）**：本書のAPI可否調査はbeta52基準（2026/7/7時点）です。実機ランタイム対象はその後 **v2.0.54ポータブル**（`D:\For_Videos\AviUtl2\aviutl2_v2.0.54\`）へ移行しました。API追加日ベースの可否判定（§10）は引き続き有効な考え方ですが、v2.0.54実機での動作実績は要再確認です。§10表のbeta52基準自体は調査記録として保持します。
 
@@ -46,7 +46,7 @@
 - **MSVC専用**(Windows専用、`windows.h`/`commctrl.h`/DirectWrite/D3D11に依存)。**C++17以上**、**x64のみ**。
 - DLL拡張子は `.aux2`。エクスポート関数は `EXTERN_C __declspec(dllexport)`。
 - APIの文字列型はLPCWSTR(UTF-16)が主。エイリアス・プロジェクトのkey/value・オブジェクト設定値はLPCSTR＝UTF-8(サンプルは `u8R"(...)"` リテラルを使用)。詳細は§11参照。
-- `RequiredVersion()` が必要本体バージョン番号を返す。公式サンプル(`WindowClient.cpp`)は `2003300`。**本プロジェクトはbeta52で通る値にM0で実機校正する**(値は本体側の`RequiredVersion`比較ロジックに依存するため事前に断定しない)。
+- `RequiredVersion()` が必要本体バージョン番号を返す。公式サンプル(`WindowClient.cpp`)は `2003300`。本プロジェクトも同じ値を返す。
 
 ## 2. DLLエクスポート関数一覧(`plugin2.h:7-31`)
 
@@ -249,7 +249,7 @@ struct LOG_HANDLE {
 
 ## 10. 本体バージョン整合表
 
-**開発対象の本体は AviUtl ExEdit2 beta52 に固定する。手元SDKは2026/7/5版(beta53a世代のヘッダ)であり本体より新しいため、beta52時点で存在しないAPIを誤って使わないよう注意する。** 関数テーブルは追記式(末尾に追加されるのみ)なので、beta52時点で存在するAPIのみを使えば安全である。`aviutl2_plugin_sdk.txt`の更新履歴から、本プロジェクトが使用する主要APIの追加日を裏取りした結果は以下のとおり。
+**開発対象の本体は v2.0.54 に固定する。以下は、本体がbeta52だった2026/7/7時点の調査記録である**（v2.0.54での取り直しは台帳§4-19）。手元SDKは2026/7/5版(beta53a世代のヘッダ)でbeta52より新しいため、beta52時点で存在しないAPIを避ける目的で調べた。関数テーブルは追記式(末尾に追加されるのみ)なので、beta52時点で存在するAPIのみを使えば安全である。`aviutl2_plugin_sdk.txt`の更新履歴から、本プロジェクトが使用する主要APIの追加日を裏取りした結果は以下のとおり。
 
 | API / 機能 | 追加日 | beta52での利用 |
 |---|---|---|

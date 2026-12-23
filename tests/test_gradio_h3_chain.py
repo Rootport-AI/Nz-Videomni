@@ -210,11 +210,11 @@ def test_1_the_t2v_body_is_the_panels():
     captured = _send(head={"steps": 8.4})
     assert captured["paths"] == ["/api/v1/generate/chain"]
     body = captured["body"]
-    # chainUtils.test.ts:1265-1294 (fixed-overlap mode: 640x384, 24 fps, seed 42,
-    # 124 + 124, the three sampling values) and useChainForm.h3.test.ts:143-155
+    # chainUtils.test.ts (fixed-overlap mode: 640x384, 24 fps, seed 42,
+    # 124 + 124, the three sampling values) and useChainForm.h3.test.ts
     # (steps 8.4 -> 8); the Latent anchor last, all six in the server's order
-    # (chainUtils.test.ts:638-650), at the defaults a fresh form sends
-    # (latentAnchor.test.ts:154-161).
+    # (chainUtils.test.ts), at the defaults a fresh form sends
+    # (latentAnchor.test.ts).
     assert body == {
         "prompt": "a cat", "width": 640, "height": 384, "frame_rate": 24, "seed": 42,
         "num_inference_steps": 8, "shift_video": 12.0, "shift_audio": 3.0,
@@ -225,7 +225,7 @@ def test_1_the_t2v_body_is_the_panels():
     assert list(body) == ["prompt", "width", "height", "frame_rate", "seed",
                           *SAMPLING_KEYS, "overlap_pixel_frames", "clips", "latent_anchor"]
     assert list(body["latent_anchor"]) == list(h3_chain_math.LATENT_ANCHOR_FIELDS)
-    # None of the LTX seam fields (useChainForm.h3.test.ts:152) nor the Gradio
+    # None of the LTX seam fields (useChainForm.h3.test.ts) nor the Gradio
     # single body's default keys.
     for key in ("overlap_frames", "overlap_strength", "chunked_upsample", "stage2_window",
                 "negative_prompt", "guidance_scale", "pipeline", "crop_output",
@@ -255,8 +255,8 @@ def test_2_an_opening_video_sends_the_two_radios_values(tmp_path, context, overl
                      slots=[{"frames": 90}])
     body = captured["body"]
     assert captured["uploads"] == ["video"]
-    # useChainForm.h3.test.ts:235-237: {video_id, context_frames}, no
-    # opening image; one clip is a body of its own (240-247).
+    # useChainForm.h3.test.ts: {video_id, context_frames}, no
+    # opening image; one clip is a body of its own.
     assert body["source_video"] == {"video_id": "vid-1", "context_frames": context}
     assert body["overlap_pixel_frames"] == overlap
     assert body["clips"] == [{"num_frames": 90}]
@@ -271,7 +271,7 @@ def test_3_the_opening_image_rides_on_clip_0_without_a_strength(tmp_path):
     captured = _send(head={"start_image": _png(tmp_path / "start.png")})
     body = captured["body"]
     assert captured["uploads"] == ["image"]
-    # useChainForm.h3.test.ts:267-281: frame_idx 0, no strength key.
+    # useChainForm.h3.test.ts: frame_idx 0, no strength key.
     assert body["clips"][0] == {"num_frames": 124,
                                 "conditioning_images": [{"image_id": "ima-1", "frame_idx": 0}]}
     assert body["clips"][1] == {"num_frames": 124}
@@ -290,7 +290,7 @@ def test_4_each_clip_sends_its_references_and_a_file_is_uploaded_once(tmp_path):
     assert captured["uploads"] == ["image", "image", "video", "audio"]
     clips = captured["body"]["clips"]
     # referenceRules.ts buildReferenceBody: pictures, videos, audios, by card
-    # number (ChainedScreen.references.test.tsx:259 for a later clip's own body).
+    # number (ChainedScreen.references.test.tsx for a later clip's own body).
     assert clips[0]["references"] == [
         {"kind": "picture", "id": "ima-1", "slot": 1},
         {"kind": "picture", "id": "ima-2", "slot": 2},
@@ -308,8 +308,8 @@ def test_4_each_clip_sends_its_references_and_a_file_is_uploaded_once(tmp_path):
 def test_5_the_long_audio_goes_to_every_clip_at_its_start(tmp_path):
     long = _file(tmp_path / "long.wav")
     body = _send(head={"long_audio": long}, slots=[{"frames": f} for f in FRAMES])["body"]
-    # h3ChainAudio.test.ts:176-184 (offset_frames = S_i) and
-    # ChainedScreen.h3Audio.test.tsx:268-282 (no top-level source_audio, the
+    # h3ChainAudio.test.ts (offset_frames = S_i) and
+    # ChainedScreen.h3Audio.test.tsx (no top-level source_audio, the
     # same id on every clip, source_audio last); S_i of [124, 124, 124] is
     # [0, 102, 204] (tests/test_h3_chain_a2v_api.py STARTS).
     assert [c["source_audio"] for c in body["clips"]] == [
@@ -333,8 +333,8 @@ def test_5_a_clips_own_audio_is_used_from_its_start_and_each_clip_has_its_streng
                             {"frames": 124, "strength": 0.9}])
     # The long audio is uploaded once.
     assert captured["uploads"] == ["audio", "audio"]
-    # h3ChainAudio.test.ts:186-193 (a hand-put audio: offset_frames 0);
-    # each clip its own Strength (ChainedScreen.h3Audio.test.tsx:575-597
+    # h3ChainAudio.test.ts (a hand-put audio: offset_frames 0);
+    # each clip its own Strength (ChainedScreen.h3Audio.test.tsx
     # sends the per-clip value).
     assert [c["source_audio"] for c in captured["body"]["clips"]] == [
         {"audio_id": "aud-1", "strength": 0.3, "offset_frames": 0},
@@ -360,7 +360,7 @@ def test_6_fl2va_sends_no_references_but_keeps_the_audio(tmp_path):
     a = _png(tmp_path / "a.png")
     voice = _file(tmp_path / "v.wav")
     captured = _send(weights=FL2VA, slots=[{"pictures": [a], "audio": voice}, {"pictures": [a]}])
-    # ChainedScreen.references.test.tsx:313-320 (FL2VA sends no references);
+    # ChainedScreen.references.test.tsx (FL2VA sends no references);
     # A2V works there (ChainedScreen.tsx: "FL2VA included").
     assert captured["uploads"] == ["audio"]
     clips = captured["body"]["clips"]
@@ -373,7 +373,7 @@ def test_6_a_clip_with_audio_sends_no_references_the_others_do(tmp_path):
     own = _file(tmp_path / "own.wav")
     captured = _send(slots=[{"pictures": [a], "audio": own}, {"pictures": [a]}])
     clips = captured["body"]["clips"]
-    # ChainedScreen.h3Audio.test.tsx:286 (a clip's other cards are not sent
+    # ChainedScreen.h3Audio.test.tsx (a clip's other cards are not sent
     # while its Audio to video is declared).
     assert "references" not in clips[0] and "source_audio" in clips[0]
     assert clips[1]["references"] == [{"kind": "picture", "id": "ima-1", "slot": 1}]
@@ -409,7 +409,7 @@ def test_7_blank_fields_take_the_servers_defaults(frames, overlap, blank):
     body = _body(head={"anchor_ramp_end": blank, "anchor_start": blank, "anchor_end": blank,
                        "overlap_pixel_frames": overlap},
                  slots=[{"frames": f} for f in frames])
-    # latentAnchor.test.ts:135-164 / the backend's LATENT_ANCHOR_TABLE.
+    # latentAnchor.test.ts / the backend's LATENT_ANCHOR_TABLE.
     assert body["latent_anchor"] == h3_chain_math.resolve_latent_anchor_defaults(
         frames, overlap_frames=overlap)
 
@@ -420,7 +420,7 @@ def test_7_typed_values_are_sent_as_they_are():
     assert body["latent_anchor"] == {"strength": 0.4, "ramp_end_frame": 74,
                                      "anchor_start_frame": 18, "anchor_end_frame": 102,
                                      "cap_contrast_pct": 0, "cap_color_pct": 150}
-    # The identity settings too (chainUtils.test.ts:655-658).
+    # The identity settings too (chainUtils.test.ts).
     zero = _body(head={"anchor_strength": 0.0, "anchor_cap_contrast": 0,
                        "anchor_cap_color": 0})["latent_anchor"]
     assert (zero["strength"], zero["cap_contrast_pct"], zero["cap_color_pct"]) == (0.0, 0, 0)

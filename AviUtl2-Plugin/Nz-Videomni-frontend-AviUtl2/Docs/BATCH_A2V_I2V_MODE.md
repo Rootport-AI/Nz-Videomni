@@ -168,10 +168,10 @@ i2v行は`POST /api/v1/generate`（単発生成と同じエンドポイント）
 **結論: MiniMax H3 では、a2v の行も i2v の行も単発の`POST /api/v1/generate`へ送ります。** a2v の行の音声は常に 1 クリップに収まる長さだけを使う（収まらない行は従来どおり Skip）ので、連結を使う理由がありません。LTX のバッチは何も変わりません（送信本文は従来どおり）。
 
 - **パネルが開く条件**: `GET /models`の`constraints.source_audio`（単発の A2V の規約）があれば開きます。H3 は`unsupported_features`に`a2v`を載せますが、この規約が優先します（`featureScope.ts`の`batchA2vDisabledFor`の第 2 引数）。規約の意味はバックエンド[`Videomni_Backend_Specification.md`](../../../Videomni_Backend_Specification.md) §6.2b (e)・(f)。
-- **a2v の行のフレーム数**: 音声が覆う 17n+5 の最大の値です（Create 画面の A2V カードと同じ規則）。長すぎる行の Skip（`over-cap`）は「上限を付けずに格子へ丸めた長さが、min(Create 画面の DURATION, H3 の上限) を超える」ときで、走行開始の再判定（§2.4）も同じ式を使います。
+- **a2v の行のフレーム数**: 音声が覆う 17n+5 の最大の値です（Create 画面の単発の A2V と同じ規則）。長すぎる行の Skip（`over-cap`）は「上限を付けずに格子へ丸めた長さが、min(Create 画面の DURATION, H3 の上限) を超える」ときで、走行開始の再判定（§2.4）も同じ式を使います。
 - **開始の条件（§2.8）**: i2v の行の DURATION は 17n+5 と H3 の上下限で、幅と高さは 32 の倍数で判定します（LTX は 8n+1・64 の倍数のまま）。解像度の警告の文は倍数の数字を差し込みます。
 - **a2v の行が送るもの**: §2.9 の i2v の行と同じ並びに、次の 2 つを足したものです。
-  - `source_audio {audio_id, strength}`（`conditioning_images`の後ろ）。`strength`は Create 画面の A2V カードの Strength で、走行開始（`start()`）の時点で凍結します。
+  - `source_audio {audio_id, strength}`（`conditioning_images`の後ろ）。`strength`は Create 画面の単発の A2V の「強さ」（Reference の Audios のカードで「Audio to video」をチェックすると出るスライダー）で、走行開始（`start()`）の時点で凍結します。
   - サンプリングの 3 値（`num_inference_steps`・`shift_video`・`shift_audio`。`seed`の直後）。Create 画面のスライダーの値で、i2v の行にも付きます。
 - **送らないもの（a2v・i2v の両方）**: 行画像の`strength`（H3 にはキーフレームの強度が無い。§2.5 の規則は H3 では使いません）と、LoRA の`audio_strength`（H3 の LoRA は強度が 1 つ）。どちらも Create 画面の単発の送信と中身をそろえるためです。
 - **短すぎる音声の行**: H3 の下限（22 フレーム＝約 0.92 秒）に届かない音声の行は、新しい Skip の理由を足さず、サーバーの 422 で`Failed`になります（`error`列の文言で分かります）。Skip の理由の語彙は 2 つの GUI の共通契約（バックエンド[`BATCH_A2V_CSV_SPEC.md`](../../../Docs/BATCH_A2V_CSV_SPEC.md)）のためで、既知の限界です。

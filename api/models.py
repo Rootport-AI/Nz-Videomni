@@ -142,7 +142,7 @@ ATTENTION_BACKEND_DEFAULT = "sage"
 # block_swap_prefetch's own default (the real-device gate and the default-on
 # decision are recorded in Docs/VERIFICATION_LOG.md §44). Named (unlike most
 # Field defaults in this file) because it is the SINGLE SOURCE this module's
-# two Field(...) defaults below both read, AND the value mcp_server/tools/
+# Field(...) defaults below read, AND the value mcp_server/tools/
 # generate.py imports directly (mcp_server already sits in the same process/
 # repo as api/, same precedent as services/*.py's existing `from api.models
 # import ...`). gradio_ui/handlers.py deliberately does NOT import this — it
@@ -157,14 +157,14 @@ BLOCK_SWAP_PREFETCH_DEFAULT = True
 # しないのはオーナー確定（メインメモリを大きく常駐で持つ機能を、メモリ量の
 # 分からない環境で勝手に有効化しない。常駐量の実測は Docs/VERIFICATION_LOG.md
 # §48）。名前付き定数にしている理由は BLOCK_SWAP_PREFETCH_DEFAULT と同じ：
-# この2つの Field 既定と mcp_server/tools/generate.py の import 元を1箇所に
+# この Field 既定と mcp_server/tools/generate.py の import 元を1箇所に
 # 集約するため。gradio_ui/handlers.py は（HTTP越しのクライアントなので）
 # import せず自前のミラー定数を持つ——変えるときは両方＋MCPを同じ変更で動かすこと。
 KEEP_RESIDENT_DEFAULT = False
 
 # keep_resident_embeddings（LTX 2.5 の埋め込み処理器のジョブ間常駐）の既定値。
 # クライアントはこの定数と違う値のときだけキーを送る（上の定数と同じ扱い）。
-# 名前付き定数にしている理由は上の2つと同じ：このファイルの2つの Field 既定と、
+# 名前付き定数にしている理由は上の2つと同じ：このファイルの Field 既定と、
 # mcp_server/tools/generate.py の import 元、そして gradio_ui/handlers.py の
 # ミラー定数（Gradio は HTTP 越しのクライアントなので import せず自前で持つ）を
 # 1箇所に集約するため——**変えるときは正本（ここ）＋gradio_ui のミラー＋MCP の
@@ -175,7 +175,7 @@ KEEP_RESIDENT_EMBEDDINGS_DEFAULT = False
 # 実機ゲートと既定を有効にした判断は Docs/VERIFICATION_LOG.md §51。
 # クライアントはこの定数と違う値のときだけキーを送る（block_swap_prefetch と
 # 同じ扱い）。名前付き定数にしている理由は BLOCK_SWAP_PREFETCH_DEFAULT /
-# KEEP_RESIDENT_DEFAULT と同じ：この2つの Field 既定と
+# KEEP_RESIDENT_DEFAULT と同じ：この Field 既定と
 # mcp_server/tools/generate.py の import 元を1箇所に集約するため。
 # gradio_ui/handlers.py だけは（HTTP越しのクライアントなので）import せず自前の
 # ミラー定数を持つ——**変えるときは正本（ここ）＋gradio_ui のミラー＋MCP の

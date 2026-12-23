@@ -91,9 +91,8 @@ the odd ones out twice over: each is its own request, off by default
 ``api/models.py``) because each costs resident RAM, and their state
 deliberately OUTLIVES the job that armed it -- see :func:`_swap_keep_resident`.
 ``attention_backend`` changes the OUTPUT: sage is a quantized kernel, so a
-sage job and an sdpa job at one seed differ in fine detail, which is why sdpa
-is the default backend and why the job echoes back what it really ran on
-(:meth:`Ltx25Pipeline.attention_used`).
+sage job and an sdpa job at one seed differ in fine detail, which is why the
+job echoes back what it really ran on (:meth:`Ltx25Pipeline.attention_used`).
 
 One more per-job knob sits beside those five and is a different kind of thing:
 :meth:`Ltx25Pipeline.set_nag_job` arms the job's non-CFG negative prompt (NAG or

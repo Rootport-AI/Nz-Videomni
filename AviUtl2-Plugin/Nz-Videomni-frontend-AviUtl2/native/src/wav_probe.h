@@ -5,7 +5,7 @@
 // answer "how many seconds does this .wav play for". This mirrors the backend
 // reference implementation, which uses Python's stdlib `wave` module purely to
 // read `getnframes() / getframerate()`
-// (Nz-Videomni/gradio_ui/manifest.py:271-284) - no sample data is ever
+// (Nz-Videomni/gradio_ui/manifest.py) - no sample data is ever
 // decoded there either.
 //
 // Only PCM (audioFormat == 1) and IEEE-float (audioFormat == 3) 'fmt ' chunks

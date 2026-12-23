@@ -752,11 +752,9 @@ export const en = {
     outputFramesLabel: (frames: number, seconds: number): string =>
       `Predicted output: ≈${seconds.toFixed(1)}s (${frames} frames)`,
     /** 素材（末尾）v2 (2026-08-15): the BREAKDOWN form of `outputFramesLabel`,
-     * used instead of it while an end source contributes a band. v2 appends the
-     * material after the clips, so the predicted output is longer than the clip
-     * settings alone suggest — saying only the total would look like a bug. The
-     * screen falls back to the plain label when `tail` is 0, so a chain without
-     * an end source reads exactly as it always has. */
+     * used instead of it while an end source contributes a band. The screen
+     * falls back to the plain label when `tail` is 0, so a chain without an end
+     * source reads exactly as it always has. */
     outputFramesWithTailLabel: (frames: number, seconds: number, tailFrames: number, tailSeconds: number): string =>
       `Predicted output: ≈${seconds.toFixed(1)}s (${frames} frames) — the last ${tailSeconds.toFixed(1)}s (${tailFrames} frames) are the material`,
     overlapHeading: "Seam blending",

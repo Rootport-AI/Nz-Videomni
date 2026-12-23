@@ -2296,7 +2296,7 @@ export function useChainForm(
       // object's ribbon range. The two are MERGED into one query rather than
       // sent as alternatives, because `/upload/video` reads both from the same
       // params object — but note that the server SKIPS `max_frames` entirely
-      // once a trim window is present (`video_upload_store.py` 143-153), so the
+      // once a trim window is present (`video_upload_store.py`), so the
       // cap can no longer be relied on to bound the stored file. That is why the
       // window's own duration is clamped here to the same ceiling the cap
       // expresses: `MAX_CHAIN_TOTAL_FRAMES` generation frames, in seconds at the
@@ -3074,7 +3074,7 @@ export function useChainForm(
   const nEndV = vTailLatents(END_SOURCE_CONTEXT_FRAMES);
   // The end band is the LAST clip's own tail and that clip's HEAD is the
   // previous clip's carried-forward のりしろ — if the two together already fill
-  // it, there is nothing left to generate (chain_math.py:1234-1245). Only
+  // it, there is nothing left to generate (chain_math.py). Only
   // meaningful once the material can actually supply the anchor
   // (`endContextFrames !== null`): otherwise no `end_source` is sent at all
   // (see `buildRequest`), so there is nothing for the server to reject.
@@ -3085,7 +3085,7 @@ export function useChainForm(
     lastClip !== undefined &&
     !endSourceLastClipHasFreeLatents(lastClip.numFrames, overlapFrames, nEndV);
   // The audio-overlap budget a multi-clip end-source chain spends is the plain
-  // chain's own (chain_math.py:1276-1288) — no `kv >= 2` floor protects it
+  // chain's own (chain_math.py) — no `kv >= 2` floor protects it
   // the way `endSourceNeedsOverlap` protects 窓内モード, so this is the mirror that
   // takes over once there are 2+ clips. Same "only once an end_source would
   // actually be sent" guard as the check above.

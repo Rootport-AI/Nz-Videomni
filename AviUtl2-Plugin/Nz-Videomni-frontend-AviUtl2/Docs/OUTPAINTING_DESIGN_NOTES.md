@@ -371,7 +371,7 @@ Clip Chain は stage-2 を 22 潜在フレームの固定窓で分割するが�
 - **近い話題との線引き**: 上限 2.0 を**超えた**事例（オーナー目視用の街路素材）は別件として決着済みである——[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-123（目視では極端な不自然さが無く、建物のふちや石畳の線が継ぎ目に重なって機械判定を誤作動させたという見立て）。本節が扱うのは、判定を通しているゲートの腕そのものの数値である。
 - **出自**: 台帳の観察項目として起票していたものを、オーナー裁定（2026-09-03）で本節へ移した——行動も完了条件も無い観察は、「次に何をすべきか」を読む台帳ではなく設計資料の側が持つ、という判断である。クローズ記録は[`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) §3-120。
 
-## 5-F. MiniMax H3 の Outpainting（2026-11-10・バックエンド台帳 `PENDING_TASKS.md` §1-125）
+## 5-F. MiniMax H3 の Outpainting（2026-11-10・バックエンド台帳 `PENDING_TASKS_CLOSED.md` 1-125）
 
 **同じ Outpainting のサブタブが、MiniMax H3 では H3 の形に切り替わる。** 切り替えの信号は `GET /models` の `constraints.outpaint` の有無だけで、エンジン名では分けない。LTX の画面と送信本文は変わらない。仕組みの正本はバックエンド [`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) §3.6、API の形はバックエンド仕様書 §6.3 の `OutpaintSpec`、操作パネルの実装の記録は [`DEVLOG.md`](DEVLOG.md) §168 である（値と手順はここに写さない）。
 

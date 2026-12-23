@@ -1642,16 +1642,14 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     setMode("single");
   }, [disabledModes, mode]);
 
-  // The two Settings rows a base model's feature scope HIDES outright (not
-  // greys): an engine that publishes either name answers the field with a 422
-  // rather than degrading, so there is nothing left to offer. WHICH feature name
-  // closes which row is the declaration table's business (`shell/featureScope.ts`
-  // — §3-135); this file only receives finished booleans, exactly as
+  // The Settings rows a base model's feature scope HIDES outright (not greys):
+  // an engine that publishes the name does not use the field (a 422, or
+  // ignored), so there is nothing left to offer. WHICH feature name closes
+  // which row is the declaration table's business (`shell/featureScope.ts` —
+  // §3-135); this file only receives finished booleans, exactly as
   // `chainPanels`/`editSubTabs` below do.
   //
-  // PrunaVAED is the first of the two (backend Docs/PENDING_TASKS_CLOSED.md's old
-  // §1-26, closed 2026-09-01, hiding PrunaVAED on LTX 2.5). Read off the published
-  // `unsupported_features`, never a base-model id.
+  // Read off the published `unsupported_features`, never a base-model id.
   const settingsRowsHidden = settingsRowsHiddenFor(baseModels.unsupportedFeatures);
 
   // §3-135: which rows get hidden AND what gets written back when they are is

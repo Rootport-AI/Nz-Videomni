@@ -89,7 +89,7 @@ export function NagAccordion({
             so a repeated "NEGATIVE PROMPT" caption above the textarea was
             pure duplication) — `aria-label` keeps the accessible name intact
             for `App.nag.test.tsx`'s `getByRole("textbox", { name: /negative
-            prompt/i })` queries (same fix-up `BatchTable.tsx:106-114` used
+            prompt/i })` queries (same fix-up `BatchTable.tsx` used
             when it dropped a visible column label). */}
         <div className="prompt-field-head">
           <TokenCounter count={tokenCount} limit={tokenLimit} />

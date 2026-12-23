@@ -1149,11 +1149,11 @@ export function useGenerationForm(
   const mergedLoras = useMemo(() => combineLoras(controlLora, parsedPrompt.loras), [controlLora, parsedPrompt]);
 
   // N3/N2: cross-field validity for the reference-video (control IC-LoRA)
-  // path — mirrors `chainUtils.isReferenceChainValid`'s "reference_video_id
-  // requires a loras[] entry" rule (N3), plus its converse ("a control LoRA
-  // requires a reference video"). `referenceVideoId` is non-null only once
-  // the upload is `"ready"` (`useSourceUpload`), so this only ever fires for
-  // an attached reference video, not a merely-routed IC-LoRA intent.
+  // path — the "reference_video_id requires a loras[] entry" rule (N3), plus
+  // its converse ("a control LoRA requires a reference video").
+  // `referenceVideoId` is non-null only once the upload is `"ready"`
+  // (`useSourceUpload`), so this only ever fires for an attached reference
+  // video, not a merely-routed IC-LoRA intent.
   // `referenceVideoNeedsLoras` checks the MERGED array (not just the
   // prompt's own tags) so a control-LoRA-only selection already satisfies the
   // "needs at least one loRA" rule without also requiring a STYLE tag.

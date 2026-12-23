@@ -54,7 +54,7 @@ export interface ConditioningImage {
 }
 
 /** One LoRA reference (Docs/API_REFERENCE.md §5.3 `LoraSpec`,
- * `api/models.py:47-67`). `name` must be a server-registered LoRA name (see
+ * `api/models.py`). `name` must be a server-registered LoRA name (see
  * `GET /loras`) — never a filesystem path; `/`, `\`, and `..` are rejected.
  * `strength` is clamped 0.05-2.0 server-side, and identically client-side
  * before it's ever sent (`lora/loraTags.ts`, parsed from the shared
@@ -283,7 +283,7 @@ export interface GenerateRequest {
   attention_backend?: "sdpa" | "sage";
   /** Acceleration (2026-08-01, backend §44): async block-swap prefetch. Built
    * exclusively by `shell/accelerationSettings.ts`'s `accelerationRequestFields`
-   * and spread in — omitted entirely while the server default (`false`) is
+   * and spread in — omitted entirely while the server default (`true`) is
    * selected. Unlike `attention_backend`, the output is bit-identical on/off. */
   block_swap_prefetch?: boolean;
   /** Acceleration (2026-08-02, backend §48): keep the models' CPU-side
@@ -296,10 +296,10 @@ export interface GenerateRequest {
   /** Acceleration (2026-08-04, backend §51): run the GGUF K-quant
    * dequantization as one fused Triton kernel. Built exclusively by
    * `shell/accelerationSettings.ts`'s `accelerationRequestFields` and spread
-   * in — omitted entirely while the server default (`false`) is selected, so
-   * like `keep_resident` this key only ever appears as `true`. The output is
-   * bit-identical on/off; the backend falls back silently on any failure and
-   * records `fused_gguf_dequant_kernel_used` in the job metadata. */
+   * in — omitted entirely while the server default (`true`) is selected, so
+   * this key only ever appears as `false`. The output is bit-identical on/off;
+   * the backend falls back silently on any failure and records
+   * `fused_gguf_dequant_kernel_used` in the job metadata. */
   fused_gguf_dequant_kernel?: boolean;
   /** Acceleration (2026-08-05, backend §52): which VAE decoder reconstructs
    * the video. `"prune_vaed"` picks PrunaVAED, the pruned decoder. Built
@@ -691,16 +691,16 @@ export interface GenerateChainRequest {
   source_video?: SourceVideoSpec | null;
   source_audio?: SourceAudioSpec | null;
   /** Style/character or control IC-LoRAs applied uniformly to every clip and
-   * every stage of the chain (Docs/API_REFERENCE.md §5.2, `api/models.py`
-   * around line 344). Same `LoraSpec` type/validation as
-   * `GenerateRequest.loras`; there are no per-clip strengths in v1. Parsed
-   * from the shared prompt's `<lora:name:strength>` tags, same as
-   * `GenerateRequest.loras` (see `modes/chained/chainUtils.ts`). */
+   * every stage of the chain (Docs/API_REFERENCE.md §5.2, `api/models.py`).
+   * Same `LoraSpec` type/validation as `GenerateRequest.loras`; there are no
+   * per-clip strengths in v1. Parsed from the shared prompt's
+   * `<lora:name:strength>` tags, same as `GenerateRequest.loras` (see
+   * `modes/chained/chainUtils.ts`). */
   loras?: LoraSpec[];
   /** Opt into temporal-chunk upsampling (halo overlap + CPU offload) instead
    * of one whole-timeline GPU upsample pass, trading time for a flat VRAM
    * ceiling so long/high-res chains fit in 16GB (Docs/API_REFERENCE.md §5.2,
-   * `api/models.py` around line 361-367). Server default is `false` (the old
+   * `api/models.py`). Server default is `false` (the old
    * one-pass path, unchanged behavior) — the WebUI must always send this
    * field explicitly (WebUI default `true`); omitting it silently falls back
    * to the one-pass upsample path permanently. */
@@ -794,7 +794,7 @@ export interface GenerateChainRequest {
   /** Acceleration (2026-08-04, backend §51): mirrors
    * `GenerateRequest.fused_gguf_dequant_kernel` — same single builder
    * (`shell/accelerationSettings.ts`'s `accelerationRequestFields`), same
-   * "omitted while server default (`false`)" rule. */
+   * "omitted while server default (`true`)" rule. */
   fused_gguf_dequant_kernel?: boolean;
   /** Acceleration (2026-08-05, backend §52): mirrors
    * `GenerateRequest.vae_mode` — same single builder
@@ -878,7 +878,7 @@ export interface JoinRequestBody {
 }
 
 /** `POST /jobs/{id}/join`'s response (Docs/API_REFERENCE.md §3.17,
- * `api/models.py:527-546`). Only the fields the WebUI actually reads are
+ * `api/models.py`). Only the fields the WebUI actually reads are
  * declared; the real response has more (omitted here, exactly like
  * `AppConfig` above). */
 export interface JoinResponse {
@@ -1377,12 +1377,12 @@ export interface BackendErrorEnvelope {
 export type ModelCategory = "transformer" | "text_encoder" | "video_vae" | "audio";
 
 /** The reserved NAME of the injected per-category default entry
- * (`services/model_registry.py:43` `DEFAULT_NAME`). Always present, always
+ * (`services/model_registry.py` `DEFAULT_NAME`). Always present, always
  * selectable, never removed by a rescan. */
 export const MODEL_DEFAULT_NAME = "default";
 
 /** One row of a `GET /models` category listing (Docs/API_REFERENCE.md §3.5,
- * `services/model_registry.py:102-119` `ModelEntryInfo.as_dict`). `path` is a
+ * `services/model_registry.py` `ModelEntryInfo.as_dict`). `path` is a
  * display-only, project-relative path (or bare filename) — never an
  * absolute path outside the project; `name` is the only identifier ever sent
  * back in `PipelineLoadRequest.models`. `exists: false` means the entry is
@@ -1709,7 +1709,7 @@ export interface ModelsResponse {
 }
 
 /** Optional body for `POST /pipeline/load` (Docs/API_REFERENCE.md §3.3,
- * `api/pipeline.py:24-32` `LoadPipelineRequest`). Omitting `models` (or the
+ * `api/pipeline.py` `LoadPipelineRequest`). Omitting `models` (or the
  * whole body) keeps the legacy behavior byte-identical — the current active
  * selection reloads. A partial block only swaps the categories it names;
  * `MODEL_DEFAULT_NAME` means "use the config default", never a
@@ -1726,7 +1726,7 @@ export interface PipelineLoadRequest {
 }
 
 /** `POST /pipeline/load`'s response (Docs/API_REFERENCE.md §3.3,
- * `api/pipeline.py:39-93`). `models` (the resulting active selection per
+ * `api/pipeline.py`). `models` (the resulting active selection per
  * category) is present only when the request carried a non-empty `models`
  * block — the legacy bodyless path's response omits it, matching the
  * byte-identical golden-snapshot guarantee. */
@@ -1777,7 +1777,7 @@ export interface PromptTokensResponse {
 }
 
 /** One row from `GET /loras` (Docs/API_REFERENCE.md §3.6,
- * `services/lora_registry.py:68-76`). Deliberately excludes any filesystem
+ * `services/lora_registry.py`). Deliberately excludes any filesystem
  * path — `name` is the only identifier the WebUI ever sees or sends back.
  * `kind` drives the Library screen's Style/Control tab split: `"style"`
  * needs no reference video and can be applied via a prompt tag; `"control"`

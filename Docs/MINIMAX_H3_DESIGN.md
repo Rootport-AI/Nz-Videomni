@@ -1302,7 +1302,7 @@ Edit タブが開き、Retake のサブタブだけが生きる（裁定 34 の�
 
 MCP の `submit_chain` は `retake_audio_strength` を受け、のりしろの 2 引数は指定が無ければ送らない（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D33）。Gradio は Retake の画面がもともと無い（LTX でも）ので、触っていない（裁定 96）。
 
-> **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 4 の分）。Gradio に、H3 のときだけ出るタブ「Edit（MiniMax H3）」を作った。アコーディオン「Retake」が `POST /generate/chain` の `retake`（`video_id`・`window_start_sec`・`audio_strength`）を、操作パネルの H3 の本文と同じ形で送る（のりしろの 2 つは送らない）。生成サイズは利用者が選び（既定 1280×704）、ネガティブプロンプトは送らない（§6.14 の「Edit のタブ」）。LTX の Retake の画面は、まだ無い。
+> **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 4 の分）。Gradio に、H3 のときだけ出るタブ「Edit（MiniMax H3）」を作った。アコーディオン「Retake」が `POST /generate/chain` の `retake`（`video_id`・`window_start_sec`・`audio_strength`）を、操作パネルの H3 の本文と同じ形で送る（のりしろの 2 つは送らない）。生成サイズは利用者が選び（既定 1280×704）、ネガティブプロンプトは送らない（§6.14 の「Edit のタブ」）。
 
 > **更新（2026-12-19）**: → 2026-12-19 裁定 122 で更新。Gradio の Retake も、操作パネルの Retake の画面も、ネガティブプロンプトを送るようになった（§3.5 の「操作パネル」・§6.14 の「Edit のタブ」）。
 
@@ -1466,7 +1466,7 @@ Edit タブの Outpainting のサブタブが H3 でも開く（裁定 34 の更
 
 MCP の `submit_generate` は、pad が指定されたら `GET /models` を引き、有効なベースモデルに `constraints.outpaint` があれば、元動画の ID を `outpaint.source_video_id` に入れ、`reference_video_id` と in-outpainting の LoRA の注入をしない（系統名を直書きせず、鍵の有無で分ける）。新しい引数 `outpaint_audio_strength` は None なら送らない。`outpaint_blend_dilation_stage1` と `outpaint_freeze_source_audio` も None が既定で、指定されたときだけ送る（H3 で `outpaint_freeze_source_audio` を指定すると 422）。LTX の送信本文は以前とバイト単位で同じに保つ。詳細は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D35。Gradio は LTX にも Outpainting の画面が無いので、触っていない（裁定 99-⑧）。
 
-> **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 4 の分）。Gradio のタブ「Edit（MiniMax H3）」のアコーディオン「Outpainting」が、`outpaint` の 4 辺・`source_video_id`・`audio_strength`・`blend_dilation_stage1`（常に送る）を、操作パネルの H3 の本文と同じ形で送る。キャンバスは、手で入れた元動画の幅と高さに 4 辺を足した大きさ（裁定 121 ⑥）。`reference_video_id`・in-outpainting の LoRA・`blend_dilation_stage2`・`freeze_source_audio` は送らない（§6.14 の「Edit のタブ」）。LTX の Outpainting の画面は、まだ無い。
+> **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 4 の分）。Gradio のタブ「Edit（MiniMax H3）」のアコーディオン「Outpainting」が、`outpaint` の 4 辺・`source_video_id`・`audio_strength`・`blend_dilation_stage1`（常に送る）を、操作パネルの H3 の本文と同じ形で送る。キャンバスは、手で入れた元動画の幅と高さに 4 辺を足した大きさ（裁定 121 ⑥）。`reference_video_id`・in-outpainting の LoRA・`blend_dilation_stage2`・`freeze_source_audio` は送らない（§6.14 の「Edit のタブ」）。
 
 ### 元動画の維持の原則
 
@@ -1573,7 +1573,7 @@ H3 の形の Inpainting は操作パネルで開放済みである（操作パ�
 
 MCP の `submit_generate` は `inpaint_*` の 4 引数（マスクの ID・音声の Strength・なじませ段数・窓の開始）を受け、有効なベースモデルが `constraints.inpaint` を配信しているときだけ、元動画の ID（`reference_video_id`）を `inpaint.source_video_id` へ移して送る（H3 のみ）。配信していなければ（LTX）送る前に断り、LTX の Inpainting は MCP では未対応のままである。Outpainting との同時指定も送る前に断る（Outpainting の枝が先に `reference_video_id` を取り出してしまうため）。詳細は [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D36。Gradio は触っていない（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-243。裁定 100-⑦）。
 
-> **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 4 の分）。Gradio のタブ「Edit（MiniMax H3）」のアコーディオン「Inpainting」が、`inpaint` の `mask_video_id`・`source_video_id`・`window_start_sec`・`audio_strength`・`blend_dilation_stage1` を、操作パネルの H3 の本文と同じ形で送る。マスクは利用者が付ける白黒の動画で、キャンバスは、手で入れた元動画の幅と高さを 32 の倍数へ切り上げた大きさ（裁定 121 ⑥。§6.14 の「Edit のタブ」）。LTX の Inpainting の画面は、まだ無い。
+> **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 4 の分）。Gradio のタブ「Edit（MiniMax H3）」のアコーディオン「Inpainting」が、`inpaint` の `mask_video_id`・`source_video_id`・`window_start_sec`・`audio_strength`・`blend_dilation_stage1` を、操作パネルの H3 の本文と同じ形で送る。マスクは利用者が付ける白黒の動画で、キャンバスは、手で入れた元動画の幅と高さを 32 の倍数へ切り上げた大きさ（裁定 121 ⑥。§6.14 の「Edit のタブ」）。
 
 > **更新（2026-12-19）**: 台帳 1-316 で、LTX の Inpainting も MCP と Gradio から送れるようになった。MCP の `submit_generate` は、`constraints.inpaint` が配られないとき（LTX。`GET /models` を読めないときも）送る前に断るのをやめ、LTX の形（`reference_video_id` を残し、`in-outpainting` を `loras` の先頭に足す）で組む（[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D52）。Gradio はタブ「Edit（LTX）」から送る（正本は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2）。H3 の本文は変えていない。
 
@@ -2037,7 +2037,7 @@ diffusers／PEFT の分離 QKV の LoRA・量子化 LoRA・LoHa／LoKr／DoRA・
 
 段 4 では、サーバーの側（API・アダプタ・エンジン）と操作パネルのコードは変えていません。記録は記録簿 §227 と §239.12（検証用の別の機械）、クローズは [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-294 です。
 
-- **Gradio の Settings**（`gradio_ui/`）: 「生成の高速化」の区画の最後に、pi-H3 の切り替え（off・4steps・2steps。既定は off）と、赤い太字の注意書き（操作パネルと同じ文）を置きます。LTX では既存の出し分けの仕組み（`feature_scope.py`。`unsupported_features` に `pi_h3` があるとき）で行を隠し、off に戻します。
+- **Gradio の Settings**（`gradio_ui/`）: 「生成の高速化」の区画に、pi-H3 の切り替え（off・4steps・2steps。既定は off）と、赤い太字の注意書き（操作パネルと同じ文）を置きます。LTX では既存の出し分けの仕組み（`feature_scope.py`。`unsupported_features` に `pi_h3` があるとき）で行を隠し、off に戻します。
   > **更新（2026-11-24）**: → 2026-11-24 裁定 108 で更新。同じラジオの見出しが「Fast VAE」になり、選択肢に Sol（Sol-H3-VAE）が加わった（pi-H3 の値 `off`・`4steps`・`2steps` は変わらない）。注意書きは、文を赤い太字にし、そのあとに普通の書体の 1 文を続ける。中身は §6.8 の「Gradio と MCP（段 1）」。
 - **効くのは Generate タブの単発だけ**です（選択 A）。Clip Chain・A2V・バッチは LTX 用に 8 ステップを固定で送る作りで、載せるには保留中の台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-243 に踏み込むためです（VRAM 16GB mode も Gradio では単発だけ）。Generate タブで音声つき（A2V）にすると、要求は連結の入口へ行き、pi-H3 は載りません。
   > **更新（2026-12-17）**: → 2026-12-17 裁定 121 で更新（Gradio の段 2 の分）。H3 では、Generate タブの A2V とバッチ A2V も単発の `POST /generate` で送るので、pi-H3（と VRAM 16GB mode・Sol）はそれらにも載る（バッチ A2V は開始の時点の値で凍結）。Clip Chain タブは H3 では隠れる。中身は §6.14。
@@ -3052,7 +3052,7 @@ x′    = μ + (x − μ)(1 + s·w_j·(g − 1)) + s·w_j·δ
 ### 操作パネル
 
 - 画面は dev の `3293b1f0` で実装しました（2026-12-11）。決めた形は裁定 117 ⑥・⑦・⑬・⑭で、作りの記録（値の寄せ方・使えない条件の判定と復帰・モデル切り替え・バッチの扱い・試験）はフロントエンドの `Docs/DEVLOG.md` §194、要求の形と配信の読み方はフロントエンドの `Docs/API_REFERENCE.md` §5.2 の LatentAnchorSpec です（本書には写しません）。
-- 使えない理由は、アコーディオンの中の最上段の 1 行に文字で出します（ホバーではない）。なじませ区間のホバーは、オーナーの文言です（裁定 117 ⑭。実機の確認の指摘を受けて `8bae1386` で直した。作りと今の `NzVideomni.aux2` の SHA-256 はフロントエンドの `Docs/DEVLOG.md` §195）。
+- 使えない理由は、アコーディオンの中の最上段の 1 行に文字で出します（ホバーではない）。なじませ区間のホバーは、オーナーの文言です（裁定 117 ⑭。実機の確認の指摘を受けて `8bae1386` で直した。作りはフロントエンドの `Docs/DEVLOG.md` §195）。
 - サーバーは、画面の出し分けの合図として `constraints.chain.latent_anchor` を配ります（H3 だけ）。既定のオンは、画面が欄を付けて送ることで作ります（API の既定はオフ）。画面は、配信があり・チェックがオンで・使える（pi-H3 がオフ・クリップが 2 つ以上。素材（冒頭）が動画でもよい。裁定 120）ときだけ、6 つの値を全部明示して送ります。それ以外の要求には鍵がありません。V2V でも、送る基準区間の開始はスライダーのとおり（1 から選べる）で、引き継いだフレームを除くのはサーバーです（画面には出さず、README にだけ書く。裁定 120 ④）。終点が引き継いだフレームより後ろに無いときは、画面が、後ろにある最初の区切りへずらして送ります。
 - バッチ i2v-long は Chained の要求をそのまま写すので、同じ設定を引き継ぎます。バッチ v2v-ref-long は、冒頭の動画のある行だけ鍵を外します（裁定 117 ⑬）。
   > **更新（2026-12-13）**: → 2026-12-13 裁定 119 で更新。H3 ではバッチ i2v-long を出さない。バッチ v2v-ref-long は「バッチChained: MiniMax H3」になり、冒頭素材が画像の行は「冒頭の動画の無い行」として、鍵を Chained の画面が作ったとおりに送る（画面の素材（冒頭）に動画があるあいだは、画面が鍵を作らないので、画像の行にも付かない）。冒頭の動画のある行は、今までどおり鍵を外す。

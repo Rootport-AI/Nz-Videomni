@@ -170,7 +170,7 @@ export function pxFromVLatent(latentFrames: number): number {
 }
 
 /** Video-latent frames a TAIL band of `tailPx` pixel frames occupies — copy of
- * `chain_math.v_tail_latents` (`Nz-Videomni/chain_math.py:349-365`;
+ * `chain_math.v_tail_latents` (`Nz-Videomni/chain_math.py`;
  * `n_end_v` in that module's own naming). Deliberately NOT
  * {@link vLatentFrames}: the causal VAE's head/tail grids differ (a tail band
  * counts back from the end in whole groups of 8 and never touches the lone
@@ -316,8 +316,7 @@ export function clampEndSourceStrength(raw: number): number {
 
 /** Recommended per-clip `num_frames` for a chosen chain preset (Sprint 2
  * item 9) — pure mirror of `gradio_ui/presets.py`'s
- * `_chain_preset_clip_recommendation` (line ~264-272,
- * `Nz-Videomni/gradio_ui/presets.py`): the resolution's
+ * `_chain_preset_clip_recommendation`: the resolution's
  * `limits.spill_free_frames["{width}x{height}"]` comfortable cap when the
  * server publishes one for this EXACT `(width, height)`, else the preset's
  * own `num_frames`. The result is additionally snapped onto the clip grid via
@@ -351,7 +350,7 @@ export function recommendedClipFrames(
 // worked examples the backend's own tests use.
 
 /** `sample_rate / hop_length / audio_latent_downsample_factor` = `16000/160/4`
- * (`chain_math.py:42`) — audio-latent frames per second of decoded audio. */
+ * (`chain_math.py`) — audio-latent frames per second of decoded audio. */
 export const AUDIO_LATENTS_PER_SEC = 25.0;
 
 /** Python's built-in `round()` — round-half-to-EVEN ("banker's rounding"), NOT
@@ -383,7 +382,7 @@ export function pyRound(x: number): number {
 }
 
 /** Audio-latent-frame count for a pixel-frame span at `fps`. Copy of
- * `chain_math.a_frames_for_px` (`chain_math.py:274-276`): `round(pixel_frames
+ * `chain_math.a_frames_for_px` (`chain_math.py`): `round(pixel_frames
  * / fps * AUDIO_LATENTS_PER_SEC)` — through {@link pyRound}, see its doc
  * comment for why `Math.round` is wrong here. Not exported — only the helpers
  * in this section need it, mirroring the Python module's own scoping. */
@@ -411,16 +410,16 @@ export function resolveA2vFps(fps: number): number {
 }
 
 /** Total audio-latent frames the assembled chain timeline requires — pure
- * copy of `chain_math.audio_latents_required` (`chain_math.py:412-424`),
- * itself `compute_chain_layout(...).a_total` for the given clip lengths.
- * Reproduces just the pieces of `compute_chain_layout` (`chain_math.py:224
- * onward`) needed for `a_total`: `seg_latent = clip_frames.map(vLatentFrames)`,
+ * copy of `chain_math.audio_latents_required` (`chain_math.py`), itself
+ * `compute_chain_layout(...).a_total` for the given clip lengths. Reproduces
+ * just the pieces of `compute_chain_layout` needed for `a_total`:
+ * `seg_latent = clip_frames.map(vLatentFrames)`,
  * `f_total = sum(seg_latent) - (n-1)*kv`, `total_px = pxFromVLatent(f_total)`,
  * `a_total = audioFramesForPx(total_px, fps)`.
  *
  * Returns `null` instead of throwing when the geometry is impossible — the
- * server's `any(kv >= L for L in seg_latent)` guard (`chain_math.py:289-293`,
- * "overlap_frames (K_v) must be < every clip's stage-1 latent frames") would
+ * server's `any(kv >= L for L in seg_latent)` guard
+ * ("overlap_frames (K_v) must be < every clip's stage-1 latent frames") would
  * raise a `ValueError` there; this client-side mirror surfaces that as "cannot
  * determine a requirement" so callers (the A2V suggestion loop and the
  * length precheck) can treat it as "nothing to gate on yet" rather than
@@ -437,7 +436,7 @@ export function audioLatentsRequired(clipFrames: number[], fps: number, kv: numb
  * BEFORE the shrink-to-fit loop {@link suggestFramesForAudio} runs — exported
  * for the batch A2V flow's own "would this file even need shrinking" skip
  * check. Pure copy of the first line of `handlers.suggest_frames_for_audio`
- * (`gradio_ui/handlers.py:94-95`): `((floor(dur*fps) - 1) // 8) * 8 + 1`,
+ * (`gradio_ui/handlers.py`): `((floor(dur*fps) - 1) // 8) * 8 + 1`,
  * clamped only at the `9` floor (no `481` ceiling — that clamp belongs to
  * {@link suggestFramesForAudio} alone). */
 export function rawFramesForAudio(durationSec: number, fps: number): number {
@@ -448,7 +447,7 @@ export function rawFramesForAudio(durationSec: number, fps: number): number {
 
 /** Suggests a `num_frames` (8n+1) that fits `durationSec` seconds of audio at
  * `fps` — pure copy of `handlers.suggest_frames_for_audio`
- * (`gradio_ui/handlers.py:75-108`). Starts from {@link rawFramesForAudio},
+ * (`gradio_ui/handlers.py`). Starts from {@link rawFramesForAudio},
  * then shrinks by 8 while the audio would VAE-encode to fewer latent frames
  * than that `num_frames` requires (checked via {@link audioLatentsRequired}
  * with the SAME fixed `kv=3` the A2V chain payload always uses, regardless of
@@ -481,7 +480,7 @@ export interface AudioLengthPrecheckResult {
 }
 
 /** Client-side mirror of the A2V length precheck in
- * `handlers.make_generate_handler` (`gradio_ui/handlers.py:462-487`,
+ * `handlers.make_generate_handler` (`gradio_ui/handlers.py`,
  * `a2v_msg_too_short`): rejects BEFORE any upload/API call when the attached
  * wav's measured duration would VAE-encode to fewer audio-latent frames than
  * the chain's `numFrames` requires. `required` uses the SAME fixed `kv=3` as
@@ -523,7 +522,7 @@ export function maxChainAudioLatents(fps: number, kv: number = DEFAULT_OVERLAP_F
 }
 
 /** Smallest `num_frames` a clip may have for a given seam overlap `kv`.
- * `compute_chain_layout` (`chain_math.py:516-520`) rejects any chain where
+ * `compute_chain_layout` (`chain_math.py`) rejects any chain where
  * `kv >= v_latent_frames(clip)`, so a clip needs at least `kv + 1` video-latent
  * frames — `px_from_v_latent(kv + 1)` = `8*kv + 1` pixel frames — on top of the
  * absolute {@link MIN_CLIP_NUM_FRAMES} floor. 25 at the default `kv=3`. */
@@ -547,9 +546,8 @@ export interface AudioSegmentWindow {
 }
 
 /** Per-clip window on the uploaded audio track — verbatim mirror of
- * `chain_math.audio_segment_windows` (`chain_math.py:690-707`) plus the
- * `ka_list` derivation from `compute_chain_layout` (`chain_math.py:552-566`)
- * that feeds it.
+ * `chain_math.audio_segment_windows` plus the `ka_list` derivation from
+ * `compute_chain_layout` (`chain_math.py`) that feeds it.
  *
  * Each stage-1 segment hard-freezes the slice of the uploaded audio latent that
  * lands under it. Segment `i` covers `seg_audio[i]` audio-latent frames and
@@ -606,12 +604,12 @@ export function audioSegmentWindows(
 }
 
 /** 素材（末尾）multi-clip modes (2+ clips, 2.6(f)): mirrors `chain_math.py`'s
- * degenerate-audio-overlap guard (`Nz-Videomni/chain_math.py:1276-1288`)
- * that {@link chainLayoutError}'s `"degenerateAudioOverlap"` already covers,
- * but WITHOUT that function's `audioReady` precondition — `end_source` and
- * `source_audio` are mutually exclusive server-side, so a chain ending on
- * material never has a `source_audio` to make `chainLayoutError` reachable,
- * and this is the same arithmetic freed of that gate:
+ * degenerate-audio-overlap guard that {@link chainLayoutError}'s
+ * `"degenerateAudioOverlap"` already covers, but WITHOUT that function's
+ * `audioReady` precondition — `end_source` and `source_audio` are mutually
+ * exclusive server-side, so a chain ending on material never has a
+ * `source_audio` to make `chainLayoutError` reachable, and this is the same
+ * arithmetic freed of that gate:
  *
  * ```
  * sum_ka = Σ seg_audio[i] − a_total
@@ -667,7 +665,7 @@ export type ChainLayoutError =
 /** `null` when `chain_math.compute_chain_layout(clipFrames, fps, kv=kv,
  * v_tile=…, v_adv=…)` would succeed, otherwise the identifier of the FIRST
  * `ValueError` it would raise — a verbatim mirror of that function's
- * source-less, retake-less path (`chain_math.py:392-608`), in the same order.
+ * source-less, retake-less path (`chain_math.py`), in the same order.
  *
  * Why the front end needs this at all: the geometry is not a smooth function of
  * the inputs. At non-integer frame rates the stage-2 audio tiling re-assembles
@@ -818,8 +816,8 @@ export function snapContextFrames(raw: number, min: number, max: number): number
 // (`timeline/prefillSeed.ts`'s `END_SOURCE_SEED_MAX_FRAMES`).
 
 /** 素材（末尾）multi-clip modes (2+ clips, 2.6(f)): mirrors `chain_math.py`'s
- * free-latent reception check (`Nz-Videomni/chain_math.py:1234-1245`:
- * rejects when `kv + n_end_v >= clip_latent[-1]`). The LAST clip's tail holds
+ * free-latent reception check (rejects when
+ * `kv + n_end_v >= clip_latent[-1]`). The LAST clip's tail holds
  * the end-source band (`nEndV` latents, {@link vTailLatents}) and its HEAD is
  * spoken for by the のりしろ it shares with the clip next to it (`kv` latents),
  * so if those two together already fill the clip there is nothing left for it
@@ -982,7 +980,7 @@ export interface BuildChainRequestParams {
    * matching every other optional field on this params object; the caller
    * (`useChainForm`) is responsible for only ever passing a value while in
    * the Clips submode (structurally keeps this mutually exclusive with
-   * `sourceVideo`, matching `api/models.py:512-517`). */
+   * `sourceVideo`, matching `api/models.py`). */
   referenceVideoId?: string | null;
   /** 0.0-1.0; requires `loras` server-side (`GenerateChainRequest.conditioning_attention_strength`).
    * `null`/`undefined` omits the field — `0` is a valid, distinct value and

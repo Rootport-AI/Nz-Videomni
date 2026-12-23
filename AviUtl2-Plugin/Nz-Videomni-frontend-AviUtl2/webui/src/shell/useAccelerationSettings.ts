@@ -90,7 +90,7 @@ export interface UseAccelerationSettingsResult {
    * conditions. A standing preference, persisted like the rows above. */
   setEmbedMp4Metadata: (value: boolean) => void;
   /** §3-135: forces the named fields back to their SERVER default and persists
-   * that, exactly like the six setters above (the write-through effect below
+   * that, exactly like the setters above (the write-through effect below
    * does not care which setter moved the state). Not a user action — it is the
    * "cleanup" half of `shell/featureScope.ts`'s table, which `AppShell` runs
    * when the loaded base model HIDES the Settings row a persisted choice came
@@ -110,15 +110,13 @@ export interface UseAccelerationSettingsResult {
  *
  * One `useState<AccelerationSettings>` with a lazy initializer, plus
  * functional updates in every setter (so none ever captures a stale value).
- * All SIX fields — `attentionBackend` / `blockSwapPrefetch` / `keepResident` /
- * `fusedGgufDequantKernel` / `vaeMode` / `keepResidentEmbeddings` — restore
- * from `localStorage` via
- * {@link readStoredAcceleration}. `vaeMode` joined them on 2026-08-05 (backend
- * §52) when it stopped being a mock; before that it seeded at its default
- * every mount and had no setter, exactly the state `fusedGgufDequantKernel`
- * left on 2026-08-04. `keepResidentEmbeddings` joined on 2026-09-03 (台帳
- * §3-114) with its setter and its Settings row in the same change, so it never
- * spent a day in that state. `embedMp4Metadata` (§3-164, 2026-09-24) is the
+ * All fields restore from `localStorage` via {@link readStoredAcceleration}.
+ * `vaeMode` joined them on 2026-08-05 (backend §52) when it stopped being a
+ * mock; before that it seeded at its default every mount and had no setter,
+ * exactly the state `fusedGgufDequantKernel` left on 2026-08-04.
+ * `keepResidentEmbeddings` joined on 2026-09-03 (台帳 §3-114) with its setter
+ * and its Settings row in the same change, so it never spent a day in that
+ * state. `embedMp4Metadata` (§3-164, 2026-09-24) is the
  * Output row that shares this store; it too was persisted from its first day,
  * and so was `vram16Mode` (台帳 §1-101, 2026-10-18), `piH3` (ruling 107,
  * 2026-11-23), `solVae` (Sol-H3-VAE, 2026-11-24) and
@@ -276,7 +274,7 @@ export function useAccelerationSettings(
     setAcceleration((prev) => ({ ...prev, embedMp4Metadata: value }));
   }, []);
 
-  // §3-135: the same functional-update shape as the six setters above, so it
+  // §3-135: the same functional-update shape as the setters above, so it
   // rides the same `localStorage` write-through effect — the cleanup is a
   // persisted change like any other, not a per-render mask. `prev` is the STORED
   // object (not the effective one), which is the basis `withServerDefaults`

@@ -94,7 +94,7 @@ describe("batch A2V runtime", () => {
     expect(isRunLockHeld()).toBe(false);
   });
 
-  // 順序規律（i2v-long `runtime.ts:161-172`の実害と同じもの）: 開始時の入力は
+  // 順序規律（i2v-long `runtime.ts`の実害と同じもの）: 開始時の入力は
   // `start()`の「前」に公開しなければならない。後から書くと、`start()`が最初の
   // awaitまでの同期区間で飛ばした1行目のGenerating更新を、開始時の行で
   // 上書きしてしまう（1行目だけWaitingのまま止まって見える）。

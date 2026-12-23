@@ -20,20 +20,14 @@ import type { SamplingValues } from "../modes/single/samplingValues";
  * base model as `base_models[].constraints`, built from the engine adapter's
  * own rule table. This module only (1) flattens that block into the form's
  * vocabulary and (2) holds the LTX values to use while it is absent (a backend
- * that predates the key, or before the first `GET /models` lands) — the same
- * constants Edit and Batch use.
+ * that predates the key, or before the first `GET /models` lands).
  *
  * The rule the shell follows for engines holds here too: no screen ever reads
  * an engine id. A screen is handed a {@link GenerationConstraints} and reads
  * numbers off it; which engine produced them is the server's fact.
  *
- * The numeric rules are read by Create (Single), Chained (§1-106), Edit's
- * Retake (§1-123), Edit's Outpainting (§1-125) and their right-click seeds;
- * the other Edit sub-tabs and
- * Batch keep their LTX constants on purpose (an engine whose rules differ
- * closes those screens through its `unsupported_features`). {@link GenerationConstraints.promptTokenLimit} is
- * the exception: the shell reads it for the prompt token counters of every
- * screen.
+ * {@link GenerationConstraints.promptTokenLimit} is read by the shell for the
+ * prompt token counters of every screen.
  */
 export interface GenerationConstraints {
   /** The `num_frames` lattice (`step * n + offset`). */

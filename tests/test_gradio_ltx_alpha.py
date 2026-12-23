@@ -80,7 +80,7 @@ LTX25_SCOPE = {"engine_family": "ltx25", "constraints": LTX_CONSTRAINTS}
 COMMON = {"seed": -1}
 AREA = {"video": None, "start_sec": 0, "frames": 81, "light_mode": False}
 #: The panel's body with every Settings value at its default
-#: (useAlphaGenForm.test.tsx 289-295).
+#: (useAlphaGenForm.test.tsx).
 DEFAULT_BODY = {"reference_video_id": "vid-1", "window_start_sec": 0, "num_frames": 81,
                 "seed": -1, "light_mode": False}
 
@@ -115,7 +115,7 @@ def test_1_the_default_body_is_the_panels():
 
 
 def test_1_only_the_six_pass_through_settings_ride_off_their_defaults():
-    # useAlphaGenForm.test.tsx 446-474: keep_resident at its default, vae_mode
+    # useAlphaGenForm.test.tsx: keep_resident at its default, vae_mode
     # and embed_mp4_metadata are not keys of the endpoint.
     body = _body(settings={"attention_backend": "sdpa", "block_swap_prefetch": False,
                            "keep_resident": False, "fused_gguf_dequant_kernel": False,
@@ -123,7 +123,7 @@ def test_1_only_the_six_pass_through_settings_ride_off_their_defaults():
                            "embed_mp4_metadata": False})
     assert body == {**DEFAULT_BODY, "attention_backend": "sdpa", "block_swap_prefetch": False,
                     "keep_resident_embeddings": True, "fused_gguf_dequant_kernel": False}
-    # useAlphaGenForm.test.tsx 429-443: the conditioning cache only when on.
+    # useAlphaGenForm.test.tsx: the conditioning cache only when on.
     assert _body(settings={"keep_text_conditioning": True})["keep_text_conditioning"] is True
     assert "keep_text_conditioning" not in _body(settings={"keep_text_conditioning": False})
     # All six on: the panel's order, which is the endpoint's.
@@ -147,7 +147,7 @@ def test_1_no_other_key_rides():
 
 
 def test_1_the_window_the_seed_and_light_mode_ride_as_typed():
-    # useAlphaGenForm.test.tsx 351-365: the whole file goes up and the start
+    # useAlphaGenForm.test.tsx: the whole file goes up and the start
     # rides as window_start_sec. The tab's seed is sent (the panel sends -1).
     body = _body(common={"seed": 1234},
                  area={"start_sec": 2.5, "frames": 145, "light_mode": True})
@@ -296,7 +296,7 @@ _JOB = "/api/v1/jobs/job-1"
 def test_3_the_transparent_video_posts_the_thresholds_then_fetches_both_files():
     captured: dict = {}
     out = list(make_ltx_alpha_rgba_handler(_exit_api(captured))("job-1", 7, 248, "en"))
-    # AlphaControls.test.tsx 155: the default thresholds.
+    # AlphaControls.test.tsx: the default thresholds.
     assert captured["bodies"] == [{"transparent_threshold": 7, "opaque_threshold": 248}]
     AlphaRgbaRequest.model_validate(captured["bodies"][0])
     assert captured["calls"] == [("POST", f"{_JOB}/alpha/rgba"), ("GET", f"{_JOB}/alpha/preview"),
@@ -309,7 +309,7 @@ def test_3_the_transparent_video_posts_the_thresholds_then_fetches_both_files():
     assert Path(preview).suffix == ".mp4" and Path(mov).suffix == ".mov"
     assert Path(preview).read_bytes() == f"{_JOB}/alpha/preview".encode()
     assert Path(mov).read_bytes() == f"{_JOB}/alpha/rgba".encode()
-    # AlphaControls.test.tsx 181: a moved threshold.
+    # AlphaControls.test.tsx: a moved threshold.
     captured = {}
     list(make_ltx_alpha_rgba_handler(_exit_api(captured))(" job-1 ", 20, 248.0, "en"))
     assert captured["bodies"] == [{"transparent_threshold": 20, "opaque_threshold": 248}]
@@ -318,7 +318,7 @@ def test_3_the_transparent_video_posts_the_thresholds_then_fetches_both_files():
 def test_3_the_fill_posts_the_color_then_fetches_its_mp4():
     captured: dict = {}
     out = list(make_ltx_alpha_chroma_handler(_exit_api(captured))("job-1", "green", 7, 248, "ja"))
-    # AlphaControls.test.tsx 220-224: the color first, then the thresholds.
+    # AlphaControls.test.tsx: the color first, then the thresholds.
     assert captured["bodies"] == [{"color": "green", "transparent_threshold": 7,
                                    "opaque_threshold": 248}]
     assert list(captured["bodies"][0]) == ["color", "transparent_threshold", "opaque_threshold"]
@@ -331,7 +331,7 @@ def test_3_the_fill_posts_the_color_then_fetches_its_mp4():
                                                               opaque=248)
     assert preview == file and Path(file).suffix == ".mp4"
     assert Path(file).read_bytes() == f"{_JOB}/alpha/chroma/green".encode()
-    # AlphaControls.test.tsx 248-252: another color and thresholds.
+    # AlphaControls.test.tsx: another color and thresholds.
     captured = {}
     list(make_ltx_alpha_chroma_handler(_exit_api(captured))("job-1", "blue", 0, 255, "en"))
     assert captured["bodies"] == [{"color": "blue", "transparent_threshold": 0,

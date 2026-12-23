@@ -27,6 +27,15 @@
   2. タイムラインの画像を右クリックし、「Nz-Videomni」の「🖼 Image: この画像から長尺動画を生成（Chained）」を選ぶ。「Chainedの編集内容を破棄しますか？」と出たら OK を押す。
   3. もう一度「バッチi2v-long（プロトタイプ）」を開く。
 
+### 3-269. MiniMax H3 の Chained の「引き継ぎフレーム数」と「クリップ間の重なり」の実機での確認（起票：2026-11-02）
+
+- **概要**: 生成 1 本。MiniMax H3 の Chained で、素材（冒頭）の動画から引き継ぐフレーム数（22・39・56・73）と、クリップ間の重なり（5・22・39）を選べるようにした改修の確認です。重なりの 4-44 と、attention の既定を SageAttention にした 4-22（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 4-22）も、この 1 本で兼ねます。合格したら、3-269 と 4-44 をまとめて閉じます。
+- **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §281、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §2 裁定 125。
+
+#### Chained（生成 1 本・6〜7 分の見込み）
+
+- [ ] (3-269・4-44・4-22) サーバーを起動し直し、ベースモデルを MiniMax H3 にする → Chained の「素材（冒頭）」に 4 秒以上の動画を付け、「引き継ぎフレーム数」を 73、「クリップ間の重なり」を 39 にし、124 フレーム × 3 クリップ・Turbo LoRA の 4 ステップ・1280×768 で 1 本生成する → 出来上がりが 221 フレーム（約 9.2 秒）で、つなぎ目で映像が戻ったり止まったりしなければ合格
+
 ## 3. 将来の研究課題
 
 調査・検討段階の大きめのテーマ。着手時期は未定。欠番の対応は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)冒頭を参照。
@@ -82,18 +91,14 @@
 - **前提**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.5 の「採らないもの」（q と k の strided〔行の刻みが詰まっていない〕な渡し方）と衝突する。そのため、数値の一致（指紋と製品の形の 50 ブロック比較）と VRAM の使用量を検証し直してから扱う。off の経路の SDPA は、系列が長く v が詰まっていないと不正なメモリアクセスになる既知の境界がある（同 §6.5「範囲と既知の限界」）。
 - **出典**: 元は台帳 §1-105 の ④（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-254）。研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.1、事前調査は [`Outputs-archive/h3-speedup-2026-10-24/R1_investigation.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-speedup-2026-10-24/R1_investigation.md) の ① の節（公開 API だけで済ませる代替案の strided な出力の扱い）、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §177。
 
-#### 3-269. MiniMax H3 の V2V の凍結フレーム（入力動画から引き継ぐ文脈）の増量の検討（起票：2026-11-02）
-
-- **概要**: H3 の Chained の V2V〔入力した動画の続きを作る機能〕で入力動画から引き継ぐフレーム（凍結フレーム。固定して生成し直さない区間）は、いまは連結の重なりと同じ 22 フレームの固定である（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §2 裁定 90）。受け渡すフレーム数を増やせば、入力の末尾の BGM（背景音楽）が続きへ自然に繋がる見込みが上がる（オーナーの仮説）。試行を重ねて、繋がらないのが不運か設計（文脈の短さ）かを見分けてから決める。
-- **判断材料**: 1 回の試行で、入力の末尾の BGM が続きに引き継がれず、継ぎ目直後はセリフで、BGM は後からフェードインした。コードの不具合は無い（観測とコードの確認は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §193.10）。幾何は `h3_chain_math.py` の `compute_h3_chain_layout(source_video=)` で、22 以外にするなら 17n+5 の格子に乗る長さになり、固定する潜在の数が変わる。LTX の V2V の文脈の既定は 73 フレーム。連結の重なりを選べるようにする案は §4-44。
-- **出典**: オーナー所見 2026-11-02、記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §193.10。
-
 #### 3-280. 軽微なデバッグ（受け皿）（起票：2026-11-11）
 
 - **概要**: 実害が小さい、または窓が狭いと分かっている既知の不整合を溜め、ある程度の数が溜まったところでまとめて直す受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
   - (an) MCP の生成ツールの説明文（`mcp_server/tools/generate.py`・`batch.py` と `mcp_server/server.py`）が、断られるときのエラーに 409 `JOB_BUSY` しか挙げていない。モデルの読み込み中は 409 `PIPELINE_LOADING` で断られることも書く（`tools/system.py` は対応済み）。
   - (ao) 再配布している LTX 2.3 の重み（Hugging Face の `Rootport/Nz-LTX23-weights`）の `NOTICE.md` の出自表に、In-Outpainting の IC-LoRA の行が無い。原稿は本体の隣の `Nz-HF-Rehost/cards/ltx23-weights/NOTICE.md`、書く内容（元の配布元とハッシュ値）は `Nz-HF-Rehost/manifest.json`。直すときに公開中のページの今の内容も見る。公開側への送信は、オーナーの了承を取ってから行う。
-- **留意**: 新しい件が見つかったら本項に足し（次の記号は (ap) から）、別番号を立てません。
+  - (ap) Gradio の「クリップ連結（MiniMax H3）」のタブの案内の行「各クリップは 17n+5 フレーム（22〜481）」が、実際に必要な長さより広い。2 本目以降は「重なり＋17」フレーム以上、1 本目は、動画の続きなら「引き継ぎ＋17」フレーム以上が要る（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.3）。短いクリップはサーバーが断る。
+  - (aq) LTX の Chained の「引き継ぎフレーム数」のスライダーが、操作パネルの列の幅が狭いと、棒がほとんど無くなる（280px で約 1px、320px で 41px）。MiniMax H3 の同じスライダーは、縦に積む形で避けている。
+- **留意**: 新しい件が見つかったら本項に足し（次の記号は (ar) から）、別番号を立てません。
 - **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11。
 
 #### 3-281. 軽い症状の原因究明（受け皿）（起票：2026-11-11）
@@ -270,7 +275,7 @@
 ### 4-9. A2V と V2V の同時指定
 
 - **概要**: `POST /generate/chain` で A2V（LTX の最上位 `source_audio`／MiniMax H3 の `clips[i].source_audio`）と V2V 継続（`source_video`）を同時に指定できるようにする構想。現行は `api/models.py` の `GenerateChainRequest.validate_chain_constraints` が両経路とも 422（`VALIDATION_ERROR`）で排他している（LTX 2.3・LTX 2.5・MiniMax H3 の全 3 系統共通）。
-- **何が塞いでいるか**: 需要が確認できていない。着手する場合は、クリップ 0 先頭の V2V 凍結帯（LTX の `context_frames`／H3 の固定 22 フレーム）における入力動画音声と A2V 音声の優先・接続規則（マスク値・音声窓開始位置・先頭トリム・JOIN 用音声ハンドルの整合）の設計が要る。凍結 API への加算的拡張として排他を緩める形は保たれている。
+- **何が塞いでいるか**: 需要が確認できていない。着手する場合は、クリップ 0 先頭の V2V 凍結帯（LTX の `context_frames`／H3 の 22・39・56・73 フレーム）における入力動画音声と A2V 音声の優先・接続規則（マスク値・音声窓開始位置・先頭トリム・JOIN 用音声ハンドルの整合）の設計が要る。凍結 API への加算的拡張として排他を緩める形は保たれている。
 - **出典**: `api/models.py`（`GenerateChainRequest.validate_chain_constraints`）、[`A2V_DESIGN.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/A2V_DESIGN.md) §2.1・§2.5、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.3。
 
 ### 4-10. 120クリップ級の長尺チェーン構想
@@ -309,19 +314,6 @@
 - **概要**: 右クリックの音声抽出（#7・#18）のsolo録りでも、構成によっては他のレイヤーの音が混ざりうる。
 - **何が塞いでいるか**: レイヤーをまたぐ音声効果などの構成による理屈のうえの余地で、オーナー裁定で許容している（正本は[`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) §3-4 #18）。
 - **出典**: [`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) §3-4 #18、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-267。
-
-### 4-22. SageAttentionを既定にするかどうかの再検討（起票：2026-08-01）
-
-- **再訪条件**: SageAttention（生成の高速化＝Acceleration機能。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-58）が、フィールド（オーナー以外の実際の利用環境）で十分な期間・十分な件数にわたって問題なく動いた実績が溜まったとき。あるいは、利用者から「毎回わざわざ切り替えるのが面倒」という声が出たとき。
-- **概要**: 現在、attention（注意機構）の実装の既定は`sdpa`（PyTorch標準）で、`sage`は利用者が設定画面で選んだときだけ有効になる。これを`sage`既定へ切り替えるかどうかを再検討する。
-- **本項の対象はLTX 2.3・LTX 2.5・MiniMax H3の3系統である**: **LTX 2.5 でも MiniMax H3 でも SageAttention は開通しているが、既定は LTX 2.3 と同じく `sdpa`（製品既定に従う方針。H3 の根拠は [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §10 裁定 27・[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §4）のままである。したがって既定を反転するかどうかの議論は3系統まとめて本項で扱う**（LTX 2.5 は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §77）。**判断材料**: LTX 2.5では効き目が形状に強く依存し、512×320級では効かないかむしろ遅くなる実測があるので、「既定onにすれば誰でも速くなる」とは言えない。MiniMax H3 でも既定化時は VRAM 16GB mode における `sage` のヘッド数依存差に留意する必要がある（[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §2 裁定 53・§6.5）。
-- **いま`sdpa`既定にしている理由（オーナー確定）**:
-  1. **アップデートで生成結果を黙って変えない**。`sage`は数値精度が異なるため、同じシードを指定しても生成結果の細部が変わる（構図は同じで、質感やノイズの出方が変わる。実測でPSNR 27〜28dB程度の差）。既定を差し替えると、利用者が「昨日と同じ設定なのに絵が違う」という説明のつかない体験をすることになる。
-  2. **`sdpa`は常に正しい参照実装**であり、比較の基準として動かさない価値がある。
-  3. **切替のコストが小さい**。UIの1クリックで済み、選択は保存される。
-- **着手の前提**: 保存済み設定がエンジンを跨いだときの振る舞いは決まっている（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-139）ので、既定を反転しても説明のつかない422は出ない。**残るのは上記の再訪条件だけである。**
-- **切り替えるとしたら何を決めるか**: 既存プロジェクトの再現性をどう扱うか（既定変更の告知方法、あるいは「以前と同じ結果が欲しいなら`sdpa`」の案内の出し方）。`sageattention`未導入環境での降格挙動はすでに実装済みなので、そちらは追加作業にならない。
-- **出典**: バックエンド[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §43.1・§43.9・§77、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §2 裁定 53・§4・§6.5、[`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §10 裁定 27、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-58、[`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §55。
 
 ### 4-23. OutputsとUploadsの保存領域一本化（「同じジョブのものは同じディレクトリへ」案）（起票：2026-08-01）
 
@@ -404,13 +396,6 @@
 - **前提（何が塞いでいるか）**: 生成した動画の目視は go なので、今は診断しない（オーナー判断）。
 - **再訪条件**: H3 で画像を 2 枚以上置いたときにプロンプトの効きが悪いと分かったとき。または、テキストエンコーダの量子化や int8 の経路を変えるとき。
 - **出典**: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §170.7 (a)、保管庫 [`Outputs-archive/h3-keyframes-2026-10-19/`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-keyframes-2026-10-19/README.md) の `gates/g2_keyframe_parts.json`（`quant_rel_*` の鍵）。
-
-### 4-44. MiniMax H3 の連結の重なりを選択可能にする（起票：2026-10-29）
-
-- **概要**: 既定は 22 フレーム固定（[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §2 裁定 84）。5／39 を操作パネルで選べるようにする。
-- **前提（何が塞いでいるか）**: 22 フレームで満足している（裁定 84）。5／39 の所見は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §183.13 の H3。
-- **再訪条件**: ユーザーからの要望があったとき。
-- **出典**: [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §2 裁定 84・[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §183。
 
 ### 4-46. MiniMax H3 の 10 連結超での音声と映像のわずかなズレへの対処（起票：2026-10-30）
 

@@ -1751,9 +1751,11 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 dp_enabled = reg(gr.Checkbox(
                     value=DYNAMIC_PROMPTS_ENABLED_DEFAULT,
                     label=L("dp_lbl_enabled"),
-                    info=L("dp_info_enabled"),
                 ), "dp_lbl_enabled")
-                reg(dp_enabled, "dp_info_enabled", "info")
+                # latex_delimiters=[]: the text has a literal "$$ and $$".
+                reg(gr.Markdown(L("dp_note"), elem_classes=["note"],
+                                latex_delimiters=[]),
+                    "dp_note", "value")
                 dp_link_seed = reg(gr.Checkbox(
                     value=DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
                     label=L("dp_lbl_link_seed"),

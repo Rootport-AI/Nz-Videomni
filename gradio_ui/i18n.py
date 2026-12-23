@@ -44,16 +44,17 @@ LABELS: dict[str, dict[str, str]] = {
                                            "Re-encoding the file removes it. On by "
                                            "default."),
         # --- Settings: Dynamic Prompts (the operation panel's Toolbox >
-        # Prompts wording, webui/src/i18n/strings.ts ``toolbox.prompts``; the
-        # syntax tokens in backticks because ``info`` renders Markdown) ---
+        # Prompts wording, webui/src/i18n/strings.ts ``toolbox.prompts``).
+        # ``dp_note`` is a Markdown block, not the checkbox's ``info``: ``info``
+        # turns ``__name__`` bold even inside backticks. ---
         "dp_section_title": "Dynamic prompts",
         "dp_lbl_enabled": "Dynamic prompts",
-        "dp_info_enabled": ("Syntax: `{a|b|c}` inline choice, `{2::red|0.5::blue}` weights, "
-                            "`{2$$ and $$a|b|c}` multi-pick, `__name__` or `__folder/name__` "
-                            "wildcards, `#` comments, `\\{ \\} \\| \\\\ \\# \\_` escapes. "
-                            "Place .txt or .yaml files under the wildcards/ folder in the "
-                            "backend repository root (subfolders supported; saved edits "
-                            "apply immediately without reloading)."),
+        "dp_note": ("Syntax: `{a|b|c}` inline choice, `{2::red|0.5::blue}` weights, "
+                    "`{2$$ and $$a|b|c}` multi-pick, `__name__` or `__folder/name__` "
+                    "wildcards, `#` comments, `\\{ \\} \\| \\\\ \\# \\_` escapes. "
+                    "Place .txt or .yaml files under the wildcards/ folder in the "
+                    "backend repository root (subfolders supported; saved edits "
+                    "apply immediately without reloading)."),
         "dp_lbl_link_seed": "Link to generation seed",
         "dp_info_link_seed": ("When on, the same generation seed reproduces the same prompt "
                               "expansion. When off, each run expands independently even with "
@@ -205,10 +206,10 @@ LABELS: dict[str, dict[str, str]] = {
         "accel_lbl_te_combined_read": "Text encoder combined read",
         "accel_info_te_combined_read": (
             "For a Chained job, the text encoder processes all clips together in one "
-            "pass. * In Single too, when there is a negative prompt, the text "
-            "encoder's usual two passes are combined into one. * With a long "
+            "pass. ※ In Single too, when there is a negative prompt, the text "
+            "encoder's usual two passes are combined into one. ※ With a long "
             "reference video, generation may become slower. (On an RTX 4070 Ti "
-            "SUPER: reference videos of 8 seconds or longer) * Experimental: "
+            "SUPER: reference videos of 8 seconds or longer) ※ Experimental: "
             "verified only on an RTX 4070 Ti SUPER."),
         # Single-generate A2V's Strength slider (MiniMax H3: shown while the
         # loaded base model publishes constraints.source_audio). Same text as
@@ -982,12 +983,12 @@ LABELS: dict[str, dict[str, str]] = {
         # --- 設定: Dynamic Prompts（操作パネルの Toolbox > Prompts の文） ---
         "dp_section_title": "Dynamic prompts",
         "dp_lbl_enabled": "Dynamic prompts",
-        "dp_info_enabled": ("基本記法: `{a|b|c}` 選択、`{2::red|0.5::blue}` 重み、"
-                            "`{2$$ and $$a|b|c}` 複数選択、`__name__` / `__folder/name__` "
-                            "ワイルドカード、`#` コメント、`\\{ \\} \\| \\\\ \\# \\_` エスケープ。"
-                            "バックエンド直下の wildcards/ フォルダに .txt / .yaml ファイルを"
-                            "配置します（サブフォルダ対応・保存するだけでリロード不要で即反映"
-                            "されます）。"),
+        "dp_note": ("基本記法: `{a|b|c}` 選択、`{2::red|0.5::blue}` 重み、"
+                    "`{2$$ and $$a|b|c}` 複数選択、`__name__` / `__folder/name__` "
+                    "ワイルドカード、`#` コメント、`\\{ \\} \\| \\\\ \\# \\_` エスケープ。"
+                    "バックエンド直下の wildcards/ フォルダに .txt / .yaml ファイルを"
+                    "配置します（サブフォルダ対応・保存するだけでリロード不要で即反映"
+                    "されます）。"),
         "dp_lbl_link_seed": "シード連動",
         "dp_info_link_seed": ("オンにすると同じシードで同じ展開結果を再現します。オフのときは"
                               "シード固定でも生成ごとに別の展開になります。"),

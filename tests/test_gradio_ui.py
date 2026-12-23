@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import inspect
+import re
 
 import gradio as gr
 import pytest
@@ -198,6 +199,17 @@ def test_every_translated_text_on_the_page_is_switched(demo):
             if isinstance(text := getattr(c, attr, None), str)
             and text.removeprefix("### ") in texts
             and (c._id, attr) not in switched] == []
+
+
+def test_no_info_text_turns_bold_or_italic(demo):
+    """Gradio's ``info`` applies these patterns everywhere, inside backticks too:
+    ``__name__`` shows as a bold "name". Such a text goes in a ``gr.Markdown``."""
+    emphasis = re.compile(r"\*\*.+?\*\*|__.+?__|\*.+?\*|(?<!\w)_.+?_(?!\w)", re.ASCII)
+    keys = {key for _c, key, attr in demo.label_registry if attr == "info"}
+    keys.add("batch_frames_auto")  # an event puts it in, not the build
+    texts = {labels[key] for labels in LABELS.values() for key in keys}
+    texts |= {c.info for c in demo.blocks.values() if isinstance(getattr(c, "info", None), str)}
+    assert [text for text in texts if emphasis.search(text)] == []
 
 
 def test_language_switch_translates_the_nag_method_choices(demo):

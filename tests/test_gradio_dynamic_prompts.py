@@ -541,8 +541,12 @@ def test_6_the_settings_tab_has_the_three_checkboxes_at_the_servers_defaults():
     demo = build_ui(_BASE, api_key=None)
     boxes = _dp_boxes(demo)
     assert [b.value for b in boxes] == [False, False, True]
-    assert [b.info for b in boxes] == [EN["dp_info_enabled"], EN["dp_info_link_seed"],
+    assert [b.info for b in boxes] == [None, EN["dp_info_link_seed"],
                                        EN["dp_info_write_template"]]
+    # The syntax note: its own Markdown block, "$$" not read as a formula.
+    (note,) = [c for c, k, a in demo.label_registry if (k, a) == ("dp_note", "value")]
+    assert isinstance(note, gr.Markdown)
+    assert (note.value, note.latex_delimiters) == (EN["dp_note"], [])
     assert all(b.visible is not False and b.interactive is not False for b in boxes)
     (settings_tab,) = [b for b in demo.blocks.values()
                        if isinstance(b, gr.Tab) and b.label == EN["tab_settings"]]
@@ -555,7 +559,8 @@ def test_6_the_settings_tab_has_the_three_checkboxes_at_the_servers_defaults():
     heading = {k: under.index(c) for c, k, a in demo.label_registry
                if a == "value" and c in under and k in ("dp_section_title", "h_server")}
     at = [under.index(b) for b in boxes]
-    assert heading["dp_section_title"] < at[0] < at[1] < at[2] < heading["h_server"]
+    assert (heading["dp_section_title"] < at[0] < under.index(note) < at[1] < at[2]
+            < heading["h_server"])
     # Not closed by any base model (every family takes them) and not saved:
     # no gate, no page-load hook (ui.py's four page-load events).
     assert not [c for c in GATED_CONTROLS if c.startswith("dp")]
@@ -722,11 +727,10 @@ def test_7_the_texts_are_the_panels_in_both_languages():
         for key, text in PANEL[lang].items():
             assert LABELS[lang][key] == text, (lang, key)
     # The switch's note: the panel's syntax and wildcards notes
-    # (strings.ts:2265-2268 / 4186-4189), the syntax in Markdown code spans
-    # (``info`` renders Markdown).
+    # (strings.ts:2265-2268 / 4186-4189), the syntax in Markdown code spans.
     for lang, words in (("en", ("Syntax:", "wildcards/", "`__name__`", "`{a|b|c}`")),
                         ("ja", ("基本記法:", "wildcards/", "`__name__`", "`{a|b|c}`"))):
-        assert all(w in LABELS[lang]["dp_info_enabled"] for w in words), lang
+        assert all(w in LABELS[lang]["dp_note"] for w in words), lang
 
 
 def test_7_the_three_switch_language():
@@ -735,13 +739,13 @@ def test_7_the_three_switch_language():
     updates = demo.switch_language("ja", {}, None)
     assert len(updates) == len(registry) + 2
     for key, attr in (("dp_section_title", "value"), ("dp_lbl_enabled", "label"),
-                      ("dp_info_enabled", "info"), ("dp_lbl_link_seed", "label"),
+                      ("dp_note", "value"), ("dp_lbl_link_seed", "label"),
                       ("dp_info_link_seed", "info"), ("dp_lbl_write_template", "label"),
                       ("dp_info_write_template", "info")):
         (idx,) = [i for i, (_c, k, a) in enumerate(registry) if k == key and a == attr]
         assert updates[idx][attr] in (JA[key], f"### {JA[key]}"), (key, updates[idx])
     for key in ("dp_lbl_link_seed", "dp_info_link_seed", "dp_lbl_write_template",
-                "dp_info_write_template", "dp_info_enabled"):
+                "dp_info_write_template", "dp_note"):
         assert EN[key] != JA[key], key
 
 

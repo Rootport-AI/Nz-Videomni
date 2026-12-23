@@ -4,7 +4,7 @@
 
 ## 1. 何を作ったか
 
-**MCP（Model Context Protocol。AIエージェントが外部ツールを呼び出すための標準規格）** サーバーを `mcp_server/` に新設し、既存の FastAPI バックエンド（`/api/v1/*`）をツール群として公開した（本数と内訳の正本は§8）。Gradio UI（`gradio_ui/`）が使える操作は一通りツール化してあり（バッチChained は除く。[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121 ⑥）、Gradio と同等の操作性が MCP 経由でも成立する（AviUtl2 のタイムライン連携は対象外——これはフロントエンド側の責務であり、本パッケージは扱わない）。
+**MCP（Model Context Protocol。AIエージェントが外部ツールを呼び出すための標準規格）** サーバーを `mcp_server/` に新設し、既存の FastAPI バックエンド（`/api/v1/*`）をツール群として公開した（本数と内訳の正本は§8）。Gradio UI（`gradio_ui/`）が使える操作は一通りツール化してあり（バッチChained〔[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) 裁定 121 ⑥〕と、バッチi2v・バッチi2v-long〔本書 D52〕は除く）、Gradio と同等の操作性が MCP 経由でも成立する（AviUtl2 のタイムライン連携は対象外——これはフロントエンド側の責務であり、本パッケージは扱わない）。
 
 ## 2. 主要な設計判断（D1〜D54）
 

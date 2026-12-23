@@ -8180,13 +8180,13 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - **この預かりを入れたので、§201.3 の「受け口が登録されてから送る」という注意は要らなくなりました。**
 - **生成を止める理由の表は、理由の型で守られています**（`modes/chained/generateReasonMessages.ts`・`modes/edit/editReasonMessages.ts`・`modes/single/SingleScreen.tsx`）。理由を型に足すと、文を書くまで `npm run typecheck` が通りません。§200.3 の「足し忘れると理由が出ない」は、型検査で見つかるようになりました。バッチの 2 つの表では、展開で入る余分な文だけは見つかりません。
 
-## 203. バッチ i2v-long の入力の置き場所を 1 つにする・案内の文と右クリックの名前を「Chained」に揃える（バックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) 3-280 の (ae)・(ah)。2026-12-23）
+## 203. バッチ i2v-long の入力の置き場所を 1 つにする・案内の文と右クリックの名前を「Chained」に揃える（バックエンド台帳 [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 3-280 の (ae)・(ah)。2026-12-23）
 
 ### 203.1 結論
 
 - LTX の Chained の「バッチi2v-long」の入力は、右クリックなどで画面が作り直されても残ります。
 - 案内の文と右クリックの名前を、いまのタブの名前「Chained」に揃えました。
-- 直したものの一覧・数字・確かめ方・配置は、バックエンド記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §280 が正本です。オーナーの目視の確認は、同台帳 §2 にあります。本節には、操作パネルを触る人に要る分だけを書きます。
+- 直したものの一覧・数字・確かめ方・配置は、バックエンド記録簿 [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §280 が正本です。オーナーの実機での確認も合格しました（同 §280.13）。本節には、操作パネルを触る人に要る分だけを書きます。
 
 ### 203.2 触るときの規則
 

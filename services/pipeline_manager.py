@@ -45,7 +45,7 @@ from config import AppConfig
 from services import gpu_info, video_io
 from services.audio_upload_store import AudioUploadStore
 from services.base_models import BaseModelDescriptor
-from services.engines import request_constraints, runner_class_for
+from services.engines import runner_class_for
 from services.job_store import JobRecord, JobStore, now_iso
 from services.low_vram import build_low_vram_settings, safe_memory_cleanup
 from services.lora_registry import LoraRegistry
@@ -319,7 +319,7 @@ class PipelineManager:
         =========================  ==========================================
         mock backend               ``False`` (no engine exists at all)
         pipeline not loaded        engine-venv FILE probe
-        pipeline loaded            the WORKER's own import probe (authoritative)
+        pipeline loaded            the WORKER's own probe, authoritative (H3: a real sage call)
         load failed / unloaded     engine-venv FILE probe (no live worker)
         =========================  ==========================================
 
@@ -1774,13 +1774,12 @@ class PipelineManager:
             else resolve_seed(chain.seed)
         )
 
-        # The overlap the engine will actually use. A family whose chain has a
-        # fixed overlap publishes it (constraints["chain"], MiniMax H3: 22
-        # frames at strength 1.0) and ignores the request's LTX-default
-        # overlap_frames / overlap_strength, so the line names the fixed one.
-        fixed_chain = (request_constraints(self.active_engine_family) or {}).get("chain")
-        if fixed_chain is not None:
-            overlap = f"{fixed_chain['overlap_frames']}f(fixed)"
+        # The overlap the engine will actually use. MiniMax H3 reads
+        # overlap_pixel_frames (its validate_chain writes 22 over an omitted one)
+        # and ignores the request's LTX-default overlap_frames /
+        # overlap_strength; on LTX the field is always None.
+        if chain.overlap_pixel_frames is not None:
+            overlap = f"{chain.overlap_pixel_frames}f"
         else:
             overlap = f"{chain.overlap_frames}/{chain.overlap_strength:.2f}"
         logger.info(
@@ -2176,8 +2175,8 @@ class PipelineManager:
     ) -> None:
         cm = chain_meta or {}
         # The overlap and the stage-2 window as the ENGINE ran them: the chain
-        # metadata's own values when it carries them (MiniMax H3's fixed
-        # 22 frames / 1.0 and no stage-2 window, where the request holds LTX's
+        # metadata's own values when it carries them (MiniMax H3's pixel-frame
+        # overlap / 1.0 and no stage-2 window, where the request holds LTX's
         # ignored defaults; on real LTX the worker's ``done.chain`` carries the
         # overlap too, equal to the request's), else the request's (the LTX
         # mock's layout carries neither, nor does LTX carry a top-level window).

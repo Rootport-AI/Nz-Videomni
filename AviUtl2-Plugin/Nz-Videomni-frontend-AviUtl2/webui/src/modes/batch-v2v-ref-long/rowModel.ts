@@ -68,9 +68,10 @@ export interface RowEnv {
   clipCount: number;
   /** The Chain form's clip 1 `numFrames`. */
   clip0Frames: number;
-  /** `minFramesForOverlap` — clip 1's floor with an opening video. */
+  /** Clip 1's floor with an opening video (`contextFrames` + one grid step). */
   minFramesWithSource: number;
-  /** `fixedOverlapFrames` (22 on H3). */
+  /** The Chain form's `contextFrames`: the frames carried over from an opening
+   * video. */
   contextFrames: number;
   frameRate: number;
   /** Upload caps in bytes. */
@@ -113,8 +114,8 @@ const BYTES_PER_MB = 1024 * 1024;
 
 /** The 🚫 reasons of a row (empty = runnable). The clip-count and the length
  * rules read only an opening VIDEO: an image row is a fresh start (i2v), so it
- * needs 2 clips and takes no clip-1 floor of 39 (with the fixed overlap, clip 1
- * without an opening video is outside the floor, as `useChainForm`). */
+ * needs 2 clips, and its clip-1 floor is the shared one
+ * (`startGuards.clipsTooShortForOverlap`). */
 export function rowBlockReasons(row: V2vRow, scan: ScanResult, env: RowEnv): V2vRowBlockReason[] {
   const reasons: V2vRowBlockReason[] = [];
   const source = rowSourceFile(scan, row.index);

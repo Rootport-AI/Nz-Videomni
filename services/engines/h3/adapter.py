@@ -19,8 +19,9 @@ facts that are genuinely different:
 * the chain (``POST /generate/chain``, 裁定 84): its own four tables, the
   numeric check :func:`validate_chain` (the geometry is the repository-root
   ``h3_chain_math``, shared with the engine), the ``generate_chain`` worker op
-  and the published ``constraints["chain"]`` (the fixed 22-frame overlap, a
-  clip's own A2V Strength and the latent anchor's rule, 台帳 §1-308).
+  and the published ``constraints["chain"]`` (the overlap's and the input
+  video context's choices, a clip's own A2V Strength and the latent anchor's
+  rule, 台帳 §1-308).
 
 THE THIRD FAMILY DOES NOT YET EARN THE GENERALISATIONS
 Docs/MULTI_ENGINE_DESIGN.md §8.1 deferred to it (a generic runner, a shared
@@ -57,7 +58,8 @@ reader does not know holds the bar where it is.
 ``source_audio`` / ``references``, plus ``clips`` (``[{prompt, num_frames,
 images?, references?, source_audio?}]``; clip 0's ``images`` and a clip's ``references``
 are the single op's shapes and ride only on a clip that has some — an
-absent key is "none") and, for a V2V chain, ``source`` (``{path,
+absent key is "none"), ``overlap_frames`` (the clip overlap; only when it is
+not 22 — an absent key is 22) and, for a V2V chain, ``source`` (``{path,
 context_frames}``, the input video's tail the app cut), and, for a latent
 anchor chain (台帳 §1-308), ``latent_anchor`` (``{strength, ramp_end_frame,
 anchor_start_frame, anchor_end_frame, cap_contrast_pct, cap_color_pct}``, every
@@ -212,6 +214,11 @@ def pi_h3_sampling(choice: str) -> dict[str, float]:
     }
 
 
+def _choice_range(choices: tuple[int, ...], default: int) -> SamplingRange:
+    """h3_chain_math's evenly spaced choices as a published range."""
+    return SamplingRange(min=choices[0], max=choices[-1], step=choices[1] - choices[0], default=default)
+
+
 #: This family's numeric rules (Docs/MINIMAX_H3_DESIGN.md §9). The sampling
 #: defaults are the engine's own (engine_h3/constants.py: 20 Euler steps,
 #: shifts 12 / 3 -- the official scheduler pair). They are copied here because
@@ -255,9 +262,15 @@ REQUEST_RULES = RequestRules(
         audio_total_sec=15.0,
         clip_min_sec=2.0,
     ),
-    # The chain's fixed overlap (裁定 84-3), published as constraints["chain"].
-    # The number's source of truth is h3_chain_math.
+    # The chain's overlap (裁定 84-3) and the input video's context, published
+    # inside constraints["chain"]. The numbers' source of truth is h3_chain_math.
     chain_overlap_frames=h3_chain_math.H3_CHAIN_OVERLAP_FRAMES,
+    chain_overlap_pixel_frames=_choice_range(
+        h3_chain_math.H3_CHAIN_OVERLAP_CHOICES, h3_chain_math.H3_CHAIN_OVERLAP_FRAMES,
+    ),
+    chain_context_frames=_choice_range(
+        h3_chain_math.H3_CHAIN_CONTEXT_CHOICES, h3_chain_math.H3_CHAIN_CONTEXT_FRAMES,
+    ),
     # Retake's middle-audio Strength (``chain.retake.audio_strength``): mask
     # value 1 - s on the free middle's audio latents; 1.0 muxes the original
     # waveform back. Published as constraints["retake"]; an omitted value
@@ -474,7 +487,7 @@ GOVERNED_FIELDS: dict[str, str] = {
 # chain feature scope (the four-way classification of GenerateChainRequest)
 # --------------------------------------------------------------------------- #
 #
-# The chain runs T2V, V2V (an input video's 22-frame tail is clip 0's fixed
+# The chain runs T2V, V2V (an input video's tail is clip 0's fixed
 # head) and i2v (clip 0's key frames) clips (裁定 84; 台帳 §1-121), and a
 # one-clip Retake (an input window's 22-frame head and tail are fixed; 台帳
 # §1-123); the end source and the top-level audio source are refused (a
@@ -516,7 +529,7 @@ CHAIN_REJECT_TABLE: tuple[tuple[str, str, Callable[[GenerateChainRequest], bool]
 #: The ignore-and-log half: ignored, not refused, because their schema defaults
 #: are LTX's values and an omitted field cannot be told from an explicit default.
 CHAIN_IGNORED_FIELDS: dict[str, str] = {
-    "overlap_frames": "MiniMax H3's chain overlap is fixed at 22 frames",
+    "overlap_frames": "MiniMax H3's chain overlap is overlap_pixel_frames",
     "overlap_strength": "MiniMax H3's chain fixes the overlap at strength 1.0",
     "stage2_window": "MiniMax H3's chain has no Stage 2",
     "chunked_upsample": "MiniMax H3's chain has no Stage-2 upsample",
@@ -527,7 +540,8 @@ CHAIN_IGNORED_FIELDS: dict[str, str] = {
 #: :meth:`_RealBackendH3.generate_chain` (``prompt`` and ``clips`` become the
 #: per-clip ``{prompt, num_frames[, images][, references]}`` list, ``prompt``
 #: alone also the top-level ``prompt``; ``source_video`` becomes the top-level
-#: ``source`` with the app-cut tail's path; ``retake`` becomes the top-level
+#: ``source`` with the app-cut tail's path; ``overlap_pixel_frames`` becomes the
+#: top-level ``overlap_frames``; ``retake`` becomes the top-level
 #: ``retake`` with the app-cut window's path and the audio Strength;
 #: ``loras`` arrive resolved as ``lora_paths``; ``nag_enabled`` /
 #: ``negative_prompt`` / ``neg_method`` / ``vsf_scale`` become the top-level
@@ -543,6 +557,7 @@ CHAIN_HONOURED_FIELDS: frozenset[str] = frozenset(
     {
         "prompt",
         "clips",
+        "overlap_pixel_frames",
         "source_video",
         "retake",
         "seed",
@@ -721,14 +736,15 @@ def validate_chain(request: GenerateChainRequest) -> None:
     checks the request-wide fields once, then each clip's ``num_frames``
     and ``references`` counts / slots (``clips[i]: ``), then snaps each clip's
     key frames as the single path does (``clips[i]: ``; only clip 0 can carry
-    any), then the input video's ``context_frames`` (22 written back when
-    omitted; any other explicit value refused), then a retake's ``head_px`` /
-    ``tail_px`` (the same 22 rule), ``regenerate_audio`` (false refused) and
+    any), then writes 22 back over an omitted ``overlap_pixel_frames`` (O) and
+    an omitted ``context_frames`` (C) of the input video, then a retake's
+    ``head_px`` / ``tail_px`` (22 written back when omitted; any other explicit
+    value refused), ``regenerate_audio`` (false refused) and
     ``audio_strength`` (the published default written back when omitted), then
-    the timeline (clips[i], i >= 1 — and clip 0 too with an input video — at
-    least 39 frames; a retake is exactly one clip of at least 73), then the
-    latent anchor (:func:`_validate_latent_anchor`: its conflicts and ranges,
-    its defaults written back).
+    the timeline (:func:`_chain_layout`: O and C among their choices, each clip
+    long enough for its fixed head; a retake is exactly one clip of at least 73,
+    with O 22), then the latent anchor (:func:`_validate_latent_anchor`: its
+    conflicts and ranges, its defaults written back).
     """
     if "num_inference_steps" not in request.model_fields_set:
         request.num_inference_steps = None
@@ -765,20 +781,16 @@ def validate_chain(request: GenerateChainRequest) -> None:
                 if not request.prompt.strip():
                     raise ValueError("prompt must not be empty on MiniMax H3")
                 raise ValueError(f"clips[{i}]: prompt must not be empty on MiniMax H3")
-    # The input video's context is the chain's fixed 22-frame overlap: omitted
-    # means 22 (written back, so the app's tail cut and preflight run on 22);
-    # an explicit other value is refused rather than silently replaced.
+    # The overlap and the input video's context: omitted means 22 (written back,
+    # so the app's tail cut and preflight run on it; the schema's own context
+    # default is LTX's). _chain_layout refuses a value that is not a choice.
+    if request.overlap_pixel_frames is None:
+        request.overlap_pixel_frames = h3_chain_math.H3_CHAIN_OVERLAP_FRAMES
     source = request.source_video
-    if source is not None:
-        if "context_frames" not in source.model_fields_set:
-            source.context_frames = h3_chain_math.H3_CHAIN_OVERLAP_FRAMES
-        elif source.context_frames != h3_chain_math.H3_CHAIN_OVERLAP_FRAMES:
-            raise ValueError(
-                "source_video.context_frames must be 22 on MiniMax H3 "
-                "(the chain's fixed 22-frame overlap); send 22 or omit it"
-            )
-    # A retake's glue bands are the same fixed 22 frames, by the same rule
-    # (omitted -> 22 written back, explicit other -> refused). Its audio is the
+    if source is not None and "context_frames" not in source.model_fields_set:
+        source.context_frames = h3_chain_math.H3_CHAIN_CONTEXT_FRAMES
+    # A retake's glue bands are fixed at 22 frames (omitted -> 22 written back,
+    # explicit other -> refused). Its audio is the
     # middle's Strength, not regenerate_audio: an omitted Strength becomes the
     # published default.
     retake = request.retake
@@ -789,8 +801,7 @@ def validate_chain(request: GenerateChainRequest) -> None:
                 setattr(retake, name, overlap)
             elif getattr(retake, name) != overlap:
                 raise ValueError(
-                    f"retake.{name} must be 22 on MiniMax H3 "
-                    "(the chain's fixed 22-frame overlap); send 22 or omit it"
+                    f"retake.{name} must be 22 on MiniMax H3; send 22 or omit it"
                 )
         if not retake.regenerate_audio:
             raise ValueError(
@@ -799,14 +810,25 @@ def validate_chain(request: GenerateChainRequest) -> None:
             )
         if retake.audio_strength is None:
             retake.audio_strength = REQUEST_RULES.retake_audio_strength.default
-    h3_chain_math.compute_h3_chain_layout(
-        [clip.num_frames for clip in request.clips],
-        source_video=request.source_video is not None,
-        retake=retake is not None,
-    )
+    _chain_layout(request)
     _validate_latent_anchor(request)
     for spec in request.loras:
         spec.audio_strength = None
+
+
+def _chain_layout(request: GenerateChainRequest) -> h3_chain_math.H3ChainLayout:
+    """The chain's geometry (``h3_chain_math``), after :func:`validate_chain`
+    wrote the overlap and the context back; raises ``ValueError``."""
+    source = request.source_video
+    return h3_chain_math.compute_h3_chain_layout(
+        [clip.num_frames for clip in request.clips],
+        source_video=source is not None,
+        retake=request.retake is not None,
+        overlap_frames=request.overlap_pixel_frames,
+        source_context_frames=(
+            h3_chain_math.H3_CHAIN_CONTEXT_FRAMES if source is None else source.context_frames
+        ),
+    )
 
 
 def _latent_anchor_settings(request: GenerateChainRequest) -> dict:
@@ -817,6 +839,7 @@ def _latent_anchor_settings(request: GenerateChainRequest) -> dict:
     anchor = request.latent_anchor
     return h3_chain_math.resolve_latent_anchor_defaults(
         [clip.num_frames for clip in request.clips],
+        overlap_frames=request.overlap_pixel_frames,
         **{name: getattr(anchor, name) for name in h3_chain_math.LATENT_ANCHOR_FIELDS},
     )
 
@@ -834,10 +857,11 @@ def _validate_latent_anchor(request: GenerateChainRequest) -> None:
     ``h3_chain_math.latent_anchor_violation`` (the engine's ``_check_spec``
     runs it again): a retake, pi-H3 (any choice other than "off") and a
     single clip, in that order, then the ranges (the ramp's
-    ``[23, max(23, F - 22)]``; the window's 17-frame grid and 51-frame least
-    length, ``[1, F1]`` alone when clip 0 is under 56 frames; the caps). Its
-    English message is the 422's. On success every value is written back into
-    ``request.latent_anchor``, so ``metadata.request`` records what was used.
+    ``[O + 1, max(O + 1, F - O)]``; the window's 17-frame grid and 51-frame least
+    length, ``[1, F1]`` alone when clip 0 is under 56 frames, its end past an
+    input video's context; the caps). Its English message is the 422's. On
+    success every value is written back into ``request.latent_anchor``, so
+    ``metadata.request`` records what was used.
     """
     anchor = request.latent_anchor
     if anchor is None:
@@ -848,6 +872,8 @@ def _validate_latent_anchor(request: GenerateChainRequest) -> None:
         settings,
         retake=request.retake is not None,
         pi_h3=request.pi_h3 != "off",
+        overlap_frames=request.overlap_pixel_frames,
+        source_context_frames=None if request.source_video is None else request.source_video.context_frames,
     )
     if message is not None:
         raise ValueError(message)
@@ -1609,7 +1635,7 @@ class _RealBackendH3(_RealBackend):
         ``clip0_conditioning_paths`` is clip 0's ``conditioning_images``
         resolved by the image store, in request order (``None`` / empty when it
         has none). ``source_tail_path`` is the input video's tail the app cut
-        to ``source_context_frames`` (22, written back by :func:`validate_chain`)
+        to ``source_context_frames`` (the request's own, 22 when omitted)
         frames; both are set only with ``source_video``.
         ``clip_reference_paths`` is each clip's ``references`` resolved by each
         kind's upload store (``PipelineManager.run_chain_job``): one path list
@@ -1623,8 +1649,9 @@ class _RealBackendH3(_RealBackend):
         with key frames also carries ``images`` (the single op's
         ``{path, frame_idx}``); a clip with references also carries
         ``references`` (the single op's ``{kind, path, slot, max_sec?}``); a
-        clip without any carries no such key. With an input video the payload
-        also carries ``source`` (``{path, context_frames}``) after ``clips``;
+        clip without any carries no such key. With an overlap other than 22 the
+        payload also carries ``overlap_frames`` after ``clips``. With an input
+        video it carries ``source`` (``{path, context_frames}``) after those;
         with a retake it carries ``retake`` (``{path, audio_strength}``; the
         app-cut window, :class:`PipelineManager`'s ``_retake_window.mp4``).
         ``nag`` rides only with ``nag_enabled``; :func:`reject_chain` has
@@ -1717,6 +1744,9 @@ class _RealBackendH3(_RealBackend):
             "output_path": str(target),
             "clips": clips,
         }
+        # overlap_frames: only when it is not 22 (an absent key = 22).
+        if chain.overlap_pixel_frames != h3_chain_math.H3_CHAIN_OVERLAP_FRAMES:
+            payload["overlap_frames"] = int(chain.overlap_pixel_frames)
         # source: the input video's tail (V2V), only with one.
         if chain.source_video is not None:
             payload["source"] = {
@@ -2011,11 +2041,14 @@ def _mock_latent_anchor_records(chain: GenerateChainRequest) -> tuple[dict, dict
     record)``, the real engine's shapes (``engine_h3/chain_h3.py``) plus
     ``mock: true``. What the settings decide is given (the resolved settings,
     the window in frames and latents — with an input video the latents start
-    at 7 at the earliest, 裁定 120 — ``N``, ``applied``); the statistics
+    past its context at the earliest, 裁定 120 — ``N``, ``applied``); the statistics
     (``mu0`` / ``sigma0``, every per-clip number) are ``None``: the mock never
     fabricates them (the pi-H3 precedent)."""
     settings = _latent_anchor_typed(_latent_anchor_settings(chain))
-    geometry = h3_chain_math.latent_anchor_geometry(settings, source_video=chain.source_video is not None)
+    geometry = h3_chain_math.latent_anchor_geometry(
+        settings, overlap_frames=chain.overlap_pixel_frames,
+        source_context_frames=None if chain.source_video is None else chain.source_video.context_frames,
+    )
     whole = {
         "formula_version": h3_chain_math.LATENT_ANCHOR_FORMULA_VERSION,
         "settings": settings,
@@ -2199,11 +2232,11 @@ class _MockBackendH3(_MockBackend):
         clip_source_audio_paths: list[Path | None] | None = None,
     ) -> GenerationOutcome:
         """A synthetic H3 chain: ONE mp4 of the whole timeline (``F_total`` =
-        the clips minus 22 per seam, ``h3_chain_math``) and the layout as
+        the clips minus the overlap per seam, ``h3_chain_math``) and the layout as
         ``chain_metadata``, plus the chain's ``h3`` record (``mock: true``).
         Progress is ``stage1_denoise`` per clip with its ``clip`` /
         ``clip_count``, on the real chain's one band. With an input video the
-        layout trims its 22-frame head, so the mp4 holds ``new_frames_px``
+        layout trims its context off the head, so the mp4 holds ``new_frames_px``
         frames, and ``chain.v2v`` carries the LTX mock's sixteen keys with a
         silent ``output_audio_handle.wav``; clip 0's first key frame (if any)
         is drawn as the start image, and ``images_used`` counts clip 0's key
@@ -2236,11 +2269,7 @@ class _MockBackendH3(_MockBackend):
         clip_references = _clip_reference_payloads(chain, clip_reference_paths)
         clip_audios = _clip_source_audio_payloads(chain, clip_source_audio_paths)
         seed = int(seed) if seed is not None else resolve_seed(chain.seed)
-        layout = h3_chain_math.compute_h3_chain_layout(
-            [c.num_frames for c in chain.clips],
-            source_video=chain.source_video is not None,
-            retake=chain.retake is not None,
-        )
+        layout = _chain_layout(chain)
         gpu_info.reset_peak_vram()
         if progress_callback:
             progress_callback(None, None, 0.05)

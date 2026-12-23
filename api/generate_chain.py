@@ -174,8 +174,8 @@ def generate_chain(
     # a 422 of the pydantic shape. AFTER the feature scope (what the engine
     # cannot do comes first) and BEFORE the upload lookups (a malformed request
     # is answered without touching the stores). Also writes the family's
-    # defaults back (MiniMax H3's steps / shifts / VRAM 16GB mode / source_video.context_frames), so the job
-    # record, the log and the adapter see numbers.
+    # defaults back (MiniMax H3's steps / shifts / VRAM 16GB mode / overlap_pixel_frames /
+    # source_video.context_frames), so the job record, the log and the adapter see numbers.
     engines.validate_chain_for_family(family, request)
     # The engine-side files the chain needs (MiniMax H3's pi-H3: the file is
     # there and matches the selected transformer), with the single path's

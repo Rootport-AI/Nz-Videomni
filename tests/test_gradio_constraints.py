@@ -230,7 +230,7 @@ def test_scope_updates_ltx_is_the_fixed_look():
     assert w["label"] == LABELS["en"]["lbl_width"] and w["step"] == 64
 
 
-_DEFAULT_ACCEL = effective_acceleration_fields("sdpa", True, False, True, "default", False)
+_DEFAULT_ACCEL = effective_acceleration_fields("sage", True, False, True, "default", False)
 
 
 def _ltx_comfort(cfg, family):

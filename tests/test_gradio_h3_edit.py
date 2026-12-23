@@ -109,7 +109,7 @@ AREA = {
 NAG = {"negative_prompt": "blurry, low quality, distorted", "nag_enabled": False,
        "nag_scale": 11.0, "nag_tau": 2.5, "nag_alpha": 0.25, "neg_method": "vsf",
        "vsf_scale": 1.5}
-SETTINGS = {"attention_backend": "sdpa", "block_swap_prefetch": True, "keep_resident": False,
+SETTINGS = {"attention_backend": "sage", "block_swap_prefetch": True, "keep_resident": False,
             "fused_gguf_dequant_kernel": True, "vae_mode": "default",
             "keep_resident_embeddings": False, "embed_mp4_metadata": True,
             "vram16_mode": True, "fast_vae": "off", "spark_h3": False,
@@ -351,7 +351,7 @@ def test_3_the_negative_fields_ride_only_with_nag_on(kind, tmp_path):
     assert not set(NAG_KEYS) & set(_send(kind, tmp_path)["body"])
     body = _send(kind, tmp_path, nag={"nag_enabled": True, "negative_prompt": "blurry",
                                       "vsf_scale": 2.0},
-                 settings={"attention_backend": "sage"})["body"]
+                 settings={"attention_backend": "sdpa"})["body"]
     assert {k: body[k] for k in NAG_KEYS} == {
         "negative_prompt": "blurry", "nag_enabled": True, "nag_scale": 11.0, "nag_tau": 2.5,
         "nag_alpha": 0.25, "neg_method": "vsf", "vsf_scale": 2.0}
@@ -387,7 +387,7 @@ def test_4_the_settings_keys_are_generation_settings_fields(kind):
     s = {**SETTINGS, "vram16_mode": False, "fast_vae": "sol", "spark_h3": True,
          "spark_h3_ratio_percent": 13, "spark_h3_full_steps": 1,
          "keep_reference_latents": True, "keep_text_conditioning": True,
-         "te_combined_read": True, "attention_backend": "sage"}
+         "te_combined_read": True, "attention_backend": "sdpa"}
     body = _body(kind, settings=s)
     expected = generation_settings_fields(H3, s)
     assert expected["vram16_mode"] is False and expected["sol_vae"] is True
@@ -727,7 +727,7 @@ def test_9_the_other_tabs_are_as_they_were():
     chain = _dep(demo, "chain_dispatch")
     assert len(chain.inputs) == 122
     h3_chain = _dep(demo, "h3_chain_generate")
-    assert len(h3_chain.inputs) == 242
+    assert len(h3_chain.inputs) == 244
     dispatch = next(d for d in demo.fns.values() if getattr(d.fn, "__name__", "") == "dispatch")
     for dep in (chain, h3_chain, dispatch):
         assert not edit_ids & {x._id for x in dep.inputs}

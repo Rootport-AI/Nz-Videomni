@@ -49,7 +49,7 @@ EN = LABELS["en"]
 
 #: The keyword values the tab's chain_dispatch forwards before its extras
 #: block, at the tab's defaults (tests/test_gradio_h3_single.py's).
-_TRAILING_DEFAULTS = ["sdpa", True, False, True, "default", False, True, "standard",
+_TRAILING_DEFAULTS = ["sage", True, False, True, "default", False, True, "standard",
                       False, 20, 2, False, False, False, True]
 
 #: The ids the operation panel's tests use (chainUtils.test.ts): the mock
@@ -146,7 +146,7 @@ def test_1_the_tab_at_its_defaults_sends_the_bytes_it_always_sent():
     called it before; the tab's chain_dispatch with the extras block at its
     defaults, and the handler with an empty or a defaults-only dict, send the
     same bytes."""
-    before = _raw(_chain_args_ui(), attention_backend="sdpa", block_swap_prefetch=True,
+    before = _raw(_chain_args_ui(), attention_backend="sage", block_swap_prefetch=True,
                   keep_resident=False, fused_gguf_dequant_kernel=True, vae_mode="default",
                   keep_resident_embeddings=False, embed_mp4_metadata=True,
                   stage2_window="standard", spark_h3=False, spark_h3_ratio_percent=20,

@@ -48,6 +48,16 @@ const H3_A2V = resolveGenerationConstraints({
   chain: { overlap_frames: 22, source_audio: { strength: { min: 0, max: 1, step: 0.05, default: 0.5 } } },
 });
 
+/** The same with the clip overlap's range served. */
+const H3_A2V_OVERLAP = resolveGenerationConstraints({
+  ...RAW_H3,
+  chain: {
+    overlap_frames: 22,
+    overlap_pixel_frames: { min: 5, max: 39, step: 17, default: 22 },
+    source_audio: { strength: { min: 0, max: 1, step: 0.05, default: 0.5 } },
+  },
+});
+
 const H3_PROPS: Partial<ChainedScreenProps> = {
   constraints: H3_A2V,
   endSourceUnavailable: true,
@@ -167,13 +177,16 @@ const a2vBox = (card: HTMLElement, slot: number) =>
     name: en.single.reference.audioToVideoLabel,
   }) as HTMLInputElement;
 
+const overlapSlider = () =>
+  screen.queryByRole<HTMLInputElement>("slider", { name: new RegExp(en.chained.clipOverlapLabel) });
+
 /** S_i of each clip, from the lengths actually sent. */
-function startsOf(clips: Record<string, unknown>[]): number[] {
+function startsOf(clips: Record<string, unknown>[], overlap = 22): number[] {
   const starts: number[] = [];
   let s = 0;
   clips.forEach((clip, i) => {
     starts.push(s);
-    if (i < clips.length - 1) s += (clip.num_frames as number) - 22;
+    if (i < clips.length - 1) s += (clip.num_frames as number) - overlap;
   });
   return starts;
 }
@@ -212,6 +225,8 @@ describe("ChainedScreen — §1-120 H3 long A2V (distribute to each clip)", () =
     async () => {
       const { container, chainBodies, uploadCount } = renderChain();
       await waitForClips();
+      // This server offers no other overlap than 22.
+      expect(overlapSlider()).toBeNull();
       setFrames(0, 226);
       setFrames(1, 226);
       await waitFor(() => expect(clipFrames()).toEqual([226, 226]));
@@ -260,6 +275,48 @@ describe("ChainedScreen — §1-120 H3 long A2V (distribute to each clip)", () =
       });
       expect(ids.size).toBe(1);
       expect(uploadCount()).toBe(1);
+    },
+    30_000,
+  );
+
+  it(
+    "a chosen overlap lays the clips out, and reaches the request and each clip's audio start",
+    async () => {
+      const { container, chainBodies } = renderChain({ ...H3_PROPS, constraints: H3_A2V_OVERLAP });
+      await waitForClips();
+      fireEvent.change(overlapSlider()!, { target: { value: "39" } });
+      expect(screen.getByText("39 frames (1.63s)")).toBeInTheDocument();
+      setFrames(0, 226);
+      setFrames(1, 226);
+      await waitFor(() => expect(clipFrames()).toEqual([226, 226]));
+
+      dropAudio(container);
+      await waitDistributed(4);
+      expect(clipFrames()).toEqual([226, 226, 226, 158]);
+      await waitFor(() => expect(generateButton()).toBeEnabled(), { timeout: 5_000 });
+      fireEvent.click(generateButton());
+      await waitFor(() => expect(chainBodies()).toHaveLength(1), { timeout: 5_000 });
+      const body = chainBodies()[0]!;
+      expect(body.overlap_pixel_frames).toBe(39);
+      const clips = body.clips as Record<string, unknown>[];
+      expect(clips.map((clip) => (clip.source_audio as { offset_frames: number }).offset_frames)).toEqual(
+        startsOf(clips, 39),
+      );
+    },
+    30_000,
+  );
+
+  it(
+    "an audio too short for clip 1 to hold the overlap is not distributed",
+    async () => {
+      // 50 frames: 22 + 56 − 39 = 39 would fit, 39 + 56 − 39 = 56 does not.
+      const { container } = renderChain({ ...H3_PROPS, constraints: H3_A2V_OVERLAP }, { probeMediaInfoDurationSec: 50 / 24 });
+      await waitForClips();
+      fireEvent.change(overlapSlider()!, { target: { value: "39" } });
+      const before = clipFrames();
+      dropAudio(container);
+      await waitFor(() => expect(toastMessages()).toContain(t.h3.toast.tooShortForChain), { timeout: 5_000 });
+      expect(clipFrames()).toEqual(before);
     },
     30_000,
   );

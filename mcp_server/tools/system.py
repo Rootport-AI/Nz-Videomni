@@ -147,7 +147,11 @@ async def list_models() -> dict[str, Any]:
             強さ ``{strength: {min, max, step, default}}``〔submit_generate の
             ``source_audio_strength``〕。plan_a2v_batch はこの鍵の有無で送り先を
             決める）、``chain``（MiniMax H3 だけ。
-            連結生成の決まり。``overlap_frames`` は引き継ぐフレーム数〔22 固定〕、
+            連結生成の決まり。``overlap_frames`` はクリップ間の重なりの既定〔22〕、
+            ``overlap_pixel_frames`` は選べる重なり〔submit_chain の
+            ``overlap_pixel_frames``〕、``source_video.context_frames`` は入力動画から
+            引き継ぐフレーム数〔``source_video_context_frames``〕の
+            ``{min, max, step, default}``、
             ``source_audio`` はクリップごとの A2V の強さ〔submit_chain の
             ``source_audio_strength`` と ``clips[i].source_audio.strength``。この鍵が
             あると submit_chain は最上位の ``source_audio_id`` を、自分の音声を持たない
@@ -158,7 +162,8 @@ async def list_models() -> dict[str, Any]:
             範囲と既定値で、``strength`` / ``cap_contrast_pct`` / ``cap_color_pct`` の
             ``{min, max, step, default}``、``ramp_end_frame`` の
             ``{min, default, max_margin}``〔上限は F − ``max_margin``、F は 2 本目以降で
-            最も短いクリップの長さ。既定はその範囲に収めた値〕、``anchor_window`` の
+            最も短いクリップの長さ。既定はその範囲に収めた値。``min`` と ``max_margin``
+            は重なり 22 のときの値で、重なり O では O+1 と O〕、``anchor_window`` の
             ``{step, min_frames, fixed_below}``〔クリップ 1 の基準区間の刻み・最短の
             長さ・クリップ 1 がこれ未満なら全体だけ〕、``formula_version``。LTX には
             鍵が無い））。ほかに

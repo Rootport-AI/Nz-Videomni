@@ -63,8 +63,8 @@ PLAIN_PAYLOAD_25 = {
 }
 GOLDEN_GENERATE_KEYS_25 = list(PLAIN_PAYLOAD_25["generate"])
 GOLDEN_CHAIN_KEYS_25 = list(PLAIN_PAYLOAD_25["generate_chain"])
-#: On by default, so a plain payload carries both, after the keys above.
-GOLDEN_ACCEL_KEYS_25 = ["block_swap_prefetch", "fused_gguf_dequant_kernel"]
+#: On by default, so a plain payload carries them, after the keys above.
+GOLDEN_ACCEL_KEYS_25 = ["block_swap_prefetch", "fused_gguf_dequant_kernel", "attention_backend"]
 
 
 def _request(**overrides) -> GenerateRequest:
@@ -300,6 +300,8 @@ REFUSED = {
             {"clips": [{"num_frames": 25}, {"num_frames": 25, "references": [_PICTURE]}]},
             "参照素材（Ref2VA）は MiniMax H3 専用です"),
         "latent_anchor": ({"latent_anchor": {}}, "Latent anchor は MiniMax H3 専用です"),
+        "overlap_pixel_frames": (
+            {"overlap_pixel_frames": 22}, "クリップ間の重なり（overlap_pixel_frames）は MiniMax H3 専用です"),
     },
 }
 
@@ -342,14 +344,15 @@ def test_the_backend_refuses_a_chain_before_loading(ltx25_paths):
 
 def test_the_published_limitations_are_exactly_these():
     """GET /models publishes these names, and the frontend greys controls by them.
-    ``latent_anchor`` is refused but not published: its control is gated on
-    ``constraints.chain.latent_anchor`` instead."""
+    ``latent_anchor`` and ``overlap_pixel_frames`` are refused but not published:
+    their controls are gated on ``constraints.chain.<name>`` instead."""
     assert ltx25.UNSUPPORTED_FEATURES == (
         "two_stage_hq", "prune_vaed", "vram16_mode", "source_audio", "references",
         "pi_h3", "sol_vae", "spark_h3", "keep_reference_latents", "te_combined_read",
     )
-    assert ltx25.CHAIN_ONLY_CONSTRAINT_GATED == {"latent_anchor"}
-    assert set(REFUSED["generate_chain"]) - {"latent_anchor"} == set(ltx25.UNSUPPORTED_FEATURES)
+    gated = {"latent_anchor", "overlap_pixel_frames"}
+    assert ltx25.CHAIN_ONLY_CONSTRAINT_GATED == gated
+    assert set(REFUSED["generate_chain"]) - gated == set(ltx25.UNSUPPORTED_FEATURES)
 
 
 @both_ops

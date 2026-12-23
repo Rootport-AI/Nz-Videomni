@@ -70,6 +70,8 @@ H3 = normalize_constraints({
     "source_audio": {"strength": {"min": 0.0, "max": 1.0, "step": 0.05, "default": 0.5}},
     "chain": {
         "overlap_frames": 22,
+        "overlap_pixel_frames": {"min": 5, "max": 39, "step": 17, "default": 22},
+        "source_video": {"context_frames": {"min": 22, "max": 73, "step": 17, "default": 22}},
         "source_audio": {"strength": {"min": 0.0, "max": 1.0, "step": 0.05, "default": 0.5}},
         "latent_anchor": {
             "strength": {"min": 0.0, "max": 1.0, "step": 0.1, "default": 1.0},
@@ -93,7 +95,8 @@ FL2VA = {"transformer_role": "fl2va", "transformer_quant_class": None}
 HEAD = {
     "prompt": "a cat", "width": 640, "height": 384, "crop_enabled": False, "crop_w": 0,
     "crop_h": 0, "seed": 42, "steps": 8, "shift_video": 12.0, "shift_audio": 3.0,
-    "start_video": None, "start_image": None, "long_audio": None,
+    "overlap_pixel_frames": 22,
+    "start_video": None, "start_image": None, "context_frames": 22, "long_audio": None,
     "anchor_enabled": True, "anchor_strength": 1.0, "anchor_ramp_end": 0,
     "anchor_start": 0, "anchor_end": 0, "anchor_cap_contrast": 20,
     "anchor_cap_color": 100,
@@ -103,7 +106,7 @@ SLOT_OFF = {"enabled": False, "prompt": "", "frames": 124, "pictures": None, "vi
 NAG = {"negative_prompt": "blurry, low quality, distorted", "nag_enabled": False,
        "nag_scale": 11.0, "nag_tau": 2.5, "nag_alpha": 0.25, "neg_method": "vsf",
        "vsf_scale": 1.5}
-SETTINGS = {"attention_backend": "sdpa", "block_swap_prefetch": True, "keep_resident": False,
+SETTINGS = {"attention_backend": "sage", "block_swap_prefetch": True, "keep_resident": False,
             "fused_gguf_dequant_kernel": True, "vae_mode": "default",
             "keep_resident_embeddings": False, "embed_mp4_metadata": True,
             "vram16_mode": True, "fast_vae": "off", "spark_h3": False,
@@ -215,11 +218,12 @@ def test_1_the_t2v_body_is_the_panels():
     assert body == {
         "prompt": "a cat", "width": 640, "height": 384, "frame_rate": 24, "seed": 42,
         "num_inference_steps": 8, "shift_video": 12.0, "shift_audio": 3.0,
+        "overlap_pixel_frames": 22,
         "clips": [{"num_frames": 124}, {"num_frames": 124}],
         "latent_anchor": ANCHOR_124,
     }
     assert list(body) == ["prompt", "width", "height", "frame_rate", "seed",
-                          *SAMPLING_KEYS, "clips", "latent_anchor"]
+                          *SAMPLING_KEYS, "overlap_pixel_frames", "clips", "latent_anchor"]
     assert list(body["latent_anchor"]) == list(h3_chain_math.LATENT_ANCHOR_FIELDS)
     # None of the LTX seam fields (useChainForm.h3.test.ts:152) nor the Gradio
     # single body's default keys.
@@ -244,14 +248,18 @@ def test_1_a_clip_prompt_rides_only_when_not_blank_and_crop_only_when_both_are_s
 # -------------------------------------------------------- 2. the start video ---
 
 
-def test_2_an_opening_video_sends_the_served_overlap_as_context_frames(tmp_path):
-    captured = _send(head={"start_video": _file(tmp_path / "src.mp4")}, slots=[{"frames": 39}])
+@pytest.mark.parametrize("context, overlap", [(22, 22), (73, 39), (22.0, 5.0)])
+def test_2_an_opening_video_sends_the_two_sliders_values(tmp_path, context, overlap):
+    captured = _send(head={"start_video": _file(tmp_path / "src.mp4"),
+                           "context_frames": context, "overlap_pixel_frames": overlap},
+                     slots=[{"frames": 90}])
     body = captured["body"]
     assert captured["uploads"] == ["video"]
-    # useChainForm.h3.test.ts:235-237: {video_id, context_frames: 22}, no
+    # useChainForm.h3.test.ts:235-237: {video_id, context_frames}, no
     # opening image; one clip is a body of its own (240-247).
-    assert body["source_video"] == {"video_id": "vid-1", "context_frames": 22}
-    assert body["clips"] == [{"num_frames": 39}]
+    assert body["source_video"] == {"video_id": "vid-1", "context_frames": context}
+    assert body["overlap_pixel_frames"] == overlap
+    assert body["clips"] == [{"num_frames": 90}]
     assert "latent_anchor" not in body                    # one clip
     GenerateChainRequest.model_validate(body)
 
@@ -308,6 +316,13 @@ def test_5_the_long_audio_goes_to_every_clip_at_its_start(tmp_path):
         {"audio_id": "aud-1", "strength": 0.5, "offset_frames": s} for s in STARTS]
     assert all(list(c)[-1] == "source_audio" for c in body["clips"])
     assert "source_audio" not in body
+
+
+@pytest.mark.parametrize("overlap, starts", [(5, [0, 119, 238]), (39, [0, 85, 170])])
+def test_5_the_clip_starts_follow_the_overlap_not_the_carried_over_frames(overlap, starts):
+    body = _body(head={"long_audio": "long.wav", "context_frames": 73,
+                       "overlap_pixel_frames": overlap}, slots=[{}, {}, {}])
+    assert [c["source_audio"]["offset_frames"] for c in body["clips"]] == starts
 
 
 def test_5_a_clips_own_audio_is_used_from_its_start_and_each_clip_has_its_strength(tmp_path):
@@ -387,13 +402,16 @@ def test_7_the_latent_anchor_rides_only_while_it_applies(served, checked, pi_h3,
 
 
 @pytest.mark.parametrize("blank", [None, "", 0, 0.0])
-@pytest.mark.parametrize("frames", [[243, 243], [124, 39], [124, 73], [39, 124, 56]])
-def test_7_blank_fields_take_the_servers_defaults(frames, blank):
+@pytest.mark.parametrize("overlap", h3_chain_math.H3_CHAIN_OVERLAP_CHOICES)
+@pytest.mark.parametrize("frames", [[243, 243], [124, 56], [124, 73], [39, 124, 56]])
+def test_7_blank_fields_take_the_servers_defaults(frames, overlap, blank):
     # 0 too: Gradio's Number writes 0 into an empty field once it is drawn.
-    body = _body(head={"anchor_ramp_end": blank, "anchor_start": blank, "anchor_end": blank},
+    body = _body(head={"anchor_ramp_end": blank, "anchor_start": blank, "anchor_end": blank,
+                       "overlap_pixel_frames": overlap},
                  slots=[{"frames": f} for f in frames])
     # latentAnchor.test.ts:135-164 / the backend's LATENT_ANCHOR_TABLE.
-    assert body["latent_anchor"] == h3_chain_math.resolve_latent_anchor_defaults(frames)
+    assert body["latent_anchor"] == h3_chain_math.resolve_latent_anchor_defaults(
+        frames, overlap_frames=overlap)
 
 
 def test_7_typed_values_are_sent_as_they_are():
@@ -431,13 +449,13 @@ def test_8_the_settings_keys_ride_only_off_their_defaults():
     body = _body(settings={"vram16_mode": False, "spark_h3": True,
                            "spark_h3_ratio_percent": 13, "spark_h3_full_steps": 1,
                            "keep_reference_latents": True, "keep_text_conditioning": True,
-                           "te_combined_read": True, "attention_backend": "sage"})
+                           "te_combined_read": True, "attention_backend": "sdpa"})
     assert body["vram16_mode"] is False
     assert (body["spark_h3"], body["spark_h3_topk_ratio"], body["spark_h3_full_steps"]) == (
         True, 0.13, 1)
     assert body["keep_reference_latents"] is body["keep_text_conditioning"] \
         is body["te_combined_read"] is True
-    assert body["attention_backend"] == "sage"
+    assert body["attention_backend"] == "sdpa"
 
 
 def test_8_the_negative_fields_ride_only_with_nag_on():
@@ -457,7 +475,7 @@ def test_8_the_negative_fields_ride_only_with_nag_on():
     {},
     {"vram16_mode": False, "fast_vae": "4steps"},
     {"fast_vae": "sol", "spark_h3": True, "spark_h3_ratio_percent": 7, "spark_h3_full_steps": 3},
-    {"attention_backend": "sage", "block_swap_prefetch": False, "keep_resident": True,
+    {"attention_backend": "sdpa", "block_swap_prefetch": False, "keep_resident": True,
      "fused_gguf_dequant_kernel": False, "vae_mode": "prune_vaed",
      "keep_resident_embeddings": True, "embed_mp4_metadata": False},
     {"keep_reference_latents": True, "keep_text_conditioning": True, "te_combined_read": True,
@@ -561,6 +579,21 @@ def test_11_the_server_takes_the_opening_video_and_joins_it(three_family_client,
     assert out[-1][1]
 
 
+def test_11_the_server_takes_the_two_sliders_upper_ends(three_family_client, tmp_path):
+    _need_ffmpeg()
+    _activate(three_family_client, "MiniMaxH3")
+    src = _make_mp4(tmp_path / "src.mp4", audio="sine", seconds=4.0)
+    _api, _job, meta = _accepted(
+        three_family_client,
+        head={"start_video": str(src), "context_frames": 73, "overlap_pixel_frames": 39},
+        slots=[{"frames": 90}, {"frames": 56}])
+    assert meta["request"]["overlap_pixel_frames"] == 39
+    assert meta["request"]["source_video"]["context_frames"] == 73
+    assert meta["v2v"]["context_frames"] == 73
+    # The anchor on the defaults of [90, 56] with 39 overlapping: no ramp.
+    assert meta["request"]["latent_anchor"]["ramp_end_frame"] == 40
+
+
 def test_11_the_server_takes_the_anchor_frame_fields_at_0(three_family_client, tmp_path):
     """台帳 1-318's second chain: an opening video, two 56-frame clips and the
     three frame fields at 0, the way the drawn screen shows them."""
@@ -656,8 +689,14 @@ def test_13_the_tab_is_hidden_until_the_chain_key_and_shapes_itself_from_it():
     assert [s["frames"].value for s in c.slots] == [124] * CHAIN_MAX_CLIPS
     assert (c.fields["width"].value, c.fields["height"].value) == (1280, 704)
 
-    tab, width, height, *rest = c.fns["on_scope"](H3_SCOPE)
+    tab, width, height, overlap, context, *rest = c.fns["on_scope"](H3_SCOPE)
     strengths, (accordion, strength, cap_contrast, cap_color) = rest[:24], rest[24:]
+    assert overlap == {"__type__": "update", "minimum": 5, "maximum": 39, "step": 17,
+                       "value": 22}
+    assert context == {"__type__": "update", "minimum": 22, "maximum": 73, "step": 17,
+                       "value": 22}
+    assert list(_dep(demo, "h3_chain_on_scope").outputs)[3:5] == [
+        c.fields["overlap_pixel_frames"], c.fields["context_frames"]]
     assert tab["visible"] is True
     assert width["step"] == height["step"] == 32
     assert all(u == {"__type__": "update", "minimum": 0.0, "maximum": 1.0, "step": 0.05,
@@ -670,7 +709,7 @@ def test_13_the_tab_is_hidden_until_the_chain_key_and_shapes_itself_from_it():
     ltx = c.fns["on_scope"](LTX_SCOPE)
     assert ltx[0] == {"__type__": "update", "visible": False}
     assert all(u == {"__type__": "update"} for u in ltx[1:])
-    assert len(ltx) == len(c.fns["on_scope"](H3_SCOPE)) == 1 + 2 + 24 + 4
+    assert len(ltx) == len(c.fns["on_scope"](H3_SCOPE)) == 1 + 4 + 24 + 4
 
 
 def test_13_the_generate_wiring_takes_the_values_by_the_name_constants():
@@ -679,7 +718,7 @@ def test_13_the_generate_wiring_takes_the_values_by_the_name_constants():
     dep = _dep(demo, "h3_chain_generate")
     ins = list(dep.inputs)
     n_own = len(H3_CHAIN_HEAD_FIELDS) - 1 + len(H3_CHAIN_SLOT_FIELDS) * CHAIN_MAX_CLIPS
-    assert len(ins) == 1 + n_own + TAIL_LENGTH == 242
+    assert len(ins) == 1 + n_own + TAIL_LENGTH == 244
     en = LABELS["en"]
     assert ins[0].label == en["lbl_prompt"]
     assert ins[1:1 + n_own] == c.own_inputs()
@@ -722,8 +761,10 @@ def test_13_one_summary_wiring_hidden_and_always_last():
     assert list(dep.outputs) == [c.rule_md, c.guide_md, c.tags_md, c.notice_md,
                                  c.anchor_note_md]
     assert dep.targets[0] == (c.fields["width"]._id, "change")
+    assert {(c.fields[k]._id, "change") for k in ("overlap_pixel_frames", "context_frames")} \
+        <= set(dep.targets)
     assert all(event == "change" for _id, event in dep.targets)
-    assert len(dep.targets) == 5 + 24 * 6 + 5
+    assert len(dep.targets) == 7 + 24 * 6 + 5
 
 
 def test_13_the_settings_rows_do_not_trigger_the_summary_wiring():
@@ -798,7 +839,12 @@ def test_13_the_lines_under_the_controls(tmp_path):
     rule, guide, tags, notice, note = lines(
         head=big, slots=[{"frames": 379}, {"frames": 362, "pictures": ["C:/x/cat.png"]}])
     assert rule == ("Width and height: multiples of 32. Each clip: 17n+5 frames (22–481). "
-                    "Overlaps the neighbouring clip by 22 frames.")
+                    "Overlaps the neighbouring clip by 22 frames (0.92s). "
+                    "A start source video is continued from its last 22 frames (0.92s).")
+    # The two sliders' values, each in its place; a half of 0.01 s rounds up.
+    rule = lines(head={"overlap_pixel_frames": 39, "context_frames": 73}, lang="ja")[0]
+    assert rule.endswith("隣のクリップと 39フレーム（1.63秒）重なります。"
+                         "素材（冒頭）が動画のときは、その末尾の 73フレーム（3.04秒）を引き継ぎます。")
     # Single's marker per clip (ChainedScreen.tsx clipSequenceInputs; the
     # numbers are test_gradio_h3_single's panel markers at 1920x1088): clip 1
     # with the opening image 345, clip 2 with its sent picture 345 (362 bare).
@@ -832,7 +878,8 @@ def test_13_the_lines_under_the_controls(tmp_path):
 
 
 _NEW_KEYS = (
-    "tab_h3_chain", "h3c_rule_line", "h3c_lbl_width", "h3c_lbl_height",
+    "tab_h3_chain", "h3c_rule_line", "h3c_frames_secs", "h3c_lbl_overlap", "h3c_lbl_context",
+    "h3c_lbl_width", "h3c_lbl_height",
     "h3c_lbl_start_video", "h3c_lbl_start_image", "h3c_cap_start", "h3c_lbl_long_audio",
     "h3c_cap_audio", "h3c_anchor_accordion", "h3c_anchor_enable", "h3c_anchor_info_enable",
     "h3c_anchor_note_pi_h3", "h3c_anchor_note_single", "h3c_anchor_lbl_strength",

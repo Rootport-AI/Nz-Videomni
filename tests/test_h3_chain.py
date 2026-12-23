@@ -39,9 +39,9 @@ def _base(**kw):
     return P.H3GenerateRequest(**fields)
 
 
-def _spec(frames=(124, 124, 124), seed=42, **kw):
+def _spec(frames=(124, 124, 124), seed=42, overlap=22, **kw):
     clips = tuple(CH.H3ChainClipSpec(prompt=f"clip {i}", num_frames=f) for i, f in enumerate(frames))
-    return CH.H3ChainSpec(base=_base(**kw), clips=clips, seed=seed)
+    return CH.H3ChainSpec(base=_base(**kw), clips=clips, seed=seed, overlap_frames=overlap)
 
 
 class _Recorder:
@@ -167,13 +167,20 @@ def test_latents_sha256_is_the_scripts_formula():
     assert CH.latents_sha256(t) == hashlib.sha256(t.detach().cpu().contiguous().numpy().tobytes()).hexdigest()
 
 
-@pytest.mark.parametrize("keep", [False, True])
-def test_run_chain_order_requests_heads_and_decode(monkeypatch, keep):
+#: Each overlap O on 124 x 3: its latents k, the audio latents each seam carries, and the
+#: timeline's frames / video latents / audio latents.
+@pytest.mark.parametrize("keep, overlap, k, kas, total, t_lat, a_lat", [
+    (False, 22, 7, (37, 37), 328, 97, 547),
+    (True, 22, 7, (37, 37), 328, 97, 547),
+    (True, 5, 2, (9, 8), 362, 107, 604),
+    (True, 39, 12, (65, 66), 294, 87, 490),
+])
+def test_run_chain_order_requests_heads_and_decode(monkeypatch, keep, overlap, k, kas, total, t_lat, a_lat):
     rec = _Recorder()
     pipe, original = _stub_pipe(monkeypatch, rec, device="meta")
-    spec = _spec(frames=(124, 124, 124), seed=42, keep_resident=keep)
+    spec = _spec(frames=(124, 124, 124), seed=42, overlap=overlap, keep_resident=keep)
     done = CH.run_chain_h3(pipe, spec, _progress_into(rec), lambda m: None)
-    layout = compute_h3_chain_layout([124, 124, 124])
+    layout = compute_h3_chain_layout([124, 124, 124], overlap_frames=overlap)
 
     kinds = [c[0] for c in rec.calls]
     # Without the key the kept DiT goes before the decode (as a single job's denoise drops
@@ -199,16 +206,18 @@ def test_run_chain_order_requests_heads_and_decode(monkeypatch, keep):
         g = torch.Generator().manual_seed(seed)
         regen.append((torch.randn(1, CH_LAT, t, LH, LW, generator=g), torch.randn(2, CH_AUD, a, generator=g)))
     v0, a0 = regen[0]
-    (cv1, per_v1), (ca1, per_a1) = den[1][2]["video_fix"], den[1][2]["audio_fix"]
-    assert torch.equal(cv1[:, :, :7], v0[:, :, -7:]) and bool((cv1[:, :, 7:] == 0).all())
-    assert torch.equal(ca1[:, :, :37], a0[:, :, -37:])
-    assert per_v1 == [0.0] * 7 + [1.0] * 30 and per_a1 == [0.0] * 37 + [1.0] * 170
+    for i, ka in enumerate(kas, start=1):
+        (cv, per_v), (ca, per_a) = den[i][2]["video_fix"], den[i][2]["audio_fix"]
+        prev_v, prev_a = regen[i - 1]
+        assert torch.equal(cv[:, :, :k], prev_v[:, :, -k:]) and bool((cv[:, :, k:] == 0).all())
+        assert torch.equal(ca[:, :, :ka], prev_a[:, :, -ka:])
+        assert per_v == [0.0] * k + [1.0] * (37 - k) and per_a == [0.0] * ka + [1.0] * (207 - ka)
 
     # Decode: once, the timeline's frame count, the latents on the pipeline's device.
     dec = next(c for c in rec.calls if c[0] == "decode")
-    assert dec[1].num_frames == layout.total_frames == 328 and dec[1].output_path == "out/chain.mp4"
+    assert dec[1].num_frames == layout.total_frames == total and dec[1].output_path == "out/chain.mp4"
     assert dec[2].device == pipe.device and dec[3].device == pipe.device
-    assert tuple(dec[2].shape) == (1, CH_LAT, 97, LH, LW) and tuple(dec[3].shape) == (2, CH_AUD, 547)
+    assert tuple(dec[2].shape) == (1, CH_LAT, t_lat, LH, LW) and tuple(dec[3].shape) == (2, CH_AUD, a_lat)
     assert dec[4] is keep and dec[5] == {}             # a plain chain: no trim, no handle
 
     # Progress: the clips' lines carry their position, the decode's none; the original is back.
@@ -222,11 +231,11 @@ def test_run_chain_order_requests_heads_and_decode(monkeypatch, keep):
     assert done["keep_resident_used"] == ("on" if keep else "off")
 
     # The done payload.
-    assert done["num_frames"] == 328 and done["seed_used"] == 42 and done["size_bytes"] == 1234
+    assert done["num_frames"] == total and done["seed_used"] == 42 and done["size_bytes"] == 1234
     chain = done["chain"]
     assert {k: chain[k] for k in layout.to_dict()} == layout.to_dict()
     assert chain["seeds"] == [42, 43, 44]
-    assert chain["h3"] == {"overlap_frames": 22, "inject_clean": 1.0, "decode": "once"}
+    assert chain["h3"] == {"overlap_frames": overlap, "inject_clean": 1.0, "decode": "once"}
     assert [c["head_equals_prev_tail"] for c in chain["clips"]] == [None, True, True]
     assert chain["clips"][0]["latents_sha256"] == {"video": CH.latents_sha256(v0), "audio": CH.latents_sha256(a0)}
     assert all(set(c["seconds"]) == {"encode", "denoise"} for c in chain["clips"])
@@ -278,6 +287,8 @@ def test_head_that_is_not_the_tail_is_refused(monkeypatch):
 
 @pytest.mark.parametrize("frames, kw, match", [
     ((124, 22), {}, r"clips\[1\]: num_frames must be at least 39"),
+    ((124, 39), {"overlap": 39}, r"clips\[1\]: num_frames must be at least 56"),
+    ((124, 124), {"overlap": 21}, r"overlap_pixel_frames must be one of 5, 22, 39 \(21\)"),
     ((124,), {}, r"2\.\.24 clips"),
     ((124, 125), {}, "17n\\+5"),
     ((124, 124), {"images": (P.H3ImageInput(path="a.png"),)}, "共通設定"),
@@ -875,10 +886,10 @@ def test_real_denoise_in_a_chain_with_references(monkeypatch, tmp_path):
 SRC_SEED = 999
 
 
-def _source_stubs(monkeypatch, pipe, rec, *, samples=29333):
+def _source_stubs(monkeypatch, pipe, rec, *, samples=29333, grid=(LH, LW)):
     """The input video's reading (``samples`` of audio; None = a file without audio)
     and ``_encode_source_tail`` as stubs. The stub's latents are seeded with
-    SRC_SEED; its ``freeze_ka`` is the real rule (tests/test_h3_source_tail.py)."""
+    SRC_SEED, on ``grid``; its ``freeze_ka`` is the real rule (tests/test_h3_source_tail.py)."""
     import numpy as np
 
     from engine_h3 import source_audio as SA
@@ -896,8 +907,9 @@ def _source_stubs(monkeypatch, pipe, rec, *, samples=29333):
         rec.calls.append(("source_encode", tuple(frames.shape), None if wave is None else int(wave.shape[-1]),
                           index, total))
         g = torch.Generator().manual_seed(SRC_SEED)
-        video = torch.randn(1, CH_LAT, 7, LH, LW, generator=g)
-        freeze = 0 if wave is None else min(37, int(wave.shape[-1]) // 800)
+        context = int(frames.shape[0])
+        video = torch.randn(1, CH_LAT, P.latent_frames(context), *grid, generator=g)
+        freeze = 0 if wave is None else min(P.audio_latents(context), int(wave.shape[-1]) // 800)
         audio = torch.randn(2, CH_AUD, freeze, generator=g) if freeze else None
         rec.source_latents = (video, audio)
         entry.update(frames_read=int(frames.shape[0]), freeze_ka=freeze, source_had_audio=wave is not None)
@@ -1011,6 +1023,84 @@ def test_v2v_source_is_clip_0s_fixed_head(monkeypatch):
     assert list(chain["clips"][0]["seconds"]) == ["encode", "source_encode", "denoise"]
     assert list(chain["clips"][1]["seconds"]) == ["encode", "denoise"]
     assert list(done["h3"]["phases"]["clips"][0]) == ["encode", "source_encode", "denoise"]
+
+
+@pytest.mark.parametrize("context, overlap, frames, samples, n_v, n_a, freeze, k, kas, total", [
+    (73, 39, (90, 56, 56), 97333, 22, 122, 121, 12, (65, 65), 124),
+    (22, 5, (39, 22, 22), 29333, 7, 37, 36, 2, (8, 9), 73),
+])
+def test_real_denoise_v2v_context_and_overlap_each_in_its_place(monkeypatch, tmp_path, context, overlap, frames, samples,
+                                                                n_v, n_a, freeze, k, kas, total):
+    """A context C unlike the overlap O, through run_chain_h3 with the REAL denoise on the tiny
+    DiT: clip 0's fixed head is C long, every later clip's O; the trim, the handle and the
+    records are C's."""
+    from test_h3_engine import TEXT, _fake_int8, _tiny_pipe_and_dit
+
+    _fake_int8(monkeypatch)
+    pipe, dit = _tiny_pipe_and_dit(tmp_path)
+    pipe._dit_cfg = dit.cfg
+    pipe._resident = {"dit": dit, "cfg": dit.cfg}
+    text = torch.randn(5, TEXT, generator=torch.Generator().manual_seed(3)).to(torch.bfloat16)
+    rec = _Recorder()
+    fixes, decoded = [], []
+    real_denoise = pipe._denoise
+
+    def encode(prompt, phases, images=(), *, has_cond, has_audio=False, refs=None):
+        return text, torch.ones(5, dtype=torch.long)
+
+    def denoise(*args, **kw):
+        fixes.append((kw["video_fix"], kw["audio_fix"]))
+        return real_denoise(*args, **kw)
+
+    def decode(req, video, audio, entry, keep=False, source_wave=None, *, trim_head, handle_path):
+        decoded.append((video.clone(), audio.clone(), trim_head, handle_path))
+        entry.update(frames=req.num_frames - trim_head, decoded_frames=req.num_frames, trimmed_frames=trim_head,
+                     trimmed_audio_samples=samples, audio_fade_in_samples=960, audio_handle="o_audio_handle.wav")
+        return 1
+
+    monkeypatch.setattr(pipe, "_encode", encode)
+    monkeypatch.setattr(pipe, "_denoise", denoise)
+    monkeypatch.setattr(pipe, "_decode", decode)
+    _source_stubs(monkeypatch, pipe, rec, samples=samples, grid=(4, 4))
+    spec = _v2v_spec(frames=frames, context=context, overlap=overlap, width=64, height=64, num_inference_steps=2,
+                     keep_resident=True, output_path="o.mp4")
+    done = CH.run_chain_h3(pipe, spec, lambda *a, **kw: None, lambda m: None)
+
+    assert rec.calls[:2] == [("read_source", "in/tail.mp4", 64, 64, context),
+                             ("read_source_audio", "in/tail.mp4", 1, n_a * 800)]
+    src_v, src_a = rec.source_latents
+    t_lat, a_lat = [P.latent_frames(f) for f in frames], [P.audio_latents(f) for f in frames]
+    ((video, audio, trim, handle),) = decoded
+    # Clip 0's head: the input video's C frames, in the fixed rows and in the output.
+    (cv, per_v), (ca, per_a) = fixes[0]
+    assert per_v == [0.0] * n_v + [1.0] * (t_lat[0] - n_v) and per_a == [0.0] * freeze + [1.0] * (a_lat[0] - freeze)
+    assert torch.equal(cv[:, :, :n_v], src_v) and torch.equal(ca[:, :, :freeze], src_a)
+    assert torch.equal(video[:, :, :n_v], src_v) and torch.equal(audio[:, :, :freeze], src_a)
+    # Every later clip's head: the timeline's last O frames so far.
+    at_v, at_a = t_lat[0], a_lat[0]
+    for i, ka in enumerate(kas, start=1):
+        (cv, per_v), (ca, per_a) = fixes[i]
+        assert per_v == [0.0] * k + [1.0] * (t_lat[i] - k) and per_a == [0.0] * ka + [1.0] * (a_lat[i] - ka)
+        assert torch.equal(cv[:, :, :k], video[:, :, at_v - k:at_v])
+        assert torch.equal(ca[:, :, :ka], audio[:, :, at_a - ka:at_a])
+        at_v, at_a = at_v + t_lat[i] - k, at_a + a_lat[i] - ka
+    assert (video.shape[2], audio.shape[2]) == (at_v, at_a)
+    # The trim, the handle and the records.
+    assert trim == context and handle.endswith("o_audio_handle.wav")
+    assert done["num_frames"] == total
+    chain = done["chain"]
+    assert [c["head_equals_prev_tail"] for c in chain["clips"]] == [True, True, True]
+    assert (chain["overlap_frames"], chain["overlap_latents"], chain["audio_overlap_latents"]) == (overlap, k, list(kas))
+    assert chain["h3"]["overlap_frames"] == overlap
+    v2v = chain["v2v"]
+    assert {name: v2v[name] for name in (
+        "source_context_px", "n_ctx_v", "n_ctx_a", "trim_px", "new_frames_px", "context_frames", "freeze_ka",
+        "trimmed_px", "decoded_frames_px", "handle_context_seconds",
+    )} == {
+        "source_context_px": context, "n_ctx_v": n_v, "n_ctx_a": n_a, "trim_px": context,
+        "new_frames_px": total - context, "context_frames": context, "freeze_ka": freeze, "trimmed_px": context,
+        "decoded_frames_px": total, "handle_context_seconds": round(context / 24, 6),
+    }
 
 
 def test_v2v_single_clip(monkeypatch):
@@ -1184,9 +1274,9 @@ def _with_images(spec, i, tmp_path, frames=(0,)):
 @pytest.mark.parametrize("make, match", [
     (lambda tp: _with_images(_spec(frames=(56, 39)), 1, tp), r"クリップ 0 にだけ.*clips\[1\]"),
     (lambda tp: _with_images(_v2v_spec(), 0, tp), "同時には使えません"),
-    (lambda tp: _v2v_spec(context=21), "22 固定です（21）"),
-    (lambda tp: _v2v_spec(context=73), "22 固定です（73）"),
+    (lambda tp: _v2v_spec(context=21), r"source_video\.context_frames must be one of 22, 39, 56, 73 .*\(21\)"),
     (lambda tp: _v2v_spec(frames=(22, 39)), r"clips\[0\]: num_frames must be at least 39 \(source context 22"),
+    (lambda tp: _v2v_spec(frames=(73, 39), context=73), r"clips\[0\]: num_frames must be at least 90 \(source context 73"),
     (lambda tp: _v2v_spec(frames=()), r"chain needs 1\.\.24 clips \(got 0\)"),
     (lambda tp: _with_images(_spec(frames=(56, 39)), 0, tp, frames=(56,)), "0〜55"),
 ])
@@ -1930,7 +2020,7 @@ def _anchor_run(monkeypatch, spec):
     return done, rec, logs
 
 
-def _expected_clips(rec, settings, n):
+def _expected_clips(rec, settings, n, k=7):
     """Each clip as the chain should hand it on: clip 0 as denoised, later clips corrected
     from what their denoise returned (whose head is already the corrected previous tail)."""
     from engine_h3 import latent_anchor as LA
@@ -1941,7 +2031,7 @@ def _expected_clips(rec, settings, n):
     corrected = [raw[0]]
     for v in raw[1:]:
         out, _ = LA.apply_latent_anchor(v, mu0, sigma0, strength=1.0, ramp_latents=n, cap_contrast_pct=20,
-                                        cap_color_pct=100)
+                                        cap_color_pct=100, frozen=k)
         corrected.append(out)
     return corrected, (mu0, sigma0)
 
@@ -2031,39 +2121,47 @@ def test_latent_anchor_window_and_ramp_settings_reach_the_correction(monkeypatch
     assert not torch.equal(corrected[1][:, :, 7], rec.videos[1][:, :, 7])
 
 
-def test_latent_anchor_on_v2v_skips_the_input_videos_latents(monkeypatch):
-    """V2V (Docs/MINIMAX_H3_DESIGN.md 裁定 120): clip 0's first 7 latents are the input video's
-    encoded tail, so mu0 / sigma0 come from clip 0's latents [7, 36] (the default window [1, 124]
-    is latents [0, 36]); ``anchor_frames`` and ``settings`` stay the resolved values."""
+#: ``end`` = the anchor window's last frame (None = the default, clip 0 whole); ``n_v`` = the
+#: input video's latents; ``first, last`` = the latents mu0 / sigma0 are read from; ``n`` = the ramp.
+@pytest.mark.parametrize("context, overlap, end, n_v, first, last, k, n", [
+    (22, 22, None, 7, 7, 36, 7, 14),
+    (73, 39, None, 22, 22, 36, 12, 9),
+    (73, 22, 85, 22, 22, 24, 7, 14),
+])
+def test_latent_anchor_on_v2v_skips_the_input_videos_latents(monkeypatch, context, overlap, end, n_v, first, last, k, n):
+    """V2V (Docs/MINIMAX_H3_DESIGN.md 裁定 120): clip 0's first latents are the input video's
+    encoded tail, so mu0 / sigma0 come from the window's latents past them (the default window
+    [1, 124] is latents [0, 36]); ``anchor_frames`` and ``settings`` stay the resolved values."""
     from engine_h3 import latent_anchor as LA
 
     rec = _Recorder()
     pipe, _original = _stub_pipe(monkeypatch, rec, drift=True)
     _source_stubs(monkeypatch, pipe, rec)
     logs: list[str] = []
-    done = CH.run_chain_h3(pipe, _with_anchor(_v2v_spec(frames=(124, 124, 124), keep_resident=True)),
-                           _progress_into(rec), logs.append)
+    spec = _v2v_spec(frames=(124, 124, 124), context=context, overlap=overlap, keep_resident=True)
+    done = CH.run_chain_h3(pipe, _with_anchor(spec, anchor_end_frame=end), _progress_into(rec), logs.append)
     raw = rec.videos
     # Clip 0's head is the input video's latents, not the DiT's.
-    assert torch.equal(raw[0][:, :, :7], rec.source_latents[0])
-    mu0, sigma0 = LA.anchor_stats(raw[0], 7, 36)
+    assert torch.equal(raw[0][:, :, :n_v], rec.source_latents[0])
+    mu0, sigma0 = LA.anchor_stats(raw[0], first, last)
     anchor = done["h3"]["latent_anchor"]
     assert list(anchor) == GOLDEN_ANCHOR_KEYS
-    assert (anchor["anchor_frames"], anchor["anchor_latents"]) == ([1, 124], [7, 36])
+    assert (anchor["anchor_frames"], anchor["anchor_latents"]) == ([1, end or 124], [first, last])
     assert anchor["settings"] == {"strength": 1.0, "ramp_end_frame": 70, "anchor_start_frame": 1,
-                                  "anchor_end_frame": 124, "cap_contrast_pct": 20, "cap_color_pct": 100}
+                                  "anchor_end_frame": end or 124, "cap_contrast_pct": 20, "cap_color_pct": 100}
     assert anchor["mu0"] == LA.as_floats(mu0) and anchor["sigma0"] == LA.as_floats(sigma0)
-    assert anchor["mu0"] != LA.as_floats(LA.anchor_stats(raw[0], 0, 36)[0])   # the 7 latents would move it
+    # The input video's latents would move it.
+    assert anchor["mu0"] != LA.as_floats(LA.anchor_stats(raw[0], 0, last)[0])
     assert anchor["applied"] is True
-    assert any("anchor_latents=[7, 36]" in line for line in logs)
+    assert any(f"anchor_latents=[{first}, {last}]" in line for line in logs)
     # The correction took those statistics: the decode joins the clips corrected toward them.
-    corrected, _stats = _expected_clips(rec, (7, 36), 14)
+    corrected, _stats = _expected_clips(rec, (first, last), n, k)
     dec = next(c for c in rec.calls if c[0] == "decode")
-    assert torch.equal(dec[2], torch.cat([corrected[0]] + [v[:, :, 7:] for v in corrected[1:]], dim=2))
+    assert torch.equal(dec[2], torch.cat([corrected[0]] + [v[:, :, k:] for v in corrected[1:]], dim=2))
     clips = done["chain"]["clips"]
     assert [c["head_equals_prev_tail"] for c in clips] == [True, True, True]
     assert [list(c) for c in clips][1:] == [CLIP_KEYS + ["raw_latents_sha256", "latent_anchor"]] * 2
-    assert [c["latent_anchor"]["N"] for c in clips[1:]] == [14, 14]
+    assert [c["latent_anchor"]["N"] for c in clips[1:]] == [n, n]
 
 
 @pytest.mark.parametrize("kw", [{"strength": 0.0}, {"cap_contrast_pct": 0, "cap_color_pct": 0}])
@@ -2098,6 +2196,10 @@ def test_latent_anchor_identity_is_recorded_but_changes_nothing(monkeypatch, kw)
     (lambda: _with_anchor(_spec(frames=(124, 124)), anchor_start_frame=2), r"anchor_start_frame must be 17m\+1"),
     (lambda: _with_anchor(_spec(frames=(124, 124)), anchor_end_frame=50), r"anchor_end_frame must be a multiple of 17"),
     (lambda: _with_anchor(_spec(frames=(39, 39)), anchor_end_frame=34), r"clips\[0\] has 39 frames \(under 56\)"),
+    (lambda: _with_anchor(_spec(frames=(124, 124), overlap=39), ramp_end_frame=39),
+     r"ramp_end_frame must be an integer in 40\.\.85"),
+    (lambda: _with_anchor(_v2v_spec(frames=(124, 124), context=73), anchor_end_frame=68),
+     r"anchor_end_frame must be past the input video's 73 context frames \(68\)"),
     (lambda: _with_anchor(_spec(frames=(124, 124)), strength=1.5), r"strength must be a number in 0\.\.1"),
     (lambda: _with_anchor(_spec(frames=(124, 124)), cap_color_pct=201), r"cap_color_pct must be an integer in 0\.\.200"),
     # the layout's own refusals come first, as in the app

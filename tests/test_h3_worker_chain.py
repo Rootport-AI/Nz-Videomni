@@ -38,7 +38,7 @@ GOLDEN_CHAIN_CLIP_KEYS = ["prompt_sha256", "seconds", "latents_sha256", "head_eq
 def test_chain_fields():
     assert worker._CHAIN_FIELDS == (
         worker._GENERATE_FIELDS - {"num_frames", "images", "source_audio", "references", "outpaint", "inpaint"}
-    ) | {"clips", "source", "retake", "latent_anchor"}
+    ) | {"clips", "source", "retake", "latent_anchor", "overlap_frames"}
     assert "nag" in worker._CHAIN_FIELDS   # the VSF negative prompt, read as the single job reads it (台帳 §1-127)
     assert worker._CHAIN_CLIP_FIELDS == frozenset({"prompt", "num_frames", "images", "references", "source_audio"})
     assert worker._SOURCE_FIELDS == frozenset({"path", "context_frames"})
@@ -217,7 +217,7 @@ def test_do_generate_chain_builds_the_spec(monkeypatch):
 def test_do_generate_chain_defaults_and_ignored_keys(monkeypatch):
     seen, logs, _events = _capture(monkeypatch)
     msg = {**BASE, "num_frames": 124, "images": [{"path": "a.png"}], "source_audio": {"path": "a.wav"},
-           "references": [], "overlap_frames": 3, "clips": [{**CLIPS[0], "x": 1}, CLIPS[1]],
+           "references": [], "overlap_strength": 1.0, "clips": [{**CLIPS[0], "x": 1}, CLIPS[1]],
            "nag": {"negative_prompt": "x", "method": "vsf", "vsf_scale": 3.0}}
     worker._do_generate_chain(msg)
     base = seen[0][0].base
@@ -226,7 +226,24 @@ def test_do_generate_chain_defaults_and_ignored_keys(monkeypatch):
     assert base.images == () and base.source_audio is None and base.references == ()
     assert (base.negative_prompt, base.vsf_scale) == ("x", 3.0)
     line = next(line for line in logs if line.startswith("generate_chain:"))
-    assert "ignored keys: images, num_frames, overlap_frames, references, source_audio, clips[].x" in line
+    assert "ignored keys: images, num_frames, overlap_strength, references, source_audio, clips[].x" in line
+
+
+@pytest.mark.parametrize("sent, used", [({}, 22), ({"overlap_frames": None}, 22), ({"overlap_frames": 39}, 39)])
+def test_do_generate_chain_reads_the_overlap(monkeypatch, sent, used):
+    seen, logs, _events = _capture(monkeypatch)
+    worker._do_generate_chain({**BASE, **sent})
+    assert seen[0][0].overlap_frames == used
+    line = next(line for line in logs if line.startswith("generate_chain:"))
+    assert f"overlap={used} " in line and "ignored keys" not in line
+
+
+@pytest.mark.parametrize("bad", ["39", 39.0, True])
+def test_do_generate_chain_refuses_an_overlap_that_is_not_an_integer(monkeypatch, bad):
+    seen, _logs, _events = _capture(monkeypatch)
+    with pytest.raises(ValueError, match="overlap_frames は整数で"):
+        worker._do_generate_chain({**BASE, "overlap_frames": bad})
+    assert seen == []
 
 
 def test_do_generate_chain_without_nag_has_no_negative_prompt(monkeypatch):
@@ -473,7 +490,7 @@ def test_single_job_ignores_latent_anchor(monkeypatch):
 
 def test_do_generate_chain_degraded_attention(monkeypatch):
     seen, _logs, events = _capture(monkeypatch)
-    monkeypatch.setattr("engine.transformer.sage_attention_service.probe_sage", lambda: False)
+    monkeypatch.setattr(worker, "_sage_usable", lambda: False)
     worker._do_generate_chain({**BASE, "attention_backend": "sage"})
     assert seen[0][0].base.attention_backend == "sdpa"
     assert events[0]["attention_used"] == "sage->sdpa"

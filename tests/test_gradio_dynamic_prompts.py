@@ -605,7 +605,7 @@ def _dispatch_args(dp, prompt, *, batch_rows=None, wav_dir=""):
         0.5, {"transformer_role": None, "transformer_quant_class": None},
         False, None, None, None, False, False, False,
         *[dp[k] for k in DYNAMIC_PROMPTS_FIELDS],
-        False, 11.0, 2.5, 0.25, "nag", 1.0, "sdpa", True, False, True, "default",
+        False, 11.0, 2.5, 0.25, "nag", 1.0, "sage", True, False, True, "default",
         False, True,
     ]
 
@@ -633,7 +633,7 @@ def test_6_dispatch_hands_the_three_to_the_single_send():
     list(make_generate_handler(before.api())(
         PROMPT_DYN, "", [], 640, 384, False, 0, 0, 49, 24.0, -1, ADAPTER_NONE, 1.0, 1.0, 1.0,
         None, {}, "en", 0.01, 1, None, nag_enabled=False, nag_scale=11.0, nag_tau=2.5,
-        nag_alpha=0.25, neg_method="nag", vsf_scale=1.0, attention_backend="sdpa",
+        nag_alpha=0.25, neg_method="nag", vsf_scale=1.0, attention_backend="sage",
         block_swap_prefetch=True, keep_resident=False, fused_gguf_dequant_kernel=True,
         vae_mode="default", keep_resident_embeddings=False, embed_mp4_metadata=True,
         constraints=scope_constraints({}), num_inference_steps=20, shift_video=12.0,
@@ -671,7 +671,7 @@ def test_6_dispatch_freezes_the_three_into_the_batch(monkeypatch, tmp_path):
 def _chain_tab_body(demo, dp, ktc=False) -> bytes:
     wire = _Wire()
     demo.api._client = wire.api()._client
-    trailing = ["sdpa", True, False, True, "default", False, True, "standard",
+    trailing = ["sage", True, False, True, "default", False, True, "standard",
                 False, 20, 2, ktc, *[dp[k] for k in DYNAMIC_PROMPTS_FIELDS],
                 *CHAIN_EXTRA_DEFAULTS.values()]
     args = _chain_args_ui()
@@ -687,7 +687,7 @@ def test_6_the_clip_chain_tab_hands_the_three_to_the_chain_send():
     args = _chain_args_ui()
     args[0] = PROMPT_DYN
     list(make_chain_handler(before.api())(
-        *args, attention_backend="sdpa", block_swap_prefetch=True, keep_resident=False,
+        *args, attention_backend="sage", block_swap_prefetch=True, keep_resident=False,
         fused_gguf_dequant_kernel=True, vae_mode="default", keep_resident_embeddings=False,
         embed_mp4_metadata=True, stage2_window="standard", spark_h3=False,
         spark_h3_ratio_percent=20, spark_h3_full_steps=2, keep_text_conditioning=False))

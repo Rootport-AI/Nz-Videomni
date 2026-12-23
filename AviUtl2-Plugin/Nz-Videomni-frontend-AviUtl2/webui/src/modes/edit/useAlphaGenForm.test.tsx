@@ -319,7 +319,7 @@ describe("useAlphaGenForm — prepareRequest", () => {
   it("素通しの鍵だけ（keep_text_conditioning は OFF のとき無し・vae_mode / embed_mp4_metadata は送らない）・seed は -1・frame_rate 無し", async () => {
     const acceleration: AccelerationSettings = {
       ...ACCELERATION_DEFAULTS,
-      attentionBackend: "sage",
+      attentionBackend: "sdpa",
       blockSwapPrefetch: false,
       keepResident: false,
       fusedGgufDequantKernel: false,
@@ -339,7 +339,7 @@ describe("useAlphaGenForm — prepareRequest", () => {
       num_frames: 81,
       seed: -1,
       light_mode: false,
-      attention_backend: "sage",
+      attention_backend: "sdpa",
       block_swap_prefetch: false,
       keep_resident_embeddings: true,
       fused_gguf_dequant_kernel: false,

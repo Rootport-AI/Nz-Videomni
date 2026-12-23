@@ -44,7 +44,7 @@ const ENABLED_NAG: NagSettings = {
   vsfScale: 1.5,
 };
 
-const SAGE: AccelerationSettings = { ...ACCELERATION_DEFAULTS, attentionBackend: "sage" };
+const SDPA: AccelerationSettings = { ...ACCELERATION_DEFAULTS, attentionBackend: "sdpa" };
 
 /** §3-153: WIDTH×HEIGHT (768×512) に対して妥当なクロップ。`setCropOutput` は
  * 与えられた値をそのまま保持する（件D 自由入力化 2026-09-16）ので、この定数が
@@ -124,9 +124,9 @@ describe("buildI2vGeneratePayload", () => {
       expect(batchRequest(prompt, { cropOutput: CROP })).toBe(singleRequest(prompt, {}, [], CROP));
     });
 
-    it("全部乗せ（NAG on・sage・LoRA・conditioning_images）", () => {
+    it("全部乗せ（NAG on・sdpa・LoRA・conditioning_images）", () => {
       const prompt = "a cat <lora:Pixar_Toon:1.5> riding a skateboard";
-      const deps = { nag: ENABLED_NAG, acceleration: SAGE };
+      const deps = { nag: ENABLED_NAG, acceleration: SDPA };
       expect(batchRequest(prompt, deps, [KEYFRAME])).toBe(singleRequest(prompt, deps, [KEYFRAME]));
     });
 

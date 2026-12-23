@@ -33,7 +33,7 @@ DEFAULT_CHAIN_PAYLOAD_KEYS = {
     "op", "prompt", "width", "height", "frame_rate", "num_steps", "seed",
     "overlap_frames", "overlap_strength", "chunked_upsample",
     "output_path", "clips", "block_swap_prefetch",
-    "fused_gguf_dequant_kernel",
+    "fused_gguf_dequant_kernel", "attention_backend",
 }
 
 

@@ -253,9 +253,9 @@ export function snapClipNumFrames(
   return snapNumFrames(raw, min, Math.max(min, max), grid);
 }
 
-// ── §1-106: the server-fixed seam (MiniMax H3) ──────────────────────────────
-// While the server publishes `constraints.chain` the seam is not the user's: the
-// clips overlap by exactly `overlapFrames` PIXEL frames (22 on MiniMax H3) and
+// ── §1-106: the pixel-frame overlap (MiniMax H3) ────────────────────────────
+// While the server publishes `constraints.chain`, neighbouring clips share
+// exactly `overlapFrames` PIXEL frames (the user's choice, 22 by default) and
 // nothing is blended or re-tiled. The helpers below are the client-side copies of
 // the server's geometry (`h3_chain_math.py` — the same formulas), kept pure like
 // the LTX ones above.
@@ -293,14 +293,18 @@ export function audioDriftSeamFlags(lengths: readonly number[], overlap: number)
   return clipStartFrames(lengths, overlap).map((start, i) => i > 0 && (5 * start) % 3 !== 0);
 }
 
-/** The shortest a clip after the first may be in a fixed-overlap chain: the
- * overlap plus one grid step (`22 + 17 = 39` on MiniMax H3) — a clip has to
- * generate SOMETHING beyond the head it copies from the previous clip. The
- * first clip only needs the grid's own floor — unless a source video is
- * attached (台帳 §1-121): its tail is then clip 0's copied head, so clip 0
- * needs this minimum too. */
-export function minClipFramesForFixedOverlap(overlap: number, grid: FrameGrid): number {
-  return overlap + grid.step;
+/** The shortest a clip whose head is `copied` frames of earlier footage may be
+ * in a fixed-overlap chain: those frames plus one grid step (`22 + 17 = 39` on
+ * MiniMax H3) — it has to generate SOMETHING beyond them. `copied` is the
+ * overlap for every clip after the first, and the carried-over frames for a
+ * first clip that continues a source video. */
+export function minClipFramesForFixedOverlap(copied: number, grid: Pick<FrameGrid, "step">): number {
+  return copied + grid.step;
+}
+
+/** Snaps `raw` onto a served frame range (`min`, `min + step`, …, `max`). */
+export function snapToFrameRange(raw: number, range: { min: number; max: number; step: number }): number {
+  return snapNumFrames(raw, range.min, range.max, { step: range.step, offset: range.min });
 }
 
 export function clampOverlapFrames(raw: number): number {
@@ -930,12 +934,13 @@ export interface BuildChainRequestParams {
   seed: number;
   overlapFrames: number;
   overlapStrength: number;
-  /** §1-106: `true` while the server fixes the seam (`constraints.chain`
-   * published — MiniMax H3). The four LTX seam/stage-2 fields
+  /** §1-106: the clips' overlap in PIXEL frames while the server publishes
+   * `constraints.chain` (MiniMax H3), sent as `overlap_pixel_frames` at every
+   * value, its default included. The four LTX seam/stage-2 fields
    * (`overlap_frames`, `overlap_strength`, `stage2_window`,
    * `chunked_upsample`) are then left out of the request entirely; the server
-   * would ignore them. Omitted/`false` = LTX, byte-identical to before. */
-  fixedOverlap?: boolean;
+   * would ignore them. Omitted/`null` = LTX, byte-identical to before. */
+  fixedOverlapFrames?: number | null;
   /** §1-106: the three sampling values (`constraints.sampling`), sent as
    * `num_inference_steps`/`shift_video`/`shift_audio` exactly like Create's
    * request. `null`/omitted (LTX) sends none of the three. */
@@ -1030,12 +1035,12 @@ export function buildChainRequest(params: BuildChainRequestParams): GenerateChai
     return out;
   });
 
-  // §1-106: the four LTX-only seam/stage-2 keys, decided ONCE — `null` on a
-  // server-fixed seam (the server ignores all four), else exactly what LTX has
+  // §1-106: the four LTX-only seam/stage-2 keys, decided ONCE — `null` with a
+  // pixel-frame overlap (the server ignores all four), else exactly what LTX has
   // always sent (`stage2_window` only off its default). Each key is still
   // placed at its historical position below, so an LTX request keeps its key
   // order byte for byte.
-  const ltxSeam = params.fixedOverlap
+  const ltxSeam = params.fixedOverlapFrames != null
     ? null
     : {
         overlap_frames: params.overlapFrames,
@@ -1055,10 +1060,11 @@ export function buildChainRequest(params: BuildChainRequestParams): GenerateChai
     // (LTX), keeping this request byte-identical to before.
     ...samplingRequestFields(params.sampling ?? null, params.acceleration),
     ...(ltxSeam ? { overlap_frames: ltxSeam.overlap_frames, overlap_strength: ltxSeam.overlap_strength } : {}),
+    ...(params.fixedOverlapFrames != null ? { overlap_pixel_frames: params.fixedOverlapFrames } : {}),
     clips,
     // Always sent explicitly — see `chunkedUpsample`'s JSDoc above; omitting
     // it silently reverts to the server's one-pass upsample default. §1-106:
-    // except on a fixed-seam (one-stage) base model, which has no upsample.
+    // except on a one-stage base model, which has no upsample.
     ...(ltxSeam ? { chunked_upsample: ltxSeam.chunked_upsample } : {}),
     // NAG (2026-07-28): `{}` (no keys) whenever NAG is off/unset, keeping this
     // request byte-identical to before NAG existed.

@@ -251,7 +251,11 @@ LABELS: dict[str, dict[str, str]] = {
         # chained.sourceInput, chained.clipReferenceA2vWindow).
         "tab_h3_chain": "Clip Chain (MiniMax H3)",
         "h3c_rule_line": ("Width and height: multiples of {m}. Each clip: {rule} frames "
-                          "({min}–{max}). Overlaps the neighbouring clip by {overlap} frames."),
+                          "({min}–{max}). Overlaps the neighbouring clip by {overlap}. "
+                          "A start source video is continued from its last {context}."),
+        "h3c_frames_secs": "{frames} frames ({secs}s)",
+        "h3c_lbl_overlap": "Clip overlap",
+        "h3c_lbl_context": "Context frames (source tail to continue from)",
         "h3c_lbl_width": "Width",
         "h3c_lbl_height": "Height",
         "h3c_lbl_start_video": "Start source: video (continue it, V2V)",
@@ -1129,7 +1133,11 @@ LABELS: dict[str, dict[str, str]] = {
         "ltx_comfort_over": "これを超えても生成は可能ですが、大幅に低速化します。",
         "tab_h3_chain": "クリップ連結（MiniMax H3）",
         "h3c_rule_line": ("幅と高さは {m} の倍数。各クリップは {rule} フレーム（{min}〜{max}）。"
-                          "隣のクリップと {overlap} フレーム重なります。"),
+                          "隣のクリップと {overlap}重なります。"
+                          "素材（冒頭）が動画のときは、その末尾の {context}を引き継ぎます。"),
+        "h3c_frames_secs": "{frames}フレーム（{secs}秒）",
+        "h3c_lbl_overlap": "クリップ間の重なり",
+        "h3c_lbl_context": "引き継ぎフレーム数",
         "h3c_lbl_width": "幅",
         "h3c_lbl_height": "高さ",
         "h3c_lbl_start_video": "素材（冒頭）: 動画（続きを生成する・V2V）",

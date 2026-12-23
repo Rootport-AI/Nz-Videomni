@@ -10,16 +10,17 @@ AGPL comfy-h3md-director is used.
 
 The formula (mean-centred; ``formula_version`` 1)::
 
-    mu, sigma    : clip i's own UNCORRECTED new latents [7:T'], per channel
+    h            : the fixed head's latents (``frozen``, the clips' overlap)
+    mu, sigma    : clip i's own UNCORRECTED new latents [h:T'], per channel
                    (dims (0, 2, 3, 4), population std, float32)
     mu0, sigma0  : clip 0's anchor window, the same statistics (:func:`anchor_stats`)
     p = cap_contrast_pct / 100,   L = cap_color_pct / 100
     g     = clamp(sigma0 / sigma, 1 / (1 + p), 1 + p)     (sigma <= 0: g = 1)
     delta = clamp(mu0 - mu, -L * sigma0, +L * sigma0)
-    w_j   = 1 if N == 0 else min(1, (j - 7) / N)          (j >= 7)
+    w_j   = 1 if N == 0 else min(1, (j - h) / N)          (j >= h)
     x'    = mu + (x - mu) (1 + k w_j (g - 1)) + k w_j delta
 
-``[0:7]`` (the fixed head, the previous clip's tail) is never touched; a row of
+``[0:h]`` (the fixed head, the previous clip's tail) is never touched; a row of
 weight 0 is copied as it is. Strength 0 or both caps 0 is the identity: the
 input itself comes back.
 """
@@ -55,7 +56,7 @@ def anchor_stats(video: torch.Tensor, first: int, last: int) -> tuple[torch.Tens
 
 
 def ramp_weights(n_new: int, ramp_latents: int) -> torch.Tensor:
-    """The new latents' weights ``[n_new]`` (float32; index ``t = j - 7``): all 1 for
+    """The new latents' weights ``[n_new]`` (float32; index ``t = j - h``): all 1 for
     ``N = 0``, else ``min(1, t / N)`` (0 at the first new latent, 1 from ``t = N``)."""
     n_new, n = int(n_new), int(ramp_latents)
     if n_new < 0 or n < 0:

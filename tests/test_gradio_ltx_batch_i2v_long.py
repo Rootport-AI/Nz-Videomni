@@ -181,7 +181,7 @@ _CASES = {
     "nag_on": ({f"nag:{k}": v for k, v in ENABLED_NAG.items()}, _NAG_KEYS),
     "vsf": ({f"nag:{k}": v for k, v in {**ENABLED_NAG, "neg_method": "vsf"}.items()},
             {"neg_method": "vsf", "vsf_scale": 1.5}),
-    "sage": ({"s:attention_backend": "sage"}, {"attention_backend": "sage"}),
+    "sdpa": ({"s:attention_backend": "sdpa"}, {"attention_backend": "sdpa"}),
     "lora_tag": ({"prompt": _LORA_PROMPT}, {"prompt": "a cat riding a skateboard", **_LORAS}),
     "crop_on": ({"crop_enabled": True, "crop_w": 704, "crop_h": 480},
                 {"crop_output": {"width": 704, "height": 480}}),

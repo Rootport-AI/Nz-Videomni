@@ -5,6 +5,7 @@ import {
   h3LatentOfFrame,
   latentAnchorRampRange,
   latentAnchorRequestOf,
+  latentAnchorRulesForOverlap,
   latentAnchorUnavailableReason,
   latentAnchorView,
   latentAnchorWindowChoiceOf,
@@ -137,6 +138,7 @@ describe("latentAnchor — the backend's shared table (LATENT_ANCHOR_TABLE)", ()
       rampBasis: f,
       clipCount: 2,
       piH3On: false,
+      carriedFrames: 0,
     });
     expect(latentAnchorRequestOf(view)).toEqual(defaults);
     expect(view.rampFixed).toBe(row.ramp_range[0] === row.ramp_range[1]);
@@ -148,6 +150,14 @@ describe("latentAnchor — the backend's shared table (LATENT_ANCHOR_TABLE)", ()
     expect(latentAnchorRampRange([243, 56], RULES.rampEndFrame)).toEqual({ min: 23, max: 34 });
     expect(latentAnchorRampRange([39, 243, 56, 243], RULES.rampEndFrame)).toEqual({ min: 23, max: 34 });
     expect(latentAnchorRampRange([243], RULES.rampEndFrame)).toEqual({ min: 23, max: 221 });
+  });
+
+  it.each([
+    [5, { min: 6, max: 238 }],
+    [22, { min: 23, max: 221 }],
+    [39, { min: 40, max: 204 }],
+  ] as const)("an overlap of %i frames: the ramp runs from O + 1 to F - O", (overlap, range) => {
+    expect(latentAnchorRampRange([243, 243], latentAnchorRulesForOverlap(RULES, overlap).rampEndFrame)).toEqual(range);
   });
 });
 
@@ -193,6 +203,18 @@ describe("latentAnchor — fitting the window to clip 1's length", () => {
     expect(fitLatentAnchorWindow({ start: 1, end: 221 }, 226, rules)).toMatchObject({ start: 1, end: 221 });
   });
 
+  it.each([
+    // [clip 1, carried-over frames, the window's end]
+    [243, 0, 51],
+    [243, 39, 51],
+    [243, 56, 68],
+    [243, 73, 85],
+    // No boundary past the carried-over frames: the last frame.
+    [73, 73, 73],
+  ])("an end at 51 on a clip 1 of %i with %i carried-over frames ends at %i", (f1, carried, end) => {
+    expect(fitLatentAnchorWindow({ start: 1, end: 51 }, f1, rules, carried)).toMatchObject({ start: 1, end });
+  });
+
   it("the last stop is stored as 'last', any other as its frame", () => {
     const stops = latentAnchorWindowStops(243, 17);
     expect(latentAnchorWindowChoiceOf(stops, 0, stops.length - 1)).toEqual({ start: 1, end: "last" });
@@ -206,6 +228,7 @@ describe("latentAnchor — when it can be used", () => {
     rampBasis: 243,
     clipCount: 6,
     piH3On: false,
+    carriedFrames: 0,
   };
 
   it("names the first conflict in the server's order (pi-H3, one clip)", () => {

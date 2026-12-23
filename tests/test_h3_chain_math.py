@@ -5,7 +5,7 @@ torch-free: runs in the app venv (``pytest tests/test_h3_chain_math.py``) and in
 are VERIFICATION_LOG §183.8 (the measured chain) and hand-computed rows; the
 sweeps port the measurement script's self-check 1-2
 (Docs/Outputs-archive/h3-chain-2026-10-29/c_chain.py ``selfcheck``) to the
-product's fixed overlap of 22 frames and to clips of different lengths.
+product's overlaps and to clips of different lengths.
 """
 
 from __future__ import annotations
@@ -62,7 +62,8 @@ def test_expected_rows(frames, S, J, ka, f_total, t_total, a_cat, a_exp, excess,
 def test_constants():
     assert M.H3_CHAIN_OVERLAP_FRAMES == 22 and M.H3_CHAIN_OVERLAP_LATENTS == 7
     assert M.H3_CHAIN_OVERLAP_STRENGTH == 1.0
-    assert M.H3_CHAIN_MIN_NEXT_FRAMES == 39
+    assert M.H3_CHAIN_OVERLAP_CHOICES == (5, 22, 39)
+    assert M.H3_CHAIN_CONTEXT_FRAMES == 22 and M.H3_CHAIN_CONTEXT_CHOICES == (22, 39, 56, 73)
     assert (M.H3_CHAIN_MIN_CLIPS, M.H3_CHAIN_MAX_CLIPS) == (2, 24)
     assert M.H3_CHAIN_MAX_TOTAL_FRAMES == 11544
 
@@ -107,14 +108,66 @@ def test_all_junctions_stay_inside_the_timeline():
     assert all(0 <= j < lay.total_frames - 1 for j in lay.all_junctions)
 
 
+#: Overlap O -> (k, S, ka, F_total, T'_total, concatenated A, excess) of 124 x 3, then the least
+#: clips[0] without a source and the least later clip.
+BY_OVERLAP = {
+    5: (2, [119, 238], [9, 8], 362, 107, 604, 1, 22, 22),
+    22: (7, [102, 204], [37, 37], 328, 97, 547, 0, 22, 39),
+    39: (12, [85, 170], [65, 66], 294, 87, 490, 0, 39, 56),
+}
+#: Context C -> (its video latents, its audio latents, the least clips[0] with a source).
+BY_CONTEXT = {22: (7, 37, 39), 39: (12, 65, 56), 56: (17, 93, 73), 73: (22, 122, 90)}
+
+
+@pytest.mark.parametrize("context", BY_CONTEXT)
+@pytest.mark.parametrize("overlap", BY_OVERLAP)
+def test_overlap_and_context_combinations(overlap, context):
+    k, starts, ka, total, t_total, a_cat, excess, first_least, next_least = BY_OVERLAP[overlap]
+    n_ctx_v, n_ctx_a, source_least = BY_CONTEXT[context]
+    kw = {"overlap_frames": overlap, "source_context_frames": context}
+    plain = compute_h3_chain_layout([124] * 3, overlap_frames=overlap)
+    v2v = compute_h3_chain_layout([124] * 3, source_video=True, **kw)
+    d = v2v.to_dict()
+    # The context touches the v2v block only; the overlap everything else.
+    assert d.pop("v2v") == {"source_context_px": context, "n_ctx_v": n_ctx_v, "n_ctx_a": n_ctx_a, "trim_px": context,
+                            "v2v_context_junction_px": context - 1, "new_frames_px": total - context}
+    assert d == plain.to_dict()
+    assert (plain.overlap_frames, plain.overlap_latents, plain.seam_start_frames, plain.audio_overlap_latents) == (
+        overlap, k, starts, ka)
+    assert plain.seam_new_frames == [s + overlap for s in starts]
+    assert (plain.total_frames, plain.total_latent_frames, plain.total_audio_latents, plain.audio_latent_excess) == (
+        total, t_total, a_cat, excess)
+    # The least lengths: accepted, and one grid step less is refused by that clip's name.
+    for source, first in ((False, first_least), (True, source_least)):
+        compute_h3_chain_layout([first, next_least], source_video=source, **kw)
+        with pytest.raises(ValueError, match=rf"^clips\[0\]: num_frames must be at least {first}\b"):
+            compute_h3_chain_layout([first - 17, next_least], source_video=source, **kw)
+        with pytest.raises(ValueError, match=rf"^clips\[1\]: num_frames must be at least {next_least} \(overlap {overlap} "):
+            compute_h3_chain_layout([first, next_least - 17], source_video=source, **kw)
+
+
+@pytest.mark.parametrize("kw, match", [
+    ({"overlap_frames": 21}, r"^overlap_pixel_frames must be one of 5, 22, 39 \(21\)$"),
+    ({"overlap_frames": 56}, r"^overlap_pixel_frames must be one of 5, 22, 39 \(56\)$"),
+    ({"overlap_frames": 0}, r"^overlap_pixel_frames must be one of "),
+    ({"source_video": True, "source_context_frames": 5},
+     r"^source_video\.context_frames must be one of 22, 39, 56, 73 on MiniMax H3 \(5\)$"),
+    ({"source_video": True, "source_context_frames": 90}, r"^source_video\.context_frames must be one of "),
+    ({"retake": True, "overlap_frames": 39}, r"^overlap_pixel_frames must be 22 with a retake "),
+])
+def test_overlap_and_context_refusals(kw, match):
+    with pytest.raises(ValueError, match=match):
+        compute_h3_chain_layout([124] if kw.get("retake") else [124, 124], **kw)
+
+
 # --------------------------------------------------------------------------- #
-# sweeps (c_chain.py selfcheck 1-2, at the product's overlap)
+# sweeps (c_chain.py selfcheck 1-2, at the product's overlaps)
 # --------------------------------------------------------------------------- #
 
-def _reference(frames: list[int]) -> dict:
-    """An independent restatement: S_i = sum(F[:i]) - 22 i; the audio concatenated latent by latent."""
+def _reference(frames: list[int], overlap: int) -> dict:
+    """An independent restatement: S_i = sum(F[:i]) - O i; the audio concatenated latent by latent."""
     a_lat = [_round53(f) for f in frames]
-    starts = [sum(frames[:i]) - 22 * i for i in range(1, len(frames))]
+    starts = [sum(frames[:i]) - overlap * i for i in range(1, len(frames))]
     concat = a_lat[0]
     ka = []
     for i, s in enumerate(starts, start=1):
@@ -123,16 +176,16 @@ def _reference(frames: list[int]) -> dict:
     return {"S": starts, "ka": ka, "concat": concat}
 
 
-def _invariants(frames: list[int]) -> list[str]:
-    lay = compute_h3_chain_layout(frames)
-    ref = _reference(frames)
+def _invariants(frames: list[int], overlap: int = 22) -> list[str]:
+    lay = compute_h3_chain_layout(frames, overlap_frames=overlap)
+    ref = _reference(frames, overlap)
     bad = []
-    total = sum(frames) - 22 * (len(frames) - 1)
+    total = sum(frames) - overlap * (len(frames) - 1)
     checks = {
         "S": lay.seam_start_frames == ref["S"],
         "ka": lay.audio_overlap_latents == ref["ka"],
         "concat": lay.total_audio_latents == ref["concat"],
-        "J-S": all(j - s == 22 for s, j in zip(lay.seam_start_frames, lay.seam_new_frames, strict=True)),
+        "J-S": all(j - s == overlap for s, j in zip(lay.seam_start_frames, lay.seam_new_frames, strict=True)),
         "total": lay.total_frames == total,
         "T'": lay.total_latent_frames == _latent_frames(total),
         "ka range": all(0 <= x <= a for x, a in zip(lay.audio_overlap_latents, lay.clip_audio_latents[1:])),
@@ -163,15 +216,17 @@ def test_sweep_equal_lengths():
     assert set(excess) <= {-1, 0, 1}
 
 
-def test_sweep_mixed_lengths():
+@pytest.mark.parametrize("overlap", M.H3_CHAIN_OVERLAP_CHOICES)
+def test_sweep_mixed_lengths(overlap):
     failures, excess = [], set()
-    for f0 in GRID:
-        for f1 in GRID[1:]:
-            for frames in ([f0, f1], [f0, f1, 39], [f0, 39, f1]):
-                bad = _invariants(frames)
+    least = overlap + 17
+    for f0 in (f for f in GRID if f >= overlap):
+        for f1 in (f for f in GRID if f >= least):
+            for frames in ([f0, f1], [f0, f1, least], [f0, least, f1]):
+                bad = _invariants(frames, overlap)
                 if bad:
                     failures.append((frames, bad))
-                excess.add(compute_h3_chain_layout(frames).audio_latent_excess)
+                excess.add(compute_h3_chain_layout(frames, overlap_frames=overlap).audio_latent_excess)
     assert not failures, failures[:5]
     assert excess == {-1, 0, 1}       # both rounding directions occur and are accepted
 
@@ -207,7 +262,7 @@ def test_the_cap_is_inclusive_of_the_largest_grid_total():
 
 
 # --------------------------------------------------------------------------- #
-# video-to-video: an input video's 22-frame tail as clip 0's fixed head (台帳 §1-121)
+# video-to-video: an input video's tail as clip 0's fixed head (台帳 §1-121)
 # --------------------------------------------------------------------------- #
 
 V2V_KEYS = ["source_context_px", "n_ctx_v", "n_ctx_a", "trim_px", "v2v_context_junction_px", "new_frames_px"]
@@ -445,11 +500,12 @@ LATENT_ANCHOR_TABLE = [
 ]
 
 
-def _accepted_windows(f1: int) -> list[tuple[int, int]]:
+def _accepted_windows(f1: int, context: int | None = None) -> list[tuple[int, int]]:
     frames = [f1, f1]
     base = M.resolve_latent_anchor_defaults(frames)
     return [(s, e) for s in range(-1, f1 + 3) for e in range(-1, f1 + 3)
-            if M.latent_anchor_violation(frames, {**base, "anchor_start_frame": s, "anchor_end_frame": e}) is None]
+            if M.latent_anchor_violation(frames, {**base, "anchor_start_frame": s, "anchor_end_frame": e},
+                                         source_context_frames=context) is None]
 
 
 @pytest.mark.parametrize("row", LATENT_ANCHOR_TABLE, ids=lambda r: str(r["frames"]))
@@ -478,19 +534,26 @@ def test_latent_anchor_shared_table(row):
     assert M.latent_anchor_violation(frames, settings) is None
 
 
-@pytest.mark.parametrize("frames, want", [
-    ([243, 39], (23, 23)), ([243, 56], (23, 34)), ([243, 243], (23, 221)),
-    ([22, 39], (23, 23)), ([39, 243, 56, 243], (23, 34)),
-    ([22], (23, 23)), ([39], (23, 23)), ([56], (23, 34)), ([243], (23, 221)),   # one clip: clips[0] is F
+@pytest.mark.parametrize("frames, overlap, want, default, n", [
+    ([243, 39], 22, (23, 23), 23, 0), ([243, 56], 22, (23, 34), 34, 2), ([243, 243], 22, (23, 221), 70, 14),
+    ([22, 39], 22, (23, 23), 23, 0), ([39, 243, 56, 243], 22, (23, 34), 34, 2),
+    # one clip: clips[0] is F
+    ([22], 22, (23, 23), 23, 0), ([39], 22, (23, 23), 23, 0), ([56], 22, (23, 34), 34, 2),
+    ([243], 22, (23, 221), 70, 14),
+    # the other overlaps: O + 1 .. F - O, the default 70 clamped into it, N counted from the head's end
+    ([243, 243], 5, (6, 238), 70, 19), ([243, 22], 5, (6, 17), 17, 2), ([243, 39], 5, (6, 34), 34, 7),
+    ([243, 243], 39, (40, 204), 70, 9), ([243, 56], 39, (40, 40), 40, 0), ([243, 73], 39, (40, 40), 40, 0),
 ])
-def test_ramp_range_takes_the_shortest_later_clip(frames, want):
-    assert M.latent_anchor_ramp_range(frames) == want
+def test_ramp_range_takes_the_shortest_later_clip(frames, overlap, want, default, n):
+    assert M.latent_anchor_ramp_range(frames, overlap) == want
     lo, hi = want
-    base = M.resolve_latent_anchor_defaults(frames)
-    assert base["ramp_end_frame"] == max(23, min(70, hi))
+    base = M.resolve_latent_anchor_defaults(frames, overlap_frames=overlap)
+    assert base["ramp_end_frame"] == default
+    geometry = [M.latent_anchor_geometry({**base, "ramp_end_frame": r}, overlap_frames=overlap) for r in (default, lo)]
+    assert [g.ramp_latents for g in geometry] == [n, 0]
     if len(frames) > 1:
         accepted = [r for r in range(0, max(frames) + 2)
-                    if M.latent_anchor_violation(frames, {**base, "ramp_end_frame": r}) is None]
+                    if M.latent_anchor_violation(frames, {**base, "ramp_end_frame": r}, overlap_frames=overlap) is None]
         assert accepted == list(range(lo, hi + 1))
 
 
@@ -539,36 +602,42 @@ def test_geometry_examples():
         g({"ramp_end_frame": 22, "anchor_start_frame": 1, "anchor_end_frame": 243})
 
 
-@pytest.mark.parametrize("window, f1, plain, v2v", [
-    ((1, 243), 243, (0, 71), (7, 71)),
-    ((18, 68), 243, (5, 19), (7, 19)),
-    ((35, 243), 243, (10, 71), (10, 71)),   # already past the input video's 7 latents: unchanged
-    ((1, 51), 243, (0, 14), (7, 14)),       # frames 23..51 (29 frames): may be under 51, no new rule
-    ((1, 39), 39, (0, 11), (7, 11)),        # the shortest: a V2V clip 0 of 39 frames, the whole clip
+@pytest.mark.parametrize("window, f1, context, plain, v2v", [
+    ((1, 243), 243, 22, (0, 71), (7, 71)),
+    ((18, 68), 243, 22, (5, 19), (7, 19)),
+    ((35, 243), 243, 22, (10, 71), (10, 71)),   # already past the input video's 7 latents: unchanged
+    ((1, 51), 243, 22, (0, 14), (7, 14)),       # frames 23..51 (29 frames): may be under 51, no new rule
+    ((1, 39), 39, 22, (0, 11), (7, 11)),        # the shortest: a V2V clip 0 of 39 frames, the whole clip
+    ((1, 243), 243, 73, (0, 71), (22, 71)),
+    ((35, 85), 243, 73, (10, 24), (22, 24)),    # the least window past 73 context frames
+    ((1, 51), 243, 39, (0, 14), (12, 14)),
 ])
-def test_geometry_with_an_input_video_starts_at_latent_7(window, f1, plain, v2v):
-    """V2V (Docs/MINIMAX_H3_DESIGN.md 裁定 120): clip 0's first 7 latents are the input video's
-    encoded tail, so the window's latents start at 7 at the earliest; the end and N are unchanged,
-    and without ``source_video`` nothing changes."""
+def test_geometry_with_an_input_video_starts_past_its_context(window, f1, context, plain, v2v):
+    """V2V (Docs/MINIMAX_H3_DESIGN.md 裁定 120): clip 0's first latents are the input video's
+    encoded tail, so the window's latents start past them; the end and N are unchanged,
+    and without an input video nothing changes."""
     start, end = window
     settings = {**M.resolve_latent_anchor_defaults([f1, f1]), "anchor_start_frame": start, "anchor_end_frame": end}
-    assert M.latent_anchor_violation([f1, f1], settings) is None
+    assert M.latent_anchor_violation([f1, f1], settings, source_context_frames=context) is None
     plain_geo = M.latent_anchor_geometry(settings)
-    v2v_geo = M.latent_anchor_geometry(settings, source_video=True)
+    v2v_geo = M.latent_anchor_geometry(settings, source_context_frames=context)
     assert plain_geo.anchor_latents == plain
-    assert M.latent_anchor_geometry(settings, source_video=False) == plain_geo
     assert v2v_geo.anchor_latents == v2v
     assert v2v_geo.ramp_latents == plain_geo.ramp_latents
 
 
-@pytest.mark.parametrize("f1", [39, 56, 73, 243])
-def test_geometry_with_an_input_video_is_never_empty(f1):
-    """Every window the check accepts keeps at least one latent past the input video's 7."""
-    for start, end in _accepted_windows(f1):
+@pytest.mark.parametrize("f1, context", [(39, 22), (56, 22), (56, 39), (73, 22), (73, 56), (90, 73), (243, 73)])
+def test_geometry_with_an_input_video_is_never_empty(f1, context):
+    """The windows accepted with an input video are those that end past its frames, and each
+    keeps at least one latent past the input video's."""
+    accepted = _accepted_windows(f1, context)
+    assert accepted == [(s, e) for s, e in _accepted_windows(f1) if e > context]
+    for start, end in accepted:
         first, last = M.latent_anchor_geometry(
-            {"ramp_end_frame": 23, "anchor_start_frame": start, "anchor_end_frame": end}, source_video=True,
+            {"ramp_end_frame": 23, "anchor_start_frame": start, "anchor_end_frame": end},
+            source_context_frames=context,
         ).anchor_latents
-        assert M.H3_CHAIN_OVERLAP_LATENTS <= first <= last, (start, end)
+        assert BY_CONTEXT[context][0] <= first <= last, (start, end)
 
 
 def test_resolve_defaults_fills_only_what_is_none():
@@ -660,6 +729,9 @@ _OK = {"strength": 1.0, "ramp_end_frame": 70, "anchor_start_frame": 1, "anchor_e
      r"^latent_anchor: clips\[0\] has 39 frames \(under 56\), so the anchor window must be all of it, "
      r"1\.\.39 \(got 1\.\.34\)$"),
     ([22, 39], {"anchor_end_frame": 243}, {}, r"clips\[0\] has 22 frames \(under 56\).*1\.\.22 \(got 1\.\.243\)"),
+    ([243, 243], {"anchor_end_frame": 68}, {"source_context_frames": 73},
+     r"^latent_anchor\.anchor_end_frame must be past the input video's 73 context frames \(68\)$"),
+    ([243, 243], {"ramp_end_frame": 39}, {"overlap_frames": 39}, r"in 40\.\.204 \(39; the upper end is F - 39, F = 243 "),
     ([243, 243], {"cap_contrast_pct": 101}, {},
      r"^latent_anchor\.cap_contrast_pct must be an integer in 0\.\.100 \(101\)$"),
     ([243, 243], {"cap_contrast_pct": -1}, {}, r"cap_contrast_pct must be an integer in 0\.\.100"),

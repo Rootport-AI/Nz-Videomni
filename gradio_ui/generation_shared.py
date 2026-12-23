@@ -51,6 +51,7 @@ from .constraints import (
 from .dynamic_prompts import DYNAMIC_PROMPTS_FIELDS, dynamic_prompts_fields
 from .h3_requests import settings_rows_body
 from .handlers import (
+    ATTENTION_BACKEND_DEFAULT,
     BLOCK_SWAP_PREFETCH_DEFAULT,
     EMBED_MP4_METADATA_DEFAULT,
     FUSED_GGUF_DEQUANT_KERNEL_DEFAULT,
@@ -191,7 +192,7 @@ def generation_settings_fields(constraints: Mapping, settings: Mapping) -> dict:
     ``tests/test_gradio_dynamic_prompts.py`` pin the two against each other."""
     s = settings
     out: dict = {}
-    if s["attention_backend"] != "sdpa":
+    if s["attention_backend"] != ATTENTION_BACKEND_DEFAULT:
         out["attention_backend"] = s["attention_backend"]
     if s["block_swap_prefetch"] != BLOCK_SWAP_PREFETCH_DEFAULT:
         out["block_swap_prefetch"] = bool(s["block_swap_prefetch"])

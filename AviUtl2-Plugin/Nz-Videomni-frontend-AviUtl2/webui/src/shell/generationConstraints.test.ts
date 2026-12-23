@@ -92,6 +92,23 @@ describe("generationConstraints", () => {
     expect(c.sampling?.num_inference_steps.default).toBe(20);
   });
 
+  it("takes the chain's two served frame ranges; a server that publishes neither has `overlap_frames` alone", () => {
+    const overlap = { min: 5, max: 39, step: 17, default: 22 };
+    const context = { min: 22, max: 73, step: 17, default: 22 };
+    expect(
+      resolveGenerationConstraints({
+        ...H3,
+        chain: { overlap_frames: 22, overlap_pixel_frames: overlap, source_video: { context_frames: context } },
+      }).chain,
+    ).toEqual({ overlapFrames: 22, overlapPixelFrames: overlap, contextFrames: context });
+    const only22 = { min: 22, max: 22, step: 1, default: 22 };
+    expect(resolveGenerationConstraints({ ...H3, chain: { overlap_frames: 22 } }).chain).toEqual({
+      overlapFrames: 22,
+      overlapPixelFrames: only22,
+      contextFrames: only22,
+    });
+  });
+
   it("frameLimitsFor takes the engine floor and the smaller ceiling, floored onto the grid", () => {
     expect(frameLimitsFor(LTX_GENERATION_CONSTRAINTS, 481)).toEqual({ minNumFrames: 9, maxNumFrames: 481 });
     // The fallback adds no cap of its own (a test config of 4801 keeps it).

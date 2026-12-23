@@ -9,7 +9,7 @@ import type { RowPlan } from "./types";
 // 台帳 §1-308: the template comes from the Chain form's `buildRequest()`, so
 // it may carry `latent_anchor`, and every row keeps it exactly as built. 裁定
 // 120: a row that adds `source_video` (an opening video, V2V) keeps it too —
-// the server takes the pair and leaves clip 1's first 22 frames out of the
+// the server takes the pair and leaves clip 1's carried-over frames out of the
 // anchor window (until then such a row dropped it, 裁定 117 ⑬). 裁定 119: an
 // image row (i2v) keeps it as well.
 

@@ -12,6 +12,7 @@ import { bridge as defaultBridge, BridgeError } from "../../bridge";
 import type { NativeBridge } from "../../bridge";
 import { useStrings } from "../../i18n/LanguageContext";
 import { RUN_LOCK_OWNER_BATCH_V2V_REF_LONG, getRunLockOwner, subscribeRunLock } from "../../shell/runLock";
+import { minClipFramesForFixedOverlap } from "../chained/chainUtils";
 import { useLoras } from "../inventory/useLoras";
 import { appendReferenceTag } from "../single/referenceRules";
 import type { ReferenceKind, ReferenceRules } from "../single/referenceRules";
@@ -83,16 +84,18 @@ export function useV2vRefLongForm(deps: UseV2vRefLongFormDeps): UseV2vRefLongFor
 
   const { upload } = config;
   const clip0Frames = chain.clips[0]?.numFrames ?? 0;
-  const minFramesWithSource = chain.minFramesForOverlap;
   const frameRate = chain.common.frameRate;
-  const contextFrames = chain.fixedOverlapFrames;
+  const { fixedOverlapFrames, contextFrames, clipFrameLimits } = chain;
+  const minFramesWithSource = minClipFramesForFixedOverlap(contextFrames, clipFrameLimits);
+  // Without an opening video; the Chain form's own first-clip floor would count
+  // the video attached to the screen, which the rows do not use.
+  const firstClipMinFrames = Math.max(clipFrameLimits.min, fixedOverlapFrames ?? 0);
   const env = useMemo<RowEnv>(
     () => ({
       clipCount,
       clip0Frames,
       minFramesWithSource,
-      // The panel is only drawn on H3, where this is set; `null` blocks Start below.
-      contextFrames: contextFrames ?? 0,
+      contextFrames,
       frameRate,
       maxBytes: {
         image: upload.max_image_size_mb * BYTES_PER_MB,
@@ -147,7 +150,7 @@ export function useV2vRefLongForm(deps: UseV2vRefLongFormDeps): UseV2vRefLongFor
     () =>
       startBlockReasons({
         state,
-        chain: { clips: chainClips, minFramesForOverlap, hasSourceAudio },
+        chain: { clips: chainClips, firstClipMinFrames, minFramesForOverlap, hasSourceAudio },
         env,
         commonPrompt: template.prompt,
         role,
@@ -155,7 +158,7 @@ export function useV2vRefLongForm(deps: UseV2vRefLongFormDeps): UseV2vRefLongFor
         serverBusy,
         lockedByOther,
       }),
-    [state, chainClips, minFramesForOverlap, hasSourceAudio, env, template, role, hasUnknownLoraTag, serverBusy, lockedByOther],
+    [state, chainClips, firstClipMinFrames, minFramesForOverlap, hasSourceAudio, env, template, role, hasUnknownLoraTag, serverBusy, lockedByOther],
   );
   const chainValidityReasons = chain.validityReasons;
   const chainBlockReasons = useMemo(
@@ -172,7 +175,7 @@ export function useV2vRefLongForm(deps: UseV2vRefLongFormDeps): UseV2vRefLongFor
   const canStart =
     run.state === "idle" &&
     !state.scanning &&
-    contextFrames !== null &&
+    fixedOverlapFrames !== null &&
     guard.reasons.length === 0 &&
     chainBlockReasons.length === 0;
   const anyFolder = filledPath(inputs.videoDir) !== "" || folderCount > 0;
@@ -335,7 +338,7 @@ export function useV2vRefLongForm(deps: UseV2vRefLongFormDeps): UseV2vRefLongFor
   const { pollIntervalMs, jobBusyBackoffMs } = deps;
   const omitStartImageStrength = chain.omitStartImageStrength;
   const start = useCallback(() => {
-    if (!canStart || !scan || contextFrames === null) return;
+    if (!canStart || !scan) return;
     // Read the store too, like `scan()`: the call may come from a stale closure.
     const current = v2vRefLongStore.getSnapshot();
     if (current.scanning || current.run.state !== "idle") return;
@@ -382,7 +385,7 @@ export function useV2vRefLongForm(deps: UseV2vRefLongFormDeps): UseV2vRefLongFor
     chainBlockReasons,
     promptEmptyRows: guard.promptEmptyRows,
     minFramesForOverlap,
-    fixedOverlapFrames: chain.fixedOverlapFrames,
+    firstClipMinFrames,
     seedFixed: template.seed >= 0,
     summary,
     currentRow,

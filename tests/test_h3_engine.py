@@ -1093,11 +1093,41 @@ def test_load_options_treat_null_as_default(monkeypatch):
     assert worker._value_or(msg, "blocks_on_gpu", 8, int) == 8
     assert worker._value_or(msg, "attention_backend", "sdpa", str) == "sdpa"
     assert worker._value_or({"blocks_on_gpu": 4}, "blocks_on_gpu", 8, int) == 4
-    monkeypatch.setattr("engine.transformer.sage_attention_service.probe_sage", lambda: True)
+    monkeypatch.setattr(worker, "_sage_usable", lambda: True)
     assert worker._resolve_attention(msg) == ("sdpa", False)
     assert worker._resolve_attention({"attention_backend": "sage"}) == ("sage", False)
     with pytest.raises(RuntimeError):
         worker._resolve_attention({"attention_backend": "flash"})
+
+
+@pytest.mark.parametrize("installed, cuda, fails, resolved, calls", [
+    (True, True, False, ("sage", False), 1),
+    (True, True, True, ("sdpa", True), 1),       # installed, but this GPU has no kernel for it
+    (True, False, False, ("sdpa", True), 0),
+    (False, True, False, ("sdpa", True), 0),
+])
+def test_sage_is_used_only_where_its_call_runs(monkeypatch, installed, cuda, fails, resolved, calls):
+    from engine_h3 import dit, worker
+
+    called = []
+    real_ones = torch.ones
+
+    def attention(q, k, v, backend):
+        called.append((tuple(q.shape), q.dtype, backend))
+        if fails:
+            raise RuntimeError("no kernel image is available for execution on the device")
+        return q
+
+    monkeypatch.setattr(worker, "_SAGE_USABLE", None)
+    monkeypatch.setattr(worker, "_log", lambda m: None)
+    monkeypatch.setattr("engine.transformer.sage_attention_service.probe_sage", lambda: installed)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: cuda)
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+    monkeypatch.setattr(torch, "ones", lambda *a, device=None, **kw: real_ones(*a, **kw))   # no GPU here
+    monkeypatch.setattr(dit, "_attention", attention)
+    for _ in range(2):                                    # the answer is kept: the call runs once
+        assert worker._resolve_attention({"attention_backend": "sage"}) == resolved
+    assert called == [((128, 1, 128), torch.bfloat16, "sage")] * calls
 
 
 def test_attention_backends_have_one_source():
@@ -1231,9 +1261,9 @@ def test_golden_done_keys(monkeypatch, tmp_path):
     monkeypatch.setattr(worker, "_ATTENTION", ("sage", True))
     monkeypatch.setattr(worker, "_emit", lambda event, **f: events.append({"event": event, **f}))
     monkeypatch.setattr(worker, "_log", lambda m: None)
-    monkeypatch.setattr("engine.transformer.sage_attention_service.probe_sage", lambda: False)
+    monkeypatch.setattr(worker, "_sage_usable", lambda: False)
     msg = worker._selftest_generate_message(_selftest_args(), "o.mp4")
-    msg["attention_backend"] = "sage"   # per job; no SageAttention here -> degraded
+    msg["attention_backend"] = "sage"   # per job; not usable here -> degraded
     worker._do_generate(msg)
     assert events[0]["event"] == "done"
     assert list(events[0])[1:] == GOLDEN_DONE_KEYS

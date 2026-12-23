@@ -78,7 +78,7 @@ export function makeForm(options: FakeFormOptions = {}): UseV2vRefLongFormResult
     chainBlockReasons: [],
     promptEmptyRows: [],
     minFramesForOverlap: 39,
-    fixedOverlapFrames: 22,
+    firstClipMinFrames: 22,
     seedFixed: false,
     summary: { done: 0, total: 0 },
     currentRow: null,

@@ -124,14 +124,14 @@ describe("buildA2vChainPayload", () => {
   // `accelerationRequestFields(params.acceleration)` spread, LAST in the
   // payload literal.
   describe("acceleration", () => {
-    it("sage: exactly one key more, appended at the end", () => {
+    it("sdpa: exactly one key more, appended at the end", () => {
       const baseline = buildA2vChainPayload(base);
-      const sage = buildA2vChainPayload({
+      const sdpa = buildA2vChainPayload({
         ...base,
-        acceleration: { ...ACCELERATION_DEFAULTS, attentionBackend: "sage" },
+        acceleration: { ...ACCELERATION_DEFAULTS, attentionBackend: "sdpa" },
       });
-      expect(sage.attention_backend).toBe("sage");
-      expect(Object.keys(sage)).toEqual([...Object.keys(baseline), "attention_backend"]);
+      expect(sdpa.attention_backend).toBe("sdpa");
+      expect(Object.keys(sdpa)).toEqual([...Object.keys(baseline), "attention_backend"]);
     });
 
     it("adds dynamic_prompts_* fields only when Dynamic Prompts is enabled", () => {

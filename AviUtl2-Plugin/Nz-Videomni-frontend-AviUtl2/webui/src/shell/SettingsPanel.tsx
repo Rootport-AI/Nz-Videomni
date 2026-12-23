@@ -280,6 +280,9 @@ export function SettingsPanel({
   // a safety gate (see `sageAvailability`'s own doc comment).
   const statusBody = serverStatus.kind === "online" || serverStatus.kind === "busy" ? serverStatus.status : null;
   const sageDisabled = sageAvailability(statusBody) === false;
+  // What the server runs then is sdpa, so that is the button shown as pressed;
+  // the stored choice is not rewritten.
+  const attentionShown: AttentionBackend = sageDisabled ? "sdpa" : acceleration.attentionBackend;
   // Spark-H3 (裁定 113): the same "explicit false only" rule as sage.
   const sparkH3Disabled = sparkH3Availability(statusBody) === false;
   // Block-swap prefetch (2026-08-01, backend §44): same "explicit false only"
@@ -565,8 +568,8 @@ export function SettingsPanel({
                 <button
                   key={backend}
                   type="button"
-                  className={`mode-tab${acceleration.attentionBackend === backend ? " mode-tab--active" : ""}`}
-                  aria-pressed={acceleration.attentionBackend === backend}
+                  className={`mode-tab${attentionShown === backend ? " mode-tab--active" : ""}`}
+                  aria-pressed={attentionShown === backend}
                   disabled={isSage && sageDisabled}
                   title={isSage && sageDisabled ? strings.settings.accelSageUnavailableTooltip : undefined}
                   onClick={() => onAttentionBackendChange(backend)}
@@ -629,7 +632,7 @@ export function SettingsPanel({
         {/* The one piece of copy the owner asked to be unmissable: sage is not
             bit-identical to sdpa, so a fixed seed no longer reproduces the
             exact same frames. Shown only while sage is actually selected. */}
-        {acceleration.attentionBackend === "sage" && <p className="field-hint">{strings.settings.accelSageNote}</p>}
+        {attentionShown === "sage" && <p className="field-hint">{strings.settings.accelSageNote}</p>}
 
         <div className="field">
           <span className="field-label">{strings.settings.accelPrefetchLabel}</span>

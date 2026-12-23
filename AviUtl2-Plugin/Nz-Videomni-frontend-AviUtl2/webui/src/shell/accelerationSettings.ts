@@ -22,9 +22,9 @@
  * backend, and the additive request-field contract.
  *
  * The items, all of them implemented (REAL):
- *  - `attentionBackend` — REAL. `sdpa` (PyTorch's own scaled-dot-product
- *    attention, the server default) vs. `sage` (SageAttention 2.2.0, ~1.2-1.6x
- *    faster with no extra VRAM). Sent as `attention_backend`.
+ *  - `attentionBackend` — REAL. `sage` (SageAttention 2.2.0, ~1.2-1.6x faster
+ *    with no extra VRAM, the server default) vs. `sdpa` (PyTorch's own
+ *    scaled-dot-product attention). Sent as `attention_backend`.
  *  - `blockSwapPrefetch` — REAL (2026-08-01, backend §44). Async block-swap
  *    prefetch: hides the block-swap CPU<->GPU transfer behind compute on a
  *    separate CUDA stream. Unlike `attentionBackend`, the output is bit-for-
@@ -307,12 +307,11 @@ export interface AccelerationSettings {
   embedMp4Metadata: boolean;
 }
 
-/** Mirrors the backend's `api/models.py` `Field(...)` defaults as of
- * 2026-07-31 (`"sdpa"` / `False` / `"default"`) — if the backend's defaults
- * ever change, update both sides together. `ATTENTION_BACKEND_DEFAULT` is
+/** Mirrors the backend's `api/models.py` `ATTENTION_BACKEND_DEFAULT` — if it
+ * ever changes, update both sides together. It is
  * load-bearing beyond seeding state: it is the value
  * {@link accelerationRequestFields} treats as "send nothing at all". */
-export const ATTENTION_BACKEND_DEFAULT: AttentionBackend = "sdpa";
+export const ATTENTION_BACKEND_DEFAULT: AttentionBackend = "sage";
 /** Server default for `block_swap_prefetch` as of backend §44 (2026-08-01).
  * S4 (backend, post real-device gate) flipped the SERVER's own default to
  * `true` — the bit-identity + VRAM gate (G1-G7) passed and the owner
@@ -738,7 +737,7 @@ export function writeStoredAcceleration(value: StoredAcceleration): void {
   }
 }
 
-/** Whether the server reports SageAttention as installed, read off `GET
+/** Whether the server reports SageAttention as usable, read off `GET
  * /status`'s top-level `acceleration` block (backend §43).
  *
  * Three-valued ON PURPOSE: `null` means "unknown" — no status yet (still

@@ -39,11 +39,12 @@ export interface H3AudioDistributionInput {
   intact: readonly boolean[];
   audioSec: number;
   fps: number;
-  /** The clip grid with its bounds (`17n+5`, `[22, 481]` on H3). */
+  /** The clip grid with its bounds (`17n+5`, `[22, 481]` on H3); `min` is
+   * clip 1's floor (22, or the overlap when that is longer). */
   grid: FrameGrid & { min: number; max: number };
-  /** The server-fixed seam (22). */
+  /** The clips' overlap (5, 22 or 39). */
   overlap: number;
-  /** The floor of every clip after the first (`overlap + grid.step` = 39). */
+  /** The floor of every clip after the first (`overlap + grid.step`). */
   laterMin: number;
   /** An added clip never runs longer than this many seconds (10). */
   addedMaxSec: number;

@@ -16,7 +16,8 @@ API の連結の既定は 8 で、H3 は「送られたかどうか」で見分�
 ときキー自体を送らない（``Docs/MCP_SERVER_DESIGN.md`` §2 の D41）。
 一方で Acceleration 機能の引数（``GenerateRequest`` の Acceleration の
 区画）はすべて公開する（同書 §2 の D12・D22）--
-``attention_backend``（既定 ``"sdpa"``、``"sage"`` も選べる）と
+``attention_backend``（既定は ``ATTENTION_BACKEND_DEFAULT``＝``"sage"``、``"sdpa"`` も
+選べる）と
 ``block_swap_prefetch``（既定は ``BLOCK_SWAP_PREFETCH_DEFAULT``。先読み block swap
 で、off にすると同期スワップになる。既定の向きは実機ゲートの全合格を条件に
 オーナーが決めた。VERIFICATION_LOG §44）、``keep_resident``（既定は
@@ -65,9 +66,11 @@ Dynamic Prompts（``dynamic_prompts_enabled``・``dynamic_prompts_link_seed``・
 ``constraints.chain.source_audio`` があれば（MiniMax H3）、最上位の
 ``source_audio_id`` を最上位では送らず、自分の音声（``clips[i].source_audio``）を
 持たないクリップへ、同じ ID と各クリップの開始位置（``h3_client_math`` の
-``clip_start_frames``。重なりは ``constraints.chain.overlap_frames``）で配る。
+``clip_start_frames``。重なりは ``overlap_pixel_frames``、省略なら
+``constraints.chain.overlap_frames``）で配る。
 ``source_video_context_frames`` は指定したときだけ送る（省略は系統の既定。LTX 73・
-H3 22）。
+H3 22）。``overlap_pixel_frames``（H3 のクリップ間の重なり）も指定したときだけ送る
+（省略は 22）。どちらも選べる値の検査はサーバーに任せる。
 
 ``pi_h3``（MiniMax H3 の高速化 pi-H3。``"off"`` / ``"4steps"`` / ``"2steps"`` /
 ``"v15_4steps"`` / ``"v15_2steps"``。``"4steps"``・``"2steps"`` は v1.0、``v15_*`` は v1.5）は
@@ -112,8 +115,8 @@ LTX 2.3・LTX 2.5 で使える。
 確かめられずに送らなかったときは、戻り値の ``note`` にそう書く。
 ``True`` のときの範囲・使えない条件（pi-H3・クリップが 1 つ・撮り直しは 422
 VALIDATION_ERROR）・LTX の 422 FEATURE_UNSUPPORTED は送る前に検査せず、サーバーに
-任せる（D15・D22）。V2V（``source_video_id``）でも使え、そのときクリップ 1 の先頭
-22 フレーム（入力動画の末尾）は基準に使わない（D48）。オンにすると出力が変わり、
+任せる（D15・D22）。V2V（``source_video_id``）でも使え、そのときクリップ 1 の先頭の
+引き継いだフレーム（入力動画の末尾）は基準に使わない（D48）。オンにすると出力が変わり、
 細部が少し甘くなることや、内容（場面転換など）が変わることがある。
 
 ``submit_generate`` と ``submit_chain`` は ``embed_mp4_metadata``（既定は
@@ -143,6 +146,7 @@ from mcp.server.fastmcp.exceptions import ToolError
 
 import h3_client_math
 from api.models import (
+    ATTENTION_BACKEND_DEFAULT,
     BLOCK_SWAP_PREFETCH_DEFAULT,
     DYNAMIC_PROMPTS_ENABLED_DEFAULT,
     DYNAMIC_PROMPTS_LINK_SEED_DEFAULT,
@@ -305,7 +309,7 @@ async def submit_generate(
     reference_video_strength: float | None = None,
     neg_method: str = "nag",
     vsf_scale: float = 1.5,
-    attention_backend: str = "sdpa",
+    attention_backend: str = ATTENTION_BACKEND_DEFAULT,
     block_swap_prefetch: bool = BLOCK_SWAP_PREFETCH_DEFAULT,
     keep_resident: bool = KEEP_RESIDENT_DEFAULT,
     keep_resident_embeddings: bool = KEEP_RESIDENT_EMBEDDINGS_DEFAULT,
@@ -373,12 +377,12 @@ async def submit_generate(
     になります**——「LTX 2.5 で使えない機能」ではなく「LTX 2.3 と MiniMax H3 で
     使えない機能」です。
     ``attention_backend``（SageAttention）も LTX 2.5 で
-    使えます（既定 ``"sdpa"``）。**これだけは他の高速化と違い、
-    ``"sage"`` にすると同じシードでも生成結果の細部が変わります**。
+    使えます（既定 ``"sage"``）。**これだけは他の高速化と違い、
+    ``"sage"`` と ``"sdpa"`` では同じシードでも生成結果の細部が違います**。
     速さは動画の大きさに強く依存し、1280x768 の連結生成で約1.10倍、
     512x320 級では効かないか、かえって遅くなることがあります（LTX 2.5 の
     実測。記録は ``Docs/VERIFICATION_LOG.md`` §77）。
-    sageattention が入っていない環境では 422 にはならず自動的に ``"sdpa"``
+    SageAttention を使えない環境では 422 にはならず自動的に ``"sdpa"``
     へ降格して完走し、``metadata.json`` の ``attention_used`` が
     ``"sage->sdpa"`` になります（降格の規律は LTX 2.3 と同じです）。
     ``submit_chain``（連結生成）も LTX 2.5 で使えます（使えない引数は
@@ -629,11 +633,11 @@ async def submit_generate(
             ``loras`` 指定時のみ）。
         reference_video_strength: 参照動画の条件付け強度（0〜1、``loras``
             指定時のみ）。
-        attention_backend: attentionの実装（``"sdpa"``（既定）または
-            ``"sage"``）。``"sage"`` はエンジンに sageattention が導入済みの
-            場合のみ有効で、未導入時はサーバーが自動的に ``"sdpa"`` へ降格
-            して完走します。**``"sage"`` 有効時は同一シードでも生成結果の
-            細部が変わります**（数値精度が異なるため）。利用可否は
+        attention_backend: attentionの実装（``"sage"``（既定）または
+            ``"sdpa"``）。``"sage"`` はサーバーで SageAttention を使える
+            場合のみ有効で、使えないときはサーバーが自動的に ``"sdpa"`` へ降格
+            して完走します。**同一シードでも ``"sage"`` と ``"sdpa"`` では生成結果の
+            細部が違います**（数値精度が異なるため）。利用可否は
             ``backend_status`` の ``acceleration.sage_available`` で確認で
             きます。実際に使われた方式はジョブ完了後のメタデータの
             ``attention_used`` に記録されます。
@@ -982,7 +986,7 @@ async def submit_generate(
         payload["neg_method"] = neg_method
         payload["vsf_scale"] = vsf_scale
 
-    if attention_backend != "sdpa":
+    if attention_backend != ATTENTION_BACKEND_DEFAULT:
         payload["attention_backend"] = attention_backend
     # block_swap_prefetch: sent ONLY when it differs from the server's own
     # default (BLOCK_SWAP_PREFETCH_DEFAULT) — mirrors gradio_ui/handlers.py's
@@ -1256,6 +1260,7 @@ async def submit_chain(
     seed: int = -1,
     overlap_frames: int = 3,
     overlap_strength: float = 0.5,
+    overlap_pixel_frames: int | None = None,
     source_video_id: str | None = None,
     source_video_context_frames: int | None = None,
     source_audio_id: str | None = None,
@@ -1266,7 +1271,7 @@ async def submit_chain(
     chunked_upsample: bool = True,
     neg_method: str = "nag",
     vsf_scale: float = 1.5,
-    attention_backend: str = "sdpa",
+    attention_backend: str = ATTENTION_BACKEND_DEFAULT,
     block_swap_prefetch: bool = BLOCK_SWAP_PREFETCH_DEFAULT,
     keep_resident: bool = KEEP_RESIDENT_DEFAULT,
     keep_resident_embeddings: bool = KEEP_RESIDENT_EMBEDDINGS_DEFAULT,
@@ -1343,17 +1348,18 @@ async def submit_chain(
     LTX 2.5 以外（LTX 2.3・MiniMax H3）を選んでいるときに true を送ると 422
     FEATURE_UNSUPPORTED になります（LTX 2.3 と MiniMax H3 で使えない機能です）。**
     **``attention_backend``（SageAttention）も LTX 2.5 の連結生成で使えます**
-    （既定は ``"sdpa"``。チェーンの全クリップ・全ステージへ一律に効きます。
+    （既定は ``"sage"``。チェーンの全クリップ・全ステージへ一律に効きます。
     速さは動画の大きさに強く依存し、1280x768・2クリップ×121フレームで約1.10倍、
     512x320 級では効かないか、かえって遅くなることがあります。LTX 2.5 の実測。
-    記録は ``Docs/VERIFICATION_LOG.md`` §77）。**ただし ``"sage"`` にすると
-    同じシードでも生成結果の細部が変わります。** エコーはチェーン全体の畳み込み
+    記録は ``Docs/VERIFICATION_LOG.md`` §77）。**ただし ``"sage"`` と ``"sdpa"``
+    では同じシードでも生成結果の細部が違います。** エコーはチェーン全体の畳み込み
     で、どこか1回でも降格すれば ``"sage->sdpa"`` になります。
 
     **MiniMax H3 でも連結生成が使えます**。前の
-    クリップの末尾 22 フレーム（固定）を次のクリップの先頭に引き継ぎます。
-    各クリップの ``num_frames`` は 17n+5 で、1 本目は 22 以上・2 本目以降は 39
-    以上、幅と高さは 32 の倍数、``frame_rate`` は 24 です。
+    クリップの末尾 ``overlap_pixel_frames`` フレーム（5 / 22 / 39。省略で 22）を
+    次のクリップの先頭に引き継ぎます。各クリップの ``num_frames`` は 17n+5 で、
+    1 本目は 22 以上（重なりが 39 のときは 39 以上）・2 本目以降は重なり＋17 以上、
+    幅と高さは 32 の倍数、``frame_rate`` は 24 です。
     ステップ数と shift（``constraints.sampling`` があるベースモデル＝MiniMax H3）:
     ``num_inference_steps`` / ``shift_video`` / ``shift_audio`` は省略（``None``）
     すると送らず、ベースモデルの既定値になります（H3 は 20 / 12 / 3。範囲は
@@ -1363,11 +1369,13 @@ async def submit_chain(
     2・12・3）で動きます。
     LTX ではステップ数は distilled の 8 に固定で、8 以外を送ると 422、shift は
     LTX には無い概念で、送っても無視されます。``overlap_frames`` /
-    ``overlap_strength`` / ``stage2_window`` / ``chunked_upsample`` は H3 では無視されます。
+    ``overlap_strength`` / ``stage2_window`` / ``chunked_upsample`` は H3 では無視されます
+    （H3 の重なりは ``overlap_pixel_frames``。LTX では逆に 422 FEATURE_UNSUPPORTED）。
     ``clips[0].conditioning_images``（冒頭画像）は H3 でも使えます（``strength``
     は指定しない。指定すると 422 FEATURE_UNSUPPORTED の ``keyframe_strength``）。
-    ``source_video_id``（V2V）も使えます（引き継ぐのは 22 固定で ``source_video_context_frames``
-    は省略。22 以外は 422。入力動画があればクリップ 0 は 39 以上で、1 本でも可）。
+    ``source_video_id``（V2V）も使えます（引き継ぐフレーム数 ``source_video_context_frames``
+    は 22 / 39 / 56 / 73 で、省略すると 22。それ以外は 422。入力動画があればクリップ 0 は
+    引き継ぎ＋17 以上で、1 本でも可）。
     ``nag_enabled`` は H3 の連結でも ``neg_method="vsf"`` なら使えます（既定の
     ``"nag"`` は 422 FEATURE_UNSUPPORTED）。``end_source_*``・``reference_video_id``
     などは H3 では 422 FEATURE_UNSUPPORTED です（A2V は下の「V2V / A2V」の節）。
@@ -1412,7 +1420,7 @@ async def submit_chain(
         （このツールがPOST前にエラーにします）。
       * ``source_video_id`` を使う場合、アップロード動画の末尾
         ``source_video_context_frames`` フレーム（省略で系統の既定。LTX は 8n+1 で
-        73、H3 は 22 固定）がクリップ0の先頭として凍結されます。クリップ0には
+        73、H3 は 22 / 39 / 56 / 73 で 22）がクリップ0の先頭として凍結されます。クリップ0には
         ``conditioning_images`` を同時指定できません（先頭が既に元動画で埋まっているため）。
       * ``source_audio_id`` を使う場合、アップロード音声に映像が同期するよう
         生成されます。クリップ0の ``conditioning_images``（開始フレーム画像）
@@ -1421,7 +1429,7 @@ async def submit_chain(
         ベースモデル）では、``source_audio_id`` を最上位では送らず、自分の ``source_audio``
         を持たないクリップへ同じ ID と開始位置 ``offset_frames`` で配ります（S_0=0、
         S_i=S_(i−1)+F_(i−1)−重なり。F は ``num_frames``、重なりは
-        ``constraints.chain.overlap_frames``＝22。強さは ``source_audio_strength``）。
+        ``overlap_pixel_frames``、省略なら 22。強さは ``source_audio_strength``）。
         音声は連結全体（ΣF−重なり×(クリップ数−1) フレーム、24fps）以上の長さが要り、
         足りないと 422 SOURCE_AUDIO_TOO_SHORT（``clips[i].source_audio:`` で始まる文）。
         クリップの長さは呼び出し側が音声に合わせてください。
@@ -1564,8 +1572,9 @@ async def submit_chain(
       * オンのとき、強さと 2 つの上限は必ず、3 つのフレーム番号は指定したときだけ
         送ります（オフならどの値も送りません）。範囲と既定値は ``list_models`` の
         ``constraints.chain.latent_anchor`` が正本で、範囲はサーバーが検査します。
-      * V2V（``source_video_id``）でも使えます。クリップ 1 の先頭 22 フレームは入力動画の
-        末尾そのものなので、基準区間に含めても基準には使いません（23 フレーム目以降を使う）。
+      * V2V（``source_video_id``）でも使えます。クリップ 1 の先頭の引き継いだフレームは
+        入力動画の末尾そのものなので、基準区間に含めても基準には使いません（その次の
+        フレーム以降を使う）。基準区間は引き継ぎより後ろで終わらせてください（422）。
       * 使った値（省略した値はサーバーが決めた値）はメタデータの ``request.latent_anchor``
         に、補正の記録は ``h3.latent_anchor``（全体）と ``h3.clips[i].latent_anchor``
         （2 本目以降のクリップごと。上限が効いたチャンネル数を含みます）に残ります。強さ 0、
@@ -1603,12 +1612,15 @@ async def submit_chain(
             値は丸めずそのまま送るのでサーバーが422で弾く。
         seed: 乱数シード（-1でランダム）。
         overlap_frames: クリップ間の重なり潜在フレーム数（LTX の場合 1〜8）。
-            MiniMax H3 では無視される（重なりは 22 フレーム固定。
+            MiniMax H3 では無視される（H3 の重なりは ``overlap_pixel_frames``。
             ``overlap_strength`` も同じく無視される）。
         overlap_strength: 重なり部分の強度（0〜1）。
+        overlap_pixel_frames: MiniMax H3 のクリップ間の重なり（フレーム数）。
+            5 / 22 / 39 のどれか。省略すると送らず 22（推奨）。撮り直しでは 22 だけ。
+            LTX で指定すると 422 FEATURE_UNSUPPORTED。
         source_video_id: V2V継続元の動画ID（``upload_video`` で取得）。
         source_video_context_frames: 元動画から凍結するフレーム数（LTX は
-            8n+1。MiniMax H3 は 22 だけ）。省略で送らず系統の既定（LTX 73・H3 22）。
+            8n+1。MiniMax H3 は 22 / 39 / 56 / 73）。省略で送らず系統の既定（LTX 73・H3 22）。
             ``source_video_id`` なしで指定すると POST 前にエラー。
         source_audio_id: A2V駆動音声のID（``upload_audio`` で取得。H3 では自分の音声を
             持たないクリップへ配る。上の「V2V / A2V」の節）。
@@ -1622,11 +1634,11 @@ async def submit_chain(
         conditioning_attention_strength: 制御系IC-LoRAの追従の強さ（0〜1）。
         reference_video_strength: 参照動画の条件付け強度（0〜1）。
         chunked_upsample: アップサンプルのチャンク分割（既定True）。
-        attention_backend: attentionの実装（``"sdpa"``（既定）または
-            ``"sage"``）。``"sage"`` はエンジンに sageattention が導入済みの
-            場合のみ有効で、未導入時はサーバーが自動的に ``"sdpa"`` へ降格
-            して完走します。**``"sage"`` 有効時は同一シードでも生成結果の
-            細部が変わります**（数値精度が異なるため）。利用可否は
+        attention_backend: attentionの実装（``"sage"``（既定）または
+            ``"sdpa"``）。``"sage"`` はサーバーで SageAttention を使える
+            場合のみ有効で、使えないときはサーバーが自動的に ``"sdpa"`` へ降格
+            して完走します。**同一シードでも ``"sage"`` と ``"sdpa"`` では生成結果の
+            細部が違います**（数値精度が異なるため）。利用可否は
             ``backend_status`` の ``acceleration.sage_available`` で確認で
             きます。実際に使われた方式はジョブ完了後のメタデータの
             ``attention_used`` に記録されます（チェーン全体・全ステージ共通）。
@@ -1790,9 +1802,10 @@ async def submit_chain(
             細部がボヤけることがあります。
         latent_anchor_ramp_end_frame: なじませ区間。各クリップの先頭から数えた
             フレーム番号（1 始まり）で、補正の強さが最大になる位置です。継ぎ目での
-            色調の急変を防ぎます。23 なら「ランプなし」。範囲は 23〜F−22（F は
-            2 本目以降で最も短いクリップの長さ。F−22 が 23 未満なら 23 だけ）。
-            省略（``None``）すると送らず、サーバーが ``max(23, min(70, F−22))`` に
+            色調の急変を防ぎます。範囲は O+1〜F−O（O は重なり ``overlap_pixel_frames``、
+            F は 2 本目以降で最も短いクリップの長さ。F−O が O+1 未満なら O+1 だけ。
+            重なり 22 なら 23〜F−22）。O+1 なら「ランプなし」。
+            省略（``None``）すると送らず、サーバーが ``max(O+1, min(70, F−O))`` に
             します。値はエンジンで潜在の刻みに丸められます。
         latent_anchor_start_frame: 色調の基準区間の開始（クリップ 1 のフレーム
             番号、1 始まり）。17m+1（1, 18, 35, …）のどれかです。省略
@@ -1800,7 +1813,8 @@ async def submit_chain(
         latent_anchor_end_frame: 色調の基準区間の終点（クリップ 1 のフレーム
             番号、1 始まりで端を含む）。17 の倍数か、クリップ 1 の最終フレーム
             です。区間は 51 フレーム以上必要で、クリップ 1 が 56 フレーム未満の
-            ときは 1〜最終フレーム（クリップ 1 全体）だけを受け付けます。省略
+            ときは 1〜最終フレーム（クリップ 1 全体）だけを受け付けます。V2V では
+            引き継いだフレームより後ろで終わらせてください。省略
             （``None``）すると送らず、クリップ 1 の最終フレームになります。
         latent_anchor_cap_contrast_pct: 補正の上限・濃さ（0〜100%、既定 20）。
             コントラスト・彩度の補正の効きすぎを防ぎます（倍率を 1/(1+p)〜1+p、
@@ -1951,7 +1965,7 @@ async def submit_chain(
         payload["neg_method"] = neg_method
         payload["vsf_scale"] = vsf_scale
 
-    if attention_backend != "sdpa":
+    if attention_backend != ATTENTION_BACKEND_DEFAULT:
         payload["attention_backend"] = attention_backend
     # block_swap_prefetch: same "differs from BLOCK_SWAP_PREFETCH_DEFAULT"
     # discipline as submit_generate above — see that comment for why a "send
@@ -2034,6 +2048,10 @@ async def submit_chain(
 
     payload["overlap_frames"] = overlap_frames
     payload["overlap_strength"] = overlap_strength
+    # overlap_pixel_frames only when given (H3's own overlap; None = its default,
+    # LTX refuses the field). The choices are the server's 422.
+    if overlap_pixel_frames is not None:
+        payload["overlap_pixel_frames"] = overlap_pixel_frames
     payload["clips"] = [_serialize_chain_clip(c) for c in clips]
     # MiniMax H3 (served constraints.chain.source_audio): the top-level audio
     # goes to every clip without its own, with the same id and the clip's start
@@ -2042,7 +2060,8 @@ async def submit_chain(
     # refuses it as a2v).
     if distribute_audio:
         starts = h3_client_math.clip_start_frames(
-            [clip.num_frames for clip in clips], known_chain["overlap_frames"]
+            [clip.num_frames for clip in clips],
+            known_chain["overlap_frames"] if overlap_pixel_frames is None else overlap_pixel_frames,
         )
         for clip_body, start in zip(payload["clips"], starts):
             if "source_audio" not in clip_body:
@@ -2126,7 +2145,7 @@ async def submit_alpha_gen(
     window_start_sec: float = 0.0,
     seed: int = -1,
     light_mode: bool = False,
-    attention_backend: Literal["sdpa", "sage"] = "sdpa",
+    attention_backend: Literal["sdpa", "sage"] = ATTENTION_BACKEND_DEFAULT,
     block_swap_prefetch: bool = BLOCK_SWAP_PREFETCH_DEFAULT,
     fused_gguf_dequant_kernel: bool = FUSED_GGUF_DEQUANT_KERNEL_DEFAULT,
     keep_resident: bool = KEEP_RESIDENT_DEFAULT,
@@ -2190,7 +2209,7 @@ async def submit_alpha_gen(
     }
     # The pass-through Acceleration / residency fields follow submit_generate's
     # rule: sent ONLY when they differ from the server's own default constant.
-    if attention_backend != "sdpa":
+    if attention_backend != ATTENTION_BACKEND_DEFAULT:
         payload["attention_backend"] = attention_backend
     if block_swap_prefetch != BLOCK_SWAP_PREFETCH_DEFAULT:
         payload["block_swap_prefetch"] = block_swap_prefetch

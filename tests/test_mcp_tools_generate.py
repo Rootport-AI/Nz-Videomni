@@ -416,7 +416,7 @@ def test_submit_alpha_gen_payload_contract_defaults_only():
 #: Arguments that ride under their own name: a value off the default, falsy where
 #: the argument is optional (0 and False must reach the server too).
 _ACCELERATION = {
-    "attention_backend": "sage", "block_swap_prefetch": False, "fused_gguf_dequant_kernel": False,
+    "attention_backend": "sdpa", "block_swap_prefetch": False, "fused_gguf_dequant_kernel": False,
     "keep_resident": True, "keep_resident_embeddings": True, "keep_text_conditioning": True,
 }
 _GENERATE_AND_CHAIN = {
@@ -433,7 +433,8 @@ _ONE_KEY_ARGUMENTS = {
     "submit_generate": {**_GENERATE_AND_CHAIN, "num_frames": 73},
     "submit_chain": {
         **_GENERATE_AND_CHAIN,
-        "overlap_frames": 5, "overlap_strength": 0.3, "chunked_upsample": False, "stage2_window": "w46",
+        "overlap_frames": 5, "overlap_strength": 0.3, "overlap_pixel_frames": 39,
+        "chunked_upsample": False, "stage2_window": "w46",
     },
     "submit_alpha_gen": {**_ACCELERATION, "window_start_sec": 1.5, "seed": 42, "light_mode": True},
 }
@@ -1024,20 +1025,30 @@ def test_an_unreadable_listing_never_fails_the_chain(models):
 # ---- the top-level audio is distributed to the clips on H3 ------------------------
 
 
-def test_the_top_level_audio_is_distributed_to_the_clips_on_h3():
+@pytest.mark.parametrize(
+    ("overlap", "starts"),
+    [
+        # Each start is the previous one + 124 - the overlap: the served 22 when omitted.
+        ({}, (0, 102, 204)),
+        ({"overlap_pixel_frames": 39}, (0, 85, 170)),
+        ({"overlap_pixel_frames": 5}, (0, 119, 238)),
+    ],
+)
+def test_the_top_level_audio_is_distributed_to_the_clips_on_h3(overlap, starts):
     clips = [ChainClipArg(num_frames=124)] * 3
-    # Each start is the previous one + 124 - the served overlap of 22.
     captured, _ = _assert_adds(
-        "submit_chain", _h3_listing(), {"clips": clips, "source_audio_id": "long", "latent_anchor": False},
-        {"clips": [{"num_frames": 124, "source_audio": {"audio_id": "long", "offset_frames": start}}
-                   for start in (0, 102, 204)]})
+        "submit_chain", _h3_listing(),
+        {"clips": clips, "source_audio_id": "long", "latent_anchor": False, **overlap},
+        {**overlap, "clips": [{"num_frames": 124, "source_audio": {"audio_id": "long", "offset_frames": start}}
+                              for start in starts]})
     assert captured["calls"] == [("GET", "/models"), ("POST", "/generate/chain")]
     # With a strength, every distributed clip carries it.
     _assert_adds(
         "submit_chain", _h3_listing(),
-        {"clips": clips, "source_audio_id": "long", "source_audio_strength": 0.7, "latent_anchor": False},
-        {"clips": [{"num_frames": 124, "source_audio": {"audio_id": "long", "strength": 0.7, "offset_frames": start}}
-                   for start in (0, 102, 204)]})
+        {"clips": clips, "source_audio_id": "long", "source_audio_strength": 0.7, "latent_anchor": False, **overlap},
+        {**overlap,
+         "clips": [{"num_frames": 124, "source_audio": {"audio_id": "long", "strength": 0.7, "offset_frames": start}}
+                   for start in starts]})
 
 
 def test_a_clips_own_audio_wins_over_the_distribution_and_the_listing_is_read_once():

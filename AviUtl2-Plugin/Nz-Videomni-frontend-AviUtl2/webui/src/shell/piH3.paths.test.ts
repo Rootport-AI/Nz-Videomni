@@ -72,7 +72,7 @@ function chainBody(acceleration: AccelerationSettings): Record<string, unknown> 
       { id: "c0", prompt: "", numFrames: 124 },
       { id: "c1", prompt: "", numFrames: 124 },
     ],
-    fixedOverlap: true,
+    fixedOverlapFrames: 22,
     sampling: SAMPLING,
     acceleration,
   }) as unknown as Record<string, unknown>;

@@ -88,7 +88,7 @@
 
     ATTENTION BACKEND (no GPU-specific knob)
     ----------------------------------------
-    PyTorch SDPA is the default attention backend on EVERY arch (Ada / Ampere /
+    PyTorch SDPA is the baseline attention backend on EVERY arch (Ada / Ampere /
     Hopper / Blackwell) and is always installed and always usable. xformers and
     flash-attn are never installed by this script -- SDPA is the baseline the
     code always falls back to, and on Blackwell adding flash-attn can jam it.
@@ -100,7 +100,7 @@
     engine/venv-engine.freeze.txt / engine25/venv-engine-ltx25.freeze.txt.
     The opt-in MiniMax H3 venv gets its own cu130 build of the wheel
     ($h3DirectPins; triton-windows from engine_h3/venv-engine-h3.freeze.txt).
-    SDPA stays the default at generation time; sage is opt-in per job via
+    sage is the default at generation time; a job picks SDPA via
     `attention_backend`. Blackwell needs an R570+ driver for the LTX venvs;
     the H3 venv (CUDA 13) needs R580+ on every arch. None of the above is
     arch-dependent. The one arch-dependent package is the MiniMax H3 venv's
@@ -1833,8 +1833,8 @@ if ($foundIds -contains 'MiniMaxH3') {
 # (step 5), alongside triton-windows (its runtime JIT dependency, in both engine
 # freezes) which bundles its own TinyCC/ptxas and needs no Visual Studio on the
 # end-user machine. Its consumer is the Acceleration feature's
-# SageAttentionService (engine/transformer/sage_attention_service.py). SDPA is
-# the default at generation time; sage is opt-in per job.
+# SageAttentionService (engine/transformer/sage_attention_service.py). sage is
+# the default at generation time; a job picks SDPA via `attention_backend`.
 #
 # The SAME sageattention wheel URL is pinned for BOTH LTX engine venvs (the 2.5
 # engine accepts `attention_backend: "sage"` too). The MiniMax H3 venv is the

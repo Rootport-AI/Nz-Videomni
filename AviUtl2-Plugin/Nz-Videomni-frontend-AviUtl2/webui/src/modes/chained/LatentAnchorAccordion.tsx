@@ -88,7 +88,7 @@ export function LatentAnchorAccordion({ view, controls, disabled = false }: Late
         />
         <RampEndField
           label={t.rampLabel}
-          // The hint's frame count is the served ramp_end_frame minimum - 1 (22 today), not a literal.
+          // The hint's frame count is the clips' overlap: the range starts right after it.
           title={t.rampHint(view.rampRange.min - 1)}
           value={view.rampEndFrame}
           max={view.rampSliderMax}

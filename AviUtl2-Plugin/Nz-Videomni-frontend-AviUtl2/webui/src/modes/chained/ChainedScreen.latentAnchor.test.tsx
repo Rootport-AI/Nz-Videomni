@@ -197,8 +197,8 @@ describe("ChainedScreen — Latent anchor (台帳 §1-308)", () => {
   }, 20_000);
 
   it("a Start source video (V2V): still usable and checked; the request carries both source_video and latent_anchor", async () => {
-    // 裁定 120: V2V is no conflict (the server leaves clip 1's first 22 frames
-    // out of the window), so the box stays as it was and the key rides along.
+    // 裁定 120: V2V is no conflict (the server leaves clip 1's carried-over
+    // frames out of the window), so the box stays as it was and the key rides along.
     const requestSpy = vi.spyOn(bridge, "request");
     const { container } = await renderChain(H3_PROPS, { pickFileName: "clip.mp4" });
     await setClipLengths(container, [243, 243]);

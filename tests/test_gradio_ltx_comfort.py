@@ -98,7 +98,7 @@ def limits_without_table(**overrides) -> dict:
 
 
 #: The default acceleration settings (``ACCELERATION_DEFAULTS``).
-DEFAULTS = ("sdpa", True, False, True, "default", False)
+DEFAULTS = ("sage", True, False, True, "default", False)
 #: Every toggle on (the panel's ``allOn()``).
 ALL_ON = ("sage", True, True, True, "prune_vaed", False)
 

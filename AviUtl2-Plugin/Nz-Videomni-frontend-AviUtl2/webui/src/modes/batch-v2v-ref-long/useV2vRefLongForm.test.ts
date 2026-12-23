@@ -35,18 +35,20 @@ const RULES: ReferenceRules = {
 const VIDS = "C:\\work\\vids";
 const PICS = "C:\\work\\pics";
 const MIX = "C:\\work\\mix";
+const SHORT = "C:\\work\\short";
 
 function entry(name: string, durationSec?: number): MockFsFileEntry {
   return { name, sizeBytes: 1000, mtimeMs: 0, ...(durationSec !== undefined ? { durationSec } : {}) };
 }
 
-/** 2 opening videos, 3 pictures; a start source folder with a video and an image. */
+/** 2 opening videos, 3 pictures; a start source folder with a video and an image; one with a 2 s video. */
 function folders() {
   return createMockFs({
     folders: {
       [VIDS]: [entry("b.mp4", 5), entry("a.mp4", 5)],
       [PICS]: [entry("1.png"), entry("2.png"), entry("3.png")],
       [MIX]: [entry("b.png"), entry("a.mp4", 5)],
+      [SHORT]: [entry("a.mp4", 2)],
     },
   });
 }
@@ -58,27 +60,34 @@ interface ChainOpts {
   loras?: { name: string; strength: number }[];
   /** Default `true`, as the Chain form on MiniMax H3. */
   omitStartImageStrength?: boolean;
+  /** Every clip's length (default 49). */
+  clipFrames?: number;
+  /** The clips' overlap and the carried-over frames (default 22 each). */
+  overlap?: number;
+  context?: number;
 }
 
 function makeChain(opts: ChainOpts = {}): V2vRefLongChainSource {
   const count = opts.clips ?? 2;
-  const clips = Array.from({ length: count }, () => ({ prompt: "", numFrames: 49 }));
+  const clips = Array.from({ length: count }, () => ({ prompt: "", numFrames: opts.clipFrames ?? 49 }));
+  const overlap = opts.overlap ?? 22;
   const buildRequest = (): GenerateChainRequest => ({
     prompt: opts.prompt ?? "a cat",
     width: 768,
     height: 512,
     frame_rate: 24,
     seed: -1,
-    overlap_frames: 22,
-    overlap_strength: 1,
+    overlap_pixel_frames: overlap,
     clips: clips.map((c) => ({ num_frames: c.numFrames })),
     ...(opts.loras ? { loras: opts.loras } : {}),
   });
   return {
     buildRequest,
     clips,
-    minFramesForOverlap: 39,
-    fixedOverlapFrames: 22,
+    minFramesForOverlap: overlap + 17,
+    fixedOverlapFrames: overlap,
+    contextFrames: opts.context ?? 22,
+    clipFrameLimits: { min: 22, step: 17 },
     common: { frameRate: 24 },
     hasSourceAudio: opts.hasSourceAudio ?? false,
     validityReasons: [],
@@ -198,6 +207,35 @@ describe("useV2vRefLongForm", () => {
     expect(i2v).not.toHaveProperty("source_video");
     // The Chain form's omitStartImageStrength (MiniMax H3): no strength key.
     expect(i2v?.clips[0]?.conditioning_images).toEqual([{ image_id: expect.any(String), frame_idx: 0 }]);
+  });
+
+  it("the carried-over frames rule a video row's checks and its context_frames, the overlap the shared floors and its own field", async () => {
+    const { bridge, calls } = await makeBridge();
+    const r = render(bridge, { chain: makeChain({ clipFrames: 56, overlap: 39, context: 56 }) });
+    act(() => r.result.current.setVideoDir(MIX));
+    await act(async () => {
+      await r.result.current.scan();
+    });
+    // The video row's clip 1 needs 56 + 17; the image row keeps the shared floor (39).
+    expect(r.result.current.rowViews.map((v) => v.blockReasons)).toEqual([[{ code: "clip0TooShort", minFrames: 73 }], []]);
+    expect([r.result.current.firstClipMinFrames, r.result.current.minFramesForOverlap]).toEqual([39, 56]);
+    expect(r.result.current.blockReasons).toEqual([]);
+
+    r.rerender({ chain: makeChain({ clipFrames: 73, overlap: 5, context: 56 }), role: "ref2va", serverBusy: false });
+    expect(r.result.current.firstClipMinFrames).toBe(22);
+    expect(r.result.current.rowViews.map((v) => v.blockReasons)).toEqual([[], []]);
+    act(() => r.result.current.start());
+    await waitFor(() => expect(r.result.current.state.run.state).toBe("idle"), { timeout: 5_000 });
+    const posts = chainPosts(calls);
+    expect(posts.map((body) => body.overlap_pixel_frames)).toEqual([5, 5]);
+    expect(posts[0]?.source_video?.context_frames).toBe(56);
+
+    // 2 s = 48 frames: shorter than the 56 carried over.
+    act(() => r.result.current.setVideoDir(SHORT));
+    await act(async () => {
+      await r.result.current.scan();
+    });
+    expect(r.result.current.rowViews[0]?.blockReasons).toEqual([{ code: "sourceTooShort", frames: 56 }]);
   });
 
   it("a scan failure lands in scanError", async () => {

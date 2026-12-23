@@ -163,7 +163,10 @@ export interface V2vRefLongChainSource {
   buildRequest(): GenerateChainRequest;
   clips: readonly { readonly prompt: string; readonly numFrames: number }[];
   minFramesForOverlap: number;
+  /** `null` = not a base model this batch runs on (Start is blocked). */
   fixedOverlapFrames: number | null;
+  contextFrames: number;
+  clipFrameLimits: { min: number; step: number };
   common: { frameRate: number };
   hasSourceAudio: boolean;
   validityReasons: readonly ChainValidityReason[];
@@ -238,7 +241,7 @@ export interface UseV2vRefLongFormResult {
   promptEmptyRows: readonly number[];
   /** For `buildChainReasonMessages`. */
   minFramesForOverlap: number;
-  fixedOverlapFrames: number | null;
+  firstClipMinFrames: number;
   /** Seed is fixed (not -1) — the advisory note. */
   seedFixed: boolean;
   summary: { done: number; total: number };

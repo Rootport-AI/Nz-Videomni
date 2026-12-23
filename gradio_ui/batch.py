@@ -71,6 +71,7 @@ from .dynamic_prompts import (
     DYNAMIC_PROMPTS_WRITE_TEMPLATE_DEFAULT,
 )
 from .handlers import (
+    ATTENTION_BACKEND_DEFAULT,
     BLOCK_SWAP_PREFETCH_DEFAULT,
     EMBED_MP4_METADATA_DEFAULT,
     FUSED_GGUF_DEQUANT_KERNEL_DEFAULT,
@@ -203,12 +204,13 @@ class BatchSnapshot:
         nag_enabled is True, per build_a2v_chain_payload's discipline).
 
     Acceleration
-        attention_backend  "sdpa" (default) or "sage". Snapshotted from the
+        attention_backend  "sage" or "sdpa". Snapshotted from the
                      Settings-tab selector so an overnight batch uses the SAME
                      backend the single-generate path would have used —
                      forgetting this wiring is exactly how a speed option ends
                      up being "displayed only" for batch runs. Reaches the
-                     payload only when it differs from "sdpa".
+                     payload only when it differs from
+                     ``ATTENTION_BACKEND_DEFAULT``.
         block_swap_prefetch  Snapshotted from the Settings-tab checkbox, same
                      reasoning as attention_backend. Reaches the payload only
                      when it differs from ``BLOCK_SWAP_PREFETCH_DEFAULT``.
@@ -319,7 +321,7 @@ class BatchSnapshot:
     nag_alpha: float = 0.25
     neg_method: str = "nag"
     vsf_scale: float = 1.5
-    attention_backend: str = "sdpa"
+    attention_backend: str = ATTENTION_BACKEND_DEFAULT
     block_swap_prefetch: bool = BLOCK_SWAP_PREFETCH_DEFAULT
     keep_resident: bool = KEEP_RESIDENT_DEFAULT
     fused_gguf_dequant_kernel: bool = FUSED_GGUF_DEQUANT_KERNEL_DEFAULT

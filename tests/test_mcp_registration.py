@@ -13,11 +13,16 @@ back as-is in ``structuredContent`` -- NOT wrapped in ``{"result": ...}``
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import anyio
+import httpx
+import pytest
 
 import mcp.shared.memory as mcp_memory
-from mcp_server.client import set_client
+from mcp_server.client import BackendClient, set_client
 from mcp_server.server import build_server
+from mcp_server.settings import Settings
 
 # Final total (system 6 + uploads 3 + generate 3 + jobs 7 + outputs 7 +
 # batch 1 = 27; outputs gained get_mp4_info with 台帳 §3-164, Alpha Gen
@@ -78,15 +83,23 @@ def test_every_tool_has_a_nonempty_description():
         )
 
 
-def test_backend_status_structured_content_not_wrapped_and_reachable_false():
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        pytest.param({}, id="no_arguments"),
+        # A placeholder argument to a tool that takes none is let through.
+        pytest.param({"placeholder": ""}, id="placeholder"),
+    ],
+)
+def test_backend_status_structured_content_not_wrapped_and_reachable_false(arguments):
     """No backend running -> reachable:false, and the dict comes back as the
     RAW structuredContent (not {"result": {...}})."""
-    set_client(None)  # ensure a fresh singleton pointed at an unreachable default
+    set_client(BackendClient(Settings(base_url="http://127.0.0.1:1", api_key=None, output_dir=Path("."))))
 
     async def _run():
         server = build_server()
         async with mcp_memory.create_connected_server_and_client_session(server) as session:
-            return await session.call_tool("backend_status", {})
+            return await session.call_tool("backend_status", arguments)
 
     try:
         result = anyio.run(_run)
@@ -107,9 +120,6 @@ def test_plan_a2v_batch_without_a_backend_answers_through_the_protocol(tmp_path)
     answers (not an error), in the LTX shape with a note, as raw structuredContent."""
     import struct
     import wave
-
-    from mcp_server.client import BackendClient
-    from mcp_server.settings import Settings
 
     with wave.open(str(tmp_path / "a.wav"), "wb") as w:
         w.setnchannels(1)
@@ -134,3 +144,62 @@ def test_plan_a2v_batch_without_a_backend_answers_through_the_protocol(tmp_path)
     assert content["target"] == "submit_chain"
     assert content["counts"] == {"total": 1, "plannable": 1, "skipped": 0}
     assert "GET /models" in content["note"]
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "expected"),
+    [
+        # The tool's own arguments: every wrong name is listed, the right ones are not.
+        pytest.param(
+            "submit_generate", {"prompt": "p", "frames": 49, "lora": []},
+            "UNKNOWN_ARGUMENT: submit_generate に無い引数が指定されました: frames, lora（", id="submit_generate",
+        ),
+        # The nested types: the SDK's own text, which carries the wrong name.
+        pytest.param(
+            "submit_generate", {"prompt": "p", "loras": [{"name": "x", "weight": 0.5}]},
+            "loras.0.weight", id="lora",
+        ),
+        pytest.param(
+            "submit_generate", {"prompt": "p", "conditioning_images": [{"image_id": "i", "frame": 9}]},
+            "conditioning_images.0.frame", id="conditioning_image",
+        ),
+        pytest.param(
+            "submit_generate",
+            {"prompt": "p", "references": [{"kind": "video", "id": "v", "slot": 1, "max_seconds": 3}]},
+            "references.0.max_seconds", id="reference",
+        ),
+        pytest.param(
+            "submit_chain", {"prompt": "p", "clips": [{"text": "go"}, {}]},
+            "clips.0.text", id="clip",
+        ),
+        pytest.param(
+            "submit_chain",
+            {"prompt": "p", "clips": [{}, {"source_audio": {"audio_id": "a", "offset": 1}}]},
+            "clips.1.source_audio.offset", id="clip_source_audio",
+        ),
+    ],
+)
+def test_an_unknown_argument_name_is_refused_before_any_http_call(tool, arguments, expected):
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(200, json={})
+
+    set_client(BackendClient(
+        Settings(base_url="http://testserver", api_key=None, output_dir=Path(".")),
+        transport=httpx.MockTransport(handler),
+    ))
+
+    async def _run():
+        async with mcp_memory.create_connected_server_and_client_session(build_server()) as session:
+            return await session.call_tool(tool, arguments)
+
+    try:
+        result = anyio.run(_run)
+    finally:
+        set_client(None)
+
+    assert result.isError is True
+    assert expected in result.content[0].text
+    assert calls == []

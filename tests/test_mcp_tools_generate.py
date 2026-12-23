@@ -521,6 +521,8 @@ _GENERATE_ROWS = [
         "source_audio_strength_0", {"source_audio_id": "aud-1", "source_audio_strength": 0.0},
         {"source_audio": {"audio_id": "aud-1", "strength": 0.0}},
     ),
+    # An empty id is sent for the server to refuse, never dropped.
+    ("empty_reference_video", {"reference_video_id": ""}, {"reference_video_id": ""}),
 ]
 _CHAIN_ROWS = [
     # Omitted, the context is the family's own (LTX 73, H3 22).
@@ -529,7 +531,6 @@ _CHAIN_ROWS = [
         "source_video_context_0", {"source_video_id": "v-src", "source_video_context_frames": 0},
         {"source_video": {"video_id": "v-src", "context_frames": 0}},
     ),
-    ("context_without_a_source_video", {"source_video_context_frames": 22}, {}),
     ("source_audio", {"source_audio_id": "aud-1"}, {"source_audio": {"audio_id": "aud-1"}}),
     # The context defaults to the operation panel's 8, not the API's 72.
     (
@@ -569,6 +570,22 @@ _CHAIN_ROWS = [
     (
         "latent_anchor_start_0", {"latent_anchor": True, "latent_anchor_start_frame": 0},
         {"latent_anchor": {**_LATENT_ANCHOR_DEFAULT_BODY, "anchor_start_frame": 0}},
+    ),
+    # An empty id is sent for the server to refuse, never dropped.
+    ("empty_reference_video", {"reference_video_id": ""}, {"reference_video_id": ""}),
+    ("empty_source_video", {"source_video_id": ""}, {"source_video": {"video_id": ""}}),
+    ("empty_source_audio", {"source_audio_id": ""}, {"source_audio": {"audio_id": ""}}),
+    (
+        "empty_end_source_video", {"end_source_video_id": ""},
+        {"end_source": {"video_id": "", "context_frames": 8, "strength": 1.0}},
+    ),
+    (
+        "empty_end_source_image", {"end_source_image_id": ""},
+        {"end_source": {"image_id": "", "context_frames": 8, "strength": 1.0}},
+    ),
+    (
+        "empty_retake", {"retake_video_id": ""},
+        {"retake": {"video_id": "", "window_start_sec": None, "regenerate_audio": True}},
     ),
 ]
 
@@ -787,6 +804,22 @@ _OWN_CONTROL = LoraArg(name="in-outpainting", strength=0.7)
              "loras": [_IN_OUTPAINTING]},
             id="unreadable-outpaint",
         ),
+        # A negative pad is sent for the server to refuse, whatever the four add up to.
+        pytest.param(
+            _ltx_listing(),
+            {"outpaint_pad_left": -96, "outpaint_pad_right": 64, "outpaint_pad_top": 32,
+             "outpaint_audio_strength": 0.5},
+            {"reference_video_id": "v-src",
+             "outpaint": {"pad_left": -96, "pad_right": 64, "pad_top": 32, "pad_bottom": 0, "audio_strength": 0.5},
+             "loras": [_IN_OUTPAINTING]},
+            id="ltx-outpaint-negative_pad_sum_zero",
+        ),
+        pytest.param(
+            _h3_listing(), {"outpaint_pad_bottom": -64},
+            {"outpaint": {"pad_left": 0, "pad_right": 0, "pad_top": 0, "pad_bottom": -64,
+                          "source_video_id": "v-src"}},
+            id="h3-outpaint-negative_pad_alone",
+        ),
         # MiniMax H3: the source moves into the nest, no LoRA, no stage 2.
         pytest.param(
             _h3_listing(),
@@ -870,6 +903,9 @@ def test_outpaint_and_inpaint_bodies_follow_the_listing(models, kwargs, added):
             ("submit_chain", "CROP_SIZE_INCOMPLETE", [{"crop_width": 100}]),
             ("submit_generate", "SOURCE_AUDIO_ID_REQUIRED", [{"source_audio_strength": 0.0}]),
             ("submit_chain", "SOURCE_AUDIO_ID_REQUIRED", [{"source_audio_strength": 0.0}]),
+            ("submit_chain", "SOURCE_VIDEO_ID_REQUIRED", [{"source_video_context_frames": 0}]),
+            ("submit_chain", "END_SOURCE_ID_REQUIRED",
+             [{"end_source_context_frames": 16}, {"end_source_strength": 0.0}]),
             ("submit_chain", "SOURCE_XOR_VIOLATION", [{"source_video_id": "v", "source_audio_id": "a"}]),
             ("submit_chain", "END_SOURCE_XOR_VIOLATION",
              [{"end_source_video_id": "v", "end_source_image_id": "i"}]),
@@ -886,7 +922,8 @@ def test_outpaint_and_inpaint_bodies_follow_the_listing(models, kwargs, added):
               {"inpaint_window_start_sec": 0.0}, {"inpaint_blend_dilation_stage2": 0}]),
             ("submit_generate", "INPAINT_SOURCE_REQUIRED", [{"inpaint_mask_video_id": "m"}]),
             ("submit_generate", "INPAINT_OUTPAINT_CONFLICT",
-             [{"inpaint_mask_video_id": "m", "outpaint_pad_left": 128, "reference_video_id": "v"}]),
+             [{"inpaint_mask_video_id": "m", "outpaint_pad_left": 128, "reference_video_id": "v"},
+              {"inpaint_mask_video_id": "m", "outpaint_pad_top": -64, "reference_video_id": "v"}]),
         )
         for kwargs in cases
     ],

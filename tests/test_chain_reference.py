@@ -313,11 +313,12 @@ def test_reference_with_source_video_422_schema(chain_ref_client):
     assert "mutually exclusive" in r.text
 
 
-def test_unknown_reference_video_404(chain_ref_client):
+@pytest.mark.parametrize("video_id", ["does-not-exist", ""])
+def test_unknown_reference_video_404(chain_ref_client, video_id):
     r = _run_chain(
         chain_ref_client, [{"num_frames": 25}],
         loras=[{"name": CANNY_LORA, "strength": 1.0}],
-        reference_video_id="does-not-exist",
+        reference_video_id=video_id,
     )
     assert r.status_code == 404
     assert r.json()["error"]["code"] == "REFERENCE_VIDEO_NOT_FOUND"

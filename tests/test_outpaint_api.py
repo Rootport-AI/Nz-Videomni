@@ -161,6 +161,14 @@ def test_outpaint_requires_a_nonzero_pad(outpaint_client):
     assert "non-zero pad" in resp.text
 
 
+def test_outpaint_refuses_a_negative_pad_and_names_the_side(outpaint_client):
+    # MCP sends a negative pad as it is and leaves the refusal to the server.
+    body = _payload("v", outpaint={**PADS, "pad_top": -64})
+    resp = outpaint_client.post("/api/v1/generate", json=body)
+    assert resp.status_code == 422
+    assert [e["loc"] for e in resp.json()["error"]["detail"]] == [["body", "outpaint", "pad_top"]]
+
+
 def test_outpaint_excludes_conditioning_images(outpaint_client):
     vid = _upload_source(outpaint_client)
     body = _payload(vid, conditioning_images=[{"image_id": "x", "frame_idx": 0}])

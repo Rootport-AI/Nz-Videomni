@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import logging
 import sys
+from typing import Any
 
 from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
 
 from mcp_server.tools import register_all
 
@@ -348,9 +350,28 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
 """
 
 
+class _StrictFastMCP(FastMCP):
+    """FastMCP that refuses an argument name the tool does not publish; the SDK
+    would drop it without a word (``Docs/MCP_SERVER_DESIGN.md`` §2 D54)."""
+
+    async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
+        tool = next((tool for tool in await self.list_tools() if tool.name == name), None)
+        published = tool.inputSchema.get("properties") if tool is not None else None
+        # A tool without arguments is not checked: some clients are reported to
+        # send a placeholder argument to it.
+        if published:
+            unknown = [key for key in arguments if key not in published]
+            if unknown:
+                raise ToolError(
+                    f"UNKNOWN_ARGUMENT: {name} に無い引数が指定されました: {', '.join(unknown)}"
+                    "（ツールは実行していません）。引数の名前を直すか、外してください"
+                )
+        return await super().call_tool(name, arguments)
+
+
 def build_server() -> FastMCP:
     """Construct the FastMCP server with every tool registered."""
-    mcp = FastMCP(SERVER_NAME, instructions=INSTRUCTIONS)
+    mcp = _StrictFastMCP(SERVER_NAME, instructions=INSTRUCTIONS)
     register_all(mcp)
     return mcp
 

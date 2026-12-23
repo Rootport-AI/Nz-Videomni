@@ -1275,7 +1275,7 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **実装したこと**: フロントエンドは`jobs/JobsContext.tsx`に`pipelineLoading`（自分が出した`POST /pipeline/load`が飛行中）と`serverBusy`（`hasActiveJob || pipelineLoading`）を追加し、全タブの生成ボタン・ヘッダーのベースモデル選択・Settingsの「読み込み」ボタン/カテゴリ選択が`serverBusy`だけを読むよう統一した（発行元は`shell/useBaseModels.ts`と`shell/useModels.ts`、包む口が`trackPipelineLoad`）。`modes/single/useServerStatus.ts`は`localLoading`（＝`pipelineLoading`）を受け取り、応答を待たずに`loading-models`を返す。バックエンドは`services/pipeline_manager.py`に`reject_if_loading()`を新設し、`api/generate.py`・`api/generate_chain.py`の単一ジョブガード直前で呼ぶ。設計の全体像は[`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §6.5・§5.5(b)、API契約への反映は[`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.9(f)・v0.5.45、フロントエンド実装ログは`DEVLOG.md` §98。
 - **実装との1点の乖離**: `shell/ModelsPanel.tsx`の「読み込みには数分かかることがあります」通知（`models.loadingNotice`）は、`serverBusy`ではなく`pipelineLoading`のときにだけ出す——通常の生成ジョブ中に出すと「モデルを読み込んでいる」という嘘になるため。副作用として、サーバーが仕事中（ジョブ実行中またはモデル読み込み中）の間はSettingsのモデルパネル（読み込みボタン・更新ボタン・カテゴリ選択）が1本のルールで凍結されるようになった（従来はローカルな読み込み中だけだった）。
 - **ゲート結果**: 実機ゲートG1〜G10の合否・裁定内容は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) **§83**が正本（ここには書き写さない）。G7（読み込み中の右クリック遮断）はレアケースとしてオーナーが未検証合格とし、G8（Gradio WebUIからのロード）・G9（`curl`での409確認）はGradioとAviUtl2操作パネルの併用を想定しないためオーナーが検証不要と裁定した。**G8は前提自体が成立しないことも判明している**——GradioのUIは`base_model`を露出しておらず（`gradio_ui/handlers.py:1608`の`load_pipeline_models`はカテゴリ別`models`のみ送信）、この空白を埋める課題を台帳[`PENDING_TASKS.md`](PENDING_TASKS.md) **§1-25**として新規に起票した（**2026-09-01に実装・合格し、本書§3-137としてクローズ済み**）。
-- **残作業（範囲外のまま）**: MCPサーバーのツール説明文（`mcp_server/tools/generate.py`・`mcp_server/server.py`・`mcp_server/tools/batch.py`）が`JOB_BUSY`のみ言及しており、`PIPELINE_LOADING`にも触れていない。本テーマでは`mcp_server/`を対象外としたため未対応のまま残っている。
+- **残作業（範囲外のまま）**: MCPサーバーのツール説明文（`mcp_server/tools/generate.py`・`mcp_server/server.py`・`mcp_server/tools/batch.py`）が`JOB_BUSY`のみ言及しており、`PIPELINE_LOADING`にも触れていない。本テーマでは`mcp_server/`を対象外としたため未対応のまま残っている（2026-12-23、[`PENDING_TASKS.md`](PENDING_TASKS.md) 3-280 の (an) に起票）。
 - **状態**: **クローズ（2026-08-31、実機ゲート合格）。**
 - **正本・出典**: [`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §6.5・§5.5(b)（設計正本）、[`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.9(f)・v0.5.45（API契約）、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) **§83**（実機ゲート結果の正本）、フロントエンド[`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §98。
 
@@ -2228,7 +2228,7 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **クローズ理由**: 実機ゲート全合格・オーナー受容。
 - **状態**: **クローズ（2026-09-24）。** ブランチは`dev`。実機と配布コピーの`.aux2`は更新済みである。
 - **残課題**:
-  - **読み取った条件を Single／Chained の生成フォームへ流し込む機能**（起票時の③。要求 JSON への逆変換で、見積りは中〜大）は別のセッションで扱う。
+  - **読み取った条件を Single／Chained の生成フォームへ流し込む機能**（起票時の③。要求 JSON への逆変換で、見積りは中〜大）は別のセッションで扱う（2026-12-23、[`PENDING_TASKS.md`](PENDING_TASKS.md) 3-322 に起票）。
   - **サーバーを LAN に開く `--listen` で使っているとき、別の PC からの読み出しには対応していない**（入口がこの PC からの要求にしか答えないため）。その旨はフロントエンド [`API_REFERENCE.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/API_REFERENCE.md) §3.23 に記載してある。
 - **正本・出典**: 書き込みの規則・要求のフィールド・読み出しの入口＝[`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) **§6.6・§6.8・§6.10**（Gradio 検証UIは §12.2）、フロントエンドから見た入口＝[`API_REFERENCE.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/API_REFERENCE.md) **§3.23**、相対パスの位置づけ＝[`STORAGE_POLICY.md`](STORAGE_POLICY.md) **§1・§2**、MCP＝[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) **D24・§8**、操作パネルの設計＝フロントエンド[`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) **§124**、利用者向けの説明＝[`README.md`](../README.md) §5「生成条件を mp4 に記録する」、検証＝[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) **§115**。コミット＝`535531e`（バックエンド＋MCP）・`6d263c7`（操作パネル）・`bd5a623`（Gradio）・`fd1b6a8`（配布`.aux2`）・`596903e`（文書）・`1285c1f`（操作パネルの文言と折り返し）・`02b137e`（Gradio の文言）・`811d17e`（配布`.aux2`の再ビルド）。
 
@@ -2984,7 +2984,7 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **状態**: dev `6b74823`（記述子・案内ファイル・README・config.yaml.example）・`11b50b6`（仕様書・設計書・研究ノート・MCP 設計書）・記録のコミットはこの次。main への merge はオーナーの合図待ち。
   > **更新（2026-10-17）**: 記録のコミットは dev `52211ef`。main merge 済み（`1cfea51`）。
 - **正本・出典**: 設計 [`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §7、利用者向けの手順 `README.md`「Alpha Gen」、取得の定義 `scripts/manifests/20-ltx25.json`、記録 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §161。
-- **残課題**: オーナーの SNS での案内（`config.yaml` に `alpha-gen` の行が無い利用者向け。`README.md`「Alpha Gen」の手順を指す）・`Nz-HF-Rehost/verify_local_result.json` は更新していない・LTX 2.3 側の NOTICE に In-Outpainting の記載が無い既存の漏れ（今回の範囲外。必要ならオーナー判断で起票）。詳細は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §161.3。
+- **残課題**: オーナーの SNS での案内（`config.yaml` に `alpha-gen` の行が無い利用者向け。`README.md`「Alpha Gen」の手順を指す）・`Nz-HF-Rehost/verify_local_result.json` は更新していない・LTX 2.3 側の NOTICE に In-Outpainting の記載が無い既存の漏れ（今回の範囲外。2026-12-23、[`PENDING_TASKS.md`](PENDING_TASKS.md) 3-280 の (ao) に起票）。詳細は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §161.3。
 
 ### 3-236. 操作パネルの不安定なテスト（`App.trackRoute.test.tsx` の追尾の 2 回目の右クリックのケース）（起票・クローズ：2026-10-16）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §1-92 からクローズ）
 
@@ -3325,7 +3325,7 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **到達条件**: H3 の Chained で、長い音声 1 本から口の動きを合わせた連結動画を作れるようにする（バックエンド・操作パネル・右クリック #18）。**達成しました。**
 - **何が完了したか**: 連結の各クリップが `clips[i].source_audio {audio_id, strength, offset_frames}` を受けます（音声は全クリップで共有し、各クリップは開始位置から読む。V2V・Retake とは併用できない）。操作パネルは長い音声のカードの「各クリップに割り当て」で、音声を切らずに各クリップの Audios カードへ同じ音声・Audio to video のチェック・担当区間のバッジで入れ、クリップの追加と縮小も行います（触ったカードを縮める・消すときだけ確認）。右クリック #18 では 1 クリップ目も既定の 345 フレームから割り当てます。LTX の振る舞いは、クリップの音声を 422 で断るようになった点だけが変わりました。dev のコミットは `250c971`・`d5db99a`・`ac17fe2`・`a4d50af`・`e1a93bc`・`4b85d5e`・`f1da43e`・`872b9fd`・`b29bfed`・`738ba27`（バッチの `fb596df` は 1-126）。
 - **合格の根拠**: 機械の門（アプリの pytest・エンジンの CPU のテスト・操作パネルの typecheck と vitest・aux2 の C++ のテスト）、GPU の門 GA0〜GA3T（5 門すべて合格。GA0・GA1 は音声なしの基準と mp4 の指紋が全桁一致）、オーナーの目視（GA3・GA3T）と実機確認（同書 §2 のチェックリストの全項目。#18 は修正の後の再確認で合格）。数値と所見は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §204（204.4 機械の門・204.5 GPU の門・204.6 目視と実機確認）。
-- **派生**: 記録簿 §204.8 のレビューで見送った 4 件は、必要なら [`PENDING_TASKS.md`](PENDING_TASKS.md) §3 に起票する候補です（起票はしていません）。GA3 の 396 フレームのカットは、オーナーの見立てで連結の仕組みではなく重みの性質とした（記録簿 §204.6。確かめていない）。
+- **派生**: 記録簿 §204.8 のレビューで見送った 4 件は、必要なら [`PENDING_TASKS.md`](PENDING_TASKS.md) §3 に起票する候補です（2026-12-23、起票しないとオーナーが裁定）。GA3 の 396 フレームのカットは、オーナーの見立てで連結の仕組みではなく重みの性質とした（記録簿 §204.6。確かめていない）。
 - **状態**: 完結（日付 2026-11-10）。main へは 2026-11-10 に `--no-ff` で 1 回でマージした（`3e3e6d5`）。 コミットのハッシュは git の履歴を正とします。
 - **正本・出典**: 設計は設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.3「クリップごとの A2V」と裁定 98、API の形は仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) v0.5.117 §6.2b (h)、操作パネルの判断はフロントエンド `Docs/DEVLOG.md` §166、記録は記録簿 §204、門の台本と記録の写しは保管庫 [`Outputs-archive/h3-chain-a2v-2026-11-09/`](Outputs-archive/h3-chain-a2v-2026-11-09/README.md)。起票はオーナー指示 2026-11-01、設計の裁定はオーナー 2026-11-09。
 

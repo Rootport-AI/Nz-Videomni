@@ -550,14 +550,13 @@ try {
                 # 共通の文面のままだと、存在しない項目を一覧から探させてしまう。
                 Write-Info ('次: ' + (Join-Path $ProjectRoot 'run.bat') + ' をダブルクリックしてアプリを起動し、AviUtl2 の操作パネルの')
                 Write-Info '    Toolbox タブで「物体追尾」が使えることを確認してください。'
-                Write-Info 'すでに画面を開いている場合は、いったん閉じて開き直してください。'
-                Write-Info '（導入の有無は画面を開いたときにしか読み直しません。）'
+                Write-Info '（アプリが起動中なら、約 10 秒で反映されます。）'
                 Write-Info '使い方: 部分フィルタを置いて枠を合わせ、タイムラインで右クリック →「物体追尾（部分フィルタを使用）」'
             } else {
                 Write-Info ('次: ' + (Join-Path $ProjectRoot 'run.bat') + ' をダブルクリックし、画面上部のベースモデルの一覧から')
                 Write-Info ('    「' + $plan.DisplayName + '」を選んでください。')
-                Write-Info 'すでに画面を開いている場合は、いったん閉じて開き直してください。'
-                Write-Info '（一覧は画面を開いたときにしか読み直さないため、開いたままでは「未導入」のままに見えます。）'
+                Write-Info 'すでに画面を開いている場合は、AviUtl2 で使うなら AviUtl2 を再起動し、ブラウザの画面（Gradio UI）で'
+                Write-Info '    使うならページを開き直してください。（開いたままでは「未導入」のままに見えます。）'
                 # pi-H3 はこのバッチから外れ、版を選んで入れる専用のバッチに移った。
                 if ($plan.Id -eq 'MiniMaxH3') {
                     Write-Info '高速化の pi-H3 は、このバッチでは入りません。install-MiniMaxH3-pi-H3.bat で別に追加できます。'

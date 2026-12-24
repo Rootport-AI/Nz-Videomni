@@ -2228,7 +2228,7 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **クローズ理由**: 実機ゲート全合格・オーナー受容。
 - **状態**: **クローズ（2026-09-24）。** ブランチは`dev`。実機と配布コピーの`.aux2`は更新済みである。
 - **残課題**:
-  - **読み取った条件を Single／Chained の生成フォームへ流し込む機能**（起票時の③。要求 JSON への逆変換で、見積りは中〜大）は、3-322 として 2026-12-24 に実装した（フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §207）。
+  - **読み取った条件を Single／Chained の生成フォームへ流し込む機能**（起票時の③。要求 JSON への逆変換で、見積りは中〜大）は、本書 3-322 で実装した。
   - **サーバーを LAN に開く `--listen` で使っているとき、別の PC からの読み出しには対応していない**（入口がこの PC からの要求にしか答えないため）。その旨はフロントエンド [`API_REFERENCE.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/API_REFERENCE.md) §3.23 に記載してある。
 - **正本・出典**: 書き込みの規則・要求のフィールド・読み出しの入口＝[`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) **§6.6・§6.8・§6.10**（Gradio 検証UIは §12.2）、フロントエンドから見た入口＝[`API_REFERENCE.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/API_REFERENCE.md) **§3.23**、相対パスの位置づけ＝[`STORAGE_POLICY.md`](STORAGE_POLICY.md) **§1・§2**、MCP＝[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) **D24・§8**、操作パネルの設計＝フロントエンド[`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) **§124**、利用者向けの説明＝[`README.md`](../README.md) §5「生成条件を mp4 に記録する」、検証＝[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) **§115**。コミット＝`535531e`（バックエンド＋MCP）・`6d263c7`（操作パネル）・`bd5a623`（Gradio）・`fd1b6a8`（配布`.aux2`）・`596903e`（文書）・`1285c1f`（操作パネルの文言と折り返し）・`02b137e`（Gradio の文言）・`811d17e`（配布`.aux2`の再ビルド）。
 
@@ -4675,4 +4675,12 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **何をしたか**（2026-12-24）: w4a8 の重みでも、qkv の入力の量子化を 1 ブロック 1 回にして使い回すようにしました（`engine_h3/w4a8_linear.py`・`engine_h3/quant_linear.py`）。1280×768・124 フレームの 1 ステップが 23.73 秒から 22.51 秒になりました。
 - **合格の根拠**: 層だけの比較 33 条件と、共有なし・ありの動画 2 組が一致しました（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §286）。画面と操作に変わる所が無いので、オーナーが承認した計画のとおり、同書 §2 を経ずに閉じました。
 - **オーナー裁定**（2026-12-24）: ノイズ除去の割り当ての山が 1MiB 増えた条件がありましたが、快適上限の印の位置が変わらないので許容します。
+- **状態**: 完結（2026-12-24）。コミットのハッシュは git の履歴を正とします。
+
+### 3-322. mp4 から読み取った生成条件を、Single／Chained の生成フォームへ流し込む（起票：2026-12-23、クローズ：2026-12-24）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-322 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-322。**同書側は欠番**。
+- **何をしたか**（2026-12-24）: 操作パネルの Toolbox の「mp4 info」に、読み取った条件を Single か Chained の画面へ流し込むボタンを付けました。サーバー・Gradio・MCP は変えていません。
+- **合格の根拠**: オーナーの実機での確認に合格しました（2026-12-24）。MiniMax H3 の Chained（3 クリップ）の動画から条件を流し込んで作り直すと、記録の `request` は、出力に影響しない Settings の 2 項目とシードの書き方（ランダム指定が、使われた値になる）を除いて一致し、動画のファイルの大きさも同じでした。
+- **正本・出典**: フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §207（オーナーの裁定・動きの細部・触るときの規則）。
 - **状態**: 完結（2026-12-24）。コミットのハッシュは git の履歴を正とします。

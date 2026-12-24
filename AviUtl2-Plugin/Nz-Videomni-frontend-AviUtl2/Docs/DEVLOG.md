@@ -8293,7 +8293,7 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - **戻ることを見る試験は、`/models` が最初から MiniMax H3 を返す状態で始めます。** 模擬のサーバーは LTX で始まり、LTX では別の仕組みが Off に戻すので、そのままでは、この直しを外しても試験が通ってしまいます。
 - **灰色の文字色は `.field-select option:disabled` で指定しています。** `.field-select` の文字色は選べない項目にも及ぶので、この指定を消すと、選べない版が選べる版と同じ色に見えます。
 
-## 207. mp4 の生成条件を Single／Chained の画面へ流し込む（バックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) 3-322。2026-12-24）
+## 207. mp4 の生成条件を Single／Chained の画面へ流し込む（バックエンド台帳 [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 3-322。2026-12-24）
 
 ### 207.1 結論
 
@@ -8330,3 +8330,4 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 
 - `npm test` 1,439 件合格・型検査・ビルド合格（2026-12-24）。見本は、サーバーのモックで作った本物の `metadata.json` です。GPU は使っていません。
 - プラグインを作り直し、実機の配置先と配布用の写し（`AviUtl2-Plugin/NzVideomni.aux2`）に置きました。
+- オーナーの実機での確認に合格しました（2026-12-24。結果は台帳の 3-322）。

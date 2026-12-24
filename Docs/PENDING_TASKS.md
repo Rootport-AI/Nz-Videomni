@@ -176,13 +176,6 @@
 - **状態**: 未着手（将来の研究課題）。**急ぎではない**（撮り直しでもスタイルLoRAは使える）。
 - **出典**: [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-62-02（スタイルLoRA側の解禁記録と、そこで置いた設計判断）、`api/models.py`・`engine/pipeline/chain_pipeline.py`・`engine25/chain25.py`・`chain_math.py`（上記の各シンボル）、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §57（長尺IC-LoRAの窓機構）・§55.3（両側凍結の検証）。
 
-#### 3-222. エンコードなしの直接入力（自前の入力プラグイン）（起票：2026-10-07）
-
-- **概要**: 透過つきの動画を、エンコードせずに AviUtl2 へ直接渡す自前の入力プラグインを作る。`register_input_plugin` は aux2 から呼べ（SDK の `plugin2.h`）、RGBA32・PA64・HF64 を受けられる。
-- **判断材料**: L-SMASH Works（r1281）は ProRes 4444 の MOV を透過つきで読めると確かめた（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §156）。読めない環境が出たとき、またはエンコードの時間が問題になったときに取り上げる。
-- **出典**: [`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §10・§21。
-- **状態**: 将来の研究課題（着手時期未定）。
-
 #### 3-223. Alpha Gen の快適上限の較正（Q6_K・8bit を含む）（起票：2026-10-07）
 
 - **概要**: 操作パネルの Alpha Gen で軽量モード OFF のときに引く快適上限の線の値 `alpha_gen_budget` は暫定値で、種別ごとの単発の線の半分を置いている（値の正本は [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §9.5）。この値の役目は「ここを超えると遅くなる」という目安の線だけである（サーバーが縮小するのは軽量モード ON のときだけ。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §153.7）。ゲート 0 で測ったのは 4bit（Q4_K_M）だけなので、Q6_K・8bit を含めて較正する。既定の操作（FHD・81 コマ・8bit）でも線を超える（[`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §24）ため、8bit の線は特に測る価値が高い。

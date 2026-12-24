@@ -1830,14 +1830,16 @@ block swap の常駐ブロック数 `blocks_on_gpu`（block swap が GPU に置�
 ### 接続（hook と `forward_rows`）
 
 - **forward hook**: `forward()` を通る呼び出し（off の経路の 4 層・token_refiner・VRAM 16GB mode の out_proj と `block.mlp`）はすべて `Module.__call__` を通るので、層ごとに hook を 1 本掛けて差分を足す。`dit.py` と量子化層の `forward` は変えない。
-- **`forward_rows(x, n0, n1, lora_xa=None)`**（`H3Int8Linear`・`H3Fp8Linear`・`H3W4A8Linear` の 3 つとも。§5）: VRAM 16GB mode の qkv は `__call__` を通らないので、`forward_rows` と、共有の経路の `forward_rows_q`（`x=None`・`lora_xa` で呼ぶ）が自分で差分を足す（共通の関数 `quant_linear.add_lora` が `lora.apply` を呼ぶ）。B は出力の行 `[n0, n1)` で切る。`lowvram.block_forward` はヘッド群のループの前に `f32(h) @ Aᵀ` を 1 回だけ計算して `lora_xa` で渡す（群ごとの 21 回の計算を避ける）。LoRA が無いジョブでは `None` で、算術は増えない。
+- **`forward_rows(x, n0, n1, lora_xa=None)`**（`H3Int8Linear`・`H3Fp8Linear`・`H3W4A8Linear` の 3 つとも。§5）: VRAM 16GB mode の qkv は `__call__` を通らないので、`forward_rows` と、共有の経路の `forward_rows_q`（`x=None`・`lora_xa` で呼ぶ）が自分で差分を足す（共通の関数 `quant_linear.add_lora` が `lora.apply` を呼ぶ）。B は出力の行 `[n0, n1)` で切る。`lowvram.block_forward` はヘッド群のループの前に `s_k · f32(h) @ A_kᵀ` を 1 回だけ計算して `lora_xa` で渡す（群ごとの 21 回の計算を避ける）。LoRA が無いジョブでは `None` で、算術は増えない。
 - **buffer**: A と B は層の**永続しない buffer**（`_lora_A_{k}`・`_lora_B_{k}`）として置く。block swap・先読みの受け皿・`_park_dit`・`drop_to_meta` がブロックと一緒に運び、state dict は変わらない。
 
 ### 塊の切り方（off と VRAM 16GB mode が一致する理由）
 
 差分は、行を `VRAM16_ROW_CHUNK`（4096）、出力の列を `LORA_COL_CHUNK`（1024）の塊で回して足す。1024 は `VRAM16_HEAD_GROUP × head_dim`（8 × 128）で、VRAM 16GB mode が qkv を切る q・k・v の 1 切片と同じ幅である。fc1・fc2・out_proj も同じ規則で切るので、cuBLAS に渡る形は **off と on で全層一致**する。qkv だけの特別扱いは作らない。したがって「LoRA ありの off と VRAM 16GB mode の出力は**形によって**ビット一致する」（裁定 46 の基準の延長）。確認は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §176（off と on の mp4 の sha256 が全組で一致。先読みを切った同期の入れ替えも含む）。`LORA_COL_CHUNK` と `VRAM16_HEAD_GROUP × head_dim` の一致、および行の塊の幅が `VRAM16_ROW_CHUNK` と等しいことは CPU テストで固定する。
 
-加算の形は「行の塊ごとに `xs = f32(x[行]) @ Aᵀ × s`、列の塊ごとに `delta = xs @ B[列]ᵀ`（2 本目以降は `addmm_`）を f32 の塊 `[行, 1024]`（約 16MB）へ作り、`out[行, 列].add_(delta)`」である。要素あたりの読み書きは 12 バイトで、`apply` に `except` は書かない（失敗は失敗）。
+加算の形は「行の塊ごとに `xs = f32(x[行]) @ Aᵀ × s`、列の塊ごとに `delta = xs[rank] @ B[列, rank]ᵀ`（2 本目以降は `addmm_`）を f32 の塊 `[行, 1024]`（約 16MB）へ作り、`out[行, 列].add_(delta)`」である。要素あたりの読み書きは 12 バイトで、`apply` に `except` は書かない（失敗は失敗）。
+
+**掛ける rank は、B がゼロでない範囲だけ**にする。`attach` が B の 1024 行ごとに、ゼロでない最初と最後の rank を調べて覚える（`_Spec.used`）。手元の Turbo（v1.2）の qkv は、q・k・v の 3 本を 1 本にまとめた変換でブロック対角になっていて、384 のうち 128 だけを掛ける。LoRA の種類は見ないので、ゼロの無い LoRA では全部の rank を掛ける。token_refiner は、いつも全部の rank を掛ける（行が少ないと、rank を絞ったときに f32 の末尾の桁が変わりうる。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §285.4）。
 
 ### 付け外しの位置（`pipeline_h3.py`）
 
@@ -1871,7 +1873,7 @@ LoRA を使ったジョブだけ、`done.h3.loras` に LoRA 1 本ごと `{name, 
 
 ### 費用
 
-加算は FP32 で行うので、1 ステップごとに時間が増える。Style や Motion のような rank の小さい LoRA は 1 割強、rank の大きい Turbo は事前の見積もりを大きく上回った。それでも Turbo の少ないステップ数なら、通常の 20 ステップより短く済む。**実測の数値の正本は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §176**（VRAM・主メモリの増分も同じ）。ジョブ間の LoRA キャッシュは作らず、v1 はこの費用を受け入れた。高速化は台帳 §3-253。
+加算は FP32 で行うので、1 ステップごとに時間が増える。Style や Motion のような rank の小さい LoRA は 1 割強、rank の大きい Turbo は事前の見積もりを大きく上回った。それでも Turbo の少ないステップ数なら、通常の 20 ステップより短く済む。**実測の数値の正本は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §176**（VRAM・主メモリの増分も同じ）。ジョブ間の LoRA キャッシュは作らず、v1 はこの費用を受け入れた。そのあと、B のゼロの部分を計算しないようにして、Turbo の加算の時間を約 2 割縮めた（同 §285）。
 
 ### 範囲外
 
@@ -3603,7 +3605,7 @@ VSA の追加テンソル・PDD ヘッドは、警告して捨てるか拒否す
 ## 13. 未決事項
 
 - **性能**: 大きな画角でノイズ除去の段の VRAM が溢れる問題は、VRAM 16GB mode（§6.5）の on で消えた（開発機の機械の門。製品の条件で退避ゼロ。実測は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §169.3。1 ステップ約 20 秒〔同 §177〕）。配置後のオーナーの目視（B-G5）にも合格し、sage の 2 ブロックの値の差は採用した（裁定 53）。残るのは次の 2 点である。(1) 計測台の T1 で重い減速が出なかった理由は未解明のまま残している（オーナー裁定で追わない。同 §168.9）。(2) 快適上限の較正は完了した。線は OOM の境界で、退避は出なかった（快適上限表 [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §17）。参照つきの実測は同 §18 です（修正前のコードでは 1 本の行数の線で表せず、境界は断片化で決まっていました。§6.5 の「上限と OOM」）。境界を決めていた断片化の源は 2026-11-04 に消しました（§6.5、記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §195）。再較正の結果は記録簿 §196 です（快適上限表 §17・§18。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-274）。Single のマーカーは配信しました（裁定 94。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-119。配信の形は快適上限表 §1.1）。K≥2 の境界と Chained の較正も済み、Chained の各クリップにも同じ線でマーカーを出しました（裁定 95。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-276。快適上限表 §19）。連結の全長に比例する上限は較正していません（台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §4-49）。LoRA（Turbo）は §6.6 で対応した（較正での増分は快適上限表 §17.4）。
-- **LoRA の後続**: (1) 動画と音声に個別の強度を持たせる（台帳 §3-252。いまは `audio_strength` を送らず、1 本の強度が両方に効く）。(2) 加算の高速化（台帳 §3-253。費用は §6.6）。
+- **LoRA の後続**: 動画と音声に個別の強度を持たせる（台帳 §3-252。いまは `audio_strength` を送らず、1 本の強度が両方に効く）。
 - **PinkCherry Hybrid**: オーナーが PinkCherry Hybrid を置いて生成に成功した（実機の事実・2026-10-18）。構造が同じことの根拠は研究ノート §13.3（ComfyUI のコードの読解であり、実測ではない）。対応の保証は §12 のとおり後回しである。種別の判定では種別なしになり、① と ② の注意は出さずに参照も送る（§3.2。③ は種別に関係なく出る）。
 - **Ref2VA の残り（§3.2 の「既知の限界」）**: (1) キーフレームとの併用は決着した（裁定 103。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-115・記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §214）。(2) 参照動画の組を `<|image_pad|>`・grid_t=1 で渡す方式が ComfyUI と同等であることは、GPU の門で確かめた範囲に限られる（同 §180）。(3) 参照動画を何本も入れたときの行数と時間には上限を設けていない。(4) 小さな参照画像のテキストエンコーダー側だけの拡大は、公式の設定に従ったまま残している。
 - **m×n ≥ 2³¹ の CUDA 経路**: ソースの水準では限界が無いが、較正（CLOSED 3-268）では未実測と記録した（on では行の塊で分割されるので届かない。off は測らない。快適上限表 §17.7）。off でだけ届きうる（算術による推測）。

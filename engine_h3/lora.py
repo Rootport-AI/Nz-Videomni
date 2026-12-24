@@ -19,7 +19,7 @@ How it is wired (Docs/MINIMAX_H3_DESIGN.md §6.6):
   :func:`apply` on every ``Module.__call__``;
 * The quantized Linear's ``forward_rows`` (VRAM 16GB mode's qkv, which does not go
   through ``__call__``) calls :func:`apply` itself with its ``[n0, n1)`` rows of
-  B, and ``lowvram.block_forward`` computes ``f32(h) @ A^T`` once per block
+  B, and ``lowvram.block_forward`` computes ``s_k * (f32(h) @ A_k^T)`` once per block
   (:func:`xa_for`) instead of once per head group; ``forward_rows_q`` (the same
   rows on the input quantized once per block, 台帳 §1-105 ①) no longer has the
   input and calls :func:`apply` with ``x=None`` and that ``xa``;
@@ -30,7 +30,9 @@ How it is wired (Docs/MINIMAX_H3_DESIGN.md §6.6):
 Same shapes on both paths (bit identity off == VRAM 16GB mode by construction):
 rows in ``lowvram.row_chunks(M, VRAM16_ROW_CHUNK)``, output columns in
 ``LORA_COL_CHUNK`` (= one head group's q / k / v rows of the stacked qkv
-weight). The row chunks read ``constants.VRAM16_ROW_CHUNK``, not the job's
+weight), ranks in ``_Spec.used`` (the ranks to multiply; a qkv B joined from
+separate q, k and v LoRAs is block diagonal, so a third of them). The row
+chunks read ``constants.VRAM16_ROW_CHUNK``, not the job's
 ``Vram16Plan.row_chunk``, so the two must stay equal for off == on (the tests
 that shrink one shrink both). A job without LoRA never reaches this module: no
 buffer, no hook.
@@ -79,6 +81,8 @@ class _Spec:
     dtype_a: torch.dtype  # the file's dtypes; the buffers must still hold them at every call
     dtype_b: torch.dtype
     rank: int
+    #: per LORA_COL_CHUNK rows of B: the ranks ``[k0, k1)`` to multiply; B is zero outside them
+    used: tuple[tuple[int, int], ...]
 
 
 # --------------------------------------------------------------------------- #
@@ -167,6 +171,15 @@ def _hook(module, args, out):
     return apply(module, args[0], out)
 
 
+def _used_ranks(b: torch.Tensor, col: int) -> tuple[tuple[int, int], ...]:
+    """``_Spec.used``: first to last non-zero rank per ``col`` rows; all-zero rows get every rank (no empty matmul)."""
+    used = []
+    for c0 in range(0, b.shape[0], col):
+        ks = (b[c0:c0 + col] != 0).any(dim=0).nonzero()
+        used.append((int(ks[0]), int(ks[-1]) + 1) if len(ks) else (0, b.shape[1]))
+    return tuple(used)
+
+
 def attach(dit: nn.Module, files) -> list[dict]:
     """Attach every ``(H3LoraFile, strength)`` to ``dit``; returns one report per file.
 
@@ -210,9 +223,15 @@ def attach(dit: nn.Module, files) -> list[dict]:
                 specs = []
                 setattr(module, _SPECS, specs)
                 setattr(module, _HOOK, module.register_forward_hook(_hook))
+            col = int(_C.LORA_COL_CHUNK)
+            if module_name.startswith("blocks."):
+                used = _used_ranks(b, col)
+            else:   # token_refiner: few rows, where fewer ranks can change the last bits of the matmul
+                used = ((0, r),) * len(range(0, b.shape[0], col))
             k = len(specs)
             spec = _Spec(k=k, a=f"_lora_A_{k}", b=f"_lora_B_{k}",
-                         scale=float(strength) * float(alpha_scale), dtype_a=a.dtype, dtype_b=b.dtype, rank=r)
+                         scale=float(strength) * float(alpha_scale), dtype_a=a.dtype, dtype_b=b.dtype, rank=r,
+                         used=used)
             module.register_buffer(spec.a, a, persistent=False)
             module.register_buffer(spec.b, b, persistent=False)
             specs.append(spec)
@@ -259,7 +278,7 @@ def _buffer(module, name: str, dtype: torch.dtype) -> torch.Tensor:
 
 
 def xa_for(module, x: torch.Tensor):
-    """``[f32(x) @ A_k^T]`` per spec (unscaled, ``[M, r_k]`` float32), or None without LoRA.
+    """``[s_k * (f32(x) @ A_k^T)]`` per spec (``[M, r_k]`` float32), or None without LoRA.
 
     Row chunks as in :func:`apply`, so the vram16 path hands ``apply`` the same
     numbers the off path computes inside it.
@@ -277,7 +296,7 @@ def xa_for(module, x: torch.Tensor):
         a = _buffer(module, spec.a, spec.dtype_a).float()
         xa = torch.empty((m, spec.rank), dtype=torch.float32, device=x2d.device)
         for r0, r1 in chunks:
-            xa[r0:r1] = torch.mm(x2d[r0:r1].float(), a.t())
+            xa[r0:r1] = torch.mm(x2d[r0:r1].float(), a.t()).mul_(spec.scale)
         out.append(xa)
     return out
 
@@ -289,9 +308,11 @@ def apply(module, x: torch.Tensor, out: torch.Tensor, n0: int = 0, n1: int | Non
     ``xa``: :func:`xa_for`'s result for this ``x`` (VRAM 16GB mode), else it is
     computed here; the row count comes from ``xa`` when given, so
     the quantized Linear's ``forward_rows_q`` passes ``x=None`` and always passes ``xa``.
-    Every matmul operand is float32; the f32 sum is added into
-    the bf16 ``out`` once per element (the in-place add computes in f32 and
-    rounds once).
+    Each column chunk multiplies the ranks in ``_Spec.used`` only, or every rank
+    when ``n0`` is not a multiple of ``LORA_COL_CHUNK`` (the chunks then straddle
+    the ones ``used`` describes). Every matmul operand is float32; the f32 sum is
+    added into the bf16 ``out`` once per element (the in-place add computes in f32
+    and rounds once).
     """
     from engine_h3.lowvram import row_chunks  # noqa: PLC0415 -- lowvram imports this module
 
@@ -305,17 +326,19 @@ def apply(module, x: torch.Tensor, out: torch.Tensor, n0: int = 0, n1: int | Non
         raise RuntimeError(f"LoRA: output {list(out2d.shape)} does not match rows {m} x [{n0}, {n1})")
     col = int(_C.LORA_COL_CHUNK)
     a_s = None if xa is not None else [_buffer(module, s.a, s.dtype_a).float() for s in specs]
-    b_s = [_buffer(module, s.b, s.dtype_b) for s in specs]
+    b_s = [_buffer(module, s.b, s.dtype_b)[n0:n1].float() for s in specs]
+    used = [[s.used[c0 // col] if n0 % col == 0 else (0, s.rank) for s in specs] for c0 in range(n0, n1, col)]
     for r0, r1 in row_chunks(m, _C.VRAM16_ROW_CHUNK):
         if xa is not None:
-            xs = [xa[i][r0:r1] * s.scale for i, s in enumerate(specs)]
+            xs = [t[r0:r1] for t in xa]
         else:
             xr = x2d[r0:r1].float()
-            xs = [torch.mm(xr, a_s[i].t()) * s.scale for i, s in enumerate(specs)]
-        for c0 in range(n0, n1, col):
+            xs = [torch.mm(xr, a.t()).mul_(s.scale) for a, s in zip(a_s, specs)]
+        for c0, ks in zip(range(n0, n1, col), used):
             c1 = min(c0 + col, n1)
-            delta = torch.mm(xs[0], b_s[0][c0:c1].float().t())
-            for i in range(1, len(specs)):
-                delta.addmm_(xs[i], b_s[i][c0:c1].float().t())
+            terms = [(t[:, k0:k1], b[c0 - n0:c1 - n0, k0:k1].t()) for t, b, (k0, k1) in zip(xs, b_s, ks)]
+            delta = torch.mm(*terms[0])
+            for t, bt in terms[1:]:
+                delta.addmm_(t, bt)
             out2d[r0:r1, c0 - n0:c1 - n0].add_(delta)
     return out

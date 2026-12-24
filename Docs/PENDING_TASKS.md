@@ -40,12 +40,6 @@
 - **留意**: ① Library のカードを押したときのタグを、H3 でも 3 つ目の引数つき（`<lora:名前:1.0:1.0>`）のままにするか、H3 では 2 つ（`<lora:名前:1.0>`）にするか。② 黄色い注意文（「LoRAが非対応の形式です。」）は Library の「再読み込み」では更新されず、次にベースモデルを切り替えたときに更新される（一覧の取り直しの鍵がベースモデルの切り替えだけのため。操作パネル DEVLOG §148.4）。
 - **出典**: 研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §10 の裁定 65・設計上の判断 5、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.6。
 
-#### 3-253. MiniMax H3 の LoRA 加算の高速化（起票：2026-10-24）
-
-- **概要**: LoRA の加算（FP32）は 1 ステップごとに時間が増え、rank の大きい Turbo で見積もりを大きく上回った。実測は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §176.5。1280×768・124 フレームの Turbo では、1 ステップの約 4 分の 1 が LoRA の加算である（LoRA なしの時間を式から出した計算。同 §274.6）。ビット一致（off と VRAM 16GB mode が全組で一致）は保ったまま、次を調べて速くする。(1) `comfy_kitchen.int8_linear` が持つ `residual`／`residual_scale`（行列積のエピローグ〔後処理〕で差分を足す既存の口）で、f32 の受け皿の往復を省けるか。bf16 の出力では丸めが 2 回になるので、そのままでは使えない（f32 で出力して最後に 1 回丸める形は残るが、今の出力とは値が変わる）。(2) Turbo の qkv はブロック対角なので、非対角のゼロを計算しない（約 −30% の FLOP）。(3) 小さな行列積の起動回数と、B の f32 化の繰り返しのどちらが効いているかの切り分け。pi-H3 の差分も同じ加算を通るので (3) の改善は効くが、qkv の差分を持たないので (2) は効かない（v1.0・v1.5 とも。記録簿 §274.6）。
-- **前提**: §1-104 は完了（CLOSED 3-251）。数値の約束（FP32 で足す・丸めは 1 回・off と on の一致）は [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.6 のとおり守ること。
-- **出典**: [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.6（費用）、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §176.5、計画の敵対的レビュー Major 6（`Outputs-archive/h3-lora-2026-10-24/REVIEW_plan.md`）。
-
 #### 3-255. MiniMax H3 の QKV の不要なコピー・レイアウト変換の削減（起票：2026-10-25）
 
 - **概要**: 注意の計算で、q・k・v を SageAttention などへ渡す前の `contiguous()`〔メモリ上で詰めて並べ直すコピー〕やレイアウトの変換のうち、要らないものを省いて 1 ステップを短くする。出力の数値は変えないことが目標。

@@ -18,7 +18,7 @@
 | [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §151〜§157・§161 | **§151 はゲート 0（go／no-go の簡易テスト）の記録。** 1 段原寸相当の負荷の実測・2 段経路でマットが出る条件・LoRA のヘッダの中身はここが正本。**§152 は第 1 弾の実装と検証の記録**（オーナーの目視は §152.7）。**§153 は第 2 弾（操作パネル）と第 1 弾の追補の実装と検証、§154 は第 2 弾の目視後の手直しとオーナーの再確認の記録。§156 は第 3 弾の設計の確定と関門、§157 は第 3 弾の実装・目視・手直しの記録。§161 は LoRA の配布の記録** |
 | [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6 | API 契約の正本。本書 §4 は設計の説明で、フィールドの型・既定・エラーコードは仕様書が正本 |
 | [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §9 | 快適上限の正本。Alpha Gen の 1 段原寸モードの暫定の線もここに置く（本書 §6） |
-| [`PENDING_TASKS.md`](PENDING_TASKS.md) | 作業の入口。§3-222（自前の入力プラグイン）・§3-223（快適上限の較正）。完了記録は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-225（VFR）・3-228（回転情報。どちらも直さずにクローズ）・3-224（第 1 弾）・3-226（追補）・3-227（第 2 弾）・3-231（第 3 弾）・3-235（LoRA の配布）・3-229（MCP の出口） |
+| [`PENDING_TASKS.md`](PENDING_TASKS.md) | 作業の入口。§3-223（快適上限の較正）。完了記録は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-222（自前の入力プラグイン。作らずにクローズ）・3-225（VFR）・3-228（回転情報。どちらも直さずにクローズ）・3-224（第 1 弾）・3-226（追補）・3-227（第 2 弾）・3-231（第 3 弾）・3-235（LoRA の配布）・3-229（MCP の出口） |
 | [`STORAGE_POLICY.md`](STORAGE_POLICY.md) | 保存領域の設計原則。本機能はジョブのフォルダに中間物と `matte.mkv`、出口の成果物（`rgba.mov`・`alpha_preview.mp4`・`chroma_<色>.mp4`）と記録 `alpha_outputs.json` を書くので適用対象 |
 | フロントエンド [`BRIDGE_CONTRACT.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/BRIDGE_CONTRACT.md) §4.4（v16）／[`API_REFERENCE.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/API_REFERENCE.md) §3.18a〜e・§5.5 | ブリッジ契約（操作パネルとプラグインの間の取り決め）と API の利用者向けの解説 |
 | フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §134・§135／[`REAL_BACKEND_CHECKLIST.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/REAL_BACKEND_CHECKLIST.md) §4.26・§4.27 | 画面側の設計判断と目視の手順 |
@@ -370,7 +370,7 @@ Alpha Gen のジョブにだけ現れます。
 - **閾値（レベル補正）**: 合成のときにマットへ「透過の閾値 L 以下を 0、不透過の閾値 R 以上を 255、間は直線で伸ばす」変換を当てます。既定は L＝7・R＝248。L＝R のときは「R 以上を 255、未満を 0」の白黒二値化です。L＝0・R＝255 は無変換。`matte.mkv` と、マット状態のプレビューには当てません（生のまま）。
 - **使い回しの条件**: 透過つき動画と透過済みのプレビューは「同じ閾値」、塗りつぶし動画は「同じ色かつ同じ閾値」のときだけ使い回し、違えば作り直して上書きします（透過つき動画とそのプレビューは 1 本・塗りつぶし動画は色ごとに 1 本を残す）。サーバーは成果物ごとの閾値と色を記録し、`JobResponse` で返します（操作パネルを立ち上げ直しても判定できるように）。
 - **挿入の経路の拡張子 `.mp4` の決め打ち**は、取得経路の新設（仕様書 §6.3c）とブリッジ契約 v16 の `kind`（フロントエンド [`BRIDGE_CONTRACT.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/BRIDGE_CONTRACT.md) §4.4）で解消しました。挿入は拡張子を見ません（同 §4.7）。
-- **自前の入力プラグイン**（エンコードせずに直接 AviUtl2 へ渡す方式）は台帳 §3-222 の研究課題です（第 2 部 §21）。
+- **自前の入力プラグイン**（エンコードせずに直接 AviUtl2 へ渡す方式）は作りません（第 2 部 §21）。
 
 ### 10.2 ジョブカードの部品（右コラムのジョブ一覧・Alpha Gen の完了ジョブにだけ出す）
 
@@ -471,9 +471,9 @@ Inpainting の前例と同じです。**元のファイルが寸法の正本**�
 
 サーバーの `GET /loras` から除いても、`GET /config` の `ic_loras` には名前が残ります。操作パネルは `/loras` が読めない間 `/config` の `ic_loras` に戻るので、そこで名前が出てしまいます。前例の `in-outpainting` も画面側の隠し名簿で隠しているので、同じ仕組みにそろえました。サーバー側に予約名の仕組みを新しく作ると、前例と別の仕組みが 2 つ並ぶことになります。MCP の `list_loras` には名前が出ますが、見えるだけで害はありません。
 
-## 21. 自前の入力プラグインを初版で採らなかった理由
+## 21. 自前の入力プラグインを採らなかった理由
 
-AviUtl2 に透過つきの動画をエンコードせずに直接渡すには、自前の入力プラグインを作る方法があります（`register_input_plugin` は aux2 から呼べ、RGBA32・PA64・HF64 を受けられます）。しかし初版では、既にある L-SMASH Works で ProRes 4444 の MOV を読む方法を先に試します。新しいプラグインを作るより変更が小さく、本製品がタイムラインに動画を置く今の経路（動画ファイルのオブジェクト）をそのまま使えるためです。L-SMASH で透過が出ない場合や、エンコードの時間が問題になる場合に、台帳 §3-222 の研究課題として取り上げます。関門で透過つきに読めると確かめました（§10.1・[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §156）。
+AviUtl2 に透過つきの動画をエンコードせずに直接渡すには、自前の入力プラグインを作る方法があります（`register_input_plugin` は aux2 から呼べ、RGBA32・PA64・HF64 を受けられます）。しかし、既にある L-SMASH Works で ProRes 4444 の MOV を読む方法を採りました。新しいプラグインを作るより変更が小さく、本製品がタイムラインに動画を置く今の経路（動画ファイルのオブジェクト）をそのまま使えるためです。関門で透過つきに読めると確かめ（§10.1・[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §156）、書き出しも速いので、自前の入力プラグインは作らないことにしました（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-222）。
 
 ## 22. 軽量モードを残す理由
 
@@ -522,4 +522,4 @@ AviUtl2 に透過つきの動画をエンコードせずに直接渡すには、
 - MCP の出口と Gradio の区画の実装と検証: [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §268（Gradio の区画の実機の確認は §269）
 - API 契約: [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6（Alpha Gen は §6.3b・出口は §6.3c）
 - 快適上限: [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §9.5
-- 台帳: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-222・§3-223、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-225（VFR）・3-228（回転情報）・3-224（第 1 弾）・3-226（追補）・3-227（第 2 弾）・3-230（読み直しの防止）・3-231（第 3 弾）・3-235（LoRA の配布）・3-229（MCP の出口）
+- 台帳: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-223、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-222（自前の入力プラグイン）・3-225（VFR）・3-228（回転情報）・3-224（第 1 弾）・3-226（追補）・3-227（第 2 弾）・3-230（読み直しの防止）・3-231（第 3 弾）・3-235（LoRA の配布）・3-229（MCP の出口）

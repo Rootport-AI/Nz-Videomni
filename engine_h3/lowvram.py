@@ -9,10 +9,10 @@ calls (``_modulate``, ``_gate``, ``block.mlp``, ``attend``, ``apply_rope``,
 only over a range of rows or a group of heads at a time, written into
 preallocated outputs. The one exception is how the qkv input reaches the
 quantized kernels: the layer's ``shares_input`` decides. When it says yes
-(int8, and fp8 ``scaled``) the input is quantized once per block and the head
+(int8, w4a8, and fp8 ``scaled``) the input is quantized once per block and the head
 groups' slices reuse it (the layer's ``quantize_input`` / ``forward_rows_q``,
 台帳 §1-105 ①; the same comfy-kitchen kernels with the same arguments, see
-``engine_h3.quant_linear``); otherwise (w4a8, whose kernel quantizes inside)
+``engine_h3.quant_linear``); otherwise (the probe or a condition of the layer fails)
 once per slice by ``forward_rows`` as before. A qkv the checkpoint keeps as a
 plain bf16 ``nn.Linear`` gets the same head groups' rows through ``F.linear``
 (checked by the CPU tests only). Every one of those operations is

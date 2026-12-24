@@ -11,16 +11,20 @@ tensors, ``engine_h3.quant_linear``) and calls the SAME public function with
 the SAME arguments the wrapper's handler (``tensor/w4a8_int8.py``
 ``_w4a8_int8_forward``) calls: ``comfy_kitchen.w4a8_int8_linear(x, qdata,
 s_rel, s_channel, codebook=..., correction=None, bias=None, group_size=G,
-convrot_groupsize=256, out_dtype=bf16)``. The kernel rotates and quantizes the
-input itself (``QUANTIZES_INPUT = False`` of the layout), so nothing is
-quantized here and :meth:`H3W4A8Linear.shares_input` is False: VRAM 16GB mode
-calls :meth:`H3W4A8Linear.forward_rows` once per qkv head-group slice. The
-CUDA kernels need compute capability 8.0 (``quant_linear.require_w4a8_capability``).
+convrot_groupsize=256, out_dtype=bf16)``. That function rotates and quantizes
+the input itself (``QUANTIZES_INPUT = False`` of the layout). The CUDA kernels
+need compute capability 8.0 (``quant_linear.require_w4a8_capability``).
 
+VRAM 16GB mode
+--------------
 ``forward_rows`` cuts rows ``[n0, n1)`` of the weight and of both scales at
 every call (block swap rebinds ``.data``); the output rows are the rows a
 full call computes, because each output row only reads its own weight row and
-scales (S1 ② of the spike, 記録簿 §210).
+scales (S1 ② of the spike, 記録簿 §210). Where :meth:`H3W4A8Linear.shares_input`
+says yes, the qkv input is quantized once per block
+(:meth:`H3W4A8Linear.quantize_input`) and :meth:`H3W4A8Linear.forward_rows_q`
+runs the rest of ``w4a8_int8_linear`` per head-group slice, with the same
+kernels and the same arguments (``quant_linear`` module docstring, the exception).
 """
 
 from __future__ import annotations
@@ -90,14 +94,54 @@ class H3W4A8Linear(H3QuantLinear):
         return add_lora(self, x, out, n0, n1, lora_xa)
 
     def shares_input(self, x: torch.Tensor) -> bool:
-        """Always False: the kernel quantizes its input itself (module docstring)."""
-        return False
+        """Whether :meth:`quantize_input` + :meth:`forward_rows_q` may stand in for
+        :meth:`forward_rows` on ``x`` (VRAM 16GB mode's qkv; module docstring).
 
-    def quantize_input(self, x: torch.Tensor):
-        raise RuntimeError("H3W4A8Linear.quantize_input: the w4a8 input is never shared (shares_input is False)")
+        True only where ``w4a8_int8_linear`` would take its ``fast_act`` branch, the
+        one ``quant_linear._w4a8_gemm_prequantized`` copies. The branch's other
+        conditions (ConvRot groups of 256, an F8_E4M3 ``s_rel``) hold for every file
+        ``h3_format`` accepts. The weight, its scales and the codebook must already be
+        on ``x``'s device, as for ``H3Int8Linear.shares_input``.
+        """
+        cb = quant_linear._SHARED_CB
+        if cb is None or not cb._W4A8_CHUNKED:                               # w4a8_int8_linear 2426
+            return False
+        x2d = x.reshape(-1, x.shape[-1])
+        m, k = x2d.shape
+        if m < 512 or k % 256 != 0 or not 256 <= k <= cb._CONVROT_FUSED_MAX_K:  # 2439, 2441-2442
+            return False
+        if not cb._convrot_fused_shared_memory_fits(x2d, k, 256):            # 2443
+            return False
+        tensors = (self.weight, self.weight_s_rel, self.weight_s_channel, self.weight_codebook)
+        return all(t is None or t.device == x.device for t in tensors)
 
-    def forward_rows_q(self, xq, xs, n0: int, n1: int, lora_xa=None):
-        raise RuntimeError("H3W4A8Linear.forward_rows_q: the w4a8 input is never shared (shares_input is False)")
+    def quantize_input(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """``x`` quantized as ``w4a8_int8_linear`` quantizes it: ``(int8 [M, K], float32 [M, 1])``.
+
+        Only after :meth:`shares_input` said True. Same cast as :meth:`forward_rows`.
+        """
+        _lead, x2d = _as_2d(x)
+        return quant_linear._SHARED_CB.quantize_int8_rowwise_convrot64(x2d, int(self.spec.convrot_groupsize))
+
+    def forward_rows_q(
+        self, xq: torch.Tensor, xs: torch.Tensor, n0: int, n1: int, lora_xa=None
+    ) -> torch.Tensor:
+        """:meth:`forward_rows` on an input from :meth:`quantize_input`; returns ``[M, n1 - n0]``.
+
+        The weight and scale rows are cut at every call, as in :meth:`forward_rows`.
+        The raw input is gone, so an attached LoRA gets ``x=None`` and needs ``lora_xa``.
+        """
+        out = quant_linear._w4a8_gemm_prequantized(
+            xq,
+            xs,
+            self.weight[n0:n1],
+            self.weight_s_rel[n0:n1],
+            self.weight_s_channel[n0:n1],
+            self.weight_codebook,
+            int(self.spec.group_size),
+            torch.bfloat16,
+        )
+        return add_lora(self, None, out, n0, n1, lora_xa)
 
     def extra_repr(self) -> str:
         return (

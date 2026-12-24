@@ -1872,18 +1872,18 @@ def _fake_shared_quant(monkeypatch):
     monkeypatch.setattr(quant_linear, "_int8_gemm_prequantized", gemm)
 
 
-def _count_qkv_calls(monkeypatch):
-    """Count ``forward_rows`` / ``quantize_input`` / ``forward_rows_q`` calls. Returns
-    ``(calls, h_gone)``: ``h_gone`` gets, at each ``forward_rows_q`` call, whether the
+def _count_qkv_calls(monkeypatch, cls=None):
+    """Count ``cls``'s (``H3Int8Linear``) ``forward_rows`` / ``quantize_input`` / ``forward_rows_q``
+    calls. Returns ``(calls, h_gone)``: ``h_gone`` gets, at each ``forward_rows_q`` call, whether the
     tensor last given to ``quantize_input`` has been freed (only a weakref is kept)."""
     import weakref
 
     from engine_h3.quant_linear import H3Int8Linear
 
+    cls = cls or H3Int8Linear
     calls = {"forward_rows": 0, "quantize_input": 0, "forward_rows_q": 0}
     refs, h_gone = [], []
-    real_rows, real_quant, real_rows_q = (
-        H3Int8Linear.forward_rows, H3Int8Linear.quantize_input, H3Int8Linear.forward_rows_q)
+    real_rows, real_quant, real_rows_q = cls.forward_rows, cls.quantize_input, cls.forward_rows_q
 
     def rows(self, *args, **kwargs):
         calls["forward_rows"] += 1
@@ -1899,9 +1899,9 @@ def _count_qkv_calls(monkeypatch):
         h_gone.append(refs[-1]() is None)
         return real_rows_q(self, *args, **kwargs)
 
-    monkeypatch.setattr(H3Int8Linear, "forward_rows", rows)
-    monkeypatch.setattr(H3Int8Linear, "quantize_input", quant)
-    monkeypatch.setattr(H3Int8Linear, "forward_rows_q", rows_q)
+    monkeypatch.setattr(cls, "forward_rows", rows)
+    monkeypatch.setattr(cls, "quantize_input", quant)
+    monkeypatch.setattr(cls, "forward_rows_q", rows_q)
     return calls, h_gone
 
 
@@ -1916,9 +1916,15 @@ def test_shared_quant_symbols_of_the_pinned_comfy_kitchen(monkeypatch):
     from engine_h3 import quant_linear
 
     assert quant_linear._shared_quant_missing(cb) is None
-    partial = types.SimpleNamespace(**{n: getattr(cb, n) for n in quant_linear._SHARED_CB_NAMES
-                                       if n != "get_cublas_workspace"})
-    assert quant_linear._shared_quant_missing(partial) == "comfy_kitchen.backends.cuda.get_cublas_workspace is missing"
+    names = {n: getattr(cb, n) for n in quant_linear._SHARED_CB_NAMES}
+    for gone in ("get_cublas_workspace", "_W4A8_CHUNKED", "_w4a8_weight_chunk_cols", "_dequant_int4_grouped_to_int8"):
+        partial = types.SimpleNamespace(**{n: v for n, v in names.items() if n != gone})
+        assert quant_linear._shared_quant_missing(partial) == f"comfy_kitchen.backends.cuda.{gone} is missing"
+    ext = types.SimpleNamespace(**{n: getattr(cb._C, n) for n in quant_linear._SHARED_C_DOCS
+                                   if n != "w4a8_codebook_gemm_chunked"})
+    partial = types.SimpleNamespace(**{**names, "_C": ext})
+    assert quant_linear._shared_quant_missing(partial) == (
+        "comfy_kitchen.backends.cuda._C.w4a8_codebook_gemm_chunked is missing")
     monkeypatch.setattr(importlib.metadata, "version", lambda name: "0.2.38")
     assert quant_linear._shared_quant_missing(cb) == "comfy-kitchen 0.2.38 != 0.2.37"
 
@@ -1985,14 +1991,14 @@ def test_shares_input_conditions(monkeypatch):
         assert not mod.shares_input(x()), name
 
 
-def _tiny_vram16_dit(tmp_path, heads=4, layers=2, bf16_blocks=(), int8_adaln=False):
+def _tiny_vram16_dit(tmp_path, heads=4, layers=2, bf16_blocks=(), int8_adaln=False, hid=HID, ffn=FFN):
     from engine_h3.dit import H3DiT
     from engine_h3.pipeline_h3 import dit_key_map_for
     from engine_h3.quant_linear import swap_in_int8_linears
     from engine_h3.sft_load import load_streaming
 
     path = tmp_path / f"tiny_h{heads}.safetensors"
-    _write_sft(path, _tiny_dit_tensors(layers=layers, refiner=1, grid=1025, rank=8, heads=heads,
+    _write_sft(path, _tiny_dit_tensors(layers=layers, refiner=1, grid=1025, rank=8, heads=heads, hid=hid, ffn=ffn,
                                        bf16_blocks=bf16_blocks, int8_adaln=int8_adaln))
     header, cfg = h3_format.inspect_h3_dit(str(path))
     assert cfg.num_heads == heads
@@ -2015,7 +2021,7 @@ def _tiny_forward_inputs(dit, text=5, t_lat=7, gh=2, gw=2, a_lat=4):
     rope_cos, rope_sin = rope_tables(coords, dit.rope_inv_freq)
     t_unique, time_index = time_rows(layout, 0.3, 0.6)
     modality = modality_rows(layout, torch.ones(text, dtype=torch.long))
-    tokens = torch.randn(layout.total, HID, generator=torch.Generator().manual_seed(5)).to(torch.bfloat16)
+    tokens = torch.randn(layout.total, dit.cfg.hidden_size, generator=torch.Generator().manual_seed(5)).to(torch.bfloat16)
     return tokens, dict(layout=layout, t_unique=t_unique, time_index=time_index, modality=modality,
                         rope_cos=rope_cos, rope_sin=rope_sin, attention_backend="sdpa")
 
@@ -4755,6 +4761,72 @@ def _w4a8_lin(k, n, *, g=16, codebook=True, seed=4, device="cpu"):
     return lin
 
 
+class _FakeW4A8Extension:
+    """``comfy_kitchen.backends.cuda._C`` on the CPU: the kernels ``w4a8_int8_linear`` runs on a
+    long input (its ``fast_act`` branch, and the 2-pass path when ``used`` is False), in float64.
+    Every call is recorded with its positional arguments as the kernel left them."""
+
+    def __init__(self, used):
+        self.used = used
+        self.calls: list[tuple[str, list]] = []
+
+    def _record(self, name, args):
+        self.calls.append((name, [a.clone() if torch.is_tensor(a) else a for a in args]))
+
+    @staticmethod
+    def _decode(qdata, s_rel, codebook, group_size):
+        s = s_rel.view(torch.float8_e4m3fn).double().repeat_interleave(group_size, dim=1)
+        return (_w4a8_codes(qdata, codebook) * s * 15).round()
+
+    def quantize_int8_rowwise_convrot64(self, *args):
+        x, q, scales = args[:3]
+        s = x.double().abs().amax(dim=1, keepdim=True) / 127
+        q.copy_((x.double() / s).round())
+        scales.copy_(s)
+        self._record("quantize", args)
+
+    def w4a8_codebook_gemm_chunked(self, *args):
+        xq, qdata, s_rel, codebook, s_channel, xs, _bias, workspace, out, group_size = args[:10]
+        workspace.zero_()
+        out.zero_()
+        if self.used:
+            w = self._decode(qdata, s_rel, codebook, group_size)
+            out.copy_((xq.double() @ w.t()) * xs.double()[:, None] * s_channel.double())
+        self._record("w4a8_gemm", args)
+        return self.used
+
+    def dequant_int4_grouped_to_int8_e4m3(self, *args):
+        qdata, s_rel, codebook, out, group_size = args[:5]
+        out.copy_(self._decode(qdata, s_rel, codebook, group_size))
+        self._record("decode", args)
+
+    def cutlass_int8_dequant(self, *args):
+        xq, w, xs, ws, _bias, out = args[:6]
+        out.copy_((xq.double() @ w.double().t()) * xs.double() * ws.double())
+        self._record("int8_gemm", args)
+        return True
+
+
+def _fake_w4a8_extension(monkeypatch, used=True) -> _FakeW4A8Extension:
+    """The REAL ``comfy_kitchen.backends.cuda`` on :class:`_FakeW4A8Extension`, for both
+    ``forward`` / ``forward_rows`` (its ``w4a8_int8_linear``) and the shared path."""
+    import types
+
+    import comfy_kitchen.backends.cuda as cb
+
+    from engine_h3 import quant_linear
+
+    ext = _FakeW4A8Extension(used)
+    monkeypatch.setattr(cb, "_C", ext)
+    monkeypatch.setattr(cb, "_wrap_for_dlpack", lambda t: t)
+    monkeypatch.setattr(cb, "_w4a8_weight_chunk_cols", lambda m, n, device_index: min(n, m // 60))
+    monkeypatch.setattr(cb, "_cuda_device_supports_cutlass_int8_dequant", lambda t: True)
+    monkeypatch.setattr(torch.cuda, "current_stream", lambda device=None: types.SimpleNamespace(cuda_stream=7))
+    monkeypatch.setattr(quant_linear, "_ck", lambda: cb)
+    monkeypatch.setattr(quant_linear, "_SHARED_CB", cb)
+    return ext
+
+
 def test_swap_routes_each_format_and_passes_the_fp8_mode():
     from engine_h3.dit import H3DiT
     from engine_h3.fp8_linear import H3Fp8Linear
@@ -4962,6 +5034,10 @@ def test_fp8_dequant_cache_lives_only_inside_its_context(monkeypatch):
 
 
 def test_w4a8_calls_comfy_kitchen_as_comfyui_does(monkeypatch):
+    """``forward`` and ``forward_rows`` (the way back when the input is not shared)."""
+    from engine_h3 import quant_linear
+
+    monkeypatch.setattr(quant_linear, "_SHARED_CB", None)
     fake = _fake_quant_kernels(monkeypatch)
     lin = _w4a8_lin(64, 48, g=8)
     x = torch.randn(2, 3, 64)
@@ -4977,20 +5053,82 @@ def test_w4a8_calls_comfy_kitchen_as_comfyui_does(monkeypatch):
     assert part["qdata"].shape == (16, 32) and part["s_rel"].shape == (16, 8) and part["s_channel"].shape == (16,)
     assert torch.equal(rows, out[..., 16:32])
     assert not lin.shares_input(x)
-    with pytest.raises(RuntimeError, match="never shared"):
-        lin.quantize_input(x)
-    with pytest.raises(RuntimeError, match="never shared"):
-        lin.forward_rows_q(None, None, 0, 16)
     nocb = _w4a8_lin(64, 16, codebook=False)
     with torch.no_grad():
         nocb(x)
     assert fake.named("w4a8_int8_linear")[-1]["codebook"] is None and nocb.weight_codebook is None
 
 
+def test_w4a8_shares_input_conditions(monkeypatch):
+    """True when every condition of ``H3W4A8Linear.shares_input`` holds; each one broken alone gives False."""
+    import types
+
+    from engine_h3 import quant_linear
+
+    fits = [True]
+    fake = types.SimpleNamespace(
+        _W4A8_CHUNKED=True,
+        _CONVROT_FUSED_MAX_K=512,
+        _convrot_fused_shared_memory_fits=lambda x, k, group_size: fits[0],
+    )
+
+    def x(m=512, k=256):
+        return torch.zeros(m, k, dtype=torch.bfloat16)
+
+    monkeypatch.setattr(quant_linear, "_SHARED_CB", None)
+    assert not _w4a8_lin(256, 16).shares_input(x())            # 1: the probe did not pass
+    monkeypatch.setattr(quant_linear, "_SHARED_CB", fake)
+    assert _w4a8_lin(256, 16).shares_input(x())
+    assert _w4a8_lin(512, 16, g=4, codebook=False).shares_input(x(k=512).reshape(2, 256, 512))
+    fake._W4A8_CHUNKED = False                                 # 2: comfy-kitchen's chunked path
+    assert not _w4a8_lin(256, 16).shares_input(x())
+    fake._W4A8_CHUNKED = True
+    for k in (128, 384, 768):                                  # 3: K < 256, K % 256, K > _CONVROT_FUSED_MAX_K
+        assert not _w4a8_lin(k, 16).shares_input(x(k=k)), k
+    fits[0] = False                                            # 4: shared memory
+    assert not _w4a8_lin(256, 16).shares_input(x())
+    fits[0] = True
+    assert not _w4a8_lin(256, 16).shares_input(x(m=511))       # 5: m >= 512
+    for name in ("weight", "weight_s_rel", "weight_s_channel", "weight_codebook"):   # 6: on x's device
+        lin = _w4a8_lin(256, 16)
+        moved = getattr(lin, name).to("meta")
+        setattr(lin, name, torch.nn.Parameter(moved, requires_grad=False) if name == "weight" else moved)
+        assert not lin.shares_input(x()), name
+
+
+@pytest.mark.parametrize("used", [True, False])
+@pytest.mark.parametrize("g, codebook", [(16, True), (4, False)])
+def test_w4a8_shared_slice_runs_the_kernels_of_w4a8_int8_linear(monkeypatch, g, codebook, used):
+    """``quantize_input`` + ``forward_rows_q`` against ``forward_rows`` on the real
+    ``w4a8_int8_linear``: the same kernels with the same arguments in the same order, the same
+    output. ``used=False``: the chunked kernel declines, both decode the weight and run the int8 GEMM."""
+    ext = _fake_w4a8_extension(monkeypatch, used)
+    lin = _w4a8_lin(512, 48, g=g, codebook=codebook)
+    x = torch.randn(2, 300, 512, generator=torch.Generator().manual_seed(6))
+    assert lin.shares_input(x)
+    with torch.no_grad():
+        want = lin.forward_rows(x, 16, 32)
+        theirs, ext.calls = ext.calls, []
+        got = lin.forward_rows_q(*lin.quantize_input(x), 16, 32)
+    assert [name for name, _ in theirs] == ["quantize", "w4a8_gemm"] + ([] if used else ["decode", "int8_gemm"])
+    assert [name for name, _ in ext.calls] == [name for name, _ in theirs]
+    for (name, ours), (_name, orig) in zip(ext.calls, theirs):
+        assert len(ours) == len(orig), name
+        for i, (a, b) in enumerate(zip(ours, orig)):
+            assert type(a) is type(b), (name, i)
+            if torch.is_tensor(a):
+                assert a.dtype == b.dtype and torch.equal(a, b), (name, i)
+            else:
+                assert a == b, (name, i)
+    assert torch.isfinite(want.float()).all() and want.float().abs().max() > 0
+    assert torch.equal(got, want.reshape(600, 16))
+
+
 @pytest.mark.parametrize("make", ["fp8", "w4a8"])
 def test_lora_attaches_to_fp8_and_w4a8_linears(monkeypatch, make):
     """``lora.attach`` takes every H3QuantLinear; the hook covers ``forward``, ``forward_rows``
-    (and the fp8 ``forward_rows_q``) add the rows themselves, as on int8."""
+    and ``forward_rows_q`` (w4a8's: ``test_vram16_shares_the_w4a8_qkv_input``) add the rows
+    themselves, as on int8."""
     from engine_h3 import lora as L
 
     _fake_quant_kernels(monkeypatch)
@@ -5042,11 +5180,14 @@ def test_vram16_block_forward_matches_off_fp8_w4a8(monkeypatch, tmp_path, fmt, h
     """VRAM 16GB mode carries the fp8 / w4a8 Linears unchanged: the same bf16 block output as
     the off path, bit for bit (kernels faked in float64). The fp8 scaled qkv shares its
     quantized input; on the dequant path fc1 / fc2 are dequantized once per block, whatever
-    the number of row chunks, and nothing is kept afterwards."""
+    the number of row chunks, and nothing is kept afterwards. The w4a8 qkv does not share its
+    input here (41 rows): every slice through ``forward_rows``."""
     from engine_h3.fp8_linear import H3Fp8Linear
     from engine_h3.lowvram import Vram16Plan
+    from engine_h3.w4a8_linear import H3W4A8Linear
 
     fake = _fake_quant_kernels(monkeypatch)
+    calls, _h_gone = _count_qkv_calls(monkeypatch, H3W4A8Linear)
     dit = _tiny_vram16_dit(tmp_path)
     _swap_block_linears(dit, _BLOCK_FORMATS[fmt])
     tokens, kw = _tiny_forward_inputs(dit)
@@ -5073,6 +5214,42 @@ def test_vram16_block_forward_matches_off_fp8_w4a8(monkeypatch, tmp_path, fmt, h
         if qkv.mode == "scaled":
             # qkv once, fc1 once per chunk (fc1 shares K = HID with qkv)
             assert len(quantized) == 1 + (chunks if mlp.fc1.mode == "scaled" else 0)
+    else:
+        assert calls == {"forward_rows": 3 * math.ceil(4 / head_group), "quantize_input": 0, "forward_rows_q": 0}
+
+
+@pytest.mark.parametrize("lora", [False, True])
+def test_vram16_shares_the_w4a8_qkv_input(monkeypatch, tmp_path, lora):
+    """A w4a8 block with K = 256 and 533 rows, on the real ``w4a8_int8_linear`` (its extension faked):
+    the qkv input quantized once for every head-group slice, ``h`` freed before the first one, and the
+    off path's block output bit for bit; with a LoRA too."""
+    from engine_h3 import lora as L
+    from engine_h3.lowvram import Vram16Plan
+    from engine_h3.w4a8_linear import H3W4A8Linear
+
+    ext = _fake_w4a8_extension(monkeypatch)
+    calls, h_gone = _count_qkv_calls(monkeypatch, H3W4A8Linear)
+    dit = _tiny_vram16_dit(tmp_path, hid=256, ffn=256)
+    _swap_block_linears(dit, _BLOCK_FORMATS["w4a8"])
+    tokens, kw = _tiny_forward_inputs(dit, t_lat=130)
+    t_emb = dit.adaln_embed(kw["t_unique"])
+    adaln_index = kw["time_index"] * 3 + kw["modality"]
+    block = dit.blocks[0]
+    with torch.no_grad():
+        plain = block(tokens, t_emb, adaln_index, kw["rope_cos"], kw["rope_sin"])
+        if lora:
+            monkeypatch.setattr(C, "LORA_COL_CHUNK", 2 * HD)
+            L.attach(dit, [(L.load_lora_file(_write_lora(tmp_path, "l.safetensors", _tiny_lora_tensors(dit))), 1.0)])
+        want = block(tokens, t_emb, adaln_index, kw["rope_cos"], kw["rope_sin"])
+        ext.calls.clear()
+        block.vram16 = Vram16Plan(head_group=2)
+        got = block(tokens, t_emb, adaln_index, kw["rope_cos"], kw["rope_sin"])
+    assert torch.isfinite(want.float()).all() and torch.equal(want, plain) == (not lora)
+    assert torch.equal(got, want)
+    assert calls == {"forward_rows": 0, "quantize_input": 1, "forward_rows_q": 6}
+    assert h_gone == [True] * 6
+    kernels = [name for name, _ in ext.calls]
+    assert (kernels.count("quantize"), kernels.count("w4a8_gemm")) == (1 + 3, 6 + 3)   # qkv, then the 3 others
 
 
 def test_require_cuda_quant_checks_each_format(monkeypatch):
@@ -5415,7 +5592,8 @@ def test_gpu_fp8_matches_quantized_tensor(mode, m):
 @_GPU
 @pytest.mark.parametrize("g", [16, 8, 4])
 @pytest.mark.parametrize("codebook", [True, False])
-def test_gpu_w4a8_matches_quantized_tensor(g, codebook):
+def test_gpu_w4a8_matches_quantized_tensor(monkeypatch, g, codebook):
+    import comfy_kitchen.backends.cuda as cb
     import torch.nn.functional as F
     from comfy_kitchen.tensor import AsymW4A8Int8Layout, QuantizedTensor
 
@@ -5432,5 +5610,13 @@ def test_gpu_w4a8_matches_quantized_tensor(g, codebook):
         got = lin(x)
         ref = F.linear(x, QuantizedTensor(lin.weight, "AsymW4A8Int8Layout", params))
         joined = torch.cat([lin.forward_rows(x, n0, n0 + 1024) for n0 in range(0, n, 1024)], dim=1)
-    assert torch.equal(got, ref)                                   # ①
-    assert torch.equal(joined, got)                                # ② 21 head-group slices
+        assert torch.equal(got, ref)                               # ①
+        assert torch.equal(joined, got)                            # ② 21 head-group slices
+        assert lin.shares_input(x)
+        xq, xs = lin.quantize_input(x)
+        for n0 in range(0, n, 1024):                               # shared input == forward_rows
+            assert torch.equal(lin.forward_rows_q(xq, xs, n0, n0 + 1024), joined[:, n0:n0 + 1024]), n0
+        # the chunked kernel declines: both decode the weight to int8 and run the int8 GEMM
+        monkeypatch.setattr(cb._C, "w4a8_codebook_gemm_chunked", lambda *a: False)
+        for n0 in range(0, n, 1024):
+            assert torch.equal(lin.forward_rows_q(xq, xs, n0, n0 + 1024), lin.forward_rows(x, n0, n0 + 1024)), n0

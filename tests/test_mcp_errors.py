@@ -10,10 +10,14 @@ Three shapes:
      swallows it and reports ``reachable: false`` instead (it must never
      raise -- see test_mcp_registration.py for the full round-trip version of
      this one).
+
+Also: each request opens its own TCP connection (no keep-alive reuse).
 """
 
 from __future__ import annotations
 
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import anyio
@@ -110,3 +114,44 @@ def test_connect_error_leaves_backend_status_reachable_false():
 
     assert result["reachable"] is False
     assert "BACKEND_UNREACHABLE" in result["error"]
+
+
+def test_each_request_opens_its_own_connection():
+    connections = []
+
+    class Handler(BaseHTTPRequestHandler):
+        # HTTP/1.1 + Content-Length: the server itself keeps the connection open.
+        protocol_version = "HTTP/1.1"
+
+        def setup(self):
+            connections.append(self.client_address)
+            super().setup()
+
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *args):
+            pass
+
+    async def get_twice(base_url: str) -> None:
+        client = BackendClient(Settings(base_url=base_url, api_key=None, output_dir=Path(".")))
+        try:
+            await client.get_json("/config")
+            await client.get_json("/config")
+        finally:
+            await client.aclose()
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        server.daemon_threads = False  # leaving the ``with`` then joins the handler threads
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            anyio.run(get_twice, f"http://127.0.0.1:{server.server_port}")
+        finally:
+            server.shutdown()
+            thread.join()
+
+    assert len(connections) == 2

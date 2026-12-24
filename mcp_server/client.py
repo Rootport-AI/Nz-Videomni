@@ -79,6 +79,9 @@ class BackendClient:
                 base_url=self._settings.base_url,
                 headers=headers,
                 transport=self._transport,
+                # Never reuse a connection: the server closes idle ones after 5 s,
+                # so a request sent at that moment would fail undelivered.
+                limits=httpx.Limits(max_keepalive_connections=0),
             )
         return self._http
 

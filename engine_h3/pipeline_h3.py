@@ -1182,9 +1182,9 @@ class H3Pipeline:
             self._log_fp8(dit_cfg, fp8_mode, capability)
         shared, why = shared_quant_status()
         if shared:
-            self._log("int8: qkv quantization shared across head groups (comfy-kitchen internals found)")
+            self._log("int8 / w4a8: qkv quantization shared across head groups (comfy-kitchen internals found)")
         else:
-            self._log(f"int8: qkv quantization NOT shared ({why}); "
+            self._log(f"int8 / w4a8: qkv quantization NOT shared ({why}); "
                       "VRAM 16GB mode quantizes the qkv input once per head-group slice, as before")
         require_fp32_matmul()
         pin_cublas_workspace(self.device)

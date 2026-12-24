@@ -48,6 +48,9 @@ backend registry and its constraints, so to stay fail loud
 :meth:`H3Int8Linear.shares_input` sends a call whose weight is not on the
 input's device back to ``forward_rows``, where ``int8_linear`` refuses it.
 
+``engine_h3.w4a8_linear`` splits ``w4a8_int8_linear`` the same way: the same
+quantizer, then ``_w4a8_gemm_prequantized``. One probe covers both formats.
+
 The stored weight is ``W @ H^T`` per 256-column group (ConvRot), quantized per
 output row; ``weight_scale`` is that row scale, float32 ``[N, 1]`` exactly as
 the file holds it. ``int8_linear(convrot=True)`` rotates the activation by
@@ -97,6 +100,9 @@ _SHARED_CB_NAMES = (
     "get_cublas_workspace",
     "_EXT_AVAILABLE",
     "_C",
+    "_W4A8_CHUNKED",
+    "_w4a8_weight_chunk_cols",
+    "_dequant_int4_grouped_to_int8",
 )
 # The Python functions' argument names, in order (inspect.signature).
 _SHARED_CB_SIGNATURES = {
@@ -111,6 +117,8 @@ _SHARED_CB_SIGNATURES = {
     "_empty_cuda_tensor": ("device", "dtype"),
     "_wrap_for_dlpack": ("tensor",),
     "get_cublas_workspace": (),
+    "_w4a8_weight_chunk_cols": ("m", "n", "device_index"),
+    "_dequant_int4_grouped_to_int8": ("qdata", "s_rel", "codebook", "group_size"),
 }
 # The extension's functions: the first line of the nanobind docstring, as is.
 _SHARED_C_DOCS = {
@@ -136,6 +144,18 @@ _SHARED_C_DOCS = {
         "x_scales: ndarray[dtype=float32, shape=(*, *), device='cuda'], "
         "weight_scales: ndarray[dtype=float32, device='cuda'], bias: ndarray[device='cuda'], "
         "output: ndarray[shape=(*, *), device='cuda'], output_dtype_code: int, stream_ptr: int) -> None"
+    ),
+    "w4a8_codebook_gemm_chunked": (
+        "w4a8_codebook_gemm_chunked(xq: ndarray[dtype=int8, shape=(*, *), device='cuda'], "
+        "weight: ndarray[dtype=int8, shape=(*, *), device='cuda'], "
+        "s_rel: ndarray[dtype=uint8, shape=(*, *), device='cuda'], "
+        "codebook: ndarray[dtype=float32, shape=(*), device='cuda'] | None, "
+        "s_channel: ndarray[dtype=float32, shape=(*), device='cuda'], "
+        "xs: ndarray[dtype=float32, shape=(*), device='cuda'], "
+        "bias: ndarray[shape=(*), device='cuda'] | None, "
+        "workspace: ndarray[dtype=int8, shape=(*, *), device='cuda'], "
+        "out: ndarray[shape=(*, *), device='cuda'], "
+        "g: int, chunk_cols: int, out_dtype_code: int, stream_ptr: int) -> bool"
     ),
 }
 
@@ -478,8 +498,8 @@ def _shared_quant_missing(cb) -> str | None:
     """What keeps ``cb`` (``comfy_kitchen.backends.cuda``) from serving the shared
     qkv quantization, as a short sentence; None when nothing does. No CUDA call.
 
-    The version first: the copy in ``_int8_gemm_prequantized`` is of 0.2.37's
-    ``int8_linear``, and a newer one could branch differently with the same names.
+    The version first: ``_int8_gemm_prequantized`` and ``_w4a8_gemm_prequantized``
+    copy 0.2.37's code, and a newer one could branch differently with the same names.
     """
     from importlib import metadata  # noqa: PLC0415
 
@@ -606,6 +626,60 @@ def _int8_gemm_prequantized(
             stream_ptr,
         )                                                                             # 2287
     return out                                                                        # 2289
+
+
+def _w4a8_gemm_prequantized(
+    xq: torch.Tensor,
+    xs: torch.Tensor,
+    qdata: torch.Tensor,
+    s_rel: torch.Tensor,
+    s_channel: torch.Tensor,
+    codebook: torch.Tensor | None,
+    group_size: int,
+    out_dtype: torch.dtype,
+) -> torch.Tensor:
+    """``comfy_kitchen.backends.cuda.w4a8_int8_linear`` (0.2.37) after the quantization
+    of its ``fast_act`` branch: ``xq`` / ``xs`` are what that branch would have produced.
+
+    The numbers in the comments are the lines of ``w4a8_int8_linear``, as in
+    :func:`_int8_gemm_prequantized`. Not copied, unreachable under
+    ``H3W4A8Linear.shares_input``: the m <= 8 GEMV (2399-2423) and the slower
+    activation quantizers (2462-2504, 2507-2516). ``bias`` and ``correction`` are
+    None there and here.
+
+    A kernel that answers "not used" leaves the weight decoded to int8 (2518) and
+    the int8 GEMM with ``s_channel`` as its row scale (2520-2529); where the
+    original then ends in the eager function (2530-2542), this one ends in cuBLAS.
+    """
+    cb = _SHARED_CB
+    wrap = cb._wrap_for_dlpack
+    dev = xq.device
+    n = qdata.shape[0]                                                                # 2371
+    m, k = xq.shape                                                                   # 2384
+    output_dtype_code = cb.DTYPE_TO_CODE[out_dtype]                                   # 2385
+    stream_ptr = torch.cuda.current_stream(dev).cuda_stream                           # 2386
+    out = torch.empty((m, n), dtype=out_dtype, device=dev)                            # 2393
+    chunk_cols = cb._w4a8_weight_chunk_cols(m, n, xq.get_device())                    # 2431
+    workspace = torch.empty((min(chunk_cols, n), k), dtype=torch.int8, device=dev)    # 2432-2434
+    used = cb._C.w4a8_codebook_gemm_chunked(                                          # 2447
+        wrap(xq),
+        wrap(qdata),
+        wrap(s_rel.view(torch.uint8)),
+        wrap(codebook) if codebook is not None else None,
+        wrap(s_channel),
+        wrap(xs.reshape(m)),
+        None,
+        wrap(workspace),
+        wrap(out),
+        group_size,
+        chunk_cols,
+        output_dtype_code,
+        stream_ptr,
+    )                                                                                 # 2461
+    if used:                                                                          # 2505
+        return out                                                                    # 2506
+    int8_weight = cb._dequant_int4_grouped_to_int8(qdata, s_rel, codebook, group_size)  # 2518
+    return _int8_gemm_prequantized(xq, xs, int8_weight, s_channel, None, out_dtype)   # 2520-2529
 
 
 def swap_in_int8_linears(

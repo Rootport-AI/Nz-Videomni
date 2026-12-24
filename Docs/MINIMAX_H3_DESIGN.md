@@ -366,6 +366,7 @@
 - **裁定 101 【オーナー裁定・監督裁定】**: H3 の fp8 と w4a8（重み 4 ビット・活性化 8 ビット）の重みを、置くだけで動かすときの裁定です（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-283。2026-11-12）。製品コードを変えずに台本の中だけで試作の層を差し込んだスパイクの合格の後に、製品実装の前提として記します。スパイクの条件・結果は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210 に、比べた方式は保管庫 [`Outputs-archive/h3-fp8-4bit-2026-11-12/`](https://github.com/Rootport-AI/Nz-Videomni-Research/tree/main/Docs/Outputs-archive/h3-fp8-4bit-2026-11-12) の `実行方式の比較と推奨.md` にだけ書きます（本書には写しません）。
   - **① 範囲（オーナー裁定）**: 枝刈り版の DiT だけを対象にし、非枝刈り版とテキストエンコーダは対象外。RTX 30 系（Ampere）で動くこと。4 ビット系は w4a8 を本命とし、nvfp4 と w4a4 は対象外。快適上限の線は据え置く。
     > **更新（2026-11-13）**: 較正（台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-285。快適上限表 [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §21・記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §212）の結果、fp8 の境界は int8 と同じ、Kijai の w4a8 と TenStrip Eros は int8 より下で OOM する。配信の線は据え置いたまま。形式ごとに印を分ける受け皿は台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-286（本書には数値を写さない）で、同じ日に実装した（w4a8 の層を含む重みは専用の線。裁定 102）。comfy-kitchen 0.2.37 の w4a8 カーネルの二重確保（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §212.6）は当て布をせず、コードは現状維持（オーナー裁定 2026-11-13）。
+    > **更新（2026-12-24）**: VRAM 16GB mode の qkv では、入力の量子化の共有（§5 の例外）により、この二重確保が起きなくなった。ほかの層は現状維持のままである。
   - **② 目的（オーナー裁定）**: fp8 と w4a8 に対応する目的は、利用者が ComfyUI などで使っているチェックポイントを、できるだけ忠実に再現すること。速度より ComfyUI との数値の整合性を優先する。完全な再現は保証しないが、本製品だけに生じる不要な数値差は増やさない。理由は、生成 AI では重要なテンソルの値のわずかな変化が構図や雰囲気を変えることがあり、小さな誤差も後の計算へ広がるからで、「誤差は数学的に小さい」は理由にならない。
   - **③ 再量子化はしない（オーナー裁定）**: fp8 を読み込みのときに int8 ConvRot へ変換し直す方式（監督の最初の推奨）は採らない。速さを最優先する利用者は int8 ConvRot の重みを選べばよい。fp8 専用の計算経路を設け、ローダー・block swap・VRAM 16GB mode は可能な限り共通にする。
   - **④ 速度（オーナー裁定）**: fp8 が int8 ConvRot より遅いこと（スパイクで 1 ステップ 1.34 倍、全層を bf16 に戻す経路で 1.76 倍）は受け入れる。
@@ -373,6 +374,7 @@
   - **⑥ Settings の読み込み欄（オーナー裁定）**: サーバーの返す具体的な理由（`detail`）を捨てている件は、⑤とは別の不具合として直す。
   - **⑦ fp8 の経路（監督裁定。オーナーの明示の反対なし）**: 読み込みのときに GPU の世代で選ぶ。計算能力 8.9 以上（RTX 40 系以降）は、静的な入力の倍率（`input_scale`）で入力を fp8 にして fp8 の行列積を行う。8.9 未満は、毎回の前向き計算で重みを bf16 に戻して計算し、`input_scale` は使わない。ComfyUI の `supports_fp8_compute` と同じ分け方。`full_precision_matrix_mult` の印がある層（公式の fp8 では 50 層の `mlp.fc2` すべて）は、世代によらず常に bf16 に戻す。
   - **⑧ w4a8 の経路（監督裁定。オーナーの明示の反対なし）**: comfy-kitchen の `w4a8_int8_linear` を ComfyUI と同じ引数で呼ぶ（入力の 8 ビット化はカーネルの中）。RTX 20 系（Turing。計算能力 7.5）では、理由の文つきで断る（カーネルは 8.0 以上が要る）。
+    > **更新（2026-12-24）**: VRAM 16GB mode の qkv だけは、入力の 8 ビット化を 1 ブロック 1 回にして共有する（§5 の例外。台帳 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-284）。
   - **⑨ LoRA（監督裁定。オーナーの明示の反対なし）**: 今の出力の側に足す方式（§6.6）のまま。ComfyUI は LoRA を重みに合成してから量子化し直すので、ここは既知の差として受け入れる。
   - **⑩ `input_scale` の無い fp8 の層（監督裁定。オーナーの明示の反対なし）**: fp8 の行列積の経路でこの層をどう扱うか（ComfyUI は倍率 1.0 を使う）は、製品実装の計画で決める。スパイクでは理由を出して止めた（検証用のファイルには該当する層が無い）。
     > **決定（製品実装の計画。2026-11-12）**: ComfyUI と同じく倍率 1.0 で入力を fp8 にする（②の忠実さの原則）。読み込みのときに該当する層の数をワーカーのログへ 1 回だけ警告として出す（§5）。
@@ -1674,7 +1676,8 @@ MCP の `submit_generate` は `inpaint_*` の 4 引数（マスクの ID・音�
 - **例外（VRAM 16GB mode の qkv だけ。台帳 §1-105 ①・オーナー裁定 2026-10-25）**: VRAM 16GB mode の qkv の射影（§6.5）だけは、関数 API の `int8_linear` に任せず、comfy-kitchen 0.2.37 の**公開されていない内部**を使って、入力の量子化を 1 ブロック 1 回にする。量子化は `backends.cuda.quantize_int8_rowwise_convrot64`（`int8_linear` が中で呼ぶものと同じ核・同じ引数）、行列積は `int8_linear` の量子化より後の部分を写した `_int8_gemm_prequantized`（`engine_h3/quant_linear.py`）で行う。
   - 版 0.2.37・記号・引数の並びを起動時に検査し、外れたらログに残して従来の経路に戻す（ロードは拒否しない。詳細は `quant_linear.py` の冒頭）。
   - **fail loud の保ち方**: この経路は comfy-kitchen の登録の制約を通らない。そのため、重みとスケールが入力と同じデバイスに無い呼び出しは共有せず、従来の `int8_linear` に回して `NoCapableBackendError` で止める。
-  - 数値が変わらないことと短縮の実測は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §177。
+  - **w4a8 も同じ形で共有する**: 量子化は int8 と同じ関数で、行列積は `w4a8_int8_linear` の量子化より後を写した `_w4a8_gemm_prequantized` で行う。入力が 512 行未満のときは、`w4a8_int8_linear` が別の量子化を使うので共有しない。起動時の検査は int8 と 1 つで、どちらかの関数が合わなければ両方とも共有しない。
+  - 数値が変わらないことと短縮の実測は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §177（int8）・§286（w4a8）。
 
 ### fp8（`float8_e4m3fn`。`engine_h3/fp8_linear.py` の `H3Fp8Linear`）
 
@@ -1692,9 +1695,9 @@ MCP の `submit_generate` は `inpaint_*` の 4 引数（マスクの ID・音�
 ### w4a8（`asym_w4a8_int8`。`engine_h3/w4a8_linear.py` の `H3W4A8Linear`）
 
 - **持つもの**: 4 ビットを 2 つずつ詰めた重み I8 `[N,K/2]` の `Parameter`、組ごとの相対の倍率 `weight_s_rel` F8_E4M3 `[N,K/G]`、行ごとの倍率 `weight_s_channel` F32 `[N]`、任意の符号表 `weight_codebook` F32 `[16]`（いずれも buffer）と、組の大きさ G（倍率を共有する重みの個数。4・8・16 など）。バイアスは持たない。ComfyUI の `AsymW4A8Int8Layout` の経路を素のテンソルで呼ぶ。
-- **計算**: `w4a8_int8_linear(x, weight, s_rel, s_channel, codebook, None, None, G, 256, bf16)` を、ComfyUI（comfy-kitchen の `tensor/w4a8_int8.py` の `_w4a8_int8_forward`）と同じ引数で呼ぶ（裁定 101 ⑧）。ConvRot の組は 256 で固定。**入力の回転と 8 ビット化はカーネルの中で行う**ので、本製品は入力を量子化しない。
+- **計算**: `w4a8_int8_linear(x, weight, s_rel, s_channel, codebook, None, None, G, 256, bf16)` を、ComfyUI（comfy-kitchen の `tensor/w4a8_int8.py` の `_w4a8_int8_forward`）と同じ引数で呼ぶ（裁定 101 ⑧）。ConvRot の組は 256 で固定。**入力の回転と 8 ビット化はこの関数の中で行う**ので、本製品は入力を量子化しない（例外は、下の VRAM 16GB mode の qkv）。
 - **世代**: CUDA のカーネルは計算能力 8.0 以上（RTX 30 系以降）が要る。読み込みのときに `quant_linear.require_w4a8_capability` が、w4a8 の層があり計算能力が 8.0 未満なら理由の文つきで断る（RTX 20 系。裁定 101 ⑧）。RTX 20 系の拒否は実機では確かめておらず、計算能力を差し替える単体テストで押さえている。
-- **VRAM 16GB mode**: `shares_input` は偽で、qkv はヘッド群の片ごとに `forward_rows` を呼ぶ（片ごとにカーネルが入力を量子化し直す）。`quantize_input`・`forward_rows_q` は呼ばれれば例外で止める。このぶん VRAM 16GB mode の 1 ステップは int8 より約 1 割遅い（実測は記録簿 §210.6・§211.6）。入力の量子化を共有するには comfy-kitchen の公開の関数に無い「量子化済みの入力を受けるカーネル」が要り、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-284 で扱う。
+- **VRAM 16GB mode**: qkv の入力の量子化を 1 ブロック 1 回にして、ヘッド群の片で共有する（上の「int8 ConvRot」の例外）。共有できない呼び出しは、片ごとに `forward_rows` を呼ぶ。
 - **速度の危険（注記）**: comfy-kitchen の w4a8 の CUDA カーネルは、内部で遅い汎用の経路（eager の実装）へ黙って落ちることがある（ComfyUI も同じ）。ComfyUI と同じ関数を同じ引数で呼んでいる以上は忠実さの範囲内なので、検出の仕組みは作らない。スパイクの通しの生成では eager の呼び出しは 0 回だった（記録簿 §210.5）。
 
 ### 記録
@@ -1740,7 +1743,7 @@ on の経路で行うことは次の 9 つである。#1・#7・#8 は VRAM の�
 ### 置き方
 
 - **`engine_h3/lowvram.py`**: 新しい計算を書かない。off の経路が呼ぶ既存の関数（`_modulate`・`_gate`・`block.mlp`・`_attention`・`apply_rope`・`_linear_f32`・各 norm）を、**行の範囲・ヘッドの群ごとに呼ぶだけ**で、結果は事前に確保した受け皿へ書く。含むのは `Vram16Plan`（分割の単位）・`row_chunks`・`blocks_on_gpu_for`・`derive_memory_cap`・`block_forward`・`embed_rows_packed`・`final_rows_chunked`。`_modulate`・`_gate`・`_attention`・`apply_rope`・`_linear_f32` の 5 つは `engine_h3.dit` のモジュールを経由して呼ぶので、テストでの差し替えが効く（`block.mlp` と各 norm はブロックから直接呼ぶ）。
-  - **例外（台帳 §1-105 ①・オーナー裁定 2026-10-25）**: qkv の入力は、ヘッド群のループの前に 1 回だけ量子化し（`H3Int8Linear.quantize_input`）、その直後に `h` を捨てる。ループの中の q・k・v は、量子化済みの入力から `forward_rows_q` で切片ごとに計算する（行列積は `_int8_gemm_prequantized`。§5 の例外）。使えるかはブロックごとに `shares_input` が決め、使えないときは従来どおり `forward_rows` で切片ごとに量子化する。qkv が素の `nn.Linear`（BF16 のまま残したブロック。§5 の「印の無い層は差し替えない」）のときは、その前に型で分け、同じヘッド群の重みの行を切り出して `F.linear` で計算する（`_linear_rows`。LoRA は `lora.apply` で行の範囲に足す。裁定 105）。分岐はこの 1 か所である。LoRA の行数は `xa` から取る（`forward_rows_q` は `lora.apply` に入力を渡さない）。
+  - **例外（台帳 §1-105 ①・オーナー裁定 2026-10-25）**: qkv の入力は、ヘッド群のループの前に 1 回だけ量子化し（層の `quantize_input`）、その直後に `h` を捨てる。ループの中の q・k・v は、量子化済みの入力から `forward_rows_q` で切片ごとに計算する（行列積は、int8 が `_int8_gemm_prequantized`、w4a8 が `_w4a8_gemm_prequantized`。§5 の例外）。使えるかはブロックごとに `shares_input` が決め、使えないときは従来どおり `forward_rows` で切片ごとに量子化する。qkv が素の `nn.Linear`（BF16 のまま残したブロック。§5 の「印の無い層は差し替えない」）のときは、その前に型で分け、同じヘッド群の重みの行を切り出して `F.linear` で計算する（`_linear_rows`。LoRA は `lora.apply` で行の範囲に足す。裁定 105）。分岐はこの 1 か所である。LoRA の行数は `xa` から取る（`forward_rows_q` は `lora.apply` に入力を渡さない）。
 - **`engine_h3/dit.py`** は分岐と引数だけ。`H3DiTBlock.vram16`（クラス属性。None なら off）に計画が入っていれば、`forward` の先頭で `lowvram.block_forward` へ渡す。`H3DiT.forward` は `vram16` と `tokens_box`（埋め込み済みトークンを入れた容れ物。取り出した後に呼び出し側の参照が残らないようにするため）を受け、ブロックごとに `block.vram16` を**毎回**代入する（None も。常駐した DiT の後始末になる）。`embed_rows` と `final_rows` も `vram16` の有無で分岐する。off の経路の行は変えない。
 - **`H3Int8Linear.forward_rows(x, n0, n1)`**: 出力の行 `[n0, n1)` だけを、毎回 `self.weight` から切った連続ビューで計算する。呼び出し側がヘッドの境目で切るので、`n0` は結果として `head_dim`（128）の倍数になる。
 - 割り当て器の上限と、モジュールを降ろす処理と、`tokens_box` と、ステップの中の 2 か所の `empty_cache`（#9）は `pipeline_h3.py` の `_denoise`（`_vram16_begin`・`_vram16_finish`・`_evict_text_modules`・`_vram16_release`）にある。`lowvram.py` は計算の配置だけを書き、割り当て器を操作しない。ワーカーとアダプタの鍵は §8。
@@ -1807,7 +1810,7 @@ block swap の常駐ブロック数 `blocks_on_gpu`（block swap が GPU に置�
 - **off の経路の限界**: SDPA の mem-efficient 経路は、系列が約 10 万行を超えて v が view（行の刻みが詰まっていない）のとき、不正なメモリアクセスになる。実測は 98,304 行で正常・100,352 行で不正（v を連続にすれば正常。[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §168.3 の T6）。on は群ごとに連続な q・k・v を渡すので、この境界に近づかない。off の経路には防御を足していない。
 - 上限のせいで先読みの受け皿が確保できないとき、同期の経路に黙って切り替わる（記録だけ。on の条件では起きていない）。
 - Turing と、comfy-kitchen の内部が検査に合わないときは、qkv の量子化は従来どおり 1 ブロック 21 回になる（§5 の例外）。共有の経路は Ampere では確かめていない（オーナー裁定 2026-10-25 で門に入れなかった）。
-- **fp8 と w4a8 の層**: qkv の入力の共有は、fp8 の `scaled` の経路では行い、fp8 の `dequant` の経路と w4a8 では行わない（§5）。w4a8 の層の一時メモリ（カーネルの中で入力を量子化する作業領域）は int8 より大きいが（層ごとの値は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210.6）、定数と上限の決め方は変えていない。製品の条件でのノイズ除去の山は int8 以下に収まった（記録簿 §211.6）。大きな画角・長い尺では w4a8 の予約の山が int8 を上回り、境界が 1 段下がった（2026-11-13 の較正。快適上限表 §21。配信の線は据え置き。裁定 101 ①の更新注記）。
+- **fp8 と w4a8 の層**: qkv の入力の共有は、w4a8 と fp8 の `scaled` の経路では行い、fp8 の `dequant` の経路では行わない（§5）。w4a8 の qkv 以外の層の一時メモリ（カーネルの中で入力を量子化する作業領域）は int8 より大きいが（層ごとの値は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210.6）、定数と上限の決め方は変えていない。製品の条件でのノイズ除去の山は int8 以下に収まった（記録簿 §211.6）。大きな画角・長い尺では w4a8 の予約の山が int8 を上回り、境界が 1 段下がった（2026-11-13 の較正。快適上限表 §21。配信の線は据え置き。裁定 101 ①の更新注記）。
 - **BF16 のまま残したブロック（裁定 105）**: 先読みの受け皿は最大のブロックの大きさで一律に確保するので、BF16 のブロックが 1 個でもあれば受け皿のすべてが BF16 のブロックの大きさになる（BF16 のブロックの数は効かない。数の違う 2 本の重みで、境界も山もほぼ同じだった）。BF16 の qkv では、bf16 の入力を最後のヘッド群まで持ち続けるぶんも山に乗る。どちらも、較正で割り当ての山が見込みと合った（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §254.5。概算と実機 1 点の照合は §221.9）。快適上限の印は、この種の重みを実測した線で出す（種類 `"bf16_blocks"`。裁定 106。値は快適上限表 [`COMFORT_LIMIT_TABLE.md`](COMFORT_LIMIT_TABLE.md) §1.1・§22、台帳は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-291）。素の BF16 の qkv を行で切り出す経路が off の経路とビット単位で一致することは、CPU のテストでだけ確かめた（GPU では測っていない）。
 
 ---
@@ -3433,7 +3436,7 @@ DiffSynth-Studio の H3 部品を**移植**する（Apache-2.0。移植したフ
 | `engine_h3/unbuffered_read.py` | テキストエンコーダーの、OS のキャッシュを通さない読み方の読み手 `UnbufferedReader`（512MiB〔取れなければ 128MiB〕の置き場の使い回し・段の最初の判定・使えないときの `UnbufferedReadUnavailable`・次の層の先読み〔裏の係 1 本〕）と、位置を 4,096 バイトの区切りにそろえる計算 `aligned_window`（裁定 114・裁定 116・§4） |
 | `engine_h3/quant_linear.py` | 量子化層の土台 `H3QuantLinear`・`H3Int8Linear`（出力の行の範囲だけを計算する `forward_rows` を含む）・CUDA 経路の検査と固定（`require_cuda_quant`）・fp8 の経路の選択（`fp8_mode_for`）・w4a8 の世代の検査（`require_w4a8_capability`）・形式ごとの量子化層の差し替え（`swap_in_int8_linears`。§5）・VRAM 16GB mode の qkv の量子化の共有（`shares_input`・`quantize_input`・`forward_rows_q`・起動時の検査。§5 の例外） |
 | `engine_h3/fp8_linear.py` | fp8 の量子化層 `H3Fp8Linear`（`scaled`／`dequant` の 2 経路・`input_scale` の無い層の倍率 1.0・bf16 に戻した重みの使い回し `dequant_cache`。§5） |
-| `engine_h3/w4a8_linear.py` | w4a8 の量子化層 `H3W4A8Linear`（`w4a8_int8_linear` を ComfyUI と同じ引数で呼ぶ。入力の共有はしない。§5） |
+| `engine_h3/w4a8_linear.py` | w4a8 の量子化層 `H3W4A8Linear`（`w4a8_int8_linear` を ComfyUI と同じ引数で呼ぶ。VRAM 16GB mode の qkv では入力の量子化を共有する。§5） |
 | `engine_h3/dit.py` | DiT 本体・枝刈り版の AdaLN・attention（SDPA／SageAttention）・行の並べ替え。VRAM 16GB mode の分岐（`vram16`）と `tokens_box` を持つ（§6.5）。注意の入口 `attend`（Spark-H3 の分岐。§6.11） |
 | `h3_chain_math.py`（リポジトリ直下・torch 非依存。サーバー側が `engine_h3` を import しない境界のため直下に置く） | 連結の幾何（クリップ長の列から、潜在の長さ・重なり・音声の固定行の数・音声の余りと継ぎ目ごとの旗・合計の上限と最小長の検査を求める）。アプリ側の事前検査・mock・エンジンが同じ関数を import する（§3.3）。Latent anchor のフレームと潜在の写像（`h3_latent_of_frame`・`h3_latent_first_frame`）・範囲と刻み（`latent_anchor_ramp_range`・`latent_anchor_window_stops`）・既定（`resolve_latent_anchor_defaults`）・違反の判定（`latent_anchor_violation`）・恒等の判定（`latent_anchor_applies`）・潜在への変換（`latent_anchor_geometry`）と定数（`LATENT_ANCHOR_*`）も持つ（§6.13） |
 | `h3_client_math.py`（リポジトリ直下・標準ライブラリだけを読む） | Gradio と MCP が共有する、操作パネルの H3 の計算の写し（裁定 121 ⑤）。中身は §6.14 の「部品の置き場所」 |

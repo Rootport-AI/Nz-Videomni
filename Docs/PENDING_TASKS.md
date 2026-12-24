@@ -56,12 +56,6 @@
 - **留意**: 調べるときは仮説を立てて順番に潰す（先行の設計変更へ跳ばない）。新しい件が見つかったら本項に足し、別番号を立てません。
 - **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11。
 
-#### 3-284. MiniMax H3 の w4a8 で、VRAM 16GB mode の qkv の入力の量子化を共有する（起票：2026-11-12）
-
-- **概要**: VRAM 16GB mode の w4a8 は、qkv をヘッド群の片ごとに計算するたびに、カーネルが入力を 8 ビットに量子化し直す（1 ブロック 21 回）。int8 と fp8 の `scaled` の経路のように 1 ブロック 1 回にすれば、1 ステップの約 1 割の差（int8 比。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210.6・§211.6）が縮む見込み（推測）。
-- **前提**: comfy-kitchen の公開の関数には「量子化済みの入力を受ける w4a8 のカーネル」が無く、公開 API の外の内部を使うことになる。int8 の共有（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5 の例外）と同じく、版と記号の検査・外れたときの戻り道・ComfyUI の経路とのビット一致の確認が要る（裁定 101 ②の忠実さの原則）。
-- **出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5（w4a8）、記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §210.6・§211。
-
 #### 3-322. mp4 から読み取った生成条件を、Single／Chained の生成フォームへ流し込む（起票：2026-12-23）
 
 - **概要**: 操作パネルの Toolbox の「mp4 info」は、mp4 に書き込まれた生成条件（`metadata.json` と同じ JSON）を表示するだけである。これを Single／Chained の入力欄へ戻せるようにする。要求 JSON からフォームへの逆変換が要り、見積りは中〜大。

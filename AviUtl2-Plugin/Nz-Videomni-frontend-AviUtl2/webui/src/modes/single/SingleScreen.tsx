@@ -44,12 +44,19 @@ import type { TimelineSelection } from "../../timeline/menuSelection";
 import type { PrefillResolutionPolicy } from "../../shell/PrefillPolicyContext";
 import { extractAudioFailureNote, extractObjectAudio } from "../../timeline/extractObjectAudio";
 import { decideSourceTrim, trimQuery } from "../../timeline/sourceTrim";
-import { bindToJob, publishFormValues, publishKeyframeCount, rollbackReservedPlacement } from "../../timeline/provisionalReservation";
+import {
+  bindToJob,
+  publishFormValues,
+  publishKeyframeCount,
+  publishSingleHasMaterial,
+  rollbackReservedPlacement,
+} from "../../timeline/provisionalReservation";
 import { subscribeCreateCommands } from "../../timeline/createLiveCommands";
 import type { CreateLiveCommand } from "../../timeline/createLiveCommands";
 import { useShowNote } from "../../shell/NoteArea";
 import { fileNameFromPath, omitStrength } from "./keyframeUtils";
 import { omitLoraAudioStrength } from "../../lora/loraTags";
+import type { RecipeLoad } from "../../recipe/recipe";
 import { findOverflowFrameIdxs, nextAddPosition, placeableSlotCount } from "./keyframeGrid";
 import { KeyframeShrinkModal } from "./KeyframeShrinkModal";
 import { GenerateButtonBar } from "./GenerateButtonBar";
@@ -69,6 +76,7 @@ import {
   buildReferenceBody,
   countUsedReferences,
   declaredA2vSlot,
+  REFERENCE_KINDS,
   referenceNotices,
   referenceSendUploading,
   sequenceReferences,
@@ -755,6 +763,9 @@ function SingleScreenBody({
   // One number per `prefillMaterial`, so a `project` overwrite whose
   // `getEditInfo` answers after a newer right-click is dropped.
   const prefillSeqRef = useRef(0);
+  // Bumped by a recipe load only: a right-click's sound still being rendered
+  // may land after another right-click, but not after a load.
+  const recipeLoadsRef = useRef(0);
   // The DURATION shrink guard (declared further down), read at dispatch time:
   // a right-click's DURATION goes through the same live-apply + confirm-before-
   // deleting-stranded-keyframes path as a hand edit of the Frames field
@@ -871,6 +882,7 @@ function SingleScreenBody({
           return;
         }
         setA2vOpenSignal((n) => n + 1);
+        const loadsAtStart = recipeLoadsRef.current;
         void (async () => {
           showNoteRef.current("info", stringsRef.current.notes.extractingObjectAudio);
           try {
@@ -878,6 +890,7 @@ function SingleScreenBody({
               prefillCtxRef.current.nativeBridge ?? defaultBridge,
               item,
             );
+            if (recipeLoadsRef.current !== loadsAtStart) return;
             // Success: the wav goes into the source-audio slot (wav output means
             // the form's Frames auto-adjust fires); the watch downgrades to the
             // missing-material note if the (temp-file) upload itself fails.
@@ -886,6 +899,7 @@ function SingleScreenBody({
             if (prefillSeqRef.current === seq) setMaterialWatch({ kind: "sourceAudio" });
             void prefillCtxRef.current.form.attachSourceAudioByPath(filePath, fileName);
           } catch (err) {
+            if (recipeLoadsRef.current !== loadsAtStart) return;
             showNoteRef.current("warning", extractAudioFailureNote(err, stringsRef.current.notes));
           }
         })();
@@ -943,7 +957,27 @@ function SingleScreenBody({
       else if (outcome === "error") showNoteRef.current("warning", notes.captureFrameFailed);
     };
 
+    const loadRecipe = (load: RecipeLoad) => {
+      prefillSeqRef.current += 1;
+      recipeLoadsRef.current += 1;
+      setMaterialWatch(null);
+      setResolutionNotes(undefined);
+      const { form: liveForm, keyframes: kf } = prefillCtxRef.current;
+      for (const card of kf.items) kf.remove(card.id);
+      const cards = referenceRef.current;
+      for (const kind of REFERENCE_KINDS) {
+        for (const { slot } of cards.state.slots[kind]) cards.clear(kind, slot);
+      }
+      cards.setA2vSlot(null);
+      cards.setEnabled(false);
+      liveForm.loadRecipe(load);
+    };
+
     return subscribeCreateCommands((command) => {
+      if (command.type === "loadRecipe") {
+        loadRecipe(command.load);
+        return;
+      }
       if (command.type === "prefillMaterial") {
         runPrefillMaterial(command);
         return;
@@ -1090,6 +1124,15 @@ function SingleScreenBody({
   useEffect(() => {
     publishKeyframeCount(keyframes.items.length);
   }, [keyframes.items.length]);
+
+  const hasMaterial =
+    keyframes.items.length > 0 ||
+    form.referenceVideo.state.status !== "idle" ||
+    form.sourceAudio.state.status !== "idle" ||
+    referenceSummary.filled.total > 0;
+  useEffect(() => {
+    publishSingleHasMaterial(hasMaterial);
+  }, [hasMaterial]);
 
   const frameIdxMultiple = (constraints ?? LTX_GENERATION_CONSTRAINTS).keyframeGrid.step;
   const gridOffset = (constraints ?? LTX_GENERATION_CONSTRAINTS).keyframeGrid.offset;

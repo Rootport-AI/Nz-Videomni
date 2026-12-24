@@ -8292,3 +8292,42 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 - **戻すのは `AppShell` の 1 か所です。** ベースモデルを替えたときと同じ `resetToServerDefaults` を使います。送信側（`accelerationRequestFields`）では、鍵を落としません。
 - **戻ることを見る試験は、`/models` が最初から MiniMax H3 を返す状態で始めます。** 模擬のサーバーは LTX で始まり、LTX では別の仕組みが Off に戻すので、そのままでは、この直しを外しても試験が通ってしまいます。
 - **灰色の文字色は `.field-select option:disabled` で指定しています。** `.field-select` の文字色は選べない項目にも及ぶので、この指定を消すと、選べない版が選べる版と同じ色に見えます。
+
+## 207. mp4 の生成条件を Single／Chained の画面へ流し込む（バックエンド台帳 [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 3-322。2026-12-24）
+
+### 207.1 結論
+
+- **Toolbox の「mp4 info」に、読み取った条件を画面へ流し込むボタンを付けました。** 行き先（Single か Chained）は、記録から決まります。サーバー・Gradio・MCP は変えていません。
+- コードは `webui/src/recipe/` にあります。`recipe.ts` が記録の読み取り、`recipeSettings.ts` が Settings との比較、`useRecipeLoad.ts` が確認から反映までの手順です。
+- コミットは `ae40e6e2` です。
+
+### 207.2 オーナーの裁定（2026-12-24）
+
+1. 画像・動画・音声の素材は戻さない。
+2. ベースモデルが違うときは流し込まず、どのベースモデルの動画かを知らせる。重みの違いだけなら通し、重みは載せ替えない。ベースモデルを足しても簡単に対応できる作りにする。
+3. Settings を変える必要があるときは、「sdpa → sage attention」の形で並べて訊く。
+4. Edit タブで作った動画は対象外。
+5. 入力中の内容は上書きする。何か入力してあるときは確認画面を出す。
+
+### 207.3 動きの細部
+
+- **値は記録の `request` から取り、シードだけ `seed_used` から取ります。** `sage->sdpa` のような「実際に使われた値」は使いません。
+- **1 クリップで `source_audio` のある連結の記録は、Single へ入れます。** LTX の Single の A2V は、連結の入口で送るためです。
+- **Settings で訊くのは、出力が変わる項目だけです**（Attention・VAE・Fast VAE・Spark-H3）。VRAM 16GB mode は、差がごくわずかで、VRAM の量に合わせて選ぶ設定なので訊きません。Dynamic Prompts は、流し込む文がもう一度展開されてしまうときだけ、オフにするかを訊きます。
+- **Settings の確認で「いいえ」・Esc・背景のクリックを選ぶと、Settings を変えずに流し込みます。** 中止にはなりません。
+- 音声を入れ直すと、長さは音声に合わせ直されます。LTX の Chained で素材（末尾）を入れ直すと、重なりの値が変わることがあります。どちらも、素材を入れたときの前からの動きです。
+- 「いいえ」で pi-H3 がオンのまま残ると、あとでオフにしたときに、ステップ数と Shift は既定に戻ります。
+
+### 207.4 触るときの規則
+
+- **ベースモデルの id や系統の名前で分岐しません。** 照合は `GET /models` の id、表示はその `display_name`、欄の有無は `constraints` と `unsupported_features` で決めます。
+- **入力欄や、出力の変わる設定を足したら、流し込みにも足します。** 設定は `recipeSettings.ts` の表に 1 行、入力欄は `recipe.ts` の読み取りと、行き先の画面の口に足します。足し忘れは、往復の試験（`recipeForms.test.ts`。流し込んだ画面が作る要求と、記録の `request` を比べる）で見つかります。ただし、その欄を使った記録が見本（`recipe/__fixtures__/`）に無いと見つかりません。
+- **Single は作り直さず、命令 `loadRecipe` で値を入れます。** 送るのは `AppShell` の `useEffect` からです。Settings の変更で動く子の effect（`usePiH3SamplingReset`）が先に終わらないと、入れたステップ数が既定に戻ります。
+- **Chained は、右クリックと同じく作り直します。** 流し込むときは古い右クリックの内容（`pendingIntent`）を消し、右クリックで作り直すときは流し込みの値を消します。
+- **確認画面は、`AppShell` の `confirmDialog` 1 つを、右クリックと共用します。** 待っている間に別の確認が開くと、前の確認は `false` で終わります。流し込みは、これを「いいえ」と取り違えないように、`isConfirmOpen` で見分けて取りやめます。
+
+### 207.5 テストと配置
+
+- `npm test` 1,439 件合格・型検査・ビルド合格（2026-12-24）。見本は、サーバーのモックで作った本物の `metadata.json` です。GPU は使っていません。
+- プラグインを作り直し、実機の配置先と配布用の写し（`AviUtl2-Plugin/NzVideomni.aux2`）に置きました。
+- オーナーの実機での確認に合格しました（2026-12-24。結果は台帳の 3-322）。

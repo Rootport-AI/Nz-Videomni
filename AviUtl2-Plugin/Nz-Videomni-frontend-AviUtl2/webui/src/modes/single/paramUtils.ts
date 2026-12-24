@@ -42,6 +42,36 @@ export function floorToMultiple(value: number, multiple: number, min: number, ma
   return clamp(rounded, min, max);
 }
 
+/** The width/height rule in force: the multiple and the bounds on it. */
+export interface DimensionBounds {
+  multiple: number;
+  minWidth: number;
+  maxWidth: number;
+  minHeight: number;
+  maxHeight: number;
+}
+
+/** `limits` on the general `multiple`, or — with a reference video or a control
+ * LoRA — on `referenceMultiple`, whose maxima are floored and minima raised onto
+ * it so a rounded value stays inside the real limits. */
+export function dimensionBounds(
+  limits: Omit<DimensionBounds, "multiple">,
+  multiple: number,
+  referenceMultiple: number | null,
+): DimensionBounds {
+  const { minWidth, maxWidth, minHeight, maxHeight } = limits;
+  if (referenceMultiple === null) return { multiple, minWidth, maxWidth, minHeight, maxHeight };
+  const width = floorToMultiple(maxWidth, referenceMultiple, 0, maxWidth);
+  const height = floorToMultiple(maxHeight, referenceMultiple, 0, maxHeight);
+  return {
+    multiple: referenceMultiple,
+    minWidth: ceilToMultiple(minWidth, referenceMultiple, minWidth, width),
+    maxWidth: width,
+    minHeight: ceilToMultiple(minHeight, referenceMultiple, minHeight, height),
+    maxHeight: height,
+  };
+}
+
 /** The `num_frames` lattice: valid values are `step * n + offset`. LTX's is
  * {@link LTX_FRAME_GRID}; every base model's own is served in `GET /models`'
  * `base_models[].constraints.num_frames`. */

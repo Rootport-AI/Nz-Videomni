@@ -27,6 +27,7 @@ import { H3_NO_CONDITIONING, h3ComfortFrames, h3SequenceRows } from "../../shell
 import type { H3SequenceInput } from "../../shell/h3SequenceRows";
 import { SparkH3Notes } from "../../shell/SparkH3Notes";
 import { omitLoraAudioStrength } from "../../lora/loraTags";
+import type { RecipeLoad } from "../../recipe/recipe";
 import { isChainStage1OverBudget } from "../../shell/tokenBudget";
 import { STAGE2_WINDOW_OPTIONS } from "../../shell/tokenBudget";
 import type { Stage2Window } from "../../shell/tokenBudget";
@@ -62,6 +63,7 @@ import { RepeatCountField } from "../single/RepeatCountField";
 import { submissionFingerprint } from "../single/repeatRun";
 import type { ReferenceAccordionA2v } from "../single/ReferenceAccordion";
 import { useGenerationSubmit } from "../single/useGeneration";
+import { clamp } from "../single/paramUtils";
 import { useConfig } from "../single/useConfig";
 import { useRepeatRun, useRepeatRunDriver } from "../single/useRepeatRun";
 import {
@@ -108,7 +110,7 @@ import {
 } from "./chainUtils";
 import { SourceInputPanel } from "./SourceInputPanel";
 import { useChainForm } from "./useChainForm";
-import type { UseChainFormResult } from "./useChainForm";
+import type { ChainFormInitial, UseChainFormResult } from "./useChainForm";
 import "./ChainedScreen.css";
 
 /** §1-109: the Reference rules before any base model has published
@@ -137,6 +139,10 @@ export interface ChainedScreenProps {
    * the source video slot, #6 `image-to-clip-chain` → clip 0's opening
    * keyframe. Consumed once on the remount that carries it. */
   initialIntent?: GenerationPrefill | undefined;
+  /** A recorded video's conditions the form starts from (Toolbox › mp4 info).
+   * Consumed once on the remount that carries it, like `initialIntent`; the two
+   * never come together. */
+  recipe?: RecipeLoad | undefined;
   /** Test/integration seam threaded from `AppShell`; production omits it. */
   nativeBridge?: NativeBridge | undefined;
   /** The currently highlighted job (last submitted / toast-clicked). */
@@ -288,6 +294,7 @@ export function ChainedScreen({
   isActive,
   baseUrl,
   initialIntent,
+  recipe,
   nativeBridge,
   highlightedJobId,
   onJobSubmitted,
@@ -334,6 +341,7 @@ export function ChainedScreen({
       isActive={isActive}
       baseUrl={baseUrl}
       initialIntent={initialIntent}
+      recipe={recipe}
       nativeBridge={nativeBridge}
       highlightedJobId={highlightedJobId}
       onJobSubmitted={onJobSubmitted}
@@ -375,6 +383,7 @@ interface ChainedScreenBodyProps {
   isActive?: boolean | undefined;
   baseUrl: string | null;
   initialIntent?: GenerationPrefill | undefined;
+  recipe?: RecipeLoad | undefined;
   nativeBridge?: NativeBridge | undefined;
   highlightedJobId: string | null;
   onJobSubmitted: (jobId: string) => void;
@@ -414,6 +423,7 @@ function ChainedScreenBody({
   isActive = false,
   baseUrl,
   initialIntent,
+  recipe,
   nativeBridge,
   highlightedJobId,
   onJobSubmitted,
@@ -562,7 +572,8 @@ function ChainedScreenBody({
    * not re-derive it either, below). */
   const h3LongA2vAssign = initialIntent?.intent === "audio-to-long-a2v" && constraints?.chain?.sourceAudio != null;
 
-  const initialCommon = useMemo(() => {
+  const initialCommon = useMemo((): ChainFormInitial => {
+    if (recipe) return { recipe };
     if (!initialIntent || !seed) return {};
     return {
       width: seed.derived.width,
@@ -588,7 +599,7 @@ function ChainedScreenBody({
         ? { forceSingleClip: true }
         : {}),
     };
-  }, [initialIntent, seed, h3LongA2vAssign]);
+  }, [recipe, initialIntent, seed, h3LongA2vAssign]);
 
   // Batch Chained: MiniMax H3 (internal name Batch v2v-ref-long): a scanned
   // opening VIDEO lets the clip cards go down to one clip, on MiniMax H3 only
@@ -867,10 +878,21 @@ function ChainedScreenBody({
   const h3Distribution = form.chainAudioDistribution && chainSourceAudio !== null && isH3;
   const a2vStrengthRule = chainSourceAudio?.strength ?? null;
   const a2vStrengthDefault = a2vStrengthRule?.default ?? 0.5;
-  /** The long-audio card's Strength, copied into every clip on distribution. */
-  const [longAudioStrength, setLongAudioStrength] = useState(a2vStrengthDefault);
+  const recordedA2vStrength = (raw: number | null | undefined): number =>
+    raw == null || !a2vStrengthRule ? a2vStrengthDefault : clamp(raw, a2vStrengthRule.min, a2vStrengthRule.max);
+  /** The long-audio card's Strength, copied into every clip on distribution —
+   * which is why a loaded recipe starts it from the recorded clips' own. */
+  const [longAudioStrength, setLongAudioStrength] = useState(() =>
+    recordedA2vStrength(recipe?.recipe.clips.find((clip) => clip.sourceAudioStrength !== null)?.sourceAudioStrength),
+  );
   /** Each clip's own Strength (its Audios card's slider), by clip id. */
-  const [clipA2vStrength, setClipA2vStrength] = useState<Record<string, number>>({});
+  const [clipA2vStrength, setClipA2vStrength] = useState<Record<string, number>>(() =>
+    Object.fromEntries(
+      recipe
+        ? form.clips.map((clip, index) => [clip.id, recordedA2vStrength(recipe.recipe.clips[index]?.sourceAudioStrength)])
+        : [],
+    ),
+  );
   const longAudio = form.sourceAudio.state;
   const longAudioId = longAudio.id;
   const longAudioReadyId = longAudio.status === "ready" ? longAudio.id : null;
@@ -1279,6 +1301,15 @@ function ChainedScreenBody({
   // never a later user-initiated source error.
   const autoLoadConsumedRef = useRef(false);
   const autoLoadPendingRef = useRef(false);
+  // Tells the async auto-loads below that a remount replaced this form: their
+  // notes would then overwrite the newer form's.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   /** 素材（末尾）v2 系統E: where the right-clicked END material sits on the
    * timeline, captured at auto-load time so `handleGenerate` can RE-PLACE the
    * provisional at the confirmed 末尾合わせ position (`timeline/tailAlign.ts`).
@@ -1341,6 +1372,7 @@ function ChainedScreenBody({
             nativeBridge ?? defaultBridge,
             item,
           );
+          if (!mountedRef.current) return;
           showNote("info", strings.notes.loadedObjectAudio);
           autoLoadPendingRef.current = true;
           // `durationSec` is native's EXACT length for the wav it just wrote, so
@@ -1348,6 +1380,7 @@ function ChainedScreenBody({
           // three-tier length resolution, which then skips every `fs.probe*`.
           void form.attachAudioByPath(filePath, fileName, { knownDurationSec: durationSec });
         } catch (err) {
+          if (!mountedRef.current) return;
           showNote("warning", extractAudioFailureNote(err, strings.notes));
         }
       })();
@@ -1365,6 +1398,7 @@ function ChainedScreenBody({
         const bridge = nativeBridge ?? defaultBridge;
         try {
           const captured = await bridge.request("timeline.captureFrame", {});
+          if (!mountedRef.current) return;
           const fileName = fileNameFromPath(captured.filePath);
           // §6 receipt at capture success — the visible start-frame fill is the
           // primary feedback; this reinforces it. The status-watch below
@@ -1373,6 +1407,7 @@ function ChainedScreenBody({
           autoLoadPendingRef.current = true;
           void form.startFrame.addFromPath(captured.filePath, fileName);
         } catch {
+          if (!mountedRef.current) return;
           // The captureFrame round trip itself failed — nothing to load.
           showNote("warning", strings.notes.captureFrameFailed);
         }

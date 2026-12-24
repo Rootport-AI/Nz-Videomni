@@ -50,6 +50,9 @@ import { useLoras } from "../modes/inventory/useLoras";
 import type { GenerationPrefill } from "../timeline/generationPrefill";
 import { useMenuRouter } from "../timeline/useMenuRouter";
 import type { RoutedMenuCommand } from "../timeline/useMenuRouter";
+import type { RecipeLoad } from "../recipe/recipe";
+import { useRecipeLoad } from "../recipe/useRecipeLoad";
+import type { ConfirmTexts } from "../recipe/useRecipeLoad";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ModeTabs } from "./ModeTabs";
 import { NagAccordion } from "./NagAccordion";
@@ -335,6 +338,14 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
   // the user was editing (adversarial review M-1). The counter fixes that: it
   // never decreases, so nothing an expiring `pendingIntent` does can change it.
   const [pendingIntent, setPendingIntent] = useState<GenerationPrefill | null>(null);
+  // Toolbox › mp4 info: a recorded video's conditions for each screen. Chained
+  // starts from its own on a remount, until a right-click remounts it; Create
+  // gets its own as a live command (below).
+  const [chainRecipe, setChainRecipe] = useState<RecipeLoad | null>(null);
+  const [singleRecipe, setSingleRecipe] = useState<RecipeLoad | null>(null);
+  // Counts the loads, so a right-click still rendering its sound can tell that
+  // one came after it.
+  const recipeLoadsRef = useRef(0);
   // §3-54: the routed 追尾 request. Deliberately NOT a `GenerationPrefill` —
   // this route seeds no form and generates nothing; it carries the guarded
   // selection to a screen that immediately turns it into one RPC. It carries
@@ -585,25 +596,27 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     setHighlightedJobId(jobId);
   }, []);
 
-  // I8 §3-4 (※): the Chain-discard confirm gate. `handleRoute` is async, so it
-  // awaits a boolean from this modal for a #1/#6 route that would remount (and
-  // discard) a dirty Chain form. The Promise's `resolve` is parked in a ref
-  // (not state — a function-valued state confuses the setter's updater/value
-  // overload) while a plain boolean flag drives whether the dialog renders.
-  const chainDiscardResolveRef = useRef<((ok: boolean) => void) | null>(null);
-  const [chainDiscardOpen, setChainDiscardOpen] = useState(false);
-  const confirmChainDiscard = useCallback(
-    () =>
+  // The confirmation dialog, awaited as a boolean: `handleRoute` asks before a
+  // #1/#6 route remounts (and discards) a dirty Chain form (I8 §3-4 ※), and the
+  // recipe load asks before it overwrites. There is one dialog, so a new
+  // question answers the waiting one with `false`. The Promise's `resolve` is
+  // parked in a ref (not state — a function-valued state confuses the setter's
+  // updater/value overload) while the texts drive whether the dialog renders.
+  const confirmResolveRef = useRef<((ok: boolean) => void) | null>(null);
+  const [confirmTexts, setConfirmTexts] = useState<ConfirmTexts | null>(null);
+  const confirmDialog = useCallback(
+    (texts: ConfirmTexts) =>
       new Promise<boolean>((resolve) => {
-        chainDiscardResolveRef.current = resolve;
-        setChainDiscardOpen(true);
+        confirmResolveRef.current?.(false);
+        confirmResolveRef.current = resolve;
+        setConfirmTexts(texts);
       }),
     [],
   );
-  const answerChainDiscard = useCallback((ok: boolean) => {
-    setChainDiscardOpen(false);
-    const resolve = chainDiscardResolveRef.current;
-    chainDiscardResolveRef.current = null;
+  const answerConfirm = useCallback((ok: boolean) => {
+    setConfirmTexts(null);
+    const resolve = confirmResolveRef.current;
+    confirmResolveRef.current = null;
     resolve?.(ok);
   }, []);
 
@@ -800,11 +813,14 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
           return;
         }
         showNote("info", strings.notes.extractingObjectAudio);
+        const loadsAtStart = recipeLoadsRef.current;
         try {
           const { filePath, fileName } = await extractObjectAudio(bridge, item);
+          if (recipeLoadsRef.current !== loadsAtStart) return;
           dispatchCreateCommand({ type: "addReferenceAudio", filePath, fileName });
           setMode("single");
         } catch (err) {
+          if (recipeLoadsRef.current !== loadsAtStart) return;
           showNote("warning", extractAudioFailureNote(err, strings.notes));
         }
         return;
@@ -1265,7 +1281,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     // reservation, no tab switch — so this sits before Step 6. Only #1/#6/#12
     // target Chain, so `target === "chained"` is the exact gate.
     if (target === "chained" && getChainDirty()) {
-      const confirmed = await confirmChainDiscard();
+      const confirmed = await confirmDialog(strings.dialogs.chainDiscard);
       if (!confirmed) return;
     }
 
@@ -1297,6 +1313,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
           targetMode: target,
           selection: command.selection,
         });
+        if (target === "chained") setChainRecipe(null);
         setRemountTokens((prev) => ({ ...prev, [target]: prev[target] + 1 }));
       }
     }
@@ -1549,7 +1566,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     fpsPolicy,
     showNote,
     strings,
-    confirmChainDiscard,
+    confirmDialog,
     toasts,
     // 2026-08-31 (Step 7 / #9/#10 live-set): the comfort ceiling a routed
     // DURATION seeds to now follows the loaded engine + acceleration settings,
@@ -1728,6 +1745,43 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
   useEffect(() => {
     if (nagMethodUnavailable) setNagMethod("vsf");
   }, [nagMethodUnavailable, setNagMethod]);
+  // Create takes a recipe from an effect here, after its own effects have run:
+  // a pi-H3 change in the same commit resets its step count and shifts, and the
+  // recorded values have to land on top of that.
+  useEffect(() => {
+    if (singleRecipe) dispatchCreateCommand({ type: "loadRecipe", load: singleRecipe });
+  }, [singleRecipe]);
+  const recipeLoader = useRecipeLoad({
+    strings,
+    baseModels,
+    prompt,
+    setPrompt,
+    nagControls,
+    nagMethodUnavailable,
+    accelerationControls,
+    status: statusBody,
+    settingsRowsHidden,
+    dynamicPromptsControls,
+    controlLora,
+    controlLoraNames,
+    lorasState,
+    confirmDialog,
+    isConfirmOpen: () => confirmResolveRef.current !== null,
+    deliver: (load) => {
+      recipeLoadsRef.current += 1;
+      setPendingIntent(null);
+      if (load.recipe.target === "chained") {
+        setChainRecipe(load);
+        setRemountTokens((prev) => ({ ...prev, chained: prev.chained + 1 }));
+      } else {
+        setControlLora(load.controlLora);
+        setSingleRecipe(load);
+      }
+      setMode(load.recipe.target);
+    },
+    showNote,
+  });
+
   // 台帳 §1-104: an engine whose LoRAs have one strength only hides each
   // chip's audio side, and Single stops sending `audio_strength`.
   const loraAudioHidden = loraAudioStrengthHiddenFor(baseModels.unsupportedFeatures);
@@ -1869,6 +1923,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
               onDynamicPromptsEnabledChange={dynamicPromptsControls.setEnabled}
               onDynamicPromptsLinkSeedChange={dynamicPromptsControls.setLinkSeed}
               onDynamicPromptsWriteTemplateChange={dynamicPromptsControls.setWriteTemplateToMetadata}
+              recipeLoader={recipeLoader}
             />
           </div>
           <div role="tabpanel" hidden={mode !== "single"}>
@@ -1924,6 +1979,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
               isActive={mode === "chained"}
               baseUrl={baseUrl}
               initialIntent={chainedIntent}
+              recipe={chainRecipe ?? undefined}
               nativeBridge={nativeBridge}
               highlightedJobId={highlightedJobId}
               onJobSubmitted={setHighlightedJobId}
@@ -2084,16 +2140,17 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
         />
       )}
 
-      {/* I8 §3-4 (※): Chain-discard confirm. Rendered while `handleRoute` awaits
-          the user's answer; OK continues the #1/#6 load, Cancel aborts it. */}
-      {chainDiscardOpen && (
+      {/* Rendered while `confirmDialog` awaits the user's answer. Keyed, so the
+          second of two questions in a row takes the focus like the first. */}
+      {confirmTexts && (
         <ConfirmDialog
-          title={strings.dialogs.chainDiscard.title}
-          body={strings.dialogs.chainDiscard.body}
-          confirmLabel={strings.dialogs.chainDiscard.confirmButton}
-          cancelLabel={strings.dialogs.chainDiscard.cancelButton}
-          onConfirm={() => answerChainDiscard(true)}
-          onCancel={() => answerChainDiscard(false)}
+          key={confirmTexts.title}
+          title={confirmTexts.title}
+          body={confirmTexts.body}
+          confirmLabel={confirmTexts.confirmButton}
+          cancelLabel={confirmTexts.cancelButton}
+          onConfirm={() => answerConfirm(true)}
+          onCancel={() => answerConfirm(false)}
         />
       )}
     </div>

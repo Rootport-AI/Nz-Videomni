@@ -1,0 +1,72 @@
+{
+  "seed_used": 4242,
+  "models": {
+    "base_model": "LTX23"
+  },
+  "request": {
+    "prompt": "A dancer on a rooftop",
+    "negative_prompt": "",
+    "nag_enabled": false,
+    "nag_scale": 11.0,
+    "nag_tau": 2.5,
+    "nag_alpha": 0.25,
+    "neg_method": "nag",
+    "vsf_scale": 1.5,
+    "attention_backend": "sage",
+    "block_swap_prefetch": true,
+    "keep_resident": false,
+    "keep_resident_embeddings": false,
+    "fused_gguf_dequant_kernel": true,
+    "vae_mode": "default",
+    "embed_mp4_metadata": true,
+    "dynamic_prompts_enabled": false,
+    "dynamic_prompts_link_seed": false,
+    "dynamic_prompts_write_template": true,
+    "vram16_mode": null,
+    "pi_h3": "off",
+    "sol_vae": false,
+    "spark_h3": false,
+    "spark_h3_topk_ratio": 0.2,
+    "spark_h3_full_steps": 2,
+    "keep_reference_latents": false,
+    "keep_text_conditioning": false,
+    "te_combined_read": false,
+    "width": 896,
+    "height": 512,
+    "crop_output": null,
+    "num_frames": 97,
+    "frame_rate": 24.0,
+    "num_inference_steps": 8,
+    "shift_video": null,
+    "shift_audio": null,
+    "guidance_scale": 1.0,
+    "seed": 4242,
+    "pipeline": "distilled",
+    "conditioning_images": [],
+    "loras": [
+      {
+        "name": "canny-control",
+        "strength": 0.9,
+        "audio_strength": null
+      },
+      {
+        "name": "film-look",
+        "strength": 0.875,
+        "audio_strength": 0.25
+      },
+      {
+        "name": "soft-light",
+        "strength": 0.6,
+        "audio_strength": null
+      }
+    ],
+    "reference_video_id": "e2afcdd0-e88f-4feb-a7c1-5abe7ef7ef74",
+    "conditioning_attention_strength": 0.7,
+    "reference_video_strength": 0.85,
+    "outpaint": null,
+    "inpaint": null,
+    "alpha_gen": null,
+    "source_audio": null,
+    "references": []
+  }
+}

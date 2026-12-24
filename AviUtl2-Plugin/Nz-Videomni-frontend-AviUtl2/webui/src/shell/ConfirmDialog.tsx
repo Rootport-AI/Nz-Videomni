@@ -38,7 +38,14 @@ export function ConfirmDialog({ title, body, confirmLabel, cancelLabel, onConfir
   }, [onCancel]);
 
   return (
-    <div className="confirm-overlay" role="presentation" onClick={onCancel}>
+    <div
+      className="confirm-overlay"
+      role="presentation"
+      onClick={(event) => {
+        // A double click on what opened the dialog lands its second click here.
+        if (event.detail <= 1) onCancel();
+      }}
+    >
       <div
         className="confirm-dialog"
         role="dialog"

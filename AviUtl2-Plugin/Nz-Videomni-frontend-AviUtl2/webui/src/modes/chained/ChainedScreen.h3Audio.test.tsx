@@ -12,6 +12,8 @@ import { ToastProvider, useToasts } from "../../shell/ToastContext";
 import { PrefillPolicyProvider } from "../../shell/PrefillPolicyContext";
 import { ShowNoteProvider } from "../../shell/NoteArea";
 import { resolveGenerationConstraints } from "../../shell/generationConstraints";
+import h3Chained from "../../recipe/__fixtures__/h3-chained.json";
+import { parseRecipe } from "../../recipe/recipe";
 import { resetProvisionalReservation } from "../../timeline/provisionalReservation";
 import { ChainedScreen } from "./ChainedScreen";
 import type { ChainedScreenProps } from "./ChainedScreen";
@@ -510,6 +512,31 @@ describe("ChainedScreen — §1-120 H3 long A2V (distribute to each clip)", () =
       for (const clip of chainBodies()[0]!.clips as Record<string, unknown>[]) {
         expect((clip.source_audio as { strength: number }).strength).toBe(0.8);
       }
+    },
+    30_000,
+  );
+});
+
+describe("ChainedScreen — the Strengths of a loaded recipe", () => {
+  it(
+    "each clip starts from its recorded Strength, and a long audio copies the recorded one into every clip",
+    async () => {
+      const parsed = parseRecipe(JSON.stringify(h3Chained));
+      if (!parsed.ok) throw new Error(parsed.reason);
+      const { container } = renderChain({ ...H3_PROPS, recipe: { recipe: parsed.recipe, controlLora: null } });
+      await waitForClips();
+      const strengths = () =>
+        clipCards().map((card) => within(card).getByTestId("source-audio-strength-value").textContent);
+
+      fireEvent.click(referencesBox());
+      for (const card of clipCards()) {
+        openClipReference(card);
+        fireEvent.click(a2vBox(card, 1));
+      }
+      expect(strengths()).toEqual(["0.50", "0.80", "0.50"]);
+
+      dropAudio(container);
+      await waitFor(() => expect(new Set(strengths())).toEqual(new Set(["0.80"])), { timeout: 5_000 });
     },
     30_000,
   );

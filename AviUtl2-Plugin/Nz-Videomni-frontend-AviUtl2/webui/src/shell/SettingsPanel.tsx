@@ -17,6 +17,7 @@ import type { Theme } from "./ThemeContext";
 import { usePrefillPolicy } from "./PrefillPolicyContext";
 import type { PrefillResolutionPolicy } from "./PrefillPolicyContext";
 import {
+  ATTENTION_LABELS,
   SPARK_H3_FULL_STEPS_MAX,
   SPARK_H3_FULL_STEPS_MIN,
   SPARK_H3_TOPK_PERCENT_MARKERS,
@@ -49,8 +50,8 @@ const LANGUAGE_OPTIONS: ReadonlyArray<{ lang: Lang; label: string }> = [
  * comparing the two UIs, a log line, or the plan's own wording all say the
  * same thing this way. */
 const ATTENTION_OPTIONS: ReadonlyArray<{ backend: AttentionBackend; label: string }> = [
-  { backend: "sdpa", label: "sdpa" },
-  { backend: "sage", label: "sage attention" },
+  { backend: "sdpa", label: ATTENTION_LABELS.sdpa },
+  { backend: "sage", label: ATTENTION_LABELS.sage },
 ];
 
 /** Acceleration → Attention's second row (裁定 113): "Off / Spark-H3". Not

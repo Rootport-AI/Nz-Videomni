@@ -2282,6 +2282,16 @@ export const en = {
       errorNotFound: "The file was not found on the server.",
       /** `MEDIA_UNREADABLE` (422). */
       errorUnreadable: "This video file could not be read.",
+      loadInto: { single: "Load into Single", chained: "Load into Chained" },
+      /** Why the load button is off. */
+      loadProblem: {
+        unreadable: "This record is not in a form that can be loaded.",
+        edit: "The conditions of a video made on the Edit tab cannot be loaded.",
+        checking: "Checking the base model.",
+        baseModelNotRecorded: "This video does not record its base model, so it cannot be loaded.",
+        differentBaseModel: (name: string): string =>
+          `This video was made with the base model ${name}. To load it, switch the base model in the header.`,
+      },
     },
   },
   /** Shared note area (RIGHTCLICK_REDESIGN_SPEC.md §6): persistent, single-seat
@@ -2364,6 +2374,21 @@ export const en = {
     /** I8 §6: receipt note shown at the START of a #1/#6 auto-load — the
      * routed material's file name is now being loaded into the source slot. */
     loadedFromRightClick: (fileName: string): string => `Loaded from a right-click: ${fileName}`,
+    /** After a recorded video's conditions are loaded: what is left to the user. */
+    recipeLoaded: (rest: readonly string[]): string => ["Loaded the generation conditions.", ...rest].join(" "),
+    recipeMaterials: ({ images, videos, audios }: { images: number; videos: number; audios: number }): string => {
+      const counts = [
+        ...(images > 0 ? [`images: ${images}`] : []),
+        ...(videos > 0 ? [`videos: ${videos}`] : []),
+        ...(audios > 0 ? [`audio: ${audios}`] : []),
+      ];
+      return `This video uses materials (${counts.join(", ")}). Attach them again.`;
+    },
+    recipeLorasMissing: (names: readonly string[]): string => `LoRAs you do not have: ${names.join(", ")}.`,
+    recipeControlLorasLeftOut: (names: readonly string[]): string =>
+      `Only one control LoRA fits; left out: ${names.join(", ")}.`,
+    recipeSettingsUnavailable: (settings: readonly string[]): string =>
+      `Settings this environment cannot use: ${settings.join(", ")}.`,
     /** I8 §6-2: the routed material's file couldn't be resolved or uploaded
      * (moved/deleted/unreadable). Shared by every material item (#1–#7). */
     sourceFileMissing: "The source file was not found. It may have been moved or deleted.",
@@ -2495,6 +2520,22 @@ export const en = {
       body: "Discard the current edits on the Chained screen and load this?",
       confirmButton: "OK",
       cancelButton: "Cancel",
+    },
+    /** Before a recorded video's conditions replace the current input. */
+    recipeOverwrite: {
+      title: "Overwrite the current input?",
+      body: "This discards the current input and materials, and loads this video's generation conditions.",
+      confirmButton: "OK",
+      cancelButton: "Cancel",
+    },
+    /** `intro`, one `change` line per setting, then `outro`. */
+    recipeSettings: {
+      title: "Change Settings?",
+      intro: "This video was made with settings that differ from the current ones.",
+      change: (label: string, from: string, to: string): string => `${label}: ${from} → ${to}`,
+      outro: "“No” still loads everything except Settings.",
+      confirmButton: "Yes",
+      cancelButton: "No",
     },
   },
   /** Copy shared across more than one mode/component, plus accessibility-only
@@ -4186,6 +4227,15 @@ export const ja: Strings = {
       error: (message: string): string => `このファイルを読めませんでした: ${message}`,
       errorNotFound: "サーバー上にそのファイルが見つかりませんでした。",
       errorUnreadable: "この動画ファイルを読めませんでした。",
+      loadInto: { single: "Single へ流し込む", chained: "Chained へ流し込む" },
+      loadProblem: {
+        unreadable: "この記録は流し込める形ではありません。",
+        edit: "Edit タブで作った動画の条件は流し込めません。",
+        checking: "ベースモデルを確認しています。",
+        baseModelNotRecorded: "この動画にはベースモデルが記録されていないので、流し込めません。",
+        differentBaseModel: (name: string): string =>
+          `この動画のベースモデルは ${name} です。流し込むには、ヘッダーでベースモデルを切り替えてください。`,
+      },
     },
   },
   notes: {
@@ -4223,6 +4273,20 @@ export const ja: Strings = {
     modeUnsupportedByBaseModel:
       "この操作は選択中のベースモデルでは実行できません。上のベースモデルを切り替えてから、もう一度お試しください。",
     loadedFromRightClick: (fileName: string): string => `右クリックから読み込みました: ${fileName}`,
+    recipeLoaded: (rest: readonly string[]): string => ["生成条件を読み込みました。", ...rest].join(""),
+    recipeMaterials: ({ images, videos, audios }: { images: number; videos: number; audios: number }): string => {
+      const counts = [
+        ...(images > 0 ? [`画像 ${images}`] : []),
+        ...(videos > 0 ? [`動画 ${videos}`] : []),
+        ...(audios > 0 ? [`音声 ${audios}`] : []),
+      ];
+      return `この動画は素材を使っています（${counts.join("・")}）。入れ直してください。`;
+    },
+    recipeLorasMissing: (names: readonly string[]): string => `手元に無い LoRA があります（${names.join("、")}）。`,
+    recipeControlLorasLeftOut: (names: readonly string[]): string =>
+      `コントロール用 LoRA は 1 つだけ入れました（入れなかった LoRA: ${names.join("、")}）。`,
+    recipeSettingsUnavailable: (settings: readonly string[]): string =>
+      `この環境では使えない設定があります（${settings.join("、")}）。`,
     sourceFileMissing: "素材ファイルが見つかりません（移動または削除された可能性があります）。",
     capturedFrameToKeyframe: "現在フレームをキーフレームに取り込みました。",
     captureFrameFailed: "現在フレームの取り込みに失敗しました。",
@@ -4269,6 +4333,20 @@ export const ja: Strings = {
       body: "Chained画面の編集中の内容を破棄して読み込みますか？",
       confirmButton: "OK",
       cancelButton: "キャンセル",
+    },
+    recipeOverwrite: {
+      title: "入力中の内容を上書きしますか？",
+      body: "入力中の内容と素材を破棄して、この動画の生成条件を読み込みます。",
+      confirmButton: "OK",
+      cancelButton: "キャンセル",
+    },
+    recipeSettings: {
+      title: "Settings を変更しますか？",
+      intro: "この動画は、今と違う設定で作られています。",
+      change: (label: string, from: string, to: string): string => `${label}: ${from} → ${to}`,
+      outro: "「いいえ」でも、Settings 以外は流し込みます。",
+      confirmButton: "はい",
+      cancelButton: "いいえ",
     },
   },
   common: {

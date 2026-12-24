@@ -4,6 +4,7 @@ import type { NativeBridge } from "../../bridge";
 import type { AppConfig, ConditioningImage, CropOutput, GenerateRequest, TransformerQuantClass } from "../../api/types";
 import { combineLoras } from "../../lora/controlLoras";
 import type { ControlLoraSelection } from "../../lora/controlLoras";
+import type { RecipeLoad } from "../../recipe/recipe";
 import { clampLoraStrength, hasDynamicPromptSyntax, parseLoraPrompt } from "../../lora/loraTags";
 import { buildA2vChainPayload } from "../batch/buildA2vChainPayload";
 import type { A2vChainPayload } from "../batch/buildA2vChainPayload";
@@ -35,7 +36,13 @@ import type { H3SequenceShape } from "../../shell/h3SequenceRows";
 import { fixedFrameRate, frameLimitsFor, LTX_GENERATION_CONSTRAINTS } from "../../shell/generationConstraints";
 import type { GenerationConstraints } from "../../shell/generationConstraints";
 import type { SamplingConstraints } from "../../api/types";
-import { clampSamplingValue, piH3FixedSampling, samplingDefaults, samplingRequestFields } from "./samplingValues";
+import {
+  clampSamplingValue,
+  piH3FixedSampling,
+  samplingDefaults,
+  samplingFrom,
+  samplingRequestFields,
+} from "./samplingValues";
 import { usePiH3SamplingReset } from "./usePiH3SamplingReset";
 import type { SamplingValues } from "./samplingValues";
 import { singleAudioPrecheck, suggestFramesForSingleAudio } from "./audioFit";
@@ -44,7 +51,7 @@ import { estimateGenerationSeconds, formatEstimate } from "./estimateUtils";
 import {
   ceilToMultiple,
   clamp,
-  floorToMultiple,
+  dimensionBounds,
   formatDurationHint,
   FRAME_RATE_FALLBACK,
   FRAME_RATE_MIN,
@@ -445,6 +452,10 @@ export interface UseGenerationFormResult {
   /** The general-mode width/height multiple in force (the size sliders' step). */
   dimensionStep: number;
   applyPreset: (name: string) => void;
+  /** Replaces every value of the form with a recorded video's and drops its
+   * reference video and source audio. What the record lacks goes back to the
+   * default. */
+  loadRecipe: (load: RecipeLoad) => void;
   getSizeFromAviUtl2: () => Promise<void>;
   toGenerateRequest: () => GenerateRequest;
   /** Assembles the A2V `POST /generate/chain` body (distilled fast path,
@@ -624,26 +635,10 @@ export function useGenerationForm(
   // The active rounding multiple + width/height bounds. In IC-LoRA mode the
   // config maxima are floored onto the 128 grid first (1088 -> 1024), so a
   // rounded value can never slip past the real server ceiling.
-  const active = useMemo(() => {
-    if (!icLoraActive) {
-      return {
-        multiple: generalMultiple,
-        minWidth: baseLimits.minWidth,
-        maxWidth: baseLimits.maxWidth,
-        minHeight: baseLimits.minHeight,
-        maxHeight: baseLimits.maxHeight,
-      };
-    }
-    const maxWidth = floorToMultiple(baseLimits.maxWidth, IC_LORA_MULTIPLE, 0, baseLimits.maxWidth);
-    const maxHeight = floorToMultiple(baseLimits.maxHeight, IC_LORA_MULTIPLE, 0, baseLimits.maxHeight);
-    return {
-      multiple: IC_LORA_MULTIPLE,
-      minWidth: ceilToMultiple(baseLimits.minWidth, IC_LORA_MULTIPLE, baseLimits.minWidth, maxWidth),
-      maxWidth,
-      minHeight: ceilToMultiple(baseLimits.minHeight, IC_LORA_MULTIPLE, baseLimits.minHeight, maxHeight),
-      maxHeight,
-    };
-  }, [icLoraActive, baseLimits, generalMultiple]);
+  const active = useMemo(
+    () => dimensionBounds(baseLimits, generalMultiple, icLoraActive ? IC_LORA_MULTIPLE : null),
+    [icLoraActive, baseLimits, generalMultiple],
+  );
 
   // The limits exposed to the UI (SizeFields' input bounds) reflect the active
   // width/height grid; num_frames bounds are unaffected by IC-LoRA.
@@ -892,6 +887,55 @@ export function useGenerationForm(
       setCropOutput(preset.crop_output ? clampCropOutput(preset.crop_output, newWidth, newHeight) : null);
     },
     [config.generation_presets, active, limits.minNumFrames, limits.maxNumFrames, frameGrid],
+  );
+
+  const { clear: clearReferenceVideo } = referenceVideo;
+  const { clear: clearSourceAudio } = sourceAudio;
+  const loadRecipe = useCallback(
+    ({ recipe, controlLora: recipeControlLora }: RecipeLoad) => {
+      const defaults = config.generation_defaults;
+      // The recipe's own size rule: `active` still follows what is on screen now.
+      const bounds = dimensionBounds(baseLimits, generalMultiple, recipeControlLora !== null ? IC_LORA_MULTIPLE : null);
+      const width = roundToMultiple(recipe.width ?? defaults.width, bounds.multiple, bounds.minWidth, bounds.maxWidth);
+      const height = roundToMultiple(
+        recipe.height ?? defaults.height,
+        bounds.multiple,
+        bounds.minHeight,
+        bounds.maxHeight,
+      );
+      clearReferenceVideo();
+      clearSourceAudio();
+      setValues({
+        width,
+        height,
+        numFrames: snapNumFrames(
+          recipe.numFrames ?? defaults.num_frames,
+          baseLimits.minNumFrames,
+          baseLimits.maxNumFrames,
+          frameGrid,
+        ),
+        frameRate: fixedFps ?? snapFrameRate(recipe.frameRate ?? defaults.frame_rate) ?? FRAME_RATE_FALLBACK,
+        seed: Math.trunc(recipe.seed ?? defaults.seed),
+        sampling: samplingFrom(rules.sampling, recipe.sampling),
+      });
+      setCropOutput(recipe.cropOutput ? clampCropOutput(recipe.cropOutput, width, height) : null);
+      setConditioningAttentionStrength(recipe.conditioningAttentionStrength);
+      setReferenceVideoStrength(recipe.referenceVideoStrength);
+      setSourceAudioStrength(recipe.sourceAudioStrength ?? sourceAudioStrengthDefault(rules));
+    },
+    [
+      config.generation_defaults,
+      baseLimits,
+      generalMultiple,
+      frameGrid,
+      fixedFps,
+      rules,
+      clearReferenceVideo,
+      clearSourceAudio,
+      setConditioningAttentionStrength,
+      setReferenceVideoStrength,
+      setSourceAudioStrength,
+    ],
   );
 
   const getSizeFromAviUtl2 = useCallback(async () => {
@@ -1399,6 +1443,7 @@ export function useGenerationForm(
     frameGrid,
     dimensionStep: generalMultiple,
     applyPreset,
+    loadRecipe,
     getSizeFromAviUtl2,
     toGenerateRequest,
     buildA2vRequest,

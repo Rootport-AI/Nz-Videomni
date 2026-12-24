@@ -1,0 +1,97 @@
+{
+  "kind": "chain",
+  "seed_used": 249240897,
+  "models": {
+    "base_model": "LTX23"
+  },
+  "request": {
+    "prompt": "A train ride through the hills",
+    "negative_prompt": "blurry, washed out",
+    "nag_enabled": true,
+    "nag_scale": 9.0,
+    "nag_tau": 3.5,
+    "nag_alpha": 0.4,
+    "neg_method": "nag",
+    "vsf_scale": 1.5,
+    "attention_backend": "sage",
+    "block_swap_prefetch": true,
+    "keep_resident": false,
+    "keep_resident_embeddings": false,
+    "fused_gguf_dequant_kernel": true,
+    "vae_mode": "default",
+    "embed_mp4_metadata": true,
+    "dynamic_prompts_enabled": false,
+    "dynamic_prompts_link_seed": false,
+    "dynamic_prompts_write_template": true,
+    "vram16_mode": null,
+    "pi_h3": "off",
+    "sol_vae": false,
+    "spark_h3": false,
+    "spark_h3_topk_ratio": 0.2,
+    "spark_h3_full_steps": 2,
+    "keep_reference_latents": false,
+    "keep_text_conditioning": false,
+    "te_combined_read": false,
+    "width": 768,
+    "height": 448,
+    "crop_output": null,
+    "frame_rate": 24.0,
+    "num_inference_steps": 8,
+    "shift_video": null,
+    "shift_audio": null,
+    "guidance_scale": 1.0,
+    "seed": -1,
+    "pipeline": "distilled",
+    "overlap_frames": 4,
+    "overlap_strength": 0.7,
+    "overlap_pixel_frames": null,
+    "clips": [
+      {
+        "prompt": null,
+        "num_frames": 121,
+        "conditioning_images": [],
+        "references": [],
+        "source_audio": null
+      },
+      {
+        "prompt": "The train enters a tunnel.",
+        "num_frames": 97,
+        "conditioning_images": [],
+        "references": [],
+        "source_audio": null
+      },
+      {
+        "prompt": "Snow falls.",
+        "num_frames": 145,
+        "conditioning_images": [],
+        "references": [],
+        "source_audio": null
+      }
+    ],
+    "source_video": {
+      "video_id": "aa881539-e0ca-459b-b0a1-af1f80e7e872",
+      "context_frames": 25
+    },
+    "source_audio": null,
+    "retake": null,
+    "end_source": {
+      "video_id": null,
+      "image_id": "18b8105b-0c73-4169-9aa3-1591486d1742",
+      "context_frames": 8,
+      "strength": 0.8
+    },
+    "latent_anchor": null,
+    "loras": [
+      {
+        "name": "film-look",
+        "strength": 0.8,
+        "audio_strength": null
+      }
+    ],
+    "reference_video_id": null,
+    "conditioning_attention_strength": null,
+    "reference_video_strength": null,
+    "chunked_upsample": false,
+    "stage2_window": "high_resolution"
+  }
+}

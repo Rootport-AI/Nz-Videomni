@@ -5,6 +5,9 @@ import { MOCK_MP4_INFO_COMMENT, createMockBridge } from "../../bridge/mockBridge
 import type { MockBridgeOptions } from "../../bridge/mockBridge";
 import { LanguageProvider } from "../../i18n/LanguageContext";
 import { en } from "../../i18n/strings";
+import h3Chained from "../../recipe/__fixtures__/h3-chained.json";
+import ltxSingleT2v from "../../recipe/__fixtures__/ltx-single-t2v.json";
+import type { RecipeLoader } from "../../recipe/useRecipeLoad";
 import { Mp4InfoSection } from "./Mp4InfoSection";
 
 // §3-164 (2026-09-24): Toolbox › mp4 info. A dropped or picked video's path
@@ -53,5 +56,40 @@ describe("Mp4InfoSection", () => {
     // The request carries the resolved local path, nothing else.
     const call = requests.mock.calls.find(isMp4InfoCall);
     expect(call?.[1]).toMatchObject({ method: "POST", body: { path: "C:\\Users\\mock\\Downloads\\clip.mp4" } });
+  });
+
+  describe("the load button", () => {
+    async function show(comment: string, problem: string | null = null) {
+      const recipeLoader = { problem: vi.fn(() => problem), load: vi.fn() } satisfies RecipeLoader;
+      const nativeBridge = createMockBridge({ delayMs: 0 });
+      vi.spyOn(nativeBridge, "request").mockResolvedValue({ status: 200, body: { comment } });
+      const { container } = render(
+        <LanguageProvider>
+          <Mp4InfoSection nativeBridge={nativeBridge} recipeLoader={recipeLoader} />
+        </LanguageProvider>,
+      );
+      expect(screen.queryByRole("button", { name: /^load into/i })).toBeNull();
+      drop(container, "clip.mp4");
+      return { recipeLoader, button: await screen.findByRole("button", { name: /^load into/i }) };
+    }
+
+    it.each([
+      ["Single", ltxSingleT2v, "Load into Single"],
+      ["Chained", h3Chained, "Load into Chained"],
+    ])("names %s from the record and hands it over", async (_name, record, label) => {
+      const { recipeLoader, button } = await show(JSON.stringify(record));
+      expect(button).toHaveTextContent(label);
+      expect(screen.queryByRole("status")).toBeNull();
+      fireEvent.click(button);
+      expect(recipeLoader.load).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ prompt: record.request.prompt, seed: record.seed_used }),
+      );
+    });
+
+    it("is off with the reason next to it when the record cannot be loaded", async () => {
+      const { button } = await show("Lavf61.1.100", t.loadProblem.unreadable);
+      expect(button).toBeDisabled();
+      expect(screen.getByRole("status")).toHaveTextContent(t.loadProblem.unreadable);
+    });
   });
 });

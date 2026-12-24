@@ -22,6 +22,7 @@
  * Side-effect-free and React-free so it can be unit-tested in isolation.
  */
 
+import type { RecipeLoad } from "../recipe/recipe";
 import type { GenerationPrefill } from "./generationPrefill";
 
 /** A command delivered to the mounted Create screen. Discriminated on `type`:
@@ -56,7 +57,9 @@ import type { GenerationPrefill } from "./generationPrefill";
  *    policies and attach the selected material (#2 reference video, #4 frame-0
  *    keyframe — replacing an existing frame-0 card, #7 the object's solo-rendered
  *    sound) WITHOUT remounting Create, so the prompt and every other slot
- *    survive. `selection` is the file-path-completed routed selection. */
+ *    survive. `selection` is the file-path-completed routed selection.
+ *  - `loadRecipe` (Toolbox › mp4 info): replace the whole form with a recorded
+ *    video's conditions and drop every attached material. */
 export type CreateLiveCommand =
   | { type: "captureFrameToKeyframe" }
   | { type: "addCaptureAsKeyframe" }
@@ -74,7 +77,8 @@ export type CreateLiveCommand =
       type: "prefillMaterial";
       intent: PrefillMaterialIntent;
       selection: GenerationPrefill["selection"];
-    };
+    }
+  | { type: "loadRecipe"; load: RecipeLoad };
 
 /** The three Single-bound material intents `prefillMaterial` carries. */
 export type PrefillMaterialIntent = "reference-video" | "image-to-video" | "audio-to-video";

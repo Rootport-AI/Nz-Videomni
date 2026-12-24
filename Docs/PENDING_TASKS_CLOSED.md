@@ -2228,7 +2228,7 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **クローズ理由**: 実機ゲート全合格・オーナー受容。
 - **状態**: **クローズ（2026-09-24）。** ブランチは`dev`。実機と配布コピーの`.aux2`は更新済みである。
 - **残課題**:
-  - **読み取った条件を Single／Chained の生成フォームへ流し込む機能**（起票時の③。要求 JSON への逆変換で、見積りは中〜大）は別のセッションで扱う（2026-12-23、[`PENDING_TASKS.md`](PENDING_TASKS.md) 3-322 に起票）。
+  - **読み取った条件を Single／Chained の生成フォームへ流し込む機能**（起票時の③。要求 JSON への逆変換で、見積りは中〜大）は、3-322 として 2026-12-24 に実装した（フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §207）。
   - **サーバーを LAN に開く `--listen` で使っているとき、別の PC からの読み出しには対応していない**（入口がこの PC からの要求にしか答えないため）。その旨はフロントエンド [`API_REFERENCE.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/API_REFERENCE.md) §3.23 に記載してある。
 - **正本・出典**: 書き込みの規則・要求のフィールド・読み出しの入口＝[`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) **§6.6・§6.8・§6.10**（Gradio 検証UIは §12.2）、フロントエンドから見た入口＝[`API_REFERENCE.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/API_REFERENCE.md) **§3.23**、相対パスの位置づけ＝[`STORAGE_POLICY.md`](STORAGE_POLICY.md) **§1・§2**、MCP＝[`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) **D24・§8**、操作パネルの設計＝フロントエンド[`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) **§124**、利用者向けの説明＝[`README.md`](../README.md) §5「生成条件を mp4 に記録する」、検証＝[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) **§115**。コミット＝`535531e`（バックエンド＋MCP）・`6d263c7`（操作パネル）・`bd5a623`（Gradio）・`fd1b6a8`（配布`.aux2`）・`596903e`（文書）・`1285c1f`（操作パネルの文言と折り返し）・`02b137e`（Gradio の文言）・`811d17e`（配布`.aux2`の再ビルド）。
 

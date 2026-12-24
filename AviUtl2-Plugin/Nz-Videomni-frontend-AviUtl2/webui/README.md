@@ -48,7 +48,8 @@ fifth, leftmost tab is the live **Toolbox** tab with its own sub-tab row — **T
 (object tracking: it makes a timeline partial filter's box follow a moving
 subject — see `../../../Docs/OBJECT_TRACKING_DESIGN.md`), **mp4 info** (drop
 or pick a video and it shows the generation conditions the backend embedded in
-the mp4's `comment` tag, read through `POST /utils/mp4-info` — see
+the mp4's `comment` tag, read through `POST /utils/mp4-info`, with a button that
+loads them into Single or Chained — see
 `../Docs/API_REFERENCE.md` §3.23) and **Prompts** (Dynamic Prompts controls:
 Off/On toggle, "Link to generation seed", and "Also record the original prompt
 in metadata", persisted in `localStorage`; shows a blue bold `Dynamic` badge on
@@ -143,6 +144,7 @@ webui/
       toolbox/          # Toolbox screen: ToolboxSubTabs + 3 sub-tabs: Tracking
                         #   (ObjectTrackingSection), mp4 info (Mp4InfoSection), and
                         #   Prompts (PromptsSection)
+    recipe/            # Loads an mp4's embedded generation conditions into Single / Chained
     shell/             # AppShell, mode tabs, prompt bar, settings, models panel,
                         #   BaseModelSelect (shared by the header and the settings panel),
                         #   OnOffToggle, dynamicPromptsSettings, useDynamicPromptsSettings

@@ -38,7 +38,8 @@ cannot run is greyed out. One line per screen here — the details are in
   **Tracking** (makes a timeline partial filter's box follow a moving subject;
   design canon
   [`../../Docs/OBJECT_TRACKING_DESIGN.md`](../../Docs/OBJECT_TRACKING_DESIGN.md)),
-  **mp4 info** (shows the generation conditions embedded in a generated mp4;
+  **mp4 info** (shows the generation conditions embedded in a generated mp4 and
+  loads them into Single or Chained;
   [`Docs/API_REFERENCE.md`](Docs/API_REFERENCE.md) §3.23) and **Prompts**
   (Dynamic Prompts controls: Off/On toggle, "Link to generation seed", and
   "Also record the original prompt in metadata", persisted across sessions in

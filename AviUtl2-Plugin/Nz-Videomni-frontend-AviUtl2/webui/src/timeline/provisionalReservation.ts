@@ -51,6 +51,7 @@ export function resetProvisionalReservation(): void {
   publishedFormValues = null;
   chainDirty = false;
   publishedKeyframeCount = 0;
+  singleHasMaterial = false;
   retakeReservationPendingId = null;
   // Y3: clear the shared inserted-jobs store too (and notify, so any live
   // subscriber re-reads a clean state), keeping tests isolated per-module.
@@ -199,6 +200,21 @@ export function publishKeyframeCount(count: number): void {
 /** The last-published keyframe count (0 before Create publishes / when empty). */
 export function getPublishedKeyframeCount(): number {
   return publishedKeyframeCount;
+}
+
+// --- Create's materials source (the recipe load's overwrite confirm) ---------
+//
+// `publishedKeyframeCount`'s arrangement, over every material slot of Create.
+
+let singleHasMaterial = false;
+
+/** Publish whether Create holds any material (a card counts from its attach). */
+export function publishSingleHasMaterial(value: boolean): void {
+  singleHasMaterial = value;
+}
+
+export function getSingleHasMaterial(): boolean {
+  return singleHasMaterial;
 }
 
 // --- Retake の❌が自分の席かを見分けるための publish（§2-3） ------------------

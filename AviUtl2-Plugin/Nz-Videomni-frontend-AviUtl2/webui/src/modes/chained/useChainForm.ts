@@ -26,15 +26,15 @@ import { fixedFrameRate, LTX_GENERATION_CONSTRAINTS } from "../../shell/generati
 import type { GenerationConstraints } from "../../shell/generationConstraints";
 import type { SamplingConstraints } from "../../api/types";
 import { MIN_HEIGHT, MIN_WIDTH } from "../single/defaultConfig";
-import { clampSamplingValue, piH3FixedSampling, samplingDefaults } from "../single/samplingValues";
+import { clampSamplingValue, piH3FixedSampling, samplingDefaults, samplingFrom } from "../single/samplingValues";
 import { usePiH3SamplingReset } from "../single/usePiH3SamplingReset";
 import type { SamplingValues } from "../single/samplingValues";
 import { estimateGenerationSeconds, formatEstimate } from "../single/estimateUtils";
 import {
   ceilToMultiple,
   clamp,
+  dimensionBounds,
   floorToGrid,
-  floorToMultiple,
   FRAME_RATE_FALLBACK,
   FRAME_RATE_MIN,
   isDimensionOnGrid,
@@ -43,6 +43,7 @@ import {
   LTX_FRAME_GRID,
   roundToMultiple,
   snapFrameRate,
+  snapNumFrames,
 } from "../single/paramUtils";
 import { useKeyframes } from "../single/useKeyframes";
 import type { UseKeyframesResult } from "../single/useKeyframes";
@@ -103,12 +104,14 @@ import {
   latentAnchorRampRangeFor,
   latentAnchorRulesForOverlap,
   latentAnchorRequestOf,
+  latentAnchorSettingsFrom,
   latentAnchorView,
   latentAnchorWindowChoiceOf,
   latentAnchorWindowStops,
   snapRampEndFrame,
 } from "./latentAnchor";
 import type { LatentAnchorSettings, LatentAnchorView, RampSnapDirection } from "./latentAnchor";
+import type { RecipeLoad } from "../../recipe/recipe";
 
 function errorCodeOf(err: unknown): string {
   if (err instanceof BridgeError) return err.code;
@@ -387,6 +390,10 @@ export interface ChainFormInitial {
    * source attachment is unaffected (this stays omitted for the tab-opened
    * form). Applied only in the initial `clips` lazy `useState` initializer. */
   forceSingleClip?: boolean;
+  /** A recorded video's conditions: every value of the form starts from them,
+   * and what the record lacks starts from the default. Read only by the
+   * `useState` initializers. */
+  recipe?: RecipeLoad;
 }
 
 /** The Chain screen's auto-detected mode (no user-selectable submode any
@@ -1350,8 +1357,16 @@ export function useChainForm(
   // The fixed-overlap mode's two frame counts (MiniMax H3): `null` = not moved,
   // i.e. the served default.
   const chainRules = rules.chain;
-  const [pickedOverlap, setPickedOverlap] = useState<number | null>(null);
-  const [pickedContext, setPickedContext] = useState<number | null>(null);
+  const loaded = initial.recipe?.recipe;
+  /** A recorded frame count on the served choices; `null` = the default. */
+  const loadedChoice = (raw: number | null | undefined, range: { min: number; max: number; step: number } | undefined) =>
+    raw == null || !range ? null : snapNumFrames(raw, range.min, range.max, { step: range.step, offset: range.min });
+  const [pickedOverlap, setPickedOverlap] = useState<number | null>(() =>
+    loadedChoice(loaded?.overlapPixelFrames, chainRules?.overlapPixelFrames),
+  );
+  const [pickedContext, setPickedContext] = useState<number | null>(() =>
+    loadedChoice(loaded?.contextFrames, chainRules?.contextFrames),
+  );
   const fixedOverlapFrames = chainRules ? (pickedOverlap ?? chainRules.overlapPixelFrames.default) : null;
   /** §1-120: see {@link UseChainFormResult.chainAudioDistribution}. */
   const chainAudioDistribution = rules.chain?.sourceAudio != null;
@@ -1376,7 +1391,7 @@ export function useChainForm(
   /** Chain's OWN control-LoRA selection — NOT `AppShell`'s (Create-only) one;
    * see the field's doc comment on `UseChainFormResult` for why they are
    * deliberately separate states. */
-  const [storedControlLora, setControlLora] = useState<ControlLoraSelection | null>(null);
+  const [storedControlLora, setControlLora] = useState<ControlLoraSelection | null>(initial.recipe?.controlLora ?? null);
   // 台帳 §1-121: the control-LoRA selection lives in the same (hidden) panel,
   // so it folds with the reference video — Create's `controlLora` fold.
   const controlLora = referenceHidden ? null : storedControlLora;
@@ -1410,26 +1425,10 @@ export function useChainForm(
   // the minima are raised onto it. Switching the multiple itself — rather than
   // snapping once on attach — is what keeps the sliders on the 128 grid
   // afterwards; a one-shot snap would be undone by the very next drag.
-  const active = useMemo(() => {
-    if (!referenceActive) {
-      return {
-        multiple: generalMultiple,
-        minWidth: baseLimits.minWidth,
-        maxWidth: baseLimits.maxWidth,
-        minHeight: baseLimits.minHeight,
-        maxHeight: baseLimits.maxHeight,
-      };
-    }
-    const maxWidth = floorToMultiple(baseLimits.maxWidth, REFERENCE_MULTIPLE, 0, baseLimits.maxWidth);
-    const maxHeight = floorToMultiple(baseLimits.maxHeight, REFERENCE_MULTIPLE, 0, baseLimits.maxHeight);
-    return {
-      multiple: REFERENCE_MULTIPLE,
-      minWidth: ceilToMultiple(baseLimits.minWidth, REFERENCE_MULTIPLE, baseLimits.minWidth, maxWidth),
-      maxWidth,
-      minHeight: ceilToMultiple(baseLimits.minHeight, REFERENCE_MULTIPLE, baseLimits.minHeight, maxHeight),
-      maxHeight,
-    };
-  }, [referenceActive, baseLimits, generalMultiple]);
+  const active = useMemo(
+    () => dimensionBounds(baseLimits, generalMultiple, referenceActive ? REFERENCE_MULTIPLE : null),
+    [referenceActive, baseLimits, generalMultiple],
+  );
 
   /** The bounds the UI renders (`SizeFields`' input bounds) — the ACTIVE ones. */
   const limits: ChainCommonLimits = useMemo(
@@ -1443,21 +1442,36 @@ export function useChainForm(
   );
 
   const [common, setCommon] = useState<ChainCommonValues>(() => ({
-    width: roundToMultiple(initial.width ?? config.generation_defaults.width, generalMultiple, MIN_WIDTH, config.limits.max_width),
-    height: roundToMultiple(initial.height ?? config.generation_defaults.height, generalMultiple, MIN_HEIGHT, config.limits.max_height),
+    // `active` already follows a loaded control LoRA.
+    width: roundToMultiple(
+      loaded?.width ?? initial.width ?? config.generation_defaults.width,
+      active.multiple,
+      active.minWidth,
+      active.maxWidth,
+    ),
+    height: roundToMultiple(
+      loaded?.height ?? initial.height ?? config.generation_defaults.height,
+      active.multiple,
+      active.minHeight,
+      active.maxHeight,
+    ),
     // W7: a right-click prefill can seed fps (material policy: selection
     // rate/scale); otherwise the config default.
     // 台帳§3-71/§3-72: snapped here too — see the twin in `useGenerationForm`
     // for why the fallback is the constant rather than `?? config…`.
     // §1-106: an engine fixed at one rate takes it, whatever the seed said.
     frameRate:
-      fixedFps ?? snapFrameRate(initial.frameRate ?? config.generation_defaults.frame_rate) ?? FRAME_RATE_FALLBACK,
-    seed: config.generation_defaults.seed,
+      fixedFps ??
+      snapFrameRate(loaded?.frameRate ?? initial.frameRate ?? config.generation_defaults.frame_rate) ??
+      FRAME_RATE_FALLBACK,
+    seed: Math.trunc(loaded?.seed ?? config.generation_defaults.seed),
   }));
 
   // §1-106: the sampling sliders (`constraints.sampling`), seeded from the
   // served defaults — `null` on LTX, which publishes none.
-  const [sampling, setSampling] = useState<SamplingValues | null>(() => samplingDefaults(rules.sampling));
+  const [sampling, setSampling] = useState<SamplingValues | null>(() =>
+    samplingFrom(rules.sampling, loaded?.sampling ?? null),
+  );
   const samplingConstraints = rules.sampling;
   const setSamplingValue = useCallback(
     (key: keyof SamplingValues, raw: number) => {
@@ -1480,7 +1494,9 @@ export function useChainForm(
     [servedLatentAnchorRules, fixedOverlapFrames],
   );
   const [latentAnchorSettings, setLatentAnchorSettings] = useState<LatentAnchorSettings>(() =>
-    latentAnchorInitialSettings(latentAnchorRules),
+    loaded
+      ? latentAnchorSettingsFrom(latentAnchorRules, loaded.latentAnchor, loaded.clips[0]?.numFrames ?? null)
+      : latentAnchorInitialSettings(latentAnchorRules),
   );
 
   // Ruling 107: the same rule as Create (`useGenerationForm`) — locked to the
@@ -1534,7 +1550,10 @@ export function useChainForm(
   // width/height shrink — are caught by `isValid` (see
   // `chainUtils.isCropOutputValid`'s doc comment), the single judgement point.
   // The only clamp left is `applyPreset`'s, which supplies a PROGRAM value.
-  const [cropOutput, setCropOutput] = useState<CropOutput | null>(config.generation_defaults.crop_output ?? null);
+  const [cropOutput, setCropOutput] = useState<CropOutput | null>(() => {
+    if (!loaded) return config.generation_defaults.crop_output ?? null;
+    return loaded.cropOutput ? clampCropOutput(loaded.cropOutput, common.width, common.height) : null;
+  });
 
   const getSizeFromAviUtl2 = useCallback(async () => {
     setGettingSize(true);
@@ -1573,7 +1592,19 @@ export function useChainForm(
   const hasSourceVideo = sourceStatus === "uploading" || sourceStatus === "ready" || sourceStatus === "error";
   const mode: ChainMode = hasSourceVideo ? "v2v" : "scratch";
 
-  const [clips, setClips] = useState<ChainClipInput[]>(() =>
+  const [clips, setClips] = useState<ChainClipInput[]>(() => {
+    // A loaded recipe keeps its own clip count, whatever the floor is: the
+    // material that allows one clip is attached afterwards. Its cards are the
+    // user's own (`intact: false`), so no auto-fit resizes them.
+    if (loaded) {
+      return loaded.clips.slice(0, MAX_CLIPS).map(({ prompt: clipPrompt, numFrames }) => ({
+        ...makeClip(
+          snapClipNumFrames(numFrames ?? config.generation_defaults.num_frames, clipMax, clipGrid, clipMin),
+        ),
+        prompt: clipPrompt,
+        intact: false,
+      }));
+    }
     // Opens in scratch mode (no source yet) → the from-scratch 2-clip minimum.
     // W8: clip 0 seeds from the right-click DURATION policy's comfort-ceiling
     // value when a prefill supplied one (`initial.numFrames`); the padding clip
@@ -1582,13 +1613,13 @@ export function useChainForm(
     // X4: #1 extend-video (`forceSingleClip`) starts at the V2V 1-clip floor so
     // the source-attaching prefill doesn't leave a stray 2nd clip card; every
     // other flow opens in scratch mode at the from-scratch 2-clip minimum.
-    fitClipsToBounds(
+    return fitClipsToBounds(
       [makeClip(snapClipNumFrames(initial.numFrames ?? config.generation_defaults.num_frames, clipMax, clipGrid, clipMin))],
       initial.forceSingleClip ? MIN_CLIPS_WITH_SOURCE : MIN_CLIPS_NO_SOURCE,
       MAX_CLIPS,
       defaultClipNumFrames,
-    ),
-  );
+    );
+  });
 
   // 台帳 §1-121: the fixed-overlap mode has its own range and value; the user's
   // LTX value is kept untouched underneath, for a switch back.
@@ -1601,8 +1632,15 @@ export function useChainForm(
       },
     [chainRules, config.limits.v2v_context_frames_min, config.limits.v2v_context_frames_max],
   );
+  // The LTX-only values below stay at their defaults on a fixed-overlap base
+  // model: its records carry the server's fill-ins for them, not choices.
+  const loadedLtx = chainRules ? undefined : loaded;
   const [userContextFrames, setContextFramesState] = useState(() =>
-    snapContextFrames(config.limits.v2v_context_frames_default, config.limits.v2v_context_frames_min, config.limits.v2v_context_frames_max),
+    snapContextFrames(
+      loadedLtx?.contextFrames ?? config.limits.v2v_context_frames_default,
+      config.limits.v2v_context_frames_min,
+      config.limits.v2v_context_frames_max,
+    ),
   );
   const contextFrames = chainRules ? (pickedContext ?? chainRules.contextFrames.default) : userContextFrames;
   const setContextFrames = useCallback(
@@ -1977,21 +2015,27 @@ export function useChainForm(
     };
   }, [probeKey, probeFilePath, nativeBridge]);
 
-  const [overlapFrames, setOverlapFramesState] = useState(DEFAULT_OVERLAP_FRAMES);
+  const [overlapFrames, setOverlapFramesState] = useState(() =>
+    clampOverlapFrames(loadedLtx?.overlapFrames ?? DEFAULT_OVERLAP_FRAMES),
+  );
   const setOverlapFrames = useCallback((raw: number) => setOverlapFramesState(clampOverlapFrames(raw)), []);
-  const [overlapStrength, setOverlapStrengthState] = useState(DEFAULT_OVERLAP_STRENGTH);
+  const [overlapStrength, setOverlapStrengthState] = useState(() =>
+    clampOverlapStrength(loadedLtx?.overlapStrength ?? DEFAULT_OVERLAP_STRENGTH),
+  );
   const setOverlapStrength = useCallback((raw: number) => setOverlapStrengthState(clampOverlapStrength(raw)), []);
-  const [endSourceStrength, setEndSourceStrengthState] = useState(DEFAULT_END_SOURCE_STRENGTH);
+  const [endSourceStrength, setEndSourceStrengthState] = useState(() =>
+    clampEndSourceStrength(loaded?.endSourceStrength ?? DEFAULT_END_SOURCE_STRENGTH),
+  );
   const setEndSourceStrength = useCallback(
     (raw: number) => setEndSourceStrengthState(clampEndSourceStrength(raw)),
     [],
   );
 
-  const [chunkedUpsample, setChunkedUpsample] = useState(true);
+  const [chunkedUpsample, setChunkedUpsample] = useState(loadedLtx?.chunkedUpsample ?? true);
 
   // Stage-2 window: opens on the server default, so an untouched form sends no
   // `stage2_window` key at all (see `chainUtils.buildChainRequest`).
-  const [stage2Window, setStage2Window] = useState<Stage2Window>(STAGE2_WINDOW_DEFAULT);
+  const [stage2Window, setStage2Window] = useState<Stage2Window>(loadedLtx?.stage2Window ?? STAGE2_WINDOW_DEFAULT);
   /** The CURRENT stage-2 window's `(vTile, vAdv)` — the geometry both
    * `chainLayoutError` and `planAudioFit` need. Read from the frozen preset table
    * so there is exactly one place these numbers live. */
@@ -2269,13 +2313,19 @@ export function useChainForm(
   const hasReferenceVideo = referenceStatus !== "idle";
 
   const [referenceError, setReferenceError] = useState<string | null>(null);
-  const [conditioningAttentionStrength, setConditioningAttentionStrengthState] = useState<number | null>(null);
+  const loadedReferenceStrength = (raw: number | null | undefined) =>
+    raw == null ? null : clamp(raw, MIN_REFERENCE_STRENGTH, MAX_REFERENCE_STRENGTH);
+  const [conditioningAttentionStrength, setConditioningAttentionStrengthState] = useState<number | null>(() =>
+    loadedReferenceStrength(loaded?.conditioningAttentionStrength),
+  );
   const setConditioningAttentionStrength = useCallback(
     (raw: number | null) =>
       setConditioningAttentionStrengthState(raw == null ? null : clamp(raw, MIN_REFERENCE_STRENGTH, MAX_REFERENCE_STRENGTH)),
     [],
   );
-  const [referenceVideoStrength, setReferenceVideoStrengthState] = useState<number | null>(null);
+  const [referenceVideoStrength, setReferenceVideoStrengthState] = useState<number | null>(() =>
+    loadedReferenceStrength(loaded?.referenceVideoStrength),
+  );
   const setReferenceVideoStrength = useCallback(
     (raw: number | null) =>
       setReferenceVideoStrengthState(raw == null ? null : clamp(raw, MIN_REFERENCE_STRENGTH, MAX_REFERENCE_STRENGTH)),

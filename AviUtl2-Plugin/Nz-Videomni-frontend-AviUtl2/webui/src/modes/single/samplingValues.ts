@@ -48,6 +48,22 @@ export function clampSamplingValue(
   return key === "numInferenceSteps" ? Math.round(clamped) : clamped;
 }
 
+/** The server defaults with `values` laid over them, each clamped like a slider
+ * edit; a `null` value keeps its default. */
+export function samplingFrom(
+  sampling: SamplingConstraints | null,
+  values: { [K in keyof SamplingValues]: number | null } | null,
+): SamplingValues | null {
+  const result = samplingDefaults(sampling);
+  if (!result || !values) return result;
+  for (const key of ["numInferenceSteps", "shiftVideo", "shiftAudio"] as const) {
+    const raw = values[key];
+    const value = raw === null ? null : clampSamplingValue(sampling, key, raw);
+    if (value !== null) result[key] = value;
+  }
+  return result;
+}
+
 /** The sampling values the Settings panel's pi-H3 choice fixes (ruling 107),
  * read off the server's `constraints.pi_h3` (flattened as
  * `GenerationConstraints.piH3`), or `null` when nothing is fixed: pi-H3 off,

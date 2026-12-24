@@ -1,0 +1,73 @@
+{
+  "seed_used": 78944367,
+  "models": {
+    "base_model": "LTX23"
+  },
+  "dynamic_prompts": {
+    "enabled": true,
+    "seed_linked": false,
+    "prompt_seed": 894219111,
+    "prompt_template": "A {red|blue} lighthouse at dusk",
+    "negative_prompt_template": "blurry, washed out"
+  },
+  "request": {
+    "prompt": "A blue lighthouse at dusk",
+    "negative_prompt": "blurry, washed out",
+    "nag_enabled": true,
+    "nag_scale": 9.0,
+    "nag_tau": 3.5,
+    "nag_alpha": 0.4,
+    "neg_method": "vsf",
+    "vsf_scale": 2.5,
+    "attention_backend": "sdpa",
+    "block_swap_prefetch": true,
+    "keep_resident": true,
+    "keep_resident_embeddings": false,
+    "fused_gguf_dequant_kernel": true,
+    "vae_mode": "prune_vaed",
+    "embed_mp4_metadata": true,
+    "dynamic_prompts_enabled": true,
+    "dynamic_prompts_link_seed": false,
+    "dynamic_prompts_write_template": true,
+    "vram16_mode": null,
+    "pi_h3": "off",
+    "sol_vae": false,
+    "spark_h3": false,
+    "spark_h3_topk_ratio": 0.2,
+    "spark_h3_full_steps": 2,
+    "keep_reference_latents": false,
+    "keep_text_conditioning": false,
+    "te_combined_read": false,
+    "width": 960,
+    "height": 576,
+    "crop_output": {
+      "width": 960,
+      "height": 540
+    },
+    "num_frames": 121,
+    "frame_rate": 30.0,
+    "num_inference_steps": 8,
+    "shift_video": null,
+    "shift_audio": null,
+    "guidance_scale": 1.0,
+    "seed": -1,
+    "pipeline": "distilled",
+    "conditioning_images": [
+      {
+        "image_id": "2c84c6cd-73e7-4ade-93dc-f731b99ae3c2",
+        "frame_idx": 0,
+        "strength": 0.8,
+        "crf": null
+      }
+    ],
+    "loras": [],
+    "reference_video_id": null,
+    "conditioning_attention_strength": null,
+    "reference_video_strength": null,
+    "outpaint": null,
+    "inpaint": null,
+    "alpha_gen": null,
+    "source_audio": null,
+    "references": []
+  }
+}

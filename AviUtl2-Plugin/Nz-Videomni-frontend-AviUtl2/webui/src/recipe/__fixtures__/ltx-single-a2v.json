@@ -1,0 +1,77 @@
+{
+  "kind": "chain",
+  "seed_used": 77,
+  "models": {
+    "base_model": "LTX23"
+  },
+  "request": {
+    "prompt": "A singer on a stage",
+    "negative_prompt": "",
+    "nag_enabled": false,
+    "nag_scale": 11.0,
+    "nag_tau": 2.5,
+    "nag_alpha": 0.25,
+    "neg_method": "nag",
+    "vsf_scale": 1.5,
+    "attention_backend": "sage",
+    "block_swap_prefetch": true,
+    "keep_resident": false,
+    "keep_resident_embeddings": false,
+    "fused_gguf_dequant_kernel": true,
+    "vae_mode": "default",
+    "embed_mp4_metadata": true,
+    "dynamic_prompts_enabled": false,
+    "dynamic_prompts_link_seed": false,
+    "dynamic_prompts_write_template": true,
+    "vram16_mode": null,
+    "pi_h3": "off",
+    "sol_vae": false,
+    "spark_h3": false,
+    "spark_h3_topk_ratio": 0.2,
+    "spark_h3_full_steps": 2,
+    "keep_reference_latents": false,
+    "keep_text_conditioning": false,
+    "te_combined_read": false,
+    "width": 768,
+    "height": 512,
+    "crop_output": null,
+    "frame_rate": 24.0,
+    "num_inference_steps": 8,
+    "shift_video": null,
+    "shift_audio": null,
+    "guidance_scale": 1.0,
+    "seed": 77,
+    "pipeline": "distilled",
+    "overlap_frames": 3,
+    "overlap_strength": 0.5,
+    "overlap_pixel_frames": null,
+    "clips": [
+      {
+        "prompt": null,
+        "num_frames": 121,
+        "conditioning_images": [],
+        "references": [],
+        "source_audio": null
+      }
+    ],
+    "source_video": null,
+    "source_audio": {
+      "audio_id": "d9bd2335-5a3c-4a06-a993-133e91a7567d"
+    },
+    "retake": null,
+    "end_source": null,
+    "latent_anchor": null,
+    "loras": [
+      {
+        "name": "film-look",
+        "strength": 0.5,
+        "audio_strength": null
+      }
+    ],
+    "reference_video_id": null,
+    "conditioning_attention_strength": null,
+    "reference_video_strength": null,
+    "chunked_upsample": true,
+    "stage2_window": "full_length"
+  }
+}

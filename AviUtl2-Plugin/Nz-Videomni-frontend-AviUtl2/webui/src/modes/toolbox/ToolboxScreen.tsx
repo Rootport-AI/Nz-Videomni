@@ -2,6 +2,7 @@ import type { NativeBridge } from "../../bridge";
 import { DYNAMIC_PROMPTS_DEFAULTS } from "../../shell/dynamicPromptsSettings";
 import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import type { LostBehavior, ObjectTrackingSettings } from "../../shell/objectTrackingSettings";
+import type { RecipeLoader } from "../../recipe/useRecipeLoad";
 import type { TimelineSelection } from "../../timeline/menuSelection";
 import { useState } from "react";
 import { ObjectTrackingSection } from "./ObjectTrackingSection";
@@ -73,6 +74,8 @@ export interface ToolboxScreenProps {
   onDynamicPromptsEnabledChange?: ((value: boolean) => void) | undefined;
   onDynamicPromptsLinkSeedChange?: ((value: boolean) => void) | undefined;
   onDynamicPromptsWriteTemplateChange?: ((value: boolean) => void) | undefined;
+  /** See {@link Mp4InfoSectionProps.recipeLoader}. */
+  recipeLoader?: RecipeLoader | undefined;
 }
 
 export function ToolboxScreen({
@@ -93,6 +96,7 @@ export function ToolboxScreen({
   onDynamicPromptsEnabledChange = noopBool,
   onDynamicPromptsLinkSeedChange = noopBool,
   onDynamicPromptsWriteTemplateChange = noopBool,
+  recipeLoader,
 }: ToolboxScreenProps) {
   const [subMode, setSubMode] = useState<ToolboxSubMode>("tracking");
   return (
@@ -116,7 +120,7 @@ export function ToolboxScreen({
         />
       </div>
       <div className="toolbox-subpanel" hidden={subMode !== "mp4info"}>
-        <Mp4InfoSection nativeBridge={nativeBridge} />
+        <Mp4InfoSection nativeBridge={nativeBridge} recipeLoader={recipeLoader} />
       </div>
       <div className="toolbox-subpanel" hidden={subMode !== "prompts"}>
         <PromptsSection

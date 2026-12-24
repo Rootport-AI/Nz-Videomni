@@ -1,0 +1,101 @@
+{
+  "kind": "chain",
+  "seed_used": 1517662831,
+  "models": {
+    "base_model": "MiniMaxH3"
+  },
+  "request": {
+    "prompt": "A long walk by the sea",
+    "negative_prompt": "",
+    "nag_enabled": false,
+    "nag_scale": 11.0,
+    "nag_tau": 2.5,
+    "nag_alpha": 0.25,
+    "neg_method": "nag",
+    "vsf_scale": 1.5,
+    "attention_backend": "sage",
+    "block_swap_prefetch": true,
+    "keep_resident": false,
+    "keep_resident_embeddings": false,
+    "fused_gguf_dequant_kernel": true,
+    "vae_mode": "default",
+    "embed_mp4_metadata": true,
+    "dynamic_prompts_enabled": false,
+    "dynamic_prompts_link_seed": false,
+    "dynamic_prompts_write_template": true,
+    "vram16_mode": true,
+    "pi_h3": "off",
+    "sol_vae": false,
+    "spark_h3": false,
+    "spark_h3_topk_ratio": 0.2,
+    "spark_h3_full_steps": 2,
+    "keep_reference_latents": false,
+    "keep_text_conditioning": false,
+    "te_combined_read": false,
+    "width": 864,
+    "height": 480,
+    "crop_output": null,
+    "frame_rate": 24.0,
+    "num_inference_steps": 28,
+    "shift_video": 11.0,
+    "shift_audio": 6.0,
+    "guidance_scale": 1.0,
+    "seed": -1,
+    "pipeline": "distilled",
+    "overlap_frames": 3,
+    "overlap_strength": 0.5,
+    "overlap_pixel_frames": 39,
+    "clips": [
+      {
+        "prompt": null,
+        "num_frames": 141,
+        "conditioning_images": [],
+        "references": [
+          {
+            "kind": "picture",
+            "id": "843136a2-5095-49e8-9a41-57654aad45a0",
+            "slot": 1,
+            "max_sec": null
+          }
+        ],
+        "source_audio": null
+      },
+      {
+        "prompt": "Gulls overhead.",
+        "num_frames": 124,
+        "conditioning_images": [],
+        "references": [],
+        "source_audio": {
+          "audio_id": "ff4e6e65-561c-44b8-b69b-efae368091e1",
+          "strength": 0.8,
+          "offset_frames": 102
+        }
+      },
+      {
+        "prompt": "The sun sets.",
+        "num_frames": 158,
+        "conditioning_images": [],
+        "references": [],
+        "source_audio": null
+      }
+    ],
+    "source_video": null,
+    "source_audio": null,
+    "retake": null,
+    "end_source": null,
+    "latent_anchor": {
+      "strength": 0.8,
+      "ramp_end_frame": 70,
+      "anchor_start_frame": 18,
+      "anchor_end_frame": 141,
+      "cap_contrast_pct": 30,
+      "cap_color_pct": 120
+    },
+    "loras": [],
+    "reference_video_id": null,
+    "conditioning_attention_strength": null,
+    "reference_video_strength": null,
+    "chunked_upsample": false,
+    "stage2_window": "standard"
+  }
+}

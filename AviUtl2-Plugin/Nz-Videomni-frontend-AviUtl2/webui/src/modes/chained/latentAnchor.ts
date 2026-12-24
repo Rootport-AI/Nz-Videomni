@@ -19,6 +19,8 @@
  * mapping functions, exactly as in the Python module. Pure; no React.
  */
 import type { SamplingParamConstraint } from "../../api/types";
+import type { RecipeLatentAnchor } from "../../recipe/recipe";
+import { clamp } from "../single/paramUtils";
 
 /** The served `constraints.chain.latent_anchor`, in the form's vocabulary
  * (`shell/generationConstraints.ts` flattens it). */
@@ -270,6 +272,31 @@ export function latentAnchorInitialSettings(rules: LatentAnchorRules | null): La
     window: { start: 1, end: "last" },
     capContrastPct: rules?.capContrastPct.default ?? 0,
     capColorPct: rules?.capColorPct.default ?? 0,
+  };
+}
+
+/** The settings that repeat a recorded video's correction; `null` (not used)
+ * leaves the checkbox off. A window end on clip 1's last frame follows that
+ * clip's length. {@link latentAnchorView} fits the frame numbers to the clips. */
+export function latentAnchorSettingsFrom(
+  rules: LatentAnchorRules | null,
+  recorded: RecipeLatentAnchor | null,
+  firstClipFrames: number | null,
+): LatentAnchorSettings {
+  const initial = latentAnchorInitialSettings(rules);
+  if (!rules || !recorded) return { ...initial, enabled: false };
+  const within = (value: number | null, range: SamplingParamConstraint) =>
+    clamp(value ?? range.default, range.min, range.max);
+  return {
+    enabled: true,
+    strength: within(recorded.strength, rules.strength),
+    rampEndFrame: recorded.rampEndFrame ?? initial.rampEndFrame,
+    window: {
+      start: recorded.start ?? initial.window.start,
+      end: recorded.end === null || recorded.end === firstClipFrames ? "last" : recorded.end,
+    },
+    capContrastPct: Math.round(within(recorded.capContrastPct, rules.capContrastPct)),
+    capColorPct: Math.round(within(recorded.capColorPct, rules.capColorPct)),
   };
 }
 

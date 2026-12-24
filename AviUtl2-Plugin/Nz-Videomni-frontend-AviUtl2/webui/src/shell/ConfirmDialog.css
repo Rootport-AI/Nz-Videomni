@@ -36,6 +36,8 @@
   font-size: 13px;
   color: var(--text-muted);
   margin: 0;
+  /* A body may carry several lines. */
+  white-space: pre-line;
 }
 
 .confirm-actions {

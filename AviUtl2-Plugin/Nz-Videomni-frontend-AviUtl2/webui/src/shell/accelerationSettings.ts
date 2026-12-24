@@ -178,6 +178,8 @@ import type { StatusResponse } from "../api/types";
  * the backend's `api/models.py` `attention_backend` literal as of 2026-07-31
  * — if the backend's set of values ever changes, update both sides together. */
 export type AttentionBackend = "sdpa" | "sage";
+/** The backends' names on screen: technical names, the same in every language. */
+export const ATTENTION_LABELS: Readonly<Record<AttentionBackend, string>> = { sdpa: "sdpa", sage: "sage attention" };
 
 /** Which VAE decode path a job runs with. Mirrors the backend's
  * `api/models.py` `vae_mode` literal as of 2026-08-05 (backend §52) — if the

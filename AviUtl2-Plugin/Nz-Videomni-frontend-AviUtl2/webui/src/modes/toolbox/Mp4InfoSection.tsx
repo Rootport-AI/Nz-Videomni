@@ -4,6 +4,8 @@ import type { ApiClient } from "../../api/client";
 import { BridgeError, bridge as defaultBridge } from "../../bridge";
 import type { NativeBridge } from "../../bridge";
 import { useStrings } from "../../i18n/LanguageContext";
+import { parseRecipe } from "../../recipe/recipe";
+import type { RecipeLoader } from "../../recipe/useRecipeLoad";
 import { useFileDrop } from "../../shell/useFileDrop";
 import "./Mp4InfoSection.css";
 
@@ -23,6 +25,9 @@ type Mp4InfoState =
 export interface Mp4InfoSectionProps {
   /** Test/DI seam — defaults to the app-wide bridge singleton. */
   nativeBridge?: NativeBridge | undefined;
+  /** Loads the shown conditions into Single or Chained; `AppShell` owns the
+   * forms, so it decides whether it can. No button without it. */
+  recipeLoader?: RecipeLoader | undefined;
 }
 
 /**
@@ -38,7 +43,7 @@ export interface Mp4InfoSectionProps {
  * while the backend runs on this machine — the endpoint refuses non-loopback
  * callers anyway.
  */
-export function Mp4InfoSection({ nativeBridge }: Mp4InfoSectionProps) {
+export function Mp4InfoSection({ nativeBridge, recipeLoader }: Mp4InfoSectionProps) {
   const strings = useStrings();
   const t = strings.toolbox.mp4info;
   const bridge = nativeBridge ?? defaultBridge;
@@ -97,6 +102,10 @@ export function Mp4InfoSection({ nativeBridge }: Mp4InfoSectionProps) {
     handlers: dropHandlers,
   } = useFileDrop({ accept: MP4_INFO_EXTENSIONS, onFile: readFile, nativeBridge });
 
+  const comment = state.kind === "found" ? state.comment : null;
+  const parsed = useMemo(() => (comment === null ? null : parseRecipe(comment)), [comment]);
+  const loadProblem = parsed ? recipeLoader?.problem(parsed) : null;
+
   const loading = state.kind === "loading";
   const fileName = state.kind === "idle" ? "" : state.fileName;
 
@@ -154,9 +163,26 @@ export function Mp4InfoSection({ nativeBridge }: Mp4InfoSectionProps) {
             className="prompt-input mp4info-textarea"
             readOnly
             spellCheck={false}
-            value={state.kind === "found" ? state.comment : ""}
+            value={comment ?? ""}
           />
         </label>
+        {parsed && recipeLoader && (
+          <>
+            <button
+              type="button"
+              className="secondary-button mp4info-pick"
+              disabled={loadProblem !== null}
+              onClick={() => parsed.ok && recipeLoader.load(parsed.recipe)}
+            >
+              {t.loadInto[parsed.ok ? parsed.recipe.target : "single"]}
+            </button>
+            {loadProblem && (
+              <p className="field-hint" role="status">
+                {loadProblem}
+              </p>
+            )}
+          </>
+        )}
         {statusText && (
           <p
             className={`field-hint${state.kind === "error" ? " field-hint-error" : ""}`}

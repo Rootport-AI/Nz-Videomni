@@ -3107,7 +3107,7 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **何が完了したか**: ① VRAM 16GB mode の qkv の入力の量子化を 1 ブロック 1 回にした（出力の数値は変わらない）。②③ は実測で見送り、④ は同書 §3-255 へ起票し直した（オーナー裁定 2026-10-25）。要点・門・オーナーの目視（合格）は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §177 を正本とする。
 - **状態**: dev `4d9d73a`（エンジン＋テスト）・`e1208bd`（文書・保管）。
 - **正本・出典**: 設計は [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5（例外）と §6.5、事前調査の材料は [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.1、契約は [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md)（v0.5.100）。調査・計画・レビュー・門の記録の保管は [`Outputs-archive/h3-speedup-2026-10-24/`](Outputs-archive/h3-speedup-2026-10-24/README.md)。
-- **残課題**: ④ は [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-255。
+- **残課題**: なし。④ は本書 3-255 で、直さずに閉じた（2026-12-24）。
 
 ### 3-257. MiniMax H3 の A2V（音声から映像）（起票：2026-10-19、クローズ：2026-10-25）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §1-103 からクローズ）
 
@@ -4657,3 +4657,14 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **合格の根拠**: 直す前と後の動画 4 組と、VRAM 16GB mode のオンとオフの 1 組が、ファイルの sha256 まで一致しました（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §285.4）。画面と操作に変わる所が無いので、オーナーが承認した計画のとおり、同書 §2 を経ずに閉じました。
 - **起票のときの 3 つの案**: (2) のゼロを計算しない案を入れました。(3) の切り分けの結果、繰り返しの変換と掛け算を減らしました。(1) の `residual` を使う案は入れていません（同 §285.5）。
 - **状態**: 完結（2026-12-24）。コミットのハッシュは git の履歴を正とします。
+
+### 3-255. MiniMax H3 の QKV の不要なコピー・レイアウト変換の削減（起票：2026-10-25、クローズ：2026-12-24）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-255 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-255。**同書側は欠番**。
+- **区分**: **オーナー裁定によるクローズ（直さない）**。
+- **内容**: SageAttention に渡す直前に q・k・v を並べ直すコピー（`engine_h3/dit.py` の `_attention` にある `contiguous()` 3 本）を省く案でした。省けるコピーはこの 3 本だけです。sdpa には無く、Spark-H3 で計算を間引くステップはここを通りません。
+- **直さない理由**:
+  - 縮む時間が小さいためです。1280×768 の 1 ステップで、124 フレームは約 0.3 秒、345 フレームは約 0.7〜0.9 秒で、どちらも約 1% です。コピーの量とメモリの帯域からの計算で、GPU では測っていません。よく使う Spark-H3 では、さらに小さくなります。
+  - 出力が変わらないとは言い切れないためです。SageAttention は k の平均を取るので、メモリ上の並びが変わると足す順番が変わり、末尾の桁が動く可能性があります（推測）。
+  - RTX 50 系で確かめられないためです。RTX 50 系では、SageAttention が q と k の量子化に、ソースの付いていないコンパイル済みの部品を使います。
+- **正本・出典**: [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.5（「採らないもの」）、[`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.1・§14.6。

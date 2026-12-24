@@ -671,7 +671,7 @@ GGUF 13本・safetensors 7本のヘッダをHTTP Rangeリクエストで取得�
 - **CPU から pinned staging（固定メモリの中継領域）への先読み**: CPU 側の重みのコピーを GPU の計算と重ねる。評価するのはコピーの処理時間ではなく、GPU の待ち時間がどれだけ減るかである。
 - **QKV のコピーとレイアウト変換の削減（条件付き）**: SageAttention を呼ぶ前の `contiguous()` などが対象である。既存の設計は strided な Q／K の渡し方を採っていない（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.5 の「採らないもの」）ので、数値の一致と VRAM の使用量を検証し直してから扱う。
 
-> **更新（2026-10-25）**: 4 件を調べて実測し、結論を出した（数値はすべて [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §177）。**QKV の活性化量子化の共有は採用**し、出力を変えずに 1 ステップが短くなった（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5 の例外・§6.5）。**Cyclic prefetch と pinned staging への先読みは見送った**。GPU が待つのはステップの頭だけで、20 ステップでの短縮が 14.6 の「原則として見送る」の範囲にとどまると実測で分かったため。**QKV のコピーとレイアウト変換の削減**は、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-255 に起票し直した。台帳 §1-105 はクローズした（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-254）。
+> **更新（2026-10-25）**: 4 件を調べて実測し、結論を出した（数値はすべて [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §177）。**QKV の活性化量子化の共有は採用**し、出力を変えずに 1 ステップが短くなった（設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §5 の例外・§6.5）。**Cyclic prefetch と pinned staging への先読みは見送った**。GPU が待つのはステップの頭だけで、20 ステップでの短縮が 14.6 の「原則として見送る」の範囲にとどまると実測で分かったため。**QKV のコピーとレイアウト変換の削減**は、台帳 3-255 に起票し直し、2026-12-24 に直さずに閉じた（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-255）。台帳 §1-105 はクローズした（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-254）。
 
 参考資料:
 

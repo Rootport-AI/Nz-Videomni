@@ -40,12 +40,6 @@
 - **留意**: ① Library のカードを押したときのタグを、H3 でも 3 つ目の引数つき（`<lora:名前:1.0:1.0>`）のままにするか、H3 では 2 つ（`<lora:名前:1.0>`）にするか。② 黄色い注意文（「LoRAが非対応の形式です。」）は Library の「再読み込み」では更新されず、次にベースモデルを切り替えたときに更新される（一覧の取り直しの鍵がベースモデルの切り替えだけのため。操作パネル DEVLOG §148.4）。
 - **出典**: 研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §10 の裁定 65・設計上の判断 5、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.6。
 
-#### 3-255. MiniMax H3 の QKV の不要なコピー・レイアウト変換の削減（起票：2026-10-25）
-
-- **概要**: 注意の計算で、q・k・v を SageAttention などへ渡す前の `contiguous()`〔メモリ上で詰めて並べ直すコピー〕やレイアウトの変換のうち、要らないものを省いて 1 ステップを短くする。出力の数値は変えないことが目標。
-- **前提**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.5 の「採らないもの」（q と k の strided〔行の刻みが詰まっていない〕な渡し方）と衝突する。そのため、数値の一致（指紋と製品の形の 50 ブロック比較）と VRAM の使用量を検証し直してから扱う。off の経路の SDPA は、系列が長く v が詰まっていないと不正なメモリアクセスになる既知の境界がある（同 §6.5「範囲と既知の限界」）。
-- **出典**: 元は台帳 §1-105 の ④（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-254）。研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.1、事前調査は [`Outputs-archive/h3-speedup-2026-10-24/R1_investigation.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-speedup-2026-10-24/R1_investigation.md) の ① の節（公開 API だけで済ませる代替案の strided な出力の扱い）、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §177。
-
 #### 3-280. 軽微なデバッグ（受け皿）（起票：2026-11-11）
 
 - **概要**: 実害が小さい、または窓が狭いと分かっている既知の不整合を溜め、ある程度の数が溜まったところでまとめて直す受け皿です（オーナー指示 2026-11-11）。いまは空です。

@@ -543,6 +543,46 @@ def test_known_weight_class_picks_its_row(alpha_client, monkeypatch, weight_clas
     assert (ag["working_width"], ag["working_height"]) == (640, 512)
 
 
+# ───────────────────────── rotation metadata is refused ─────────────────────
+
+
+@has_ffmpeg
+def test_rotated_source_fails_with_its_reason(alpha_client):
+    """The upload stores 640x384 plus a 90-degree display rotation, so the cut
+    window comes out 384x640: the job fails, and ``error`` carries the reason."""
+    plain = alpha_client.tmp_path / "plain.mp4"
+    rotated = alpha_client.tmp_path / "rotated.mp4"
+    ffmpeg = shutil.which("ffmpeg")
+    subprocess.run(
+        [
+            ffmpeg, "-y", "-v", "error",
+            "-f", "lavfi", "-i", f"testsrc=size=640x384:rate={FPS}:duration=2",
+            "-frames:v", str(FRAMES), "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            str(plain),
+        ],
+        check=True, capture_output=True,
+    )
+    subprocess.run(
+        [
+            ffmpeg, "-y", "-v", "error",
+            "-display_rotation:v:0", "90", "-i", str(plain), "-c", "copy", str(rotated),
+        ],
+        check=True, capture_output=True,
+    )
+    with rotated.open("rb") as fh:
+        resp = alpha_client.post(
+            "/api/v1/upload/video", files={"file": (rotated.name, fh, "video/mp4")}
+        )
+    assert resp.status_code == 200, resp.text
+
+    r = alpha_client.post("/api/v1/generate/alpha", json=_body(resp.json()["video_id"]))
+    assert r.status_code == 202, r.text
+    job = alpha_client.get(f"/api/v1/jobs/{r.json()['job_id']}").json()
+    assert job["status"] == "failed", job
+    assert job["error"].startswith("GENERATION_FAILED:"), job["error"]
+    assert "回転情報つきの素材は未対応です" in job["error"]
+
+
 # ──────────────────── §1-88: the source's own fps, no conversion ─────────────
 
 

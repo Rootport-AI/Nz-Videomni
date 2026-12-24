@@ -19,6 +19,7 @@ import h3_chain_math
 import h3_format
 import h3_pih3_format
 from api.errors import (
+    APIError,
     end_source_too_short,
     gpu_oom,
     generation_failed,
@@ -73,6 +74,18 @@ def _is_oom(exc: BaseException) -> bool:
     name = type(exc).__name__.lower()
     msg = str(exc).lower()
     return "outofmemory" in name or "out of memory" in msg or "cuda oom" in msg
+
+
+def _failure_reason(exc: BaseException) -> str:
+    """The reason a failed job's ``error`` shows. ``str(APIError)`` is its message only.
+    These two codes have a fixed message and put the reason in ``detail``; the other codes
+    a job can raise name the reason in their message."""
+    if isinstance(exc, APIError) and exc.detail:
+        if exc.code == "GENERATION_FAILED":
+            return exc.detail
+        if exc.code == "PIPELINE_LOAD_FAILED":
+            return f"{exc.message}: {exc.detail}"
+    return str(exc)
 
 
 # Console job-info logging (owner requirement): the operator watches the uvicorn
@@ -1171,7 +1184,7 @@ class PipelineManager:
                         job_id=job.job_id,
                         detail=f"could not probe the resolution of {window_path}",
                     )
-                # Rotation metadata is not supported (phase 1). ffmpeg applies a
+                # Rotation metadata is not supported. ffmpeg applies a
                 # display rotation when it cuts the window, while the endpoint
                 # measured the upload's stored width/height; a rotated upload
                 # therefore comes out with its sides swapped, and scaling it to
@@ -1189,7 +1202,7 @@ class PipelineManager:
                     raise generation_failed(
                         job_id=job.job_id,
                         detail=(
-                            "回転情報つきの素材は未対応です（第 1 弾）。"
+                            "回転情報つきの素材は未対応です。"
                             "縦横が入れ替わった動画を書き出してから入力してください。"
                         ),
                     )
@@ -1348,7 +1361,7 @@ class PipelineManager:
                 err = gpu_oom(job_id=job.job_id, detail=str(exc))
                 logger.error("Job %s OOM: %s", job.job_id, exc)
             else:
-                err = generation_failed(job_id=job.job_id, detail=str(exc))
+                err = generation_failed(job_id=job.job_id, detail=_failure_reason(exc))
                 logger.exception("Job %s failed", job.job_id)
             try:
                 if oom:
@@ -2138,7 +2151,7 @@ class PipelineManager:
                 err = gpu_oom(job_id=job.job_id, detail=str(exc))
                 logger.error("Chain job %s OOM: %s", job.job_id, exc)
             else:
-                err = generation_failed(job_id=job.job_id, detail=str(exc))
+                err = generation_failed(job_id=job.job_id, detail=_failure_reason(exc))
                 logger.exception("Chain job %s failed", job.job_id)
             try:
                 if oom:

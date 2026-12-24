@@ -572,6 +572,8 @@ models/
 
 **使い方**: 操作パネルの Edit タブの「Alpha Gen」サブタブで元動画を渡し、生成します。渡し方は 3 つで、タイムラインの動画を右クリックして「🎬 Video: 背景透過（Alpha Gen）」を選ぶ（再生位置から）・パネルへドラッグ＆ドロップする（冒頭から）・📁 でファイルを選ぶ（冒頭から）のどれかです。マットは元動画の fps のまま作ります。Gradio UI では「Edit（LTX）」タブの Alpha Gen で作れます（§5 の「[Gradio UI](#gradio-ui-ltx)」）。
 
+可変フレームレートの動画や、回転情報つきの動画（スマートフォンの縦動画など）は、途中で失敗したり、できた動画の向きが AviUtl2 での表示と違ったりすることがあります。そのときは、固定フレームレートで、回転を反映した動画に変換してから使ってください。
+
 **使う LoRA**: Lightricks の Alpha Gen 用 IC-LoRA を、`config.yaml` の `model.ic_loras` の `alpha-gen` が指す場所に置きます（置き場所と書き方の正本は [`config.yaml.example`](config.yaml.example) の `alpha-gen` の行）。LoRA は `install-LTX25.bat` が他の LTX 2.5 のファイルと一緒に `models/LTX25/IC-LoRA/alpha-gen/` へ置きます（取得元は `Rootport/Nz-LTX25-weights`）。すでに LTX 2.5 を導入済みの方は、`install-LTX25.bat` をもう一度ダブルクリックすると、この LoRA だけを取りに行きます。
 
 **`config.yaml` に `alpha-gen` の行が無い場合**（`config.yaml` の `model.ic_loras` の中に `alpha-gen:` の行が見当たらないとき。`config.yaml` を、Alpha Gen が加わる前の版の本プロジェクトで作った場合がこれに当たります）、LoRA が置かれていても、Alpha Gen の生成は `LORA_NOT_FOUND`（known adapters: […]）という 404 で止まります。`setup.bat` や `run.bat` を実行し直しても、既にある `config.yaml` には行を足しません。次のどちらかで直してください。

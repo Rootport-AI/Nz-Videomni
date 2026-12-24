@@ -31683,7 +31683,7 @@ A のすべての段（`3d24a889` まで）を入れた dev で 1 回流しま�
 - **自動の読み込みの失敗でも同じでした**（台帳 3-280 の (at)）: `PIPELINE_LOAD_FAILED` も理由を `detail` だけに持ちます。別の担当が反証するつもりで調べ、模擬エンジンで、単発と連結の両方、読み込みの途中の例外と `auto_load_on_generate` が off の両方の 4 通りとも、`error` が「Failed to load the pipeline」だけになることを確かめました。操作パネルには、ほかに理由を知る道がありません（Gradio と MCP は、もう一度読み込むと、その失敗の理由を出します）。
 - **直し**: 2 つの `except`（`run_job` と `run_chain_job`）が、小さな関数 `_failure_reason` を通すようにしました。`GENERATION_FAILED` は `detail` を、`PIPELINE_LOAD_FAILED` は `message` と `detail` の両方を出します。ほかのコードは今までどおり `message` を使います。すべての `detail` を引き継ぐと、`message` だけに「読み込み中」や LoRA の名前があるエラーで、それが消えるためです。あわせて、文から「（第 1 弾）」を外しました。
 - **確認**: 足した試験 `test_rotated_source_fails_with_its_reason` と `test_a_failed_auto_load_leaves_its_reason_on_the_job`（4 通り）は、直す前のコードで落ちることを確かめました。関係する試験 12 ファイルの 427 件が合格し、284.3 の通しの確認でも文が出ました。
-- **見つけて積んだもの**: 読み込み中に始まったジョブが、読み込みの状態を書き換える件です（[`PENDING_TASKS.md`](PENDING_TASKS.md) 3-280 の (au)）。
+- **見つけて積んだもの**: 読み込み中に始まったジョブが、読み込みの状態を書き換える件です（直さずにクローズ。[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)「3-280（(au) のみ）」）。
 
 ### 284.5 確かめていないこと
 

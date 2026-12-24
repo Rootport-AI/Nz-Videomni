@@ -158,7 +158,7 @@ def block_forward(
     inner = heads * d
     o = torch.empty((s, inner), dtype=torch.bfloat16, device=x.device)
     qkv = attn.qkv_proj
-    xa = _lora.xa_for(qkv, h)   # LoRA's f32(h) @ A^T once per block (before h goes); None without LoRA
+    xa = _lora.xa_for(qkv, h)   # LoRA's s_k * (f32(h) @ A_k^T) once per block (before h goes); None without LoRA
     if isinstance(qkv, nn.Linear):
         # a block the checkpoint keeps in bf16: same head-group rows, plain F.linear
         proj = functools.partial(_linear_rows, qkv, h, lora_xa=xa)

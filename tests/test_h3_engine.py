@@ -2553,6 +2553,34 @@ def _module_state(dit) -> dict:
     }
 
 
+def _qkv_diag(b):
+    """``b`` [3n, 3r] zeroed outside its three [n, r] diagonal blocks (a qkv B joined from q, k and v LoRAs)."""
+    return b * torch.block_diag(*[torch.ones(b.shape[0] // 3, b.shape[1] // 3)] * 3).to(b.dtype)
+
+
+def _record_b_matmuls(monkeypatch):
+    """``(module, op, rows, ranks, columns)`` of every ``xa @ B^T`` matmul ``lora.apply`` makes from now on."""
+    from engine_h3 import lora as L
+
+    seen, module = [], [None]
+    real_apply, real_mm, real_addmm = L.apply, torch.mm, torch.Tensor.addmm_
+
+    def note(op, a, b):
+        if module[0] is not None and a.shape[1] != module[0].in_features:   # in_features: the x @ A^T matmul
+            seen.append((module[0], op, a.shape[0], a.shape[1], b.shape[1]))
+
+    def apply(mod, *args, **kwargs):
+        module[0] = mod
+        out = real_apply(mod, *args, **kwargs)
+        module[0] = None
+        return out
+
+    monkeypatch.setattr(L, "apply", apply)
+    monkeypatch.setattr(torch, "mm", lambda a, b: note("mm", a, b) or real_mm(a, b))
+    monkeypatch.setattr(torch.Tensor, "addmm_", lambda self, a, b: note("addmm_", a, b) or real_addmm(self, a, b))
+    return seen
+
+
 def test_lora_col_chunk_is_one_head_group():
     from engine_h3.lowvram import Vram16Plan
 
@@ -2761,6 +2789,50 @@ def test_lora_several_files_accumulate():
     assert torch.allclose(got, want, rtol=1e-5, atol=1e-5) and not torch.allclose(got, base)
 
 
+def test_lora_multiplies_only_the_nonzero_ranks_of_b(monkeypatch):
+    """The ranks each column chunk's ``xa @ B^T`` gets, and the output against float64. qkv-shaped B
+    (2 chunks each for q, k, v; ranks 0-1, 2-3, 4-5): a third of the ranks, as the first LoRA (``mm``)
+    and as the second (``addmm_``). Every rank for a B without zeros, an all-zero chunk, a token_refiner
+    module, and rows ``[n0, n1)`` off the chunk grid (here half q, half k: two rank blocks)."""
+    from engine_h3 import lora as L
+
+    seen = _record_b_matmuls(monkeypatch)
+    g = torch.Generator().manual_seed(4)
+    col, k = C.LORA_COL_CHUNK, 16
+    n = 6 * col
+    x = torch.randn(5, k, generator=g)
+
+    def pair(rank, diag=False):
+        b = torch.randn(n, rank, generator=g)
+        return torch.randn(rank, k, generator=g), _qkv_diag(b) if diag else b, 0.5
+
+    diag, dense = pair(6, diag=True), pair(4)
+    hole = pair(4)
+    hole[1][col:2 * col] = 0
+    for name, loras, want in (
+        ("blocks.0", [diag], [("mm", 2)] * 6),
+        ("blocks.0", [dense, diag], [("mm", 4), ("addmm_", 2)] * 6),
+        ("blocks.0", [hole], [("mm", 4)] * 6),
+        ("token_refiner.blocks.0", [diag], [("mm", 6)] * 6),
+    ):
+        root = torch.nn.Module()
+        root.token_refiner = torch.nn.Module()
+        root.blocks = root.token_refiner.blocks = torch.nn.ModuleList([torch.nn.Linear(k, n)])
+        L.attach(root, [(L.H3LoraFile("t", "ab", "F32", {name: p}), 0.8) for p in loras])
+        lin = root.get_submodule(name)
+        ref = sum(0.8 * s * (x.double() @ a.double().t()) @ b.double().t() for a, b, s in loras)
+        seen.clear()
+        with torch.no_grad():
+            got = lin(x) - torch.nn.functional.linear(x, lin.weight, lin.bias)
+            assert [(op, r) for _m, op, _rows, r, _c in seen] == want
+            assert torch.allclose(got.double(), ref, rtol=0, atol=2e-5)
+            seen.clear()
+            n0, n1 = 2 * col - col // 2, 2 * col + col // 2
+            part = L.apply(lin, None, torch.zeros(5, col), n0, n1, xa=L.xa_for(lin, x))
+        assert [r for _m, _op, _rows, r, _c in seen] == [a.shape[0] for a, _b, _s in loras]
+        assert torch.allclose(part.double(), ref[:, n0:n1], rtol=0, atol=2e-5)
+
+
 def test_lora_reaches_the_token_refiner_through_the_hook(monkeypatch, tmp_path):
     from engine_h3 import lora as L
 
@@ -2824,6 +2896,35 @@ def test_lora_vram16_matches_off(monkeypatch, tmp_path, heads, head_group, row_c
     assert xa_calls == [b.attn.qkv_proj for b in dit.blocks]          # once per block
     groups = math.ceil(heads / plan.head_group)
     assert len(rows_xa) == 3 * groups * len(dit.blocks) and all(rows_xa)
+
+
+def test_lora_vram16_matches_off_with_a_block_diagonal_qkv_b(monkeypatch, tmp_path):
+    """A qkv B that is zero outside its q, k, v rank blocks, then a LoRA without zeros: off == VRAM 16GB
+    mode bit for bit, and the qkv's ``xa @ B^T`` matmuls have the same (rows, ranks, columns) on both."""
+    from engine_h3 import lora as L
+    from engine_h3.lowvram import Vram16Plan
+
+    _fake_int8(monkeypatch)
+    monkeypatch.setattr(C, "LORA_COL_CHUNK", 2 * HD)
+    monkeypatch.setattr(C, "VRAM16_ROW_CHUNK", 16)
+    dit = _tiny_vram16_dit(tmp_path, heads=4)
+    tokens, kw = _tiny_forward_inputs(dit)
+    diag = {key: _qkv_diag(t) if key.endswith("qkv_proj.lora_B.weight") else t
+            for key, t in _tiny_lora_tensors(dit, rank=6).items()}
+    L.attach(dit, [(L.load_lora_file(_write_lora(tmp_path, f"{i}.safetensors", t)), 0.7)
+                   for i, t in enumerate((diag, _tiny_lora_tensors(dit, seed=2)))])
+    seen = _record_b_matmuls(monkeypatch)
+    qkvs = [b.attn.qkv_proj for b in dit.blocks]
+    outs, shapes = [], []
+    for run in (lambda: dit(tokens, **kw),
+                lambda: dit(None, tokens_box=[tokens.clone()], vram16=Vram16Plan(head_group=2, row_chunk=16), **kw)):
+        seen.clear()
+        with torch.no_grad():
+            outs.append(run())
+        shapes.append(sorted((qkvs.index(m), *shape) for m, *shape in seen if m in qkvs))
+    assert all(torch.equal(on, off) for off, on in zip(*outs))
+    assert shapes[0] == shapes[1]                         # the order differs: off goes row chunk by row chunk
+    assert {(op, r) for _i, op, _rows, r, _c in shapes[0]} == {("mm", 2), ("addmm_", 4)}
 
 
 @pytest.mark.parametrize("heads, head_group, row_chunk", [(16, None, None), (4, 2, 16), (4, 1, 7)])

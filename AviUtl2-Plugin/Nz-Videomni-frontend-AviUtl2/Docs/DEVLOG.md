@@ -8371,9 +8371,9 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 ### 208.5 テスト
 
 - `npm test` 1,482 件・ネイティブ 404 件合格、ビルド合格（2026-12-25）。GPU での確認と、オーナーの動画の評価（品質は合格）は、記録簿 §288 です。
-- オーナーの実機での確認は、台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 の 3-325 です。
+- オーナーの実機での確認は合格しました（2026-12-26。台帳 [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 3-325）。
 
-## 209. MiniMax H3 でも LoRA の音声の強度を使えるようにし、書かなければ映像に合わせる形にそろえる（バックエンド台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) 3-252。記録は [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §290。2026-12-25）
+## 209. MiniMax H3 でも LoRA の音声の強度を使えるようにし、書かなければ映像に合わせる形にそろえる（バックエンド台帳 [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 3-252。記録は [`VERIFICATION_LOG.md`](../../../Docs/VERIFICATION_LOG.md) §290。2026-12-25）
 
 ### 209.1 結論
 
@@ -8399,4 +8399,4 @@ vitest **147ファイル・2,974件**（`npx vitest run --exclude '**/backend.in
 ### 209.4 テスト
 
 - 型検査と全試験に合格しました（2026-12-25）。H3 で音声の強度が落ちることを確かめていた試験は、届くことを確かめる形に直しました。
-- オーナーの実機での確認は、台帳 [`PENDING_TASKS.md`](../../../Docs/PENDING_TASKS.md) §2 の 3-252 です（3-325 の手順の中で行います）。
+- オーナーの実機での確認は合格しました（2026-12-26。台帳 [`PENDING_TASKS_CLOSED.md`](../../../Docs/PENDING_TASKS_CLOSED.md) 3-252）。

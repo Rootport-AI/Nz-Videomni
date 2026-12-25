@@ -2957,7 +2957,7 @@ class H3Pipeline:
         ``sol`` (Sol-H3-VAE, ``engine_h3.sol_vae``): :func:`sol_start`'s
         ``{"path", "fallback"}``. Without a start fallback, the latents
         themselves are judged here (``sol_vae.size_fallback``: a clip above
-        ``MAX_LATENT_TOKENS`` latent tokens is too large); when neither stops
+        ``max_latent_tokens`` of its picture size is too large); when neither stops
         it, the frames come from the Sol decoder read for this decode only
         (never kept; a kept video decoder stays as it is, on the CPU), with
         ``entry["vae_source"] = "sol"`` and ``entry["sol"]`` (the read, the
@@ -2981,7 +2981,7 @@ class H3Pipeline:
                 sol_use = True
             else:
                 entry["sol_fallback"] = {"reason": reason, "latent_tokens": tokens,
-                                         "max_latent_tokens": SV.MAX_LATENT_TOKENS}
+                                         "max_latent_tokens": SV.max_latent_tokens(video_lat.shape)}
         if dwd is not None:
             from engine_h3.dwd import DWDDecoder  # noqa: PLC0415
 

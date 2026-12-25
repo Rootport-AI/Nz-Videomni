@@ -65,8 +65,8 @@ by every ``H3DiT.forward``.
 VRAM 16GB mode
 --------------
 With a plan, ``H3DiTBlock.forward`` and ``H3DiT.final_rows`` hand over to
-``engine_h3.lowvram`` at their first line; the off path below that line is
-unchanged. ``H3DiT.forward`` additionally takes ``tokens_box`` so that the
+``engine_h3.lowvram`` at their first line; the lines below it are the off
+path. ``H3DiT.forward`` additionally takes ``tokens_box`` so that the
 caller holds no reference to the token embedding (Docs/MINIMAX_H3_DESIGN.md
 §6.5). The negative prompt's V sign flip (``H3Attention.vsf``, 台帳 §1-127) is
 the same function (``engine_h3.vsf.flip_values``) on the off path and in VRAM
@@ -342,27 +342,32 @@ class H3AdaLNProj(nn.Module):
         return tuple(x.chunk(self.expand, dim=-1))
 
 
-def _modulate(x: torch.Tensor, shift: torch.Tensor, scale: torch.Tensor, idx: torch.Tensor) -> torch.Tensor:
+def _modulate(x: torch.Tensor, shift: torch.Tensor, scale: torch.Tensor, idx: torch.Tensor, out=None) -> torch.Tensor:
     """``x * (1 + scale[idx]) + shift[idx]`` in float32, cast back to x's dtype —
     the promotion and the cast of DiffSynth ``_modulate_scale_shift``.
 
-    Written in place on the gathered float32 copy: the same operations in the
-    same order (products and sums commute bit for bit), but two [S, hidden]
-    float32 temporaries instead of four — at 1344x768 x 124f one is ~0.8 GB.
+    The same operations bit for bit (products and sums commute) with fewer reads
+    and writes: the 1 is added to the table before its rows are gathered, the
+    product is written in place on the gathered float32 copy, and the last sum
+    is cast as it is written into ``out`` (x's shape and dtype; None = a new
+    tensor). Two [S, hidden] float32 temporaries — at 1344x768 x 124f one is
+    ~0.8 GB.
     """
-    out = scale.index_select(0, idx)
-    out.add_(1.0)
-    out.mul_(x)
-    out.add_(shift.index_select(0, idx))
-    return out.to(x.dtype)
+    if out is None:
+        out = torch.empty_like(x)
+    f = (scale + 1.0).index_select(0, idx)
+    f.mul_(x)
+    return torch.add(f, shift.index_select(0, idx), out=out)
 
 
-def _gate(x: torch.Tensor, gate: torch.Tensor, other: torch.Tensor, idx: torch.Tensor) -> torch.Tensor:
-    """``x + gate[idx] * other`` in float32, cast back (DiffSynth ``_modulate_gate``)."""
-    out = gate.index_select(0, idx)
-    out.mul_(other)
-    out.add_(x)
-    return out.to(x.dtype)
+def _gate(x: torch.Tensor, gate: torch.Tensor, other: torch.Tensor, idx: torch.Tensor, out=None) -> torch.Tensor:
+    """``x + gate[idx] * other`` in float32, cast back (DiffSynth ``_modulate_gate``)
+    as it is written into ``out`` (as in :func:`_modulate`)."""
+    if out is None:
+        out = torch.empty_like(x)
+    f = gate.index_select(0, idx)
+    f.mul_(other)
+    return torch.add(f, x, out=out)
 
 
 class H3DiTBlock(nn.Module):

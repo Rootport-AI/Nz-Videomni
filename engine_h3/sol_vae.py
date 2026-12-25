@@ -52,7 +52,7 @@ collected until every token of the block has been a query, then ``to_out`` +
 residual and the FFN run over the block's rows and its q, k, v are dropped:
 at most 2 blocks' worth live at once. The whole clip keeps only the residual
 stream on the device, so the memory grows with the clip's latent tokens
-(:data:`MAX_LATENT_TOKENS` bounds what is decoded here).
+(:func:`max_latent_tokens` bounds what is decoded here).
 
 Built for one decode and dropped after it (never kept resident), like the
 pi-H3 head. Everything runs inside ``torch.no_grad()``.
@@ -86,15 +86,20 @@ ROW_CHUNK = 8192
 #: Windows of the same token count per attention call.
 WIN_BATCH = 64
 LATENT_CHANNELS = 24
-#: The largest clip decoded here, in latent tokens (latent frames x latent
-#: height x latent width, the decoder's input after a chain's join). A larger
-#: clip is decoded by the stock video decoder (``sol_vae_used`` "on->off"):
-#: the residual stream grows with the clip, the stock decoder's does not.
-#: Set to hold the three chains the experiment measured within 16 GB
-#: (1280 x 768 x 940 frames = 1,063,680; 1920 x 1088 x 685 = 1,648,320;
-#: 2560 x 1472 x 362 = 1,575,040 tokens; the measurement is the verification
-#: log's). A clip of exactly this size still uses Sol.
-MAX_LATENT_TOKENS = 1_650_000
+# The size limit (:func:`max_latent_tokens`), in latent tokens (latent frames x
+# latent height x latent width, the decoder's input after a chain's join). The
+# VRAM peak grows with the clip (the residual stream; the stock decoder has
+# none) and with the picture (the tensors a layer works on).
+#: The working tensors of one layer (q, k, v and the attention output of the 2
+#: blocks alive at once, the batch of windows) weigh about as much as the
+#: residual stream of this many latent frames, at any picture size.
+WORK_LATENTS = 64
+#: Residual stream + working tensors, in latent tokens, of the largest clip
+#: measured within 16 GB (2560 x 1472 x 379 frames = 112 latent frames of 92 x 160).
+MEASURED_TOKENS = (112 + WORK_LATENTS) * 92 * 160
+#: The limit never goes below this, just above that clip's 1,648,640 tokens (so
+#: it is the limit from 2560 x 1472 up; larger pictures were not measured).
+MIN_LIMIT_TOKENS = 1_650_000
 
 _DECODER_PREFIXES = ("decoder.", "post_quant_conv.")
 _INT8_LEAVES = ("attn.to_qkv", "attn.to_out", "ff.w1", "ff.w2")
@@ -144,11 +149,19 @@ def latent_tokens(shape) -> int:
     return t * h * w
 
 
+def max_latent_tokens(shape) -> int:
+    """The most :func:`latent_tokens` decoded here at the picture size of the latent
+    ``shape``; a clip of exactly this size still uses Sol."""
+    h, w = (int(v) for v in tuple(shape)[-2:])
+    return max(MIN_LIMIT_TOKENS, MEASURED_TOKENS - WORK_LATENTS * h * w)
+
+
 def size_fallback(shape) -> str | None:
     """Why the latents of ``shape`` are not decoded here (decided at the decode's
     entry, on the latents themselves): :data:`FALLBACK_TOO_LARGE` above
-    :data:`MAX_LATENT_TOKENS`, else None."""
-    if latent_tokens(shape) > MAX_LATENT_TOKENS:
+    :func:`max_latent_tokens` (the stock video decoder decodes them,
+    ``sol_vae_used`` "on->off"), else None."""
+    if latent_tokens(shape) > max_latent_tokens(shape):
         return FALLBACK_TOO_LARGE
     return None
 
@@ -652,7 +665,7 @@ class SolDecoder:
         return out
 
 
-__all__ = ["BLOCK", "FALLBACK_FILE_MISSING", "FALLBACK_TOO_LARGE", "MAX_LATENT_TOKENS", "SOL_DIMS",
+__all__ = ["BLOCK", "FALLBACK_FILE_MISSING", "FALLBACK_TOO_LARGE", "SOL_DIMS",
            "SolDecoder", "SolDims", "SolModel", "file_fallback", "file_problems", "inspect_file",
-           "kitchen_freqs", "kitchen_problem", "latent_tokens", "rms_rope_torch", "rope_cos_sin",
-           "size_fallback", "sol_key_map"]
+           "kitchen_freqs", "kitchen_problem", "latent_tokens", "max_latent_tokens", "rms_rope_torch",
+           "rope_cos_sin", "size_fallback", "sol_key_map"]

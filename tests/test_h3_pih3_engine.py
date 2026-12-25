@@ -458,7 +458,8 @@ def test_a_block_mixing_layer_kinds_runs_off_and_in_vram16(monkeypatch, tmp_path
     tokens, kw = _tiny_forward_inputs(dit)
     with torch.no_grad():
         want = dit(tokens, **kw)
-        got = dit(None, tokens_box=[tokens.clone()], vram16=Vram16Plan(head_group=3, row_chunk=16), **kw)
+        got = dit(None, tokens_box=[tokens.clone()], **kw,
+                  vram16=Vram16Plan(head_group=3, row_chunk=16, element_chunk=5))
     for g, w in zip(got, want):
         assert torch.isfinite(w).all() and torch.equal(g, w)
 
@@ -799,7 +800,7 @@ def test_forward_capture_is_the_hidden_state_before_final_rows(monkeypatch, tmp_
     _fake_int8(monkeypatch)
     dit = _tiny_vram16_dit(tmp_path, layers=3)
     tokens, kw = _tiny_forward_inputs(dit)
-    plan = Vram16Plan(head_group=3, row_chunk=16) if vram16 else None
+    plan = Vram16Plan(head_group=3, row_chunk=16, element_chunk=5) if vram16 else None
     seen = {}
     real = dit.final_rows
 

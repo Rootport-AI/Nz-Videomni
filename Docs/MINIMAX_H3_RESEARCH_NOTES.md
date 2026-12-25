@@ -721,6 +721,24 @@ GGUF 13本・safetensors 7本のヘッダをHTTP Rangeリクエストで取得�
 - **Regional Compile〔部分的なコンパイル〕／CUDA Graph〔GPU の呼び出し列を記録して再生する仕組み〕**: コンパイルや実行グラフで、呼び出しのオーバーヘッドを減らす。動的な block swap との整合は確かめていない。
 - 「INT8 ConvRot の回転の整数化」は台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 に既にあるので、重ねて起票しない。
 
+> **更新（2026-12-25）**: 変調・ゲート・RoPE の読み書きを減らす書き換えを、PyTorch の書き方だけで入れた。出力は変わらず、1 ステップが約 9% 短くなった（仕組みは設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.5、実測は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §289）。残る候補は、同じ所を 1 回の GPU 呼び出しにまとめる自作の計算部品だけである（上の Bit-exact Triton fusion。台帳 3-246）。FastVideo の部品は、変調を bf16 で丸める式なので、f32 で計算する本製品にはそのまま使えない。
+
+調べて、効かない・使えないと分かった案（2026-12-25）:
+
+- **行列積の後処理の融合**: すでに入っている。いまの int8 の経路は、行列積・逆量子化・bias を 1 つのカーネルで行う（comfy-kitchen 0.2.37 の `cutlass_int8_dequant`）。
+- **SwiGLU の融合**: 出力が変わる（理由は設計正本 §6.5 の「採らないもの」）。
+- **comfy-kitchen の版上げ**: 0.2.44 に入った大きな INT8 の行列積の高速化は、作者の公表値で RTX 6000 Ada が 1.00 倍、RTX 4500 Ada が 1.05 倍、RTX 5080 が 1.00 倍にとどまる（[PR #351](https://github.com/Comfy-Org/comfy-kitchen/pull/351)）。版を上げると、0.2.37 の内部を使っている qkv の量子化の共有（設計正本 §5）も作り直しになる。
+- **AdaLN の計算の再利用**: 省ける計算がほとんど無い。射影で作るのは、時刻と行の種類の組ごとの小さな表だけである（コードで確認）。
+- **CUDA Graph**: 減るのは CPU が GPU に仕事を渡す手間だけだが、GPU が仕事を待っている時間は 1 ステップ 0.12 秒しかない（2026-10-25 の計測）。行数の変化や block swap とも合わない。
+- **ノイズ除去の部分的なコンパイル**: まとめられるのは自作の計算部品と同じ所で、それ以上は速くならない見込み（推定）。行数が変わるたびに組み立て直しになり、出力が同じになる保証も無い。
+- **動画VAE・Sol の `torch.compile`**: [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (2) にある。
+
+出力を変えずにできる見込みだが、得が小さいので見送った書き換え（秒は 345 フレーム × 5 クリップの 1 本での推定）:
+
+- LoRA の A と B の FP32 への変換を、1 ブロックに 1 回にする: 5〜7 秒。
+- RoPE の結果を、Spark-H3 が使う並びで直接書く: 約 8 秒。注意の入口の約束が変わる。
+- RoPE の cos・sin の bf16 への変換を、1 ブロックに 1 回にする: 約 2 秒。VRAM の山が増える。
+
 参考資料:
 
 - https://github.com/hao-ai-lab/FastVideo/blob/main/fastvideo/models/dits/minimax_h3_fusions/exact.py

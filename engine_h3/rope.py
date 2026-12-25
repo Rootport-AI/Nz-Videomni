@@ -6,7 +6,8 @@
 # Copyright the DiffSynth-Studio authors. Licensed under the Apache License,
 # Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Modified for
 # Nz-Videomni: one function per step, no padding rows, cos/sin computed once
-# per job instead of per forward. Cross-checked against diffusers
+# per job instead of per forward, the rotation written into one output without
+# ``_rotate_half``'s copies. Cross-checked against diffusers
 # (modular_pipelines/minimax_h3/before_denoise.py:36-133, Apache-2.0).
 """3-axis rotary position embedding of the MiniMax H3 packed sequence.
 
@@ -317,18 +318,18 @@ def rope_tables(coords: torch.Tensor, inv_freq: torch.Tensor) -> tuple[torch.Ten
     return freqs.cos(), freqs.sin()
 
 
-def _rotate_half(x: torch.Tensor) -> torch.Tensor:
-    x1, x2 = torch.chunk(x, 2, dim=-1)
-    return torch.cat((-x2, x1), dim=-1)
-
-
 def apply_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
     """x [S, heads, head_dim]: rotate the first ``cos.shape[-1]`` channels, pass
     the rest through. cos/sin are cast to x's dtype first, as in DiffSynth
     ``_apply_rope`` (the product runs at the block stack's precision)."""
-    rot_dim = cos.shape[-1]
-    x_rot, x_pass = x[..., :rot_dim], x[..., rot_dim:]
+    n = cos.shape[-1]
+    h = n // 2
     c = cos.to(x.dtype).unsqueeze(1)
     s = sin.to(x.dtype).unsqueeze(1)
-    x_rot = (x_rot * c) + (_rotate_half(x_rot) * s)
-    return torch.cat((x_rot, x_pass), dim=-1)
+    x1, x2 = x[..., :h], x[..., h:n]
+    out = torch.empty_like(x)
+    # Each product and each sum rounds to x's dtype on its own: fused into one op (``addcmul``), the output changes.
+    torch.mul(x1, c[..., :h], out=out[..., :h]).sub_(x2 * s[..., :h])
+    torch.mul(x2, c[..., h:], out=out[..., h:n]).add_(x1 * s[..., h:])
+    out[..., n:].copy_(x[..., n:])
+    return out

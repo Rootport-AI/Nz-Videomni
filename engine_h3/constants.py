@@ -54,11 +54,16 @@ ATTENTION_BACKENDS = ("sdpa", "sage")
 #: gave 20.54 / 20.99 / 21.74 s (all within +10%) and allocation peaks of
 #: 6,257 / 4,965 / 4,411 MiB -> 8.
 VRAM16_HEAD_GROUP = 8
-#: Rows per chunk for the FFN, the AdaLN modulation and the final layer
+#: Rows per chunk for the FFN and the final layer
 #: (split into ceil(S / 4096) EQUAL chunks; S <= 4096 is not split). A-G5 with
 #: groups of 8: 8,192 / 4,096 / 2,048 rows gave 21.75 / 21.74 / 21.28 s and
 #: 4,814 / 4,411 / 4,411 MiB -> 4,096 (tie with 2,048 -> the larger chunk).
 VRAM16_ROW_CHUNK = 4096
+#: Rows per chunk for a block's per-element steps: norm1 / norm2, the AdaLN
+#: modulation and the gates (split like VRAM16_ROW_CHUNK). Small for speed:
+#: 4,096 / 512 rows gave 17.16 / 16.67 s a step (1280x768x124f = S 35,995, sage
+#: + Spark-H3, RTX 4070 Ti SUPER), the output unchanged.
+VRAM16_ELEMENT_CHUNK = 512
 #: DiT blocks kept on the GPU by the swap window in this mode (at most; always,
 #: whatever the sequence length). A-G5: 4 vs 8 blocks took 21.74 vs 21.68 s at
 #: I2V 896x1152 and 3.40 vs 3.41 s at T2V 640x384 (no difference), for 1,488 /

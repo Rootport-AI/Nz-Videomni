@@ -2061,12 +2061,62 @@ def test_vram16_derive_memory_cap():
     assert derive_memory_cap(16 * gib, 16 * gib, 4 * gib, 0) == 1.0    # clamped above
 
 
+def test_modulate_gate_and_rope_match_the_plain_formulas():
+    """``_modulate`` (with the norm, over row chunks), ``_gate`` and ``apply_rope`` give, bit for bit,
+    what the plain formulas (one rounding to bf16 per product and per sum of the rope, one at the
+    end of the other two) give; the rows include -0.0, subnormals, magnitudes from 1e-6 to 1e4 and
+    sums that cancel (where a fused multiply-add shows)."""
+    from engine_h3 import dit as D
+    from engine_h3.lowvram import _rows_into, row_chunks
+
+    def modulate(x, shift, scale, idx):
+        return (x * (1 + scale[idx]) + shift[idx]).to(x.dtype)
+
+    def gate(x, g, other, idx):
+        return (x + g[idx] * other).to(x.dtype)
+
+    def rope(x, cos, sin):
+        n = cos.shape[-1]
+        c, s = cos.to(x.dtype).unsqueeze(1), sin.to(x.dtype).unsqueeze(1)
+        x1, x2 = x[..., :n].chunk(2, dim=-1)
+        return torch.cat((x[..., :n] * c + torch.cat((-x2, x1), dim=-1) * s, x[..., n:]), dim=-1)
+
+    def same(got, want):
+        return got.dtype == want.dtype == torch.bfloat16 and torch.equal(got.view(torch.int16), want.view(torch.int16))
+
+    g = torch.Generator().manual_seed(3)
+    s, hid = 1500, 1024
+    mag = 10.0 ** torch.randint(-6, 5, (s, 1), generator=g)
+    x = (torch.randn(s, hid, generator=g) * mag).to(torch.bfloat16)
+    other = (torch.randn(s, hid, generator=g) * mag.flip(0)).to(torch.bfloat16)
+    x[0], x[1], other[0] = -0.0, 1e-40, -0.0
+    shift, scale, gates = torch.randn(3, 6, hid, generator=g)
+    shift[0], gates[0] = -0.0, 1.0       # rows 0 and 1 stay -0.0 / subnormal
+    idx = torch.randint(0, 6, (s,), generator=g)
+    idx[:4] = torch.tensor([0, 0, 1, 2])
+    shift[1] = -(x[2] * (1 + scale[1]))
+    x[3] = -(gates[2] * other[3])
+    norm = torch.nn.RMSNorm(hid, eps=1e-5, dtype=torch.bfloat16)
+    norm.weight.data.copy_(torch.randn(hid, generator=g))
+    chunks = row_chunks(s, 400)
+    with torch.no_grad():
+        assert same(D._modulate(x, shift, scale, idx), modulate(x, shift, scale, idx))
+        assert same(_rows_into(torch.empty_like(x), chunks, lambda r0, r1, out: D._modulate(
+            norm(x[r0:r1]), shift, scale, idx[r0:r1], out=out)), modulate(norm(x), shift, scale, idx))
+        assert same(D._gate(x, gates, other, idx), gate(x, gates, other, idx))
+        assert same(_rows_into(torch.empty_like(x), chunks, lambda r0, r1, out: D._gate(
+            x[r0:r1], gates, other[r0:r1], idx[r0:r1], out=out)), gate(x, gates, other, idx))
+        q = x.view(s, 8, 128)
+        angle = torch.rand(s, 48, generator=g).mul(2000).repeat(1, 2)
+        assert same(D.apply_rope(q, angle.cos(), angle.sin()), rope(q, angle.cos(), angle.sin()))
+
+
 @pytest.mark.parametrize("shared", [False, True])
-@pytest.mark.parametrize("head_group, row_chunk", [(3, 16), (1, 7), (4, 4096), (2, 41)])
-def test_vram16_block_forward_matches_off(monkeypatch, tmp_path, head_group, row_chunk, shared):
+@pytest.mark.parametrize("head_group, row_chunk, element_chunk", [(3, 16, 5), (1, 7, 16), (4, 4096, 4096), (2, 41, 6)])
+def test_vram16_block_forward_matches_off(monkeypatch, tmp_path, head_group, row_chunk, element_chunk, shared):
     """4 heads in groups of ``head_group`` (3 = an uneven last group; 4 = one group,
     the attention of ``H3Attention.forward`` with q, k, v projected apart), rows in
-    chunks of ``row_chunk`` (S = 41): the same bf16 block output, bit for bit.
+    chunks of ``row_chunk`` / ``element_chunk`` (S = 41): the same bf16 block output, bit for bit.
     ``shared``: the qkv input quantized once for the block (台帳 §1-105 ①, faked):
     no ``forward_rows``, one ``quantize_input``, 3 x groups ``forward_rows_q``, and
     ``h`` already freed when the first slice runs."""
@@ -2091,7 +2141,7 @@ def test_vram16_block_forward_matches_off(monkeypatch, tmp_path, head_group, row
     out_proj.forward = record
     with torch.no_grad():
         want = block(tokens, t_emb, adaln_index, kw["rope_cos"], kw["rope_sin"])
-        block.vram16 = Vram16Plan(head_group=head_group, row_chunk=row_chunk)
+        block.vram16 = Vram16Plan(head_group=head_group, row_chunk=row_chunk, element_chunk=element_chunk)
         got = block(tokens, t_emb, adaln_index, kw["rope_cos"], kw["rope_sin"])
     del out_proj.forward
     assert len(seen) == 2 and torch.equal(seen[1], seen[0])
@@ -2172,7 +2222,7 @@ def test_vram16_dit_forward_matches_off_and_frees_the_embedding(monkeypatch, tmp
         box = [tokens.clone()]
         ref = weakref.ref(box[0])
         block1.forward = spy
-        got = dit(None, tokens_box=box, vram16=Vram16Plan(head_group=3, row_chunk=16), **kw)
+        got = dit(None, tokens_box=box, vram16=Vram16Plan(head_group=3, row_chunk=16, element_chunk=5), **kw)
         del block1.forward
         assert box == [] and seen == [True] and ref() is None
         assert all(b.vram16 is not None for b in dit.blocks)
@@ -2208,7 +2258,7 @@ def test_vram16_falls_back_when_not_shared(monkeypatch, tmp_path):
     calls, _h_gone = _count_qkv_calls(monkeypatch)
     dit = _tiny_vram16_dit(tmp_path)
     tokens, kw = _tiny_forward_inputs(dit)
-    plan = Vram16Plan(head_group=3, row_chunk=16)
+    plan = Vram16Plan(head_group=3, row_chunk=16, element_chunk=5)
     with torch.no_grad():
         want = dit(tokens, **kw)
         got = dit(None, tokens_box=[tokens.clone()], vram16=plan, **kw)
@@ -2218,8 +2268,8 @@ def test_vram16_falls_back_when_not_shared(monkeypatch, tmp_path):
     assert calls == {"forward_rows": 3 * groups * len(dit.blocks), "quantize_input": 0, "forward_rows_q": 0}
 
 
-@pytest.mark.parametrize("head_group, row_chunk", [(3, 16), (1, 7), (4, 4096), (2, 41)])
-def test_vram16_block_forward_matches_off_bf16_block(monkeypatch, tmp_path, head_group, row_chunk):
+@pytest.mark.parametrize("head_group, row_chunk, element_chunk", [(3, 16, 5), (1, 7, 16), (4, 4096, 4096), (2, 41, 6)])
+def test_vram16_block_forward_matches_off_bf16_block(monkeypatch, tmp_path, head_group, row_chunk, element_chunk):
     """A block the file keeps in BF16 (a plain ``nn.Linear`` qkv): the head groups' rows
     through ``F.linear``, the same bf16 block output as the off path, bit for bit."""
     from engine_h3.lowvram import Vram16Plan
@@ -2233,7 +2283,7 @@ def test_vram16_block_forward_matches_off_bf16_block(monkeypatch, tmp_path, head
     assert type(block.attn.qkv_proj) is torch.nn.Linear
     with torch.no_grad():
         want = block(tokens, t_emb, adaln_index, kw["rope_cos"], kw["rope_sin"])
-        block.vram16 = Vram16Plan(head_group=head_group, row_chunk=row_chunk)
+        block.vram16 = Vram16Plan(head_group=head_group, row_chunk=row_chunk, element_chunk=element_chunk)
         got = block(tokens, t_emb, adaln_index, kw["rope_cos"], kw["rope_sin"])
     assert torch.isfinite(want.float()).all() and got.dtype == want.dtype
     assert torch.equal(got, want)
@@ -2251,7 +2301,7 @@ def test_vram16_dit_forward_matches_off_with_bf16_and_int8_blocks(monkeypatch, t
     tokens, kw = _tiny_forward_inputs(dit)
     with torch.no_grad():
         want = dit(tokens, **kw)
-        got = dit(None, tokens_box=[tokens.clone()], vram16=Vram16Plan(head_group=3, row_chunk=16), **kw)
+        got = dit(None, tokens_box=[tokens.clone()], vram16=Vram16Plan(head_group=3, row_chunk=16, element_chunk=5), **kw)
     for g, w in zip(got, want):
         assert torch.isfinite(w).all() and torch.equal(g, w)
 
@@ -2875,7 +2925,7 @@ def test_lora_vram16_matches_off(monkeypatch, tmp_path, heads, head_group, row_c
     else:
         monkeypatch.setattr(C, "LORA_COL_CHUNK", head_group * HD)
         monkeypatch.setattr(C, "VRAM16_ROW_CHUNK", row_chunk)
-        plan = Vram16Plan(head_group=head_group, row_chunk=row_chunk)
+        plan = Vram16Plan(head_group=head_group, row_chunk=row_chunk, element_chunk=5)
     dit = _tiny_vram16_dit(tmp_path, heads=heads)
     tokens, kw = _tiny_forward_inputs(dit)
     with torch.no_grad():
@@ -2923,7 +2973,8 @@ def test_lora_vram16_matches_off_with_a_block_diagonal_qkv_b(monkeypatch, tmp_pa
     qkvs = [b.attn.qkv_proj for b in dit.blocks]
     outs, shapes = [], []
     for run in (lambda: dit(tokens, **kw),
-                lambda: dit(None, tokens_box=[tokens.clone()], vram16=Vram16Plan(head_group=2, row_chunk=16), **kw)):
+                lambda: dit(None, tokens_box=[tokens.clone()], **kw,
+                            vram16=Vram16Plan(head_group=2, row_chunk=16, element_chunk=5))):
         seen.clear()
         with torch.no_grad():
             outs.append(run())
@@ -2949,7 +3000,7 @@ def test_lora_vram16_shared_matches_off(monkeypatch, tmp_path, heads, head_group
     else:
         monkeypatch.setattr(C, "LORA_COL_CHUNK", head_group * HD)
         monkeypatch.setattr(C, "VRAM16_ROW_CHUNK", row_chunk)
-        plan = Vram16Plan(head_group=head_group, row_chunk=row_chunk)
+        plan = Vram16Plan(head_group=head_group, row_chunk=row_chunk, element_chunk=5)
     dit = _tiny_vram16_dit(tmp_path, heads=heads)
     tokens, kw = _tiny_forward_inputs(dit)
     files = [(L.load_lora_file(_write_lora(tmp_path, f"{s}.safetensors", _tiny_lora_tensors(dit, seed=s, rank=r))), st)
@@ -2990,7 +3041,7 @@ def test_lora_vram16_matches_off_with_bf16_and_int8_blocks(monkeypatch, tmp_path
     else:
         monkeypatch.setattr(C, "LORA_COL_CHUNK", head_group * HD)
         monkeypatch.setattr(C, "VRAM16_ROW_CHUNK", row_chunk)
-        plan = Vram16Plan(head_group=head_group, row_chunk=row_chunk)
+        plan = Vram16Plan(head_group=head_group, row_chunk=row_chunk, element_chunk=5)
     dit = _tiny_vram16_dit(tmp_path, heads=heads, layers=3, bf16_blocks=(0, 2), int8_adaln=True)
     tokens, kw = _tiny_forward_inputs(dit)
     with torch.no_grad():
@@ -4489,8 +4540,8 @@ def test_vsf_none_is_the_plain_forward(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("shared", [False, True])
-@pytest.mark.parametrize("head_group, row_chunk", [(3, 16), (1, 7), (4, 4096), (2, 41)])
-def test_vsf_on_matches_off(monkeypatch, tmp_path, head_group, row_chunk, shared):
+@pytest.mark.parametrize("head_group, row_chunk, element_chunk", [(3, 16, 5), (1, 7, 16), (4, 4096, 4096), (2, 41, 6)])
+def test_vsf_on_matches_off(monkeypatch, tmp_path, head_group, row_chunk, element_chunk, shared):
     """With the flip, VRAM 16GB mode is the off path bit for bit (sdpa), and the
     flip does change the result."""
     from engine_h3.lowvram import Vram16Plan
@@ -4503,8 +4554,8 @@ def test_vsf_on_matches_off(monkeypatch, tmp_path, head_group, row_chunk, shared
     with torch.no_grad():
         plain = dit(tokens, **kw)
         want = dit(tokens, vsf=vsf, **kw)
-        got = dit(None, tokens_box=[tokens.clone()], vram16=Vram16Plan(head_group=head_group, row_chunk=row_chunk),
-                  vsf=vsf, **kw)
+        got = dit(None, tokens_box=[tokens.clone()], vsf=vsf,
+                  vram16=Vram16Plan(head_group=head_group, row_chunk=row_chunk, element_chunk=element_chunk), **kw)
     for g, w, p in zip(got, want, plain):
         assert torch.isfinite(w).all() and torch.equal(g, w)
     assert not torch.equal(want[0], plain[0])
@@ -4526,7 +4577,7 @@ def test_vsf_flips_only_the_negative_values(monkeypatch, tmp_path, vram16):
         return real(q, k, v, backend)
 
     monkeypatch.setattr(D, "_attention", spy)
-    plan = Vram16Plan(head_group=4, row_chunk=4096) if vram16 else None   # one head group: one call per block
+    plan = Vram16Plan(head_group=4, element_chunk=5) if vram16 else None   # one head group: one call per block
     with torch.no_grad():
         dit(tokens.clone(), vram16=plan, **kw)
         dit(tokens.clone(), vram16=plan, vsf=vsf, **kw)
@@ -4596,7 +4647,7 @@ def test_vsf_probe_matches_softmax_and_on_equals_off(monkeypatch, tmp_path):
     off, on = probe(), probe()
     with torch.no_grad():
         dit(tokens, vsf=vsf, vsf_probe=off, **kw)
-        dit(None, tokens_box=[tokens.clone()], vram16=Vram16Plan(head_group=3, row_chunk=16), vsf=vsf,
+        dit(None, tokens_box=[tokens.clone()], vram16=Vram16Plan(head_group=3, row_chunk=16, element_chunk=5), vsf=vsf,
             vsf_probe=on, **kw)
     q, k = seen[0]   # block 0 of the off forward: [S, 4, D]
     idx = probe_query_rows(layout.video)
@@ -5175,8 +5226,8 @@ _BLOCK_FORMATS = {
 
 
 @pytest.mark.parametrize("fmt", sorted(_BLOCK_FORMATS))
-@pytest.mark.parametrize("head_group, row_chunk", [(3, 16), (4, 4096)])
-def test_vram16_block_forward_matches_off_fp8_w4a8(monkeypatch, tmp_path, fmt, head_group, row_chunk):
+@pytest.mark.parametrize("head_group, row_chunk, element_chunk", [(3, 16, 5), (4, 4096, 6)])
+def test_vram16_block_forward_matches_off_fp8_w4a8(monkeypatch, tmp_path, fmt, head_group, row_chunk, element_chunk):
     """VRAM 16GB mode carries the fp8 / w4a8 Linears unchanged: the same bf16 block output as
     the off path, bit for bit (kernels faked in float64). The fp8 scaled qkv shares its
     quantized input; on the dequant path fc1 / fc2 are dequantized once per block, whatever
@@ -5197,7 +5248,7 @@ def test_vram16_block_forward_matches_off_fp8_w4a8(monkeypatch, tmp_path, fmt, h
     with torch.no_grad():
         want = block(tokens, t_emb, adaln_index, kw["rope_cos"], kw["rope_sin"])
         fake.calls.clear()
-        block.vram16 = Vram16Plan(head_group=head_group, row_chunk=row_chunk)
+        block.vram16 = Vram16Plan(head_group=head_group, row_chunk=row_chunk, element_chunk=element_chunk)
         got = block(tokens, t_emb, adaln_index, kw["rope_cos"], kw["rope_sin"])
     assert torch.isfinite(want.float()).all() and got.dtype == want.dtype
     assert torch.equal(got, want)

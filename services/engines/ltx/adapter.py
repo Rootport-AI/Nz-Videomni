@@ -779,7 +779,7 @@ class GenerationOutcome:
     # Acceleration, MiniMax H3 ONLY: whether the Sol-H3-VAE decoder ran ("on")
     # or the job fell back to the stock video decoder because the file was not
     # there or the latents were above ``engine_h3/sol_vae.py``'s
-    # ``MAX_LATENT_TOKENS`` ("on->off"), reported by the worker's ``done`` event for a
+    # ``max_latent_tokens`` ("on->off"), reported by the worker's ``done`` event for a
     # ``sol_vae`` job only (the H3 mock decides it from the asset's file). None
     # for every other job, and then metadata.json carries no ``sol_vae_used``.
     sol_vae_used: str | None = None

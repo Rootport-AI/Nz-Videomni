@@ -17,9 +17,9 @@ import type { ReactNode } from "react";
  *    backend `config.generation_defaults`), which meant something once every
  *    right-click remounted Create but has no use now that Create's material
  *    items arrive live. A stored `"defaults"` is no longer recognised and falls
- *    back to the axis default (no migration). On the Chained items, which
- *    still remount their panel, "the panel's values" are that freshly rebuilt
- *    panel's defaults.
+ *    back to the axis default (no migration). On the Chained items that
+ *    remount their panel (all but an image for a clip), "the panel's values"
+ *    are that freshly rebuilt panel's defaults.
  *
  * §3-13 (2026-09-01): BOTH axes offer all three choices. The fps axis's
  * `"material"` was retired by X1 while native had no way to read a material's

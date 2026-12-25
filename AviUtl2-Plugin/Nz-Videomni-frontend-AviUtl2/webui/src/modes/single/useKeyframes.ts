@@ -17,8 +17,8 @@ export interface UseKeyframesDeps {
 
 export interface UseKeyframesOptions {
   /** Caps the panel below `config.limits.max_conditioning_images` — e.g. Chain
-   * mode's single "start frame" slot passes `1`. Omitted (the Create/Batch
-   * default) leaves the cap at the server's `max_conditioning_images`, so
+   * mode's end-source image slot passes `1`. Omitted (the default everywhere
+   * else) leaves the cap at the server's `max_conditioning_images`, so
    * existing callers are unaffected. Clamped to `[1, max_conditioning_images]`
    * so it can only ever tighten the limit, never exceed the server's. */
   maxItemsOverride?: number;
@@ -47,9 +47,10 @@ export interface UseKeyframesResult {
    * usage never passes it and must see zero change here). */
   addFromCapture: (initialFrameIdx?: number) => Promise<KeyframeOutcome>;
   /** Adds a card from an already-resolved local file path, skipping
-   * `ui.pickFile` — also used by Chain's unified source-input picker
-   * (`useChainForm.pickSource`), which resolves the file itself via a single
-   * `ui.pickFile({kind:"imageOrVideo"})` call before routing here. Always
+   * `ui.pickFile` — also used by Chain's end-source picker
+   * (`useChainForm.pickEndSource`), which resolves the file itself via a single
+   * `ui.pickFile({kind:"imageOrVideo"})` call before routing here, and by the
+   * right-clicked images of a Chained clip. Always
    * adds a new card with no capacity check — callers own their own
    * capacity/replace policy. `initialFrameIdx` see `addFromCapture`. */
   addFromPath: (filePath: string, fileName: string, initialFrameIdx?: number) => Promise<KeyframeOutcome>;

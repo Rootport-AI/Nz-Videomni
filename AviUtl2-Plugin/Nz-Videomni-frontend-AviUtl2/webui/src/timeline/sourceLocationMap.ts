@@ -63,7 +63,7 @@ export function recordSourceLocation(pendingId: string, loc: SourceLocation): vo
 
 /** Re-key the entry stored under `pendingId` to `jobId` (Generate-time hand-off,
  * mirroring `bindToJob`). No-op when no entry exists for `pendingId` (e.g. a
- * chain flow that never recorded a source location, like #6 image-to-clip-chain
+ * chain flow that never recorded a source location, like an image added to a clip
  * or a plain manual v2v). */
 export function rekeySourceLocation(pendingId: string, jobId: string): void {
   const loc = sourceLocations.get(pendingId);

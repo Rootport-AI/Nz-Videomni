@@ -24,6 +24,9 @@ export interface KeyframeTimelineProps {
   multiple: number;
   /** Keyframe grid origin (`constraints.keyframes.offset`; LTX 1). */
   offset: number;
+  /** The first frame a pin may take; everything before it is drawn as
+   * non-placeable. Omitted = `0`. */
+  min?: number | undefined;
   disabled: boolean;
   /** Called with an already-landing-resolved frame index — the parent should
    * store it verbatim (no further snapping). */
@@ -77,6 +80,7 @@ export function KeyframeTimeline({
   frameRate,
   multiple,
   offset,
+  min = 0,
   disabled,
   onCommitFrameIdx,
 }: KeyframeTimelineProps) {
@@ -113,20 +117,23 @@ export function KeyframeTimeline({
   /** Converts a pointer's `clientX` into a desired grid position. The left edge
    * carries a widened snap-to-zero zone (see {@link SNAP_ZERO_MIN_PX}) so
    * dragging near the start reliably lands on `0`; past that zone the raw frame
-   * snaps to the nearest grid tick. Returns `null` only if the track isn't
+   * snaps to the nearest grid tick. With a `min` above `0` there is no `0` to
+   * snap to, so the zone does not apply. Returns `null` only if the track isn't
    * measurable yet. */
   const desiredFromClientX = (clientX: number): number | null => {
     const track = trackRef.current;
     if (!track) return null;
     const rect = track.getBoundingClientRect();
-    // Half the pixel distance to position `1` is the natural 0↔1 boundary;
-    // widen it to at least SNAP_ZERO_MIN_PX so `0` is always easy to hit.
-    const offsetPx = positionToRatio(offset, numFrames) * rect.width;
-    const snapZeroPx = Math.max(offsetPx / 2, SNAP_ZERO_MIN_PX);
-    if (clientX <= rect.left + snapZeroPx) return 0;
+    if (min <= 0) {
+      // Half the pixel distance to position `1` is the natural 0↔1 boundary;
+      // widen it to at least SNAP_ZERO_MIN_PX so `0` is always easy to hit.
+      const offsetPx = positionToRatio(offset, numFrames) * rect.width;
+      const snapZeroPx = Math.max(offsetPx / 2, SNAP_ZERO_MIN_PX);
+      if (clientX <= rect.left + snapZeroPx) return 0;
+    }
     const ratio = rect.width > 0 ? (clientX - rect.left) / rect.width : 0;
     const rawFrame = ratioToFrame(ratio, numFrames);
-    return nearestGridPosition(rawFrame, numFrames, multiple, offset);
+    return nearestGridPosition(rawFrame, numFrames, multiple, offset, min);
   };
 
   /** Resolves where `desired` actually lands for pin `id`, sliding past any
@@ -134,7 +141,7 @@ export function KeyframeTimeline({
   const resolveFor = (id: string, desired: number): number => {
     const occupied = new Set(items.filter((i) => i.id !== id).map((i) => i.frameIdx));
     const origin = items.find((i) => i.id === id)?.frameIdx ?? 0;
-    return resolveLanding({ desired, occupied, numFrames, multiple, offset, origin });
+    return resolveLanding({ desired, occupied, numFrames, multiple, offset, min, origin });
   };
 
   const handlePointerDown = (e: ReactPointerEvent, item: KeyframeItem): void => {
@@ -176,7 +183,7 @@ export function KeyframeTimeline({
     else return;
     e.preventDefault();
     const occupied = new Set(items.filter((i) => i.id !== item.id).map((i) => i.frameIdx));
-    const next = stepPin(item.frameIdx, direction, occupied, numFrames, multiple, offset);
+    const next = stepPin(item.frameIdx, direction, occupied, numFrames, multiple, offset, min);
     if (next !== item.frameIdx) onCommitFrameIdx(item.id, next);
   };
 
@@ -227,7 +234,7 @@ export function KeyframeTimeline({
         role="slider"
         tabIndex={disabled ? -1 : 0}
         aria-label={t.pinAriaLabel(index + 1)}
-        aria-valuemin={0}
+        aria-valuemin={min}
         aria-valuemax={numFrames - 1}
         aria-valuenow={frame}
         aria-valuetext={valueText}
@@ -280,6 +287,13 @@ export function KeyframeTimeline({
       aria-label={t.timelineLabel}
     >
       <div className="kf-track" ref={trackRef}>
+        {min > 0 && (
+          <div
+            className="kf-deadzone kf-deadzone-head"
+            aria-hidden="true"
+            style={{ left: 0, width: `${positionToRatio(min, numFrames) * 100}%` }}
+          />
+        )}
         {showDeadZone && (
           <div className="kf-deadzone" aria-hidden="true" style={{ left: `${deadZoneStart}%`, right: 0 }} />
         )}

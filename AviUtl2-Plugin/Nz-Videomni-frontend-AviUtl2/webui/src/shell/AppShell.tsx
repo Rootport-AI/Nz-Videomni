@@ -7,6 +7,7 @@ import {
   getPublishedKeyframeCount,
   getReservationPhase,
   markJobInserted,
+  publishChainReservation,
   publishRetakeReservation,
   reconcileFromTimeline,
   reservePlacement,
@@ -23,6 +24,8 @@ import type { TimelineSelection } from "../timeline/menuSelection";
 import { END_SOURCE_CONTEXT_FRAMES, tailAlignedStartFrame } from "../timeline/tailAlign";
 import { computeTargetNumFrames } from "../timeline/deriveDuration";
 import { resolvePrefillSeed, seedKeyframeCount } from "../timeline/prefillSeed";
+import { dispatchChainCommand } from "../timeline/chainLiveCommands";
+import type { ChainClipImageCommand } from "../timeline/chainLiveCommands";
 import { dispatchCreateCommand } from "../timeline/createLiveCommands";
 import { decideSourceTrim, trimQuery } from "../timeline/sourceTrim";
 import { fileNameFromPath } from "../modes/single/keyframeUtils";
@@ -112,7 +115,7 @@ import "./AppShell.css";
 export type AppMode = "single" | "chained" | "edit" | "inventory" | "toolbox";
 
 /** §1-106: the Chained right-click entries, each with the ONE material
- * panel it fills on arrival (`ChainedScreen`'s auto-load) and the line that
+ * panel it fills on arrival and the line that
  * panel shows when it is closed (`strings.chained.unavailableOnBaseModel`).
  * `handleRoute` refuses an entry whose panel the loaded base model has closed —
  * the same "a note and nothing else" shape as Step 0 — because the Chained TAB
@@ -597,7 +600,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
   }, []);
 
   // The confirmation dialog, awaited as a boolean: `handleRoute` asks before a
-  // #1/#6 route remounts (and discards) a dirty Chain form (I8 §3-4 ※), and the
+  // Chained route remounts (and discards) a dirty Chain form (I8 §3-4 ※), and the
   // recipe load asks before it overwrites. There is one dialog, so a new
   // question answers the waiting one with `false`. The Promise's `resolve` is
   // parked in a ref (not state — a function-valued state confuses the setter's
@@ -687,9 +690,10 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
   //   (early-return prompt append + placement B, §3-4 #8)  4. #5 addImageKeyframe
   //   (live keyframe append, conditional placement A on the append-time count,
   //   §3-4 #5)  4b. #11 addCurrentFrameAsKeyframe (W5: the capture twin of #5 —
-  //   live keyframe append, conditional placement C at the cursor)  5.
+  //   live keyframe append, conditional placement C at the cursor)  4c. an
+  //   image for one Chained clip (live; the Chained screen guards and places)  5.
   //   reservation-seat busy-guard (§5-6)  6. prefill delivery (§3 remount for
-  //   Chain/Edit material items + #12, a live `prefillMaterial` for Create's
+  //   Chain/Edit material items, a live `prefillMaterial` for Create's
   //   #2/#4/#7 (台帳 §1-114), keep-state for ✨/📷/#11)  7. reservation length
   //   source (§5-1/D3)  8. provisional placement/move (§5-9).
   const handleRoute = useCallback(async (command: RoutedMenuCommand) => {
@@ -834,7 +838,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     // point is irrelevant to it:
     //  - no reconcile and no reservation seat (Steps 2/5/8): there is nothing
     //    to place, so there is no seat to take or to be blocked by;
-    //  - no `serverBusyRef` check (Step 4c's shape): tracking runs on the CPU
+    //  - no `serverBusyRef` check (Step 4d's shape): tracking runs on the CPU
     //    in a separate worker, so it neither waits for a generation nor blocks
     //    one (design doc §18). This is the one long operation in the app that
     //    is deliberately outside the one-job-at-a-time discipline;
@@ -1248,7 +1252,54 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
       return;
     }
 
-    // ── Step 4c: §1-17 Retake の server-busy ガード（オーナー目視 2026-08-10 ①）。
+    // ── Step 4c: an image for one Chained clip (`imageToClip1`–`imageToClip6`,
+    // #12 with the current frame). Live, no remount and no discard confirm: the
+    // chain being built stays. Whether the image fits, whether it is the first
+    // one (which sizes the chain and takes the seat, so only that one is refused
+    // while a job holds it) and how long the result is are the screen's to know,
+    // so it guards, notes and places (`useClipImageCommands`).
+    if (route.clipIndex !== undefined) {
+      const { selection } = command;
+      const item = selection.selected[0];
+      const loadsAtStart = recipeLoadsRef.current;
+      let filePath = item?.filePath ?? null;
+      let seat: ChainClipImageCommand["seat"];
+      if (item && route.placement === "A") {
+        const { layer, frameStart, frameEnd } = item;
+        seat = { placement: "A", material: { layer, frameStart, frameEnd } };
+      } else {
+        seat = { placement: "C", cursor: { layer: selection.cursorLayer, frame: selection.cursorFrame } };
+        try {
+          filePath = (await bridge.request("timeline.captureFrame", {})).filePath;
+        } catch {
+          showNote("warning", strings.notes.captureFrameFailed);
+          return;
+        }
+      }
+      let projectSize: ChainClipImageCommand["projectSize"] = null;
+      if (sizePolicy === "project") {
+        try {
+          const { width, height } = await bridge.request("getEditInfo", {});
+          projectSize = { width, height };
+        } catch {
+          // The screen falls back to the material's size.
+        }
+      }
+      if (recipeLoadsRef.current !== loadsAtStart) return;
+      dispatchChainCommand({
+        intent,
+        clipIndex: route.clipIndex,
+        filePath,
+        fileName: filePath ? fileNameFromPath(filePath) : "",
+        selection,
+        projectSize,
+        seat,
+      });
+      setMode(target);
+      return;
+    }
+
+    // ── Step 4d: §1-17 Retake の server-busy ガード（オーナー目視 2026-08-10 ①）。
     // `retakeRange` **だけ**に効かせる。Step 5 の共通ガード（予約席）に足すと、
     // 素材系/カーソル系の 9 起点まで一緒に塞がってしまう —— あちらが見ているのは
     // 「席が ⏳生成中 で埋まっているか」であって、「サーバが忙しいか」ではない。
@@ -1264,7 +1315,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     }
 
     // Everything past here is a generation-origin item with placement A/B/C
-    // (#1/#2/#4/#6/#7 material, #9/#10/#12 cursor).
+    // (#1/#2/#4/#7 … material, #9/#10 cursor).
     //
     // ── Step 5: reservation-seat busy-guard (§5-6). A ⏳生成中 (a job actually in
     // flight) holds the single seat, so a new generation reservation is refused:
@@ -1274,18 +1325,18 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
       return;
     }
 
-    // ── Step 5.5: Chain-discard confirm (§3-4 ※). #1/#6/#12 land on Chain and
-    // remount its form, discarding any in-progress chain build. Prompt ONLY when
-    // the live Chain form is actually dirty (a pristine/default Chain loads
+    // ── Step 5.5: Chain-discard confirm (§3-4 ※). A material item lands on Chain
+    // and remounts its form, discarding any in-progress chain build. Prompt ONLY
+    // when the live Chain form is actually dirty (a pristine/default Chain loads
     // uninterrupted). Cancel aborts EVERYTHING that follows — no prefill, no
-    // reservation, no tab switch — so this sits before Step 6. Only #1/#6/#12
-    // target Chain, so `target === "chained"` is the exact gate.
+    // reservation, no tab switch — so this sits before Step 6. An image for a
+    // clip returned at Step 4c, so `target === "chained"` is the exact gate.
     if (target === "chained" && getChainDirty()) {
       const confirmed = await confirmDialog(strings.dialogs.chainDiscard);
       if (!confirmed) return;
     }
 
-    // ── Step 6: prefill delivery. Chain/Edit material items (#1/#6/#12 …)
+    // ── Step 6: prefill delivery. Chain/Edit material items (#1 …)
     // remount the target form and re-apply the fresh selection (pendingIntent +
     // per-mode remount token, so the other always-mounted screens keep state).
     // Create is never remounted (台帳 §1-114): its material items #2/#4/#7 are
@@ -1296,8 +1347,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     // W5 #11 add-current-frame-keyframe is likewise a no-remount item (it lands
     // via its own early-return block above, mirroring #5, before this line is
     // reached — this keeps the keep-panel-state set an accurate description of
-    // every no-remount intent). #12 current-frame-to-clip-chain is NOT here: it
-    // is a Chain-remount item (like #6).
+    // every no-remount intent).
     const keepPanelState =
       intent === "text-to-video" ||
       intent === "image-from-frame" ||
@@ -1346,7 +1396,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     //    (`keepStateNumFrames`/`keepStateGenFps`), or the resolution's comfort
     //    ceiling live-set above for #9/#10 (`cursorItemCeilingNumFrames`),
     //    falling back to the config defaults before Create ever publishes (D3).
-    //  - Material items (#1/#2/#4/#6/#7/#12) seed the form's DURATION/fps from
+    //  - Material items (#1/#2/#4/#7 …) seed the form's DURATION/fps from
     //    the shared純関数 `resolvePrefillSeed` (Chain by remounting, Create live
     //    via `prefillMaterial`). Owner requirement 2026-07-21 #1: place the
     //    provisional at that SAME derived length from the outset (not the config
@@ -1436,6 +1486,9 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     // with #5/#8 (a fresh insert when the seat is idle, a MOVE when reserved —
     // §5-6 用途b).
     const placement = route.placement;
+    // A seat a Chained item takes is remembered, so the first image added to
+    // that chain leaves it where it is.
+    const onChainReserved = target === "chained" ? publishChainReservation : undefined;
     if (
       placement === "A" ||
       placement === "B" ||
@@ -1528,6 +1581,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
           // 出力長 = クリップ尺そのもの。窓内モードでは素材の分だけ伸びたりしない。
           numFrames,
           genFps,
+          onReserved: onChainReserved,
         });
       } else {
         // Guard (step 1) already enforced single-selection of the right kind, so
@@ -1545,7 +1599,8 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
           // Generate (ChainedScreen.onSubmitted).
           onReserved:
             intent === "extend-video"
-              ? (pendingId) =>
+              ? (pendingId) => {
+                  onChainReserved?.(pendingId);
                   recordSourceLocation(pendingId, {
                     layer: item.layer,
                     frameStart: item.frameStart,
@@ -1553,8 +1608,9 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
                     filePath: item.filePath,
                     rate: command.selection.rate,
                     scale: command.selection.scale,
-                  })
-              : undefined,
+                  });
+                }
+              : onChainReserved,
         });
       }
     }
@@ -2008,8 +2064,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
               a2vUnavailable={chainPanels.a2v}
               endSourceUnavailable={chainPanels.endSource}
               referenceUnavailable={chainPanels.reference}
-              /* §1-106: clip 0's opening image, and the Batch i2v-long
-                 section that puts an image on clip 0 for every row. */
+              /* §1-106: the clips' keyframes. */
               startImageUnavailable={chainPanels.startImage}
               /* 台帳 §1-121: the parts the feature table hides outright. */
               endSourceHidden={chainHidden.endSource}

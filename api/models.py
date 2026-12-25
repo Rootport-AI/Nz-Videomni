@@ -1156,15 +1156,17 @@ class ChainClip(BaseModel):
     absent, empty or whitespace-only means the shared prompt alone. Stage 2
     refines the whole timeline with the shared prompt only.
     ``num_frames`` follows the active family's rules (8n+1 on LTX, 17n+5 on
-    MiniMax H3; ``services.engines.validate_chain_for_family``). Only clip 0 may carry
-    conditioning images (minimal I2V start / keyframes) — clips 1..N are the
-    later segments of one continuous masked AV-latent timeline (they inherit
-    continuity from the previous segment's frozen overlap latents, not images).
-    ``references`` is the exception: ANY clip may carry its own Reference
-    (Ref2VA) inputs (ADDITIVE/optional, MiniMax H3 only; both LTX families
-    answer 422 FEATURE_UNSUPPORTED). They condition that clip's segment only
-    (no reference is shared across clips); the counts and slot ranges are the
-    family's, per clip. ``[]`` = none. See :class:`ReferenceInput`.
+    MiniMax H3; ``services.engines.validate_chain_for_family``).
+    ``conditioning_images`` (I2V start / keyframes): any clip may carry its own;
+    ``frame_idx`` counts from that clip's own first frame. From clip 1 on, the
+    clip's head is carried over from the previous clip, so a position inside it
+    (an omitted one, 0, included) moves to the first frame after it:
+    ``8 * overlap_frames - 7`` on LTX, ``overlap_pixel_frames`` on MiniMax H3.
+    ``references``: any clip may carry its own Reference (Ref2VA) inputs
+    (ADDITIVE/optional, MiniMax H3 only; both LTX families answer 422
+    FEATURE_UNSUPPORTED). They condition that clip's segment only (no reference
+    is shared across clips); the counts and slot ranges are the family's, per
+    clip. ``[]`` = none. See :class:`ReferenceInput`.
     ``source_audio`` is the clip's own audio-to-video source (ADDITIVE/optional,
     MiniMax H3 only, any clip; both LTX families answer 422
     FEATURE_UNSUPPORTED). ``None`` = none. See :class:`ChainClipSourceAudioSpec`.
@@ -1498,14 +1500,12 @@ class EndSourceSpec(BaseModel):
     ``source_video`` + ``end_source`` + TWO OR MORE CLIPS selects ``bridge``;
     on ONE clip the same pair is the interpolation case, ``in_window``.
 
-    It may also be combined with ``clips[0].conditioning_images`` — those
-    keyframes condition the TIMELINE's first clip, which in ``reverse`` mode is
-    the one generated LAST — and there is deliberately NO collision check between
-    a keyframe and the band (owner ruling). In ``reverse`` and ``bridge`` modes
-    the band is in the LAST clip and the keyframes are in the FIRST, so with two
-    or more clips they cannot meet at all. In ``in_window`` mode a keyframe past
-    frame 0 can land inside the band: both then condition the generation, and the
-    picture delivered there is the material.
+    It may also be combined with the clips' ``conditioning_images``, and there is
+    deliberately NO collision check between a keyframe and the band (owner
+    ruling): a keyframe of the LAST clip can land inside the band, both then
+    condition the generation, and the picture delivered there is the material. In
+    ``reverse`` mode every clip but the last ends on the next clip's frozen head,
+    so a keyframe near the end of such a clip has less effect.
     """
 
     video_id: str | None = Field(None, min_length=1)
@@ -1889,7 +1889,7 @@ class GenerateChainRequest(BaseModel):
         # the timeline with anything else that claims an end or the audio track.
         # Rejected up front, in the same style as the retake block above. NOT
         # exclusive with source_video (start + end IS the interpolation use case)
-        # nor with clips[0].conditioning_images (a keyframe is legal; there is
+        # nor with the clips' conditioning_images (a keyframe is legal; there is
         # deliberately no keyframe x band collision check — see the note after
         # the layout below).
         if self.end_source is not None:
@@ -1948,12 +1948,6 @@ class GenerateChainRequest(BaseModel):
                 )
 
         for i, clip in enumerate(self.clips):
-            # Only clip 0 may carry conditioning images.
-            if i > 0 and clip.conditioning_images:
-                raise ValueError(
-                    "only clip 0 may carry conditioning_images (later clips are "
-                    "later segments of one continuous timeline)"
-                )
             # 枚数の上限は系統に依らない（GenerateRequest と同じ）。格子への
             # スナップと重複の検査は系統の規則（LTX は chain_rules.py）。
             if len(clip.conditioning_images) > MAX_CONDITIONING_IMAGES:
@@ -2045,14 +2039,9 @@ class GenerateChainRequest(BaseModel):
         # STANDARD-preset numbers; a client that offers other windows is
         # responsible for mirroring retake_max_window_px(v_tile) (see config.py).
 
-        # NO end-source x clip-0-keyframe collision check here (owner ruling). In
-        # the ``reverse`` and ``bridge`` modes the band is the LAST clip's tail
-        # while the keyframes belong to the FIRST, so with two or more clips they
-        # cannot reach each other and the test would be identically false. (Under
-        # ``bridge`` a start source occupies clip 0's head as well, but that pair
-        # is mutually exclusive with keyframes at the request level.) In the
-        # ``in_window`` mode a keyframe CAN land inside the band (it is the clip's
-        # own tail); it is accepted — see EndSourceSpec's docstring.
+        # NO end-source x keyframe collision check here (owner ruling): the band
+        # is the LAST clip's own tail, so a keyframe of that clip CAN land inside
+        # it, and is accepted — see EndSourceSpec's docstring.
 
         # Reference-video CONTROL IC-LoRA: mirrors the same check in
         # GenerateRequest.validate_ltx_constraints plus the V2V exclusivity below.
@@ -2118,7 +2107,7 @@ class GenerateChainRequest(BaseModel):
         return compose_clip_prompt(self.prompt, self.clips[index].prompt)
 
     def to_clip_request(self, index: int) -> "GenerateRequest":
-        """Build the per-clip :class:`GenerateRequest` (clip 0 keeps its images).
+        """Build clip ``index``'s :class:`GenerateRequest`.
 
         LIVE PATH: ``services/job_store.py`` (``create_chain_if_idle``) calls
         this on every chain job creation, and the result is re-validated as a
@@ -2165,10 +2154,10 @@ class GenerateChainRequest(BaseModel):
         generate has no later clips to correct) and ``overlap_pixel_frames``
         (MiniMax H3's clip overlap: a single generate has no seam).
 
-        ``references`` is transcribed from clip ``index``, so the per-clip
-        record names what that clip sent. The stored record is built for clip
-        0 only (``create_chain_if_idle``), so — like ``conditioning_images`` —
-        it keeps clip 0's references alone; the
+        ``conditioning_images`` and ``references`` are transcribed from clip
+        ``index``, so the per-clip record names what that clip sent. The stored
+        record is built for clip 0 only (``create_chain_if_idle``), so it keeps
+        clip 0's alone; the
         authoritative copy of every clip's is ``JobRecord.chain_request``,
         which ``run_chain_job`` resolves the paths from.
 
@@ -2218,7 +2207,7 @@ class GenerateChainRequest(BaseModel):
             guidance_scale=self.guidance_scale,
             seed=self.seed,
             pipeline=self.pipeline,
-            conditioning_images=clip.conditioning_images if index == 0 else [],
+            conditioning_images=clip.conditioning_images,
             references=clip.references,
         )
 

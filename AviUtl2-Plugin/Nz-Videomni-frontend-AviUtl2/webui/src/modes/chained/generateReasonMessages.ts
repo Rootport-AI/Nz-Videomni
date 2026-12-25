@@ -25,7 +25,12 @@ import type { ChainValidityReason } from "./useChainForm";
 
 /** Every reason the Chain screen can show under Generate: the form's own, plus
  * the ones `ChainedScreen` composes itself (§1-109, §1-120). */
-export type ChainScreenReasonCode = ChainValidityReason | H3ChainA2vReasonCode | "referenceCardUploading";
+export type ChainScreenReasonCode =
+  | ChainValidityReason
+  | H3ChainA2vReasonCode
+  | "referenceCardUploading"
+  | "clipKeyframeUploading"
+  | "clipKeyframesInvalid";
 
 /** The two form-derived numbers two of the lines interpolate. Taken as a
  * parameter object rather than read off a `UseChainFormResult` so this module
@@ -55,6 +60,9 @@ export interface ChainReasonMessageParams {
    * fire outside that screen). */
   clipA2vAudioTooShortClips?: readonly number[];
   clipA2vAudioMissingClips?: readonly number[];
+  /** The 1-based clip numbers whose images are out of range or share a
+   * position. Omitted = empty (the code never fires outside that screen). */
+  clipKeyframesInvalidClips?: readonly number[];
   // 素材（末尾）v2 (2026-08-15): `stage2MaxEndContextFrames` and
   // `endContextRequiredLastClipFrames` were removed from this params object
   // together with the two gates that interpolated them. Neither number exists on
@@ -87,6 +95,7 @@ export function buildChainReasonMessages(
     firstClipMinFrames = null,
     clipA2vAudioTooShortClips = [],
     clipA2vAudioMissingClips = [],
+    clipKeyframesInvalidClips = [],
   }: ChainReasonMessageParams,
 ): Record<ChainScreenReasonCode, string> {
   return {
@@ -143,6 +152,9 @@ export function buildChainReasonMessages(
     // §1-109: a clip's Reference card that will be sent is still uploading —
     // composed by `ChainedScreen` (not a `validityReasons` code), Create's line.
     referenceCardUploading: strings.single.generateReasons.referenceCardUploading,
+    // The clips' images — composed by `ChainedScreen`, like the line above.
+    clipKeyframeUploading: strings.single.generateReasons.keyframeUploading,
+    clipKeyframesInvalid: strings.chained.generateReasons.clipKeyframesInvalid(clipKeyframesInvalidClips),
     referenceNotReady: strings.chained.generateReasons.referenceNotReady,
     // §1-15 W4 (2026-08-11): the reference slot's own trim failure. Chain-
     // specific copy rather than Create's: it sits next to `referenceNotReady`

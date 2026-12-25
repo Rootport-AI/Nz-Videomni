@@ -386,13 +386,20 @@ void OnMenuInvokedParam(void* param) {
 // ENDS with it. It is the first item that accepts EITHER a video or an image
 // (the WebUI's menuSelection.ts holds that two-kind rule), which is why its
 // display key carries both emoji instead of one category word.
+// imageToClip1 .. imageToClip6 add the image to the keyframes of the Chained clip
+// with that number (the WebUI's menuRouting.ts holds the clip index per id).
 NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ExtendVideo,       "extendVideo")
 NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ReferenceVideo,    "referenceVideo")
 NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ReferenceVideoChain, "referenceVideoChain")
 NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_AudioToLongA2v,    "audioToLongA2v")
 NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ImageToVideo,      "imageToVideo")
 NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_AddImageKeyframe,  "addImageKeyframe")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ImageToClipChain,  "imageToClipChain")
+NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ImageToClip1,      "imageToClip1")
+NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ImageToClip2,      "imageToClip2")
+NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ImageToClip3,      "imageToClip3")
+NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ImageToClip4,      "imageToClip4")
+NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ImageToClip5,      "imageToClip5")
+NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ImageToClip6,      "imageToClip6")
 NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_EndWithThis,       "endWithThis")
 NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_AudioToVideo,      "audioToVideo")
 NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_AppendText,        "appendText")
@@ -432,95 +439,56 @@ NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_InsertLatestResultHere,     "insertLatestResu
 // A registerable timeline menu item: ASCII display key (run through Translate()
 // into the Language/*.NzVideomni.aul2 Japanese label), the stable ASCII action id
 // emitted to the WebUI, and the per-action plain callback for the non-param
-// path. The display key keeps this translation unit ASCII-only (see file header);
-// the embedded '\' makes the host render an "Nz-Videomni" submenu.
+// path. The display key keeps this translation unit ASCII-only (see file header).
 struct TimelineMenuItem {
     const wchar_t* name_key;
     const char*    action;
     void (*fallback)(EDIT_SECTION* edit);
 };
 
-// Emoji are embedded as universal-character-name escapes (file stays ASCII;
-// see the header note). Each is followed by a single space, then the English
-// display key. The '\' after "Nz-Videomni" makes the host render an "Nz-Videomni"
-// submenu. The display keys are translated through Language/*.NzVideomni.aul2.
-// Emoji codepoints (all pre-2020, safe on older Windows glyph sets): U+1F3AC
-// clapper, U+1F5BC framed picture, U+1F3B5 musical note, U+1F4DD memo,
-// U+2728 sparkles, U+1F4F7 camera, U+2B07 down arrow (W2/W3 quick-insert),
-// U+1F3AF direct hit (object tracking), U+1F58C paintbrush (Inpainting).
+// HIERARCHY: each '\' in a name opens a submenu one level deeper. Rows that share
+// a parent must spell the parent part identically, both in name_key and in the
+// Language/*.NzVideomni.aul2 files: one differing character shows up as a second
+// parent. webui/src/timeline/menuLabels.test.ts checks both tables against both
+// files.
 //
-// ORDER (owner, 2026-08-09): the host renders the submenu in exactly this
-// array order, so the array IS the menu order - the table below is the order
-// of record (see Docs/BRIDGE_CONTRACT.md section 4.14). The Video entries come
-// first as one block - Outpainting, Retake and (2026-09-14) Inpainting's video
-// entry were appended at the end when they were added and have since been
-// moved up into it - followed by the Image entries, the audio entries, text,
-// and the quick-insert (the paragraphs below record the later placements).
-// ONLY the order was changed: every name_key /
-// action / fallback triple is byte-identical to before, so the WebUI's routing
-// table (timeline/menuRouting.ts) and the translation keys in
-// Language/*.NzVideomni.aul2 are untouched. (Keep this comment ASCII - see the
-// file header; a non-ASCII byte anywhere here raises MSVC C4819.)
+// ORDER: the host lists the items in array order, so the array IS the menu order
+// (see Docs/BRIDGE_CONTRACT.md section 4.14). The object menu runs Video, Image,
+// endWithThis (which takes either), Audio, Text, the quick-insert, and last the
+// partial filter. inpaintVideo acts on a video, so it sits with the Video entries
+// and not beside inpaintPartialFilter.
 //
-// Ledger 1-16 (long a2v): audioToLongA2v sits directly beside the
-// single-shot a2v item it mirrors, right after audioToVideo, so the pair
-// "single shot / long chain" reads together. (Its Video-block twin
-// videoAudioToLongA2v and videoAudioToVideo were removed in contract v18.)
-//
-// Ledger 1-15 W4 (2026-08-11, 14 items): referenceVideoChain follows the same
-// rule - it sits directly after referenceVideo, the single-shot IC-LoRA item it
-// mirrors, so that pair reads together too.
-//
-// End source (2026-08-17, back to 15 items): the endWithThis entry is
-// restored, sitting right after the Image block as before, now that the
-// windowed-mode implementation resolves the crossfade issue that had it
-// pulled from the user's reach.
-//
-// Object tracking (section 3-54, 16 items): trackObject is appended at the end
-// - at the time it was the only entry that acted on a partial filter rather
-// than on media.
-//
-// Inpainting (PENDING_TASKS_CLOSED.md section 3-55-02, 18 items): the feature
-// needs TWO entries (owner
-// decision D6), and after the 2026-09-14 real-device gate the owner asked for
-// them to be split BY KIND rather than kept side by side as a pair. So
-// inpaintVideo, an ordinary Video entry, sits inside the Video block directly
-// under retakeRange, and inpaintPartialFilter stays at the end next to
-// trackObject - the only other entry that acts on a partial filter. (This
-// supersedes the earlier note here that inpaintVideo was deliberately NOT
-// moved up into the Video block.) ONLY the order changed: every name_key /
-// action / fallback triple is byte-identical, so the WebUI's routing table
-// (timeline/menuRouting.ts) and the translation keys in
-// Language/*.NzVideomni.aul2 are untouched.
-//
-// Alpha Gen (ledger 1-85, closed as PENDING_TASKS_CLOSED 3-227; 19 items,
-// 2026-10-13): alphaGenVideo is a new Video
-// entry and sits at the end of the Video block, directly under inpaintVideo.
-// Its name_key is new, so both
-// Language/*.NzVideomni.aul2 files gained one line for it.
-//
-// 17 items (2026-10-31, not a contract change; v18 is the `audioOrVideo`
-// picker kind): the two video-sound items videoAudioToVideo and
-// videoAudioToLongA2v were removed from the Video block (their name_keys were
-// dropped from both Language files); every other item and the order stay.
+// EMOJI: written as universal-character-name escapes, because a non-ASCII byte
+// anywhere in this file, comments included, raises MSVC C4819. The category word
+// goes on the top-level row only; the emoji goes on the second level too, but not
+// on the third ("To Clip N").
+// Codepoints (all pre-2020, safe on older Windows glyph sets): U+1F3AC clapper,
+// U+1F5BC framed picture, U+1F3B5 musical note, U+1F4DD memo, U+2B07 down arrow
+// (quick-insert), U+1F3AF direct hit (partial filter), U+1F58C paintbrush
+// (Inpainting), U+2728 sparkles, U+1F4F7 camera.
 const TimelineMenuItem kObjectMenuItems[] = {
     { L"Nz-Videomni\\\U0001F3AC Video: continue this video (v2v)",                             "extendVideo",       &OnMenu_ExtendVideo },
-    { L"Nz-Videomni\\\U0001F3AC Video: use this video as a reference input",                   "referenceVideo",    &OnMenu_ReferenceVideo },
-    { L"Nz-Videomni\\\U0001F3AC Video: long IC-LoRA reference (Chained)",                      "referenceVideoChain", &OnMenu_ReferenceVideoChain },
+    { L"Nz-Videomni\\\U0001F3AC Video: use this video as a reference\\\U0001F3AC Reference input", "referenceVideo",    &OnMenu_ReferenceVideo },
+    { L"Nz-Videomni\\\U0001F3AC Video: use this video as a reference\\\U0001F3AC Long IC-LoRA reference (LTX)", "referenceVideoChain", &OnMenu_ReferenceVideoChain },
     { L"Nz-Videomni\\\U0001F3AC Video: expand this video's canvas (Outpainting)",              "outpaintVideo",     &OnMenu_OutpaintVideo },
     { L"Nz-Videomni\\\U0001F3AC Video: redo the selected range (Retake)",                      "retakeRange",       &OnMenu_RetakeRange },
     { L"Nz-Videomni\\\U0001F3AC Video: inpaint this video",                                    "inpaintVideo",      &OnMenu_InpaintVideo },
     { L"Nz-Videomni\\\U0001F3AC Video: make an alpha matte (Alpha Gen)",                       "alphaGenVideo",     &OnMenu_AlphaGenVideo },
-    { L"Nz-Videomni\\\U0001F5BC Image: generate a video from this image (i2v)",                "imageToVideo",      &OnMenu_ImageToVideo },
+    { L"Nz-Videomni\\\U0001F5BC Image: generate a video from this image (i2v)\\\U0001F5BC Single i2v", "imageToVideo",      &OnMenu_ImageToVideo },
+    { L"Nz-Videomni\\\U0001F5BC Image: generate a video from this image (i2v)\\\U0001F5BC Chained i2v\\To Clip 1", "imageToClip1", &OnMenu_ImageToClip1 },
+    { L"Nz-Videomni\\\U0001F5BC Image: generate a video from this image (i2v)\\\U0001F5BC Chained i2v\\To Clip 2", "imageToClip2", &OnMenu_ImageToClip2 },
+    { L"Nz-Videomni\\\U0001F5BC Image: generate a video from this image (i2v)\\\U0001F5BC Chained i2v\\To Clip 3", "imageToClip3", &OnMenu_ImageToClip3 },
+    { L"Nz-Videomni\\\U0001F5BC Image: generate a video from this image (i2v)\\\U0001F5BC Chained i2v\\To Clip 4", "imageToClip4", &OnMenu_ImageToClip4 },
+    { L"Nz-Videomni\\\U0001F5BC Image: generate a video from this image (i2v)\\\U0001F5BC Chained i2v\\To Clip 5", "imageToClip5", &OnMenu_ImageToClip5 },
+    { L"Nz-Videomni\\\U0001F5BC Image: generate a video from this image (i2v)\\\U0001F5BC Chained i2v\\To Clip 6", "imageToClip6", &OnMenu_ImageToClip6 },
     { L"Nz-Videomni\\\U0001F5BC Image: add this image as a keyframe",                          "addImageKeyframe",  &OnMenu_AddImageKeyframe },
-    { L"Nz-Videomni\\\U0001F5BC Image: generate a long video from this image (Chained)",       "imageToClipChain",  &OnMenu_ImageToClipChain },
     { L"Nz-Videomni\\\U0001F3AC\U0001F5BC: Generate a video ending with this",                 "endWithThis",       &OnMenu_EndWithThis },
-    { L"Nz-Videomni\\\U0001F3B5 Audio: use this audio as a reference input (or a2v)",                    "audioToVideo",      &OnMenu_AudioToVideo },
-    { L"Nz-Videomni\\\U0001F3B5 Audio: long a2v from this audio",                              "audioToLongA2v",    &OnMenu_AudioToLongA2v },
+    { L"Nz-Videomni\\\U0001F3B5 Audio: use this audio\\\U0001F3B5 Single a2v or reference input", "audioToVideo",      &OnMenu_AudioToVideo },
+    { L"Nz-Videomni\\\U0001F3B5 Audio: use this audio\\\U0001F3B5 Chained long a2v",           "audioToLongA2v",    &OnMenu_AudioToLongA2v },
     { L"Nz-Videomni\\\U0001F4DD Text: append to the main prompt",                              "appendText",        &OnMenu_AppendText },
     { L"Nz-Videomni\\\U00002B07 Insert this generated result now",                             "insertProvisionalResult", &OnMenu_InsertProvisionalResult },
-    { L"Nz-Videomni\\\U0001F3AF Object tracking (uses a partial filter)",                      "trackObject",       &OnMenu_TrackObject },
-    { L"Nz-Videomni\\\U0001F58C Inpainting: use this partial filter as the mask",              "inpaintPartialFilter", &OnMenu_InpaintPartialFilter },
+    { L"Nz-Videomni\\\U0001F3AF Partial filter\\\U0001F3AF Object tracking",                   "trackObject",       &OnMenu_TrackObject },
+    { L"Nz-Videomni\\\U0001F3AF Partial filter\\\U0001F58C Inpainting: use this partial filter as the mask", "inpaintPartialFilter", &OnMenu_InpaintPartialFilter },
 };
 
 const TimelineMenuItem kLayerMenuItems[] = {
@@ -733,8 +701,8 @@ EXTERN_C __declspec(dllexport) void RegisterPlugin(HOST_APP_TABLE* host) {
     // per-action non-param path): if beta52 populates neither, it logs and skips,
     // and the feature still works through the WebView2 panel calling
     // timeline.getSelection (the I4 "generate from selection" fallback). Menu
-    // names are ASCII keys run through Translate() (Language/*.aul2); the embedded
-    // '\' makes the host render an "Nz-Videomni" submenu.
+    // names are ASCII keys run through Translate() (Language/*.aul2); the '\' in them
+    // builds the submenus (see the menu tables above).
     // REALDEVICE-VERIFY: register_object_menu[_param] / register_layer_menu[_param] /
     // register_project_load_handler are populated by AviUtl2 and fire as documented
     // (confirmed on beta52 in 2026-07; register_project_load_handler re-confirmed on the

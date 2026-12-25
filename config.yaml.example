@@ -202,7 +202,7 @@ limits:
   v2v_context_frames_min: 25
   v2v_context_frames_max: 145
   # 素材（末尾）（POST /generate/chain の end_source.context_frames）。/config で公開。
-  # 2 本以上で素材（冒頭）が無ければ逆順Chained（reverse）、素材（冒頭）があれば
+  # 2 本以上で冒頭動画が無ければ逆順Chained（reverse）、冒頭動画があれば
   # ブリッジモード（bridge。全クリップ正順・最終クリップだけ両側条件付け）。どちらも
   # 末尾の凍結フレームは最終クリップ自身の末尾にあり、出力の尺は変わらない。
   # internal_segment（帯を足して出力を伸ばす方式）はAPIから到達不能。クリップ 1 本なら in_window＝

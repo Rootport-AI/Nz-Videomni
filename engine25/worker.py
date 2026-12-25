@@ -116,7 +116,8 @@ Protocol (one JSON object per line; parent -> worker):
       required. ``clips`` entries are {prompt, num_frames, images}, where each
       ``prompt`` is that clip's stage-1 string, already composed app side (the
       shared prompt, with the clip's own text appended after one space when it
-      has any); only clip 0 may carry images.
+      has any) and ``images`` are that clip's own keyframes, ``frame_idx``
+      counted from the clip's first frame.
       ``source`` = {path, context_frames} continues an existing video (V2V):
       ``path`` is an mp4 the app has ALREADY cut to the requested frame rate,
       and its first ``context_frames`` pixel frames are frozen as the head of
@@ -1340,9 +1341,6 @@ def _do_generate_chain(msg: dict) -> None:
         ChainClipSpec(
             prompt=str(clip["prompt"]),
             num_frames=int(clip["num_frames"]),
-            # Only clip 0 may carry them (the API schema enforces that); parsing
-            # every clip's list anyway keeps this a payload reader rather than a
-            # second place that knows the rule.
             images=image_conditionings(clip.get("images") or []),
         )
         for clip in raw_clips

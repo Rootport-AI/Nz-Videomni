@@ -61,7 +61,7 @@
  * pre-v6 behavior.
  *
  * v7 (drag-and-drop) adds two things. First, `ui.pickFile`'s `"imageOrVideo"`
- * kind (Chain's unified source-input picker) had already shipped natively
+ * kind (Chain's end-source picker) had already shipped natively
  * before this doc section was written up — see that field's own comment.
  * Second, `ui.resolveDroppedFiles`: WebView2's `AllowExternalDrop` defaults
  * to true, so a plain DOM `dragover`/`drop` over the page already fires
@@ -354,11 +354,11 @@ export interface BridgeParamsMap {
     query?: Record<string, string>;
   };
   /** Opens a native file-picker dialog scoped to the given media kind
-   * (contract v3, M4). `"imageOrVideo"` (Chain's unified source-input picker,
-   * task brief "Chainのソース入力欄一本化") shows a single dialog whose default
-   * filter accepts both image and video extensions — the caller then routes
-   * the picked file by extension (`modes/chained/sourceRouting.ts`) rather than
-   * the dialog itself picking a kind up front. v18 (台帳 §1-113): `"audioOrVideo"`
+   * (contract v3, M4). `"imageOrVideo"` (Chain's end-source picker) shows a
+   * single dialog whose default filter accepts both image and video extensions —
+   * the caller then routes the picked file by extension
+   * (`modes/chained/sourceRouting.ts`) rather than the dialog itself picking a
+   * kind up front. v18 (台帳 §1-113): `"audioOrVideo"`
    * is the same shape for the three audio cards, which also take a video file
    * (only its sound is used); the upload itself stays `kind: "audio"`. */
   "ui.pickFile": {

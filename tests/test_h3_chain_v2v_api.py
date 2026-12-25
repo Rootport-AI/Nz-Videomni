@@ -9,7 +9,7 @@ engine's sixteen keys plus the app's three provenance keys), the audio-handle
 sidecar, the delivered duration, ``is_v2v`` and JOIN; clip 0's key frames
 (accepted without a strength, counted as ``images_used``; a strength is the
 single path's ``keyframe_strength`` refusal); the schema's exclusivity of a
-source and a clip-0 image; and that LTX 2.3's V2V path is unchanged and never
+source and a clip-0 image (a later clip's image is accepted); and that LTX 2.3's V2V path is unchanged and never
 answers in H3's words.
 """
 
@@ -181,6 +181,22 @@ def test_v2v_and_a_clip0_image_are_the_schemas_exclusivity(three_family_client):
     )
     assert r.status_code == 422, r.text
     assert "mutually exclusive" in r.text
+
+
+def test_v2v_with_key_frames_on_a_later_clip(three_family_client, tmp_path, png_bytes):
+    client = three_family_client
+    _activate(client, "MiniMaxH3")
+    vid, image_id = _upload_av_source(client, tmp_path), _upload_image(client, png_bytes)
+    images = [{"image_id": image_id, "frame_idx": 0}, {"image_id": image_id, "frame_idx": 40}]
+    r = _post_chain(
+        client, [{"num_frames": 56}, {"num_frames": 56, "conditioning_images": images}],
+        source_video={"video_id": vid},
+    )
+    meta = _metadata(client, _completed(client, r))
+    # 0 is inside the 22-frame overlap: it moves to the frame after it.
+    assert [ci["frame_idx"] for ci in meta["request"]["clips"][1]["conditioning_images"]] == [22, 40]
+    assert meta["h3"]["images_used"] == 2
+    assert meta["v2v"]["source_video_id"] == vid
 
 
 # --------------------------------------------------------------------------- #

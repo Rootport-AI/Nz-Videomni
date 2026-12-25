@@ -30,6 +30,10 @@ export interface BatchI2vLongSectionProps {
    * `refreshKey` (the server's LoRA list follows the base model). Omitted ⇒
    * fetched once on mount, as before. */
   loraRefreshKey?: string | undefined;
+  /** The Chain form's clips hold images that a plain Generate would send. No
+   * row carries them (they are not part of `chain.buildRequest`), so the panel
+   * says so. Omitted = none. */
+  clipImagesIgnored?: boolean | undefined;
 }
 
 /**
@@ -46,7 +50,14 @@ export interface BatchI2vLongSectionProps {
  * Must be rendered OUTSIDE `.single-layout` (the Chain screen's 2-column grid),
  * as a full-width sibling below it — see `ChainedScreen.tsx`'s fragment.
  */
-export function BatchI2vLongSection({ config, chain, serverBusy, nativeBridge, loraRefreshKey }: BatchI2vLongSectionProps) {
+export function BatchI2vLongSection({
+  config,
+  chain,
+  serverBusy,
+  nativeBridge,
+  loraRefreshKey,
+  clipImagesIgnored = false,
+}: BatchI2vLongSectionProps) {
   const strings = useStrings();
   const t = strings.batchI2vLong;
   const form = useBatchI2vLongForm(config, chain, serverBusy, {
@@ -159,7 +170,7 @@ export function BatchI2vLongSection({ config, chain, serverBusy, nativeBridge, l
 
         {/* Advisory notes — none of these blocks Start. */}
         {form.notes.seedFixed && <p className="field-hint">{t.notes.seedFixed}</p>}
-        {form.notes.startFrameIgnored && <p className="field-hint">{t.notes.startFrameIgnored}</p>}
+        {clipImagesIgnored && <p className="field-hint">{t.notes.clipImagesIgnored}</p>}
         <p className="field-hint">{t.notes.concurrency}</p>
 
         <GenerateReasonsNote reasons={allReasons} messages={reasonMessages} />

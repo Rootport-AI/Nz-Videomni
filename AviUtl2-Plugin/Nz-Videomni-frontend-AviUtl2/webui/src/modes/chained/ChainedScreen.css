@@ -43,6 +43,12 @@
   gap: 6px;
 }
 
+.clip-keyframes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .clip-prompt-input {
   resize: vertical;
   min-height: 40px;

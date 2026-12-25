@@ -75,4 +75,19 @@ describe("KeyframeTimeline", () => {
 
     expect(onCommitFrameIdx).toHaveBeenCalledWith("a", 25);
   });
+
+  it("the left end is 0, or the lower bound when there is one", () => {
+    const dragToLeftEnd = (overrides: Partial<KeyframeTimelineProps>) => {
+      const { container, onCommitFrameIdx, unmount } = renderTimeline({ items: [makeItem("a", 25)], ...overrides });
+      const pin = barPins(container)[0]!;
+      const valueMin = container.querySelector("[aria-valuemin]")!.getAttribute("aria-valuemin");
+      fireEvent.pointerDown(pin, { pointerId: 1 });
+      fireEvent.pointerMove(pin, { pointerId: 1, clientX: 0 });
+      fireEvent.pointerUp(pin, { pointerId: 1, clientX: 0 });
+      unmount();
+      return [valueMin, onCommitFrameIdx.mock.calls.at(-1)];
+    };
+    expect(dragToLeftEnd({})).toEqual(["0", ["a", 0]]);
+    expect(dragToLeftEnd({ min: 17 })).toEqual(["17", ["a", 17]]);
+  });
 });

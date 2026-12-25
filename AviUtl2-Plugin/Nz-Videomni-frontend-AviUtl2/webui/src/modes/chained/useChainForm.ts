@@ -231,11 +231,11 @@ export interface UseChainFormDeps {
 }
 
 /** §1-106: see {@link UseChainFormDeps.unavailablePanels}. Each flag closes
- * one material slot: the V2V source video, clip 0's opening image, the audio
- * track, the end source and the reference video. */
+ * one material slot: the V2V source video, the audio track, the end source and
+ * the reference video. (The clips' keyframes are the screen's, not the form's:
+ * `ClipKeyframes`.) */
 export interface ChainUnavailablePanels {
   v2v?: boolean | undefined;
-  startImage?: boolean | undefined;
   a2v?: boolean | undefined;
   endSource?: boolean | undefined;
   reference?: boolean | undefined;
@@ -244,7 +244,7 @@ export interface ChainUnavailablePanels {
 /** 台帳 §1-121: see {@link UseChainFormDeps.hiddenPanels}. `endSource` /
  * `reference` fold that slot's material to absent (the IC-LoRA reference
  * together with the control-LoRA selection made in the same panel);
- * `startImageStrength` sends clip 0's images without `strength`
+ * `startImageStrength` sends the clips' images without `strength`
  * ({@link UseChainFormResult.omitStartImageStrength}). */
 export interface ChainHiddenPanels {
   endSource?: boolean | undefined;
@@ -373,11 +373,10 @@ export interface ChainFormInitial {
    * `width`/`height`. */
   frameRate?: number;
   /** W8: one-shot initial DURATION seeded from a right-click prefill's DURATION
-   * policy (`deriveDuration.computeTargetNumFrames`) — the comfort ceiling for
-   * every Chain prefill (#1 extend-video / #6 image-to-clip-chain / #12
-   * current-frame-to-clip-chain). Applied only in the initial `clips` lazy
-   * `useState` initializer, and only to CLIP 0 (the chain's opening clip / the
-   * long-i2v origin); the from-scratch padding clip keeps the config default.
+   * policy (`deriveDuration.computeTargetNumFrames`). Applied only in the
+   * initial `clips` lazy `useState` initializer, and only to CLIP 0 (the
+   * chain's opening clip); the from-scratch padding clip keeps the config
+   * default.
    * Re-snapped onto the clip 8n+1 grid. Omitted for the normal tab-opened form. */
   numFrames?: number;
   /** X4: force the initial clip list to a SINGLE clip instead of the
@@ -410,8 +409,8 @@ export type ChainMode = "v2v" | "scratch";
  * the same sentences as the existing field-adjacent banners; `minClips` uses
  * `strings.chained.minClipsError` (shown only in this list);
  * `clipFramesOffGrid`/`sourceUploading` are new
- * `strings.chained.generateReasons` lines. R3: the three overlapping source gates
- * (`sourceReady`/`noUploadInFlight`/`sourceNotBusy`) are normalized to a SINGLE
+ * `strings.chained.generateReasons` lines. R3: the overlapping source gates
+ * (`sourceReady`/`sourceNotBusy`) are normalized to a SINGLE
  * source code — `sourceUploading` while an upload is in flight, else
  * `sourceNotReady` — rather than three duplicate lines. */
 export type ChainValidityReason =
@@ -571,7 +570,7 @@ export type ChainValidityReason =
  * §1-6: what the caller knows about the video it is attaching — passed only by
  * the right-click #1 `extend-video` path (`ChainedScreen`), which is the one entry
  * point that has a timeline selection to measure. Every other caller (the
- * unified picker, contract v7's drag-and-drop) omits it and keeps the exact
+ * file picker, contract v7's drag-and-drop) omits it and keeps the exact
  * pre-§1-6 behavior: no trim query on the upload, and no length gate.
  */
 export interface AttachedSourceInfo {
@@ -584,29 +583,6 @@ export interface AttachedSourceInfo {
    * length ONLY when no trim applies — with a trim, `trim.durationSec` is what
    * is actually uploaded. */
   knownDurationSec: number | null;
-}
-
-/**
- * §3-102 (LTX 2.5 Chained, first stage): how much of the unified SOURCE slot a
- * caller is allowed to fill.
- *
- * The slot is deliberately ONE control for two different things — clip 0's
- * opening image (from-scratch / I2V) and the V2V source video — so an engine
- * that can chain but cannot continue from a video needs half of it, not none
- * of it. `imagesOnly` closes exactly that half: the native dialog is opened as
- * `kind:"image"` so a video cannot be chosen in the first place, and a video
- * that arrives another way (a typed path, a drop that slipped past the panel's
- * `accept` list) is refused with `sourceError = "VIDEO_SOURCE_UNSUPPORTED"`
- * rather than silently attached.
- *
- * Lives on the FORM rather than in the panel because both attach routes
- * (`pickSource` and `attachSourceByPath`) end in the same private
- * `attachRoutedSource`, which is where the routing decision is actually made —
- * a panel-side check would be a second, hand-maintained copy of it.
- */
-export interface SourceAttachOptions {
-  /** Refuse videos, accept images. Default `false` (both halves open). */
-  imagesOnly?: boolean;
 }
 
 export interface UseChainFormResult {
@@ -689,12 +665,15 @@ export interface UseChainFormResult {
    * guard; the grid gate lives in `isValid` so an off-grid manual entry
    * blocks submit. Mirrors Create's `useGenerationForm.setNumFrames`. */
   setClipNumFrames: (id: string, value: number, snap?: boolean) => void;
-  /** The single "start frame" for clip 0 (Docs/API_REFERENCE.md §5.2: "clip 0
-   * のみ画像を持てる"). Reuses `useKeyframes` capped to a single image
-   * (`maxItemsOverride: 1`) — only meaningful, and only rendered, in
-   * `"scratch"` mode; a V2V source video supplies clip 0's starting frames
-   * instead, so it's never injected into a V2V request (see `buildRequest`). */
-  startFrame: UseKeyframesResult;
+  /** Marks one clip as touched (`intact: false`) without changing anything
+   * else: the audio fit then neither resizes nor removes it. Called for a clip
+   * that has keyframes. */
+  touchClip: (id: string) => void;
+  /** The length a new clip card starts with. */
+  defaultClipNumFrames: number;
+  /** The width/height/fps/seed an untouched form shows for the loaded base
+   * model. */
+  pristineCommon: ChainCommonValues;
 
   overlapFrames: number;
   setOverlapFrames: (value: number) => void;
@@ -747,14 +726,14 @@ export interface UseChainFormResult {
    * `audioConflictsWithSourceVideo` are kept. */
   chainAudioDistribution: boolean;
   /** §1-120: sets the clip list to `lengths` (existing clips keep their id,
-   * prompt, images and `intact` flag and only change `numFrames`; missing
+   * prompt and `intact` flag and only change `numFrames`; missing
    * clips are appended as new intact cards; extra clips are cut from the
    * back). Returns the resulting clip ids in order. */
   applyClipLengths: (lengths: readonly number[]) => string[];
   /** 台帳 §1-121: `true` while the loaded base model has no keyframe strength
-   * (`UseChainFormDeps.hiddenPanels.startImageStrength`) — clip 0's images go
-   * out without `strength`. Read by Batch i2v-long too, whose rows put their
-   * image on clip 0. */
+   * (`UseChainFormDeps.hiddenPanels.startImageStrength`) — the clips' images go
+   * out without `strength`. Read by the screen (`buildSubmission`) and by the
+   * Batch sections, whose rows put their image on clip 0. */
   omitStartImageStrength: boolean;
   /** Every clip card's duration slider: the grid step and the bounds
    * (`constraints.num_frames`, capped at {@link MAX_CLIP_NUM_FRAMES}). */
@@ -831,71 +810,41 @@ export interface UseChainFormResult {
   contextFramesLimits: { min: number; max: number; step: number };
   isContextFramesValid: boolean;
 
-  /** `"image"` when the from-scratch start frame is set, `"video"` when a
-   * V2V source video is attached (`hasSourceVideo`), else `null` when
-   * neither is — the two are mutually exclusive by construction (`pickSource`/
-   * `clearSource` below always clear the other slot). Drives
-   * `SourceInputPanel`'s single unified thumbnail/controls/clear surface. */
-  activeSourceKind: "image" | "video" | null;
   /** `true` for the whole span of a `pickSource()` call — the native Open
    * dialog plus (if a file was chosen) the subsequent upload — so the
-   * unified picker button can show "Uploading…" and disable itself the same
-   * way `useKeyframes.isPicking`/`useSourceUpload`'s own `uploading` status
-   * do individually. */
+   * picker button can show "Uploading…" and disable itself. */
   isPickingSource: boolean;
   /** Non-null after `pickSource` either fails to open the dialog for a reason
-   * other than `CANCELLED`, or resolves to a file whose extension
-   * `sourceRouting.routeSourceByExtension` doesn't recognise — surfaced by
-   * `SourceInputPanel` as a warning. §3-102 adds one more value,
-   * `VIDEO_SOURCE_UNSUPPORTED` (see {@link SourceAttachOptions}). Reset to
-   * `null` on the next successful `pickSource` and by `clearSource`. */
+   * other than `CANCELLED`, or the file is not a video by its extension
+   * (`sourceRouting.routeSourceByExtension`) — surfaced by `SourceInputPanel`
+   * as a warning. Reset to `null` on the next successful attach and by
+   * `clearSource`. */
   sourceError: string | null;
-  /** Opens the unified "choose image or video" dialog
-   * (`ui.pickFile({kind:"imageOrVideo"})`) once, then routes the result by
-   * extension: an image goes to `startFrame.addFromPath` (replacing any
-   * existing start frame) and detaches any source video (staying in/entering
-   * scratch mode); a video goes to `sourceVideo.uploadPath` (replacing any
-   * existing source video) and drops any start frame (entering V2V mode). A
-   * `CANCELLED` dialog is silently ignored, mirroring every other picker in
-   * this codebase; any other dialog failure, or an unrecognised extension,
-   * sets `sourceError` instead of touching either slot.
-   *
-   * §3-102: with `{ imagesOnly: true }` the dialog is opened as
-   * `kind:"image"` instead, so the VIDEO half of this one slot closes while
-   * clip 0's opening image keeps working. */
-  pickSource: (options?: SourceAttachOptions) => Promise<void>;
-  /** Contract v7 (drag-and-drop): attaches an already-resolved local file
-   * (image or video), sharing `pickSource`'s exact routing-by-extension,
-   * single-slot exclusivity and `sourceError` behavior — the only difference
-   * is skipping `ui.pickFile`'s native Open dialog, since the file is already
-   * known. An unrecognised extension sets `sourceError` exactly like
-   * `pickSource` does. `options` behaves exactly as it does on
-   * {@link pickSource}. */
-  attachSourceByPath: (
-    filePath: string,
-    fileName: string,
-    info?: AttachedSourceInfo,
-    options?: SourceAttachOptions,
-  ) => Promise<void>;
-  /** Detaches whichever of `startFrame`/`sourceVideo` is currently active (the
-   * common "Clear" button for the unified source-input slot) and clears
-   * `sourceError`. A no-op on either slot that's already empty. */
+  /** Opens the "choose video" dialog (`ui.pickFile({kind:"video"})`) and
+   * attaches the result ({@link attachSourceByPath}), replacing any existing
+   * source video. A `CANCELLED` dialog is silently ignored; any other dialog
+   * failure sets `sourceError` and leaves the slot as it is. */
+  pickSource: () => Promise<void>;
+  /** Attaches an already-resolved local video (a drop, a right-click), without
+   * the native Open dialog. Any other kind of file sets `sourceError` and
+   * leaves the slot as it is. */
+  attachSourceByPath: (filePath: string, fileName: string, info?: AttachedSourceInfo) => Promise<void>;
+  /** Detaches the source video and clears `sourceError`. */
   clearSource: () => void;
 
   /** §1-6: the real-time length (seconds) of the material that will actually be
    * sent as `source_video` — `trim.durationSec` when the attach carried a live
    * trim decision, the full file's probed duration when it carried one but no
    * trim applies, and `null` whenever there is nothing to measure (a manually
-   * picked / dropped file, an unprobeable object, an image slot, or no source at
+   * picked / dropped file, an unprobeable object, or no source at
    * all). `null` disables the {@link ChainValidityReason} `sourceVideoTooShort
    * ForContext` gate entirely — an unmeasured source is never blocked, the
    * server stays the final arbiter. Exposed mainly so the gate is directly
    * testable. */
   sourceDurationSec: number | null;
 
-  /** Owner request 2026-08-10: the attached material's pixel size — probed
-   * (`fs.probeMediaInfo`) once per ready attachment, for BOTH source modes (the
-   * V2V source video and the from-scratch start image). `null` whenever it
+  /** Owner request 2026-08-10: the source video's pixel size — probed
+   * (`fs.probeMediaInfo`) once per ready attachment. `null` whenever it
    * isn't known: nothing attached, the attachment still uploading, the probe
    * rejected, or the file reports a `0` width/height. `SourceInputPanel`
    * appends it to the file-name line and omits it entirely when `null`. */
@@ -982,7 +931,7 @@ export interface UseChainFormResult {
 
   // ── §1-15 参照動画: ONE long reference video for the whole chain ────────────
   // Same slot shape as the audio block above (an independent `useSourceUpload`,
-  // never routed through the unified image/video picker): the server slices this
+  // with its own picker): the server slices this
   // one video by frame number and injects each clip's own window into that
   // clip's stage-1 pass. Mutual exclusivity with the V2V source video is a
   // Generate gate (`referenceConflictsWithSourceVideo`), not a silent detach.
@@ -1061,13 +1010,10 @@ export interface UseChainFormResult {
   isReferenceActive: boolean;
 
   // ── 素材（末尾）: ONE image or video the whole chain must END with ─────────
-  // Structured exactly like the unified START slot above (`activeSourceKind`/
-  // `pickSource`/`attachSourceByPath`/`clearSource`), because it is the same
-  // "one file, routed by extension into one of two sub-slots" problem: an
-  // IMAGE goes to `endSourceImage` (a `useKeyframes` capped at one, for its
-  // `image_id` + thumbnail) and a VIDEO to `endSourceVideo` (a `useSourceUpload`,
-  // for its `video_id`). Re-attaching REPLACES — the two sub-slots are never
-  // both filled.
+  // One file, routed by its extension into one of two sub-slots: an IMAGE goes
+  // to `endSourceImage` (a `useKeyframes` capped at one, for its `image_id` +
+  // thumbnail) and a VIDEO to `endSourceVideo` (a `useSourceUpload`, for its
+  // `video_id`). Re-attaching REPLACES — the two sub-slots are never both filled.
 
   /** The end slot's VIDEO half (`POST /upload/video` -> `video_id`). Read by
    * `ChainEndSourcePanel` for the file name/status; `buildRequest` sends
@@ -1148,8 +1094,8 @@ export interface UseChainFormResult {
    * warning, and `ChainedScreen`'s 遡り生成 hint. A `bridge` chain is an
    * ordinary forward chain in all three respects. */
   isReverseEndSource: boolean;
-  /** Opens the unified "choose image or video" dialog and routes the result by
-   * extension into this slot. Mirror of {@link pickSource}, including the
+  /** Opens the "choose image or video" dialog and routes the result by
+   * extension into this slot. Like {@link pickSource}, including the
    * silent `CANCELLED` and the `endSourceError` failure surface. */
   pickEndSource: () => Promise<void>;
   /** Attaches an already-resolved local file (drag-and-drop, and the right-click
@@ -1190,8 +1136,9 @@ export interface UseChainFormResult {
 
   /** Aggregate validity gating the Generate button — combines prompt
    * validity (owned by the shared `PromptBar`), clip-count/total-frames
-   * bounds, V2V source readiness, and "no upload still in flight" for every
-   * upload surface (clip-0 start frame, source video). Also unconditionally
+   * bounds, V2V source readiness, and "no upload still in flight" for the
+   * form's own upload surfaces (the clips' cards are gated by the screen).
+   * Also unconditionally
    * `false` while the source video is `uploading`/`error`, so a half-attached
    * or failed source can never look submittable. §1-15 adds the reference-video
    * cross-field gates (see {@link ChainValidityReason}). */
@@ -1203,7 +1150,7 @@ export interface UseChainFormResult {
 
   /** I8 §3-4 (※): whether the form has diverged from its pristine, freshly-
    * mounted default state — read by `AppShell` (via `publishChainDirty`) before
-   * a #1/#6 Chain remount to decide whether to warn the user that loading would
+   * a Chain remount to decide whether to warn the user that loading would
    * discard in-progress chain work. Practical precision over exhaustive coverage
    * (per the work order): it compares the fields a user would actually mind
    * losing — an attached source, an attached audio track (§1-16),
@@ -1275,8 +1222,7 @@ function makeClip(numFrames: number): ChainClipInput {
 }
 
 /** Truncates/pads `clips` so its length falls within `[min, max]`, always
- * keeping clip 0 (and its start-frame state, owned separately by
- * `useKeyframes`) first. Used on the two discrete source-attach transitions:
+ * keeping clip 0 first. Used on the two discrete source-attach transitions:
  * padding back up to the from-scratch 2-clip minimum when the source is
  * cleared, and allowing a single clip the moment one is attached. */
 function fitClipsToBounds(clips: ChainClipInput[], min: number, max: number, defaultNumFrames: number): ChainClipInput[] {
@@ -1288,7 +1234,7 @@ function fitClipsToBounds(clips: ChainClipInput[], min: number, max: number, def
 
 /**
  * Owns Chain mode's entire form state: the clip list (per-clip prompt appended
- * to the shared one + duration, clip-0-only start frame), the seam-blend
+ * to the shared one + duration), the seam-blend
  * params, the optional
  * V2V source video + context_frames, and the common
  * width/height/frame_rate/seed fields shared with Create
@@ -1706,6 +1652,14 @@ export function useChainForm(
     );
   }, []);
 
+  const touchClip = useCallback((id: string) => {
+    setClips((prev) =>
+      prev.some((clip) => clip.id === id && isClipIntact(clip))
+        ? prev.map((clip) => (clip.id === id ? { ...clip, intact: false } : clip))
+        : prev,
+    );
+  }, []);
+
   const setClipNumFrames = useCallback(
     (id: string, value: number, snap = true) => {
       setClips((prev) =>
@@ -1830,23 +1784,8 @@ export function useChainForm(
     setLatentAnchorSettings(latentAnchorInitialSettings(rules.chain?.latentAnchor ?? null));
   }, [rules, active, fixedFps, clipMax, clipGrid, clipMin]);
 
-  // Clip 0's single start frame — `useKeyframes` capped to one image. Only
-  // rendered/injected in `"scratch"` mode (a V2V source supplies clip 0's
-  // starting frames instead). frame_idx stays at its default 0.
-  const startFrame = useKeyframes(config, { nativeBridge }, { maxItemsOverride: 1 });
-
-  // Chain's unified source-input picker (task brief "Chainのソース入力欄一本
-  // 化"): `activeSourceKind`/`pickSource`/`clearSource` below are the single
-  // entry/clear point `SourceInputPanel` renders instead of separate
-  // start-frame and source-video controls. `startFrame`/`sourceVideo` stay
-  // mutually exclusive by construction — every branch here that sets one
-  // slot also clears the other.
-  const activeSourceKind: "image" | "video" | null = hasSourceVideo
-    ? "video"
-    : startFrame.items.length > 0
-      ? "image"
-      : null;
-
+  // The source video's entry and clear points (`SourceInputPanel`, and the
+  // screen's right-click load).
   const [isPickingSource, setIsPickingSource] = useState(false);
   const [sourceError, setSourceError] = useState<string | null>(null);
   // §1-6: the length of the material actually being uploaded — see the
@@ -1855,105 +1794,58 @@ export function useChainForm(
   // route leaves this `null` and gate B never fires for it.
   const [sourceDurationSec, setSourceDurationSec] = useState<number | null>(null);
 
-  // Shared by `pickSource` and (contract v7) `attachSourceByPath`: routes a
-  // resolved file by extension and applies the single-slot-exclusive
-  // attach/clear-the-other-slot logic. Extracted so drag-and-drop can reuse
-  // the EXACT same routing/exclusivity/sourceError behavior as the native
-  // dialog picker, rather than a second hand-maintained copy of it.
-  const attachRoutedSource = useCallback(
-    async (filePath: string, fileName: string, info?: AttachedSourceInfo, options?: SourceAttachOptions) => {
-      const routed = routeSourceByExtension(fileName);
-      // §3-102: the video half of this slot is closed on the loaded engine.
-      // Checked BEFORE either branch runs, so neither slot is touched — the
-      // start frame the user may already have attached must survive a refused
-      // video, exactly as an unrecognised extension leaves it alone.
-      if (options?.imagesOnly && routed === "video") {
-        setSourceError("VIDEO_SOURCE_UNSUPPORTED");
+  const attachSourceByPath = useCallback(
+    async (filePath: string, fileName: string, info?: AttachedSourceInfo) => {
+      if (routeSourceByExtension(fileName) !== "video") {
+        setSourceError("UNSUPPORTED_FILE_TYPE");
         return;
       }
-      if (routed === "image") {
-        // Single-slot replace: drop any existing start frame before adding
-        // the new one (mirrors `sourceVideo.uploadPath`'s own in-place
-        // overwrite) — `startFrame.addFromPath` has no capacity guard of its
-        // own, so this ordering is what keeps the slot at exactly one item.
-        const existing = startFrame.items[0];
-        if (existing) startFrame.remove(existing.id);
-        await startFrame.addFromPath(filePath, fileName);
-        sourceVideo.clear();
-        setSourceError(null);
-        // The video slot is gone — nothing left to measure.
-        setSourceDurationSec(null);
-      } else if (routed === "video") {
-        const existing = startFrame.items[0];
-        if (existing) startFrame.remove(existing.id);
-        // §1-6: the length is decided BEFORE the await so it is in place the
-        // moment the upload settles. Trim applied -> the cut window's length;
-        // no trim -> the probed full-file length; nothing known -> null (gate
-        // off). `trimQuery` returns `undefined` for every no-trim decision, so
-        // an omitted `info` sends the exact pre-§1-6 request.
-        setSourceDurationSec(
-          info === undefined
-            ? null
-            : info.trim.trim
-              ? info.trim.durationSec
-              : info.knownDurationSec !== null && info.knownDurationSec > 0
-                ? info.knownDurationSec
-                : null,
-        );
-        await sourceVideo.uploadPath(filePath, fileName, info ? trimQuery(info.trim) : undefined);
-        setSourceError(null);
-      } else {
-        setSourceError("UNSUPPORTED_FILE_TYPE");
-      }
+      // §1-6: the length is decided BEFORE the await so it is in place the
+      // moment the upload settles. Trim applied -> the cut window's length;
+      // no trim -> the probed full-file length; nothing known -> null (gate
+      // off). `trimQuery` returns `undefined` for every no-trim decision, so
+      // an omitted `info` sends the exact pre-§1-6 request.
+      setSourceDurationSec(
+        info === undefined
+          ? null
+          : info.trim.trim
+            ? info.trim.durationSec
+            : info.knownDurationSec !== null && info.knownDurationSec > 0
+              ? info.knownDurationSec
+              : null,
+      );
+      await sourceVideo.uploadPath(filePath, fileName, info ? trimQuery(info.trim) : undefined);
+      setSourceError(null);
     },
-    [startFrame, sourceVideo],
+    [sourceVideo],
   );
 
-  const pickSource = useCallback(
-    async (options?: SourceAttachOptions) => {
-      setIsPickingSource(true);
+  const pickSource = useCallback(async () => {
+    setIsPickingSource(true);
+    try {
+      let picked: { filePath: string; fileName: string };
       try {
-        let picked: { filePath: string; fileName: string };
-        try {
-          // §3-102: narrowing the KIND is what actually keeps a video out —
-          // the native dialog then offers image extensions only, so the user
-          // never gets as far as a file the form would have to refuse.
-          picked = await nativeBridge.request("ui.pickFile", {
-            kind: options?.imagesOnly ? "image" : "imageOrVideo",
-          });
-        } catch (err) {
-          const code = errorCodeOf(err);
-          // CANCELLED (user dismissed the dialog) leaves both slots untouched,
-          // mirroring every other picker in this codebase.
-          if (code !== "CANCELLED") setSourceError(code);
-          return;
-        }
-        await attachRoutedSource(picked.filePath, picked.fileName, undefined, options);
-      } finally {
-        setIsPickingSource(false);
+        picked = await nativeBridge.request("ui.pickFile", { kind: "video" });
+      } catch (err) {
+        const code = errorCodeOf(err);
+        // CANCELLED (user dismissed the dialog) leaves the slot untouched,
+        // mirroring every other picker in this codebase.
+        if (code !== "CANCELLED") setSourceError(code);
+        return;
       }
-    },
-    [nativeBridge, attachRoutedSource],
-  );
-
-  // Contract v7 (drag-and-drop): attaches an already-resolved file (no native
-  // Open dialog involved), sharing `pickSource`'s exact routing/exclusivity/
-  // sourceError behavior via `attachRoutedSource`.
-  const attachSourceByPath = useCallback(
-    (filePath: string, fileName: string, info?: AttachedSourceInfo, options?: SourceAttachOptions) =>
-      attachRoutedSource(filePath, fileName, info, options),
-    [attachRoutedSource],
-  );
+      await attachSourceByPath(picked.filePath, picked.fileName);
+    } finally {
+      setIsPickingSource(false);
+    }
+  }, [nativeBridge, attachSourceByPath]);
 
   const clearSource = useCallback(() => {
     sourceVideo.clear();
-    const existing = startFrame.items[0];
-    if (existing) startFrame.remove(existing.id);
     setSourceError(null);
     setSourceDurationSec(null);
-  }, [startFrame, sourceVideo]);
+  }, [sourceVideo]);
 
-  // Owner request 2026-08-10: the attached material's pixel size, shown on the
+  // Owner request 2026-08-10: the source video's pixel size, shown on the
   // SOURCE card's file-name line (`SourceInputPanel`) so the width/height
   // sliders can be matched against it. Same recipe as Create's IC-LoRA
   // reference-video duration probe (`useGenerationForm.ts`): one
@@ -1963,24 +1855,12 @@ export function useChainForm(
   // `fs.probeMediaInfo` DOES reject (e.g. BAD_REQUEST on an empty path), and an
   // unhandled rejection fails the test run.
   //
-  // Both source modes go through this ONE effect, keyed by a string that
-  // encodes which slot and which attachment it is: switching modes, swapping
-  // the file, or clearing all pass through a state where neither slot is ready
-  // (`uploading`, or empty), which turns the key null and resets the readout —
-  // so a stale size can never be attributed to a new material.
-  const startFrameItem = startFrame.items[0];
-  const videoProbeReady = sourceVideo.state.status === "ready" ? sourceVideo.state.id : null;
-  const imageProbeReady = startFrameItem?.status === "ready" ? startFrameItem.imageId : null;
-  const probeKey = videoProbeReady
-    ? `video:${videoProbeReady}`
-    : imageProbeReady
-      ? `image:${imageProbeReady}`
-      : null;
-  const probeFilePath = videoProbeReady
-    ? sourceVideo.state.filePath
-    : imageProbeReady
-      ? (startFrameItem?.filePath ?? null)
-      : null;
+  // Keyed by the uploaded video's id: swapping the file or clearing passes
+  // through a state where it is not ready (`uploading`, or empty), which turns
+  // the key null and resets the readout — so a stale size can never be
+  // attributed to a new video.
+  const probeKey = sourceVideo.state.status === "ready" ? sourceVideo.state.id : null;
+  const probeFilePath = probeKey ? sourceVideo.state.filePath : null;
 
   const [sourceMediaSize, setSourceMediaSize] = useState<{ width: number; height: number } | null>(null);
   const probedSourceKeyRef = useRef<string | null>(null);
@@ -2042,11 +1922,10 @@ export function useChainForm(
   const stage2WindowGeometry = STAGE2_WINDOW_PRESETS[stage2Window];
 
   // ── §1-16 長尺A2V: the audio slot ─────────────────────────────────────────
-  // A second, INDEPENDENT upload slot (not routed through the unified
-  // image/video picker): audio is mutually exclusive with the source VIDEO
-  // server-side, but the two are separate cards on screen, and holding both
-  // briefly is a state the user must be able to see and undo — so this slot is
-  // never auto-cleared by attaching a video. The clash is a Generate gate
+  // A second, INDEPENDENT upload slot: audio is mutually exclusive with the
+  // source VIDEO server-side, but the two are separate cards on screen, and
+  // holding both briefly is a state the user must be able to see and undo — so
+  // this slot is never auto-cleared by attaching a video. The clash is a Generate gate
   // (`audioConflictsWithSourceVideo`), not a silent detach.
   const sourceAudio = useSourceUpload("audio", { nativeBridge });
   // Pulled out as stable locals: `sourceAudio` itself is a fresh object every
@@ -2261,8 +2140,8 @@ export function useChainForm(
       setClips(
         plan.clips.map((entry) => {
           const existing = entry.sourceId === null ? undefined : byId.get(entry.sourceId);
-          // An existing card keeps its prompt, its start frame AND its `intact`
-          // flag — being resized by the resolver is not "the user touched it".
+          // An existing card keeps its prompt AND its `intact` flag — being
+          // resized by the resolver is not "the user touched it".
           return existing ? { ...existing, numFrames: entry.numFrames } : makeClip(entry.numFrames);
         }),
       );
@@ -2444,15 +2323,14 @@ export function useChainForm(
   }, [referenceStatus, referenceVideoId, referenceFilePath, nativeBridge]);
 
   // ── 素材（末尾）: the end slot ──────────────────────────────────────────────
-  // The mirror image of the unified START slot (`activeSourceKind`/`pickSource`/
-  // `attachRoutedSource`/`clearSource`), and built the same way: ONE user-facing
-  // slot backed by two sub-slots, chosen by the file's extension through the
-  // same `routeSourceByExtension`. An IMAGE needs an `image_id` and a thumbnail
-  // (`useKeyframes` capped at one), a VIDEO needs a `video_id`
+  // The counterpart of the START slot, taking an image OR a video: ONE
+  // user-facing slot backed by two sub-slots, chosen by the file's extension
+  // through the same `routeSourceByExtension`. An IMAGE needs an `image_id` and
+  // a thumbnail (`useKeyframes` capped at one), a VIDEO needs a `video_id`
   // (`useSourceUpload`) — nothing else about the two differs here, because the
   // BACKEND turns the image into a still video and runs both down one code path.
   //
-  // Unlike the START slot this one is NOT mutually exclusive with the source
+  // This slot is NOT mutually exclusive with the source
   // video: "start from this, end with that" is the interpolation case the
   // feature exists for. It IS exclusive with the audio track and the reference
   // video, which is a Generate gate (never a silent detach), exactly like every
@@ -2462,8 +2340,8 @@ export function useChainForm(
 
   const endSourceVideoStatus = endSourceVideo.state.status;
   const endSourceImageItem = endSourceImage.items[0];
-  /** Which sub-slot holds material. The video half wins while it is non-idle,
-   * mirroring `activeSourceKind`'s own precedence — the two are never both
+  /** Which sub-slot holds material. The video half wins while it is non-idle —
+   * the two are never both
    * filled anyway (every attach branch clears the other). */
   const endSourceKind: "image" | "video" | null =
     endSourceVideoStatus !== "idle" ? "video" : endSourceImageItem ? "image" : null;
@@ -2698,7 +2576,7 @@ export function useChainForm(
   const isReverseEndSource = hasEndSource && clips.length > 1 && !hasSourceVideo;
 
   // のりしろ既定値1 (2.6(e), 逆順Chained second stage): a SYMMETRIC one-shot
-  // nudge on the "素材（末尾）× 2+ clips × no 素材（冒頭）" transition. Reverse
+  // nudge on the "素材（末尾）× 2+ clips × no 冒頭動画" transition. Reverse
   // mode's own narrowest legal seam-blend width (§2.2's worked example uses
   // kv=1) is a very different comfortable default from a plain chain's kv=3,
   // so ENTERING that state drops `overlapFrames` to 1, and LEAVING it (back
@@ -2860,8 +2738,6 @@ export function useChainForm(
   // V2V needs a fully-uploaded source with valid context_frames; scratch has
   // no source gate at all.
   const sourceReady = !hasSourceVideo || (sourceStatus === "ready" && contextFramesValid);
-
-  const noUploadInFlight = !startFrame.isUploading && sourceStatus !== "uploading";
 
   // Final send-time grid gate for width/height (item 12): manual keyboard
   // entry (`setWidth(raw, false)`) passes values through unsnapped, so an
@@ -3151,17 +3027,16 @@ export function useChainForm(
   // shrink).
   // W7: same gate set as the old `isValid` AND-chain, expressed as a reason-code
   // list so the UI can tell the user what to fix. Every sub-boolean is unchanged
-  // (regression-safe). R3: the three overlapping source gates all go false at
+  // (regression-safe). R3: the overlapping source gates all go false at
   // once during an upload, so they're normalized here to a single source code
   // (`sourceUploading` while an upload is in flight, else `sourceNotReady`)
-  // instead of three duplicate lines — the AND of the same three booleans still
-  // decides whether ANY source code is pushed, so `isValid` is unchanged.
+  // instead of duplicate lines.
   const validityReasons: ChainValidityReason[] = [];
   if (!isValidPrompt(prompt)) validityReasons.push("promptEmpty");
   // §1-15: ONE code for the one failing grid gate — the reference-specific line
   // while the 128 grid is what is being violated, the general one otherwise.
   // Same "normalize overlapping gates to the most specific code" rule R3 already
-  // applies to the three source gates below.
+  // applies to the source gates below.
   if (!dimensionsOnGrid) validityReasons.push(referenceActive ? "referenceDimensionsOffGrid" : "dimensionsOffGrid");
   if (!clipsNumFramesOnGrid) validityReasons.push("clipFramesOffGrid");
   // 逆順Chained (2026-08-18): `endSourceLastClipTooShort` reuses this SAME
@@ -3171,9 +3046,8 @@ export function useChainForm(
   if (!clipsMeetOverlapMinimum || endSourceLastClipTooShort) validityReasons.push("clipTooShortForOverlap");
   if (!clipCountValid) validityReasons.push("minClips");
   if (!totalFramesValid) validityReasons.push("totalFramesExceeded");
-  if (!(sourceReady && noUploadInFlight && sourceNotBusy)) {
-    const uploading = startFrame.isUploading || sourceStatus === "uploading";
-    validityReasons.push(uploading ? "sourceUploading" : "sourceNotReady");
+  if (!(sourceReady && sourceNotBusy)) {
+    validityReasons.push(sourceStatus === "uploading" ? "sourceUploading" : "sourceNotReady");
   }
   // §1-6: both source-material gates sit directly after the existing source
   // codes so the note reads as one "about the source video" block.
@@ -3229,7 +3103,6 @@ export function useChainForm(
   // fires here (its clear button is hidden with the panel).
   if (
     (unavailablePanels?.v2v && hasSourceVideo) ||
-    (unavailablePanels?.startImage && startFrame.items.length > 0) ||
     (unavailablePanels?.a2v && hasSourceAudio) ||
     (unavailablePanels?.endSource && hasEndSource) ||
     (unavailablePanels?.reference && hasReferenceVideo)
@@ -3266,14 +3139,15 @@ export function useChainForm(
   const baselineCrop = config.generation_defaults.crop_output ?? null;
 
   const isDirty = useMemo(() => {
-    // A source video or clip-0 start frame is attached — the clearest "work in
-    // progress" (also covers contextFrames edits, which only matter with a source).
-    if (activeSourceKind !== null) return true;
+    // A source video is attached — the clearest "work in progress" (also covers
+    // contextFrames edits, which only matter with a source). The clips'
+    // keyframes are the screen's to add (`ChainedScreen`'s `chainDirty`).
+    if (hasSourceVideo) return true;
     // §1-16 長尺A2V: an attached audio track is the same kind of "work in
     // progress" as an attached source video — losing it to a right-click remount
     // costs the user an upload (and the auto-fit that ran off it), so it warns
     // just like the source slot does. Attach INTENT, not readiness, exactly like
-    // `activeSourceKind` above: a mid-upload track still counts.
+    // `hasSourceVideo` above: a mid-upload track still counts.
     if (hasSourceAudio) return true;
     // §1-15: an attached reference video is the same kind of losable upload; a
     // control-LoRA selection is a deliberate choice the user would have to make
@@ -3286,7 +3160,7 @@ export function useChainForm(
     if (hasEndSource) return true;
     // Clip list vs. the pristine default clip count (2 clips from scratch, or 1
     // for a #1 extend-video prefill — X4's `forceSingleClip`), empty prompt,
-    // default dur. (extend-video always attaches a source, so `activeSourceKind`
+    // default dur. (extend-video always attaches a source, so `hasSourceVideo`
     // above already flags it dirty; this branch is kept explicit for clarity.)
     const baselineMinClips = initial.forceSingleClip ? MIN_CLIPS_WITH_SOURCE : MIN_CLIPS_NO_SOURCE;
     if (clips.length !== baselineMinClips) return true;
@@ -3305,7 +3179,7 @@ export function useChainForm(
     // Output crop vs. its config-default seed.
     if (!cropOutputEquals(cropOutput, baselineCrop)) return true;
     return false;
-  }, [activeSourceKind, hasSourceAudio, hasReferenceVideo, hasEndSource, controlLora, clips, defaultClipNumFrames, common, baselineCommon, overlapFrames, overlapStrength, chainRules, fixedOverlapFrames, cropOutput, baselineCrop, initial.forceSingleClip]);
+  }, [hasSourceVideo, hasSourceAudio, hasReferenceVideo, hasEndSource, controlLora, clips, defaultClipNumFrames, common, baselineCommon, overlapFrames, overlapStrength, chainRules, fixedOverlapFrames, cropOutput, baselineCrop, initial.forceSingleClip]);
 
   // ── 台帳 §1-308 Latent anchor: the view, its setters and its request ──────
   // Usable = pi-H3 off (the same condition `accelerationRequestFields` sends
@@ -3418,12 +3292,6 @@ export function useChainForm(
       !hasReferenceVideo
         ? { kind: endSourceKind, id: endSourceId, contextFrames: endContextFrames, strength: endSourceStrength }
         : null;
-    // The single start frame only goes onto clip 0 in scratch mode — a V2V
-    // source video supplies clip 0's starting content instead.
-    const clipInputs: ChainClipInput[] = clips.map((clip, index) =>
-      index === 0 && mode === "scratch" ? { ...clip, conditioningImages: startFrame.conditioningImages } : clip,
-    );
-
     return buildChainRequest({
       prompt: strippedPrompt,
       width: common.width,
@@ -3438,9 +3306,7 @@ export function useChainForm(
       // sends them.
       fixedOverlapFrames,
       sampling,
-      clips: clipInputs,
-      // 台帳 §1-121: no keyframe strength on the loaded base model.
-      omitStartImageStrength,
+      clips,
       sourceVideo: sourceVideo.state.id ? { videoId: sourceVideo.state.id, contextFrames } : null,
       // §1-16: `source_audio` and `source_video` are mutually exclusive
       // server-side. Generate is already blocked on the pair
@@ -3478,8 +3344,6 @@ export function useChainForm(
     conditioningAttentionStrength,
     referenceVideoStrength,
     clips,
-    mode,
-    startFrame.conditioningImages,
     common,
     cropOutput,
     overlapFrames,
@@ -3503,7 +3367,6 @@ export function useChainForm(
     dynamicPrompts,
     fixedOverlapFrames,
     sampling,
-    omitStartImageStrength,
     chainAudioDistribution,
     latentAnchorRequest,
   ]);
@@ -3533,7 +3396,9 @@ export function useChainForm(
     removeClip,
     setClipPrompt,
     setClipNumFrames,
-    startFrame,
+    touchClip,
+    defaultClipNumFrames,
+    pristineCommon: baselineCommon,
     overlapFrames,
     setOverlapFrames,
     overlapStrength,
@@ -3568,7 +3433,6 @@ export function useChainForm(
     setContextFrames,
     contextFramesLimits,
     isContextFramesValid: contextFramesValid,
-    activeSourceKind,
     isPickingSource,
     sourceError,
     pickSource,

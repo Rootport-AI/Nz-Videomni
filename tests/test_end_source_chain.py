@@ -32,7 +32,7 @@ context_frames``, so THE FRAME COUNT ALONE DISCRIMINATES the two designs — the
 multi-clip tests below assert it for exactly that reason.
 
 Two v1 REJECTIONS stay gone (the band may span as many stage-2 tiles as it
-needs, and a clip-0 keyframe may land inside it), and their INVERTED tests
+needs, and a keyframe may land inside it), and their INVERTED tests
 are kept below so the old rules cannot be reintroduced by accident. A third —
 "the band must fit inside the final clip" — is back in ``reverse`` and
 ``bridge`` for a different reason, and has a boundary test of its own. A FOURTH
@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from PIL import Image
 
 import chain_math
@@ -430,23 +431,22 @@ def test_end_source_conflicts_with_reference_video_422(client):
     assert "mutually exclusive" in r.text
 
 
-def test_end_source_keyframe_near_the_end_of_clip0_is_allowed(client, tmp_path, png_bytes):
-    """On ONE clip the band is the clip's own tail (here frames 25..48), so the
+@pytest.mark.parametrize("n_clips", [1, 2], ids=["in_window", "reverse"])
+def test_end_source_keyframe_near_the_end_of_the_last_clip_is_allowed(client, tmp_path, png_bytes, n_clips):
+    """The band is the LAST clip's own tail (here its frames 25..48), so the
     keyframe at frame 33 lands INSIDE it. The request is accepted on purpose:
     there is no collision check (see ``EndSourceSpec``)."""
     src = _make_source_mp4(tmp_path / "src.mp4", n_frames=40, fps=24.0)
     vid = _upload_video(client, src)
     image_id = _upload_image(client, png_bytes)
-    clips = [{
-        "num_frames": 49,
-        "conditioning_images": [{"image_id": image_id, "frame_idx": 33, "strength": 0.9}],
-    }]
+    clips = [{"num_frames": 49} for _ in range(n_clips)]
+    clips[-1]["conditioning_images"] = [{"image_id": image_id, "frame_idx": 33, "strength": 0.9}]
     r = _run_chain(client, clips, end_source={"video_id": vid, "context_frames": 24})
     job_id = _completed(client, r)
     meta = _metadata(client, job_id)
-    # The band is inside the clip's 49 frames; the keyframe is kept as sent.
-    assert meta["end_source"]["clips_total_px"] == 49
-    assert meta["request"]["clips"][0]["conditioning_images"][0]["frame_idx"] == 33
+    # The band is inside the clips' own frames; the keyframe is kept as sent.
+    assert meta["end_source"]["clips_total_px"] == {1: 49, 2: 89}[n_clips]
+    assert meta["request"]["clips"][-1]["conditioning_images"][0]["frame_idx"] == 33
 
 
 # ----------------------------------------------------------------- (f) schema

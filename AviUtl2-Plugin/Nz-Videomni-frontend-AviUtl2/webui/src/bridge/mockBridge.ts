@@ -652,8 +652,8 @@ const MOCK_UNSUPPORTED_FEATURES: Record<string, readonly string[]> = {
   // `lora_audio_strength` joined at the end (one strength per LoRA).
   // §1-106: `chain` LEFT (H3 chains now) and the chain material it
   // cannot take joined in its place. 台帳 §1-121: `v2v` and `chain_start_image`
-  // left again (H3's chain continues a source video and starts from an
-  // opening image), leaving `end_source` and `a2v` (only the chain-wide
+  // left again (H3's chain continues a source video and takes images on
+  // its clips), leaving `end_source` and `a2v` (only the chain-wide
   // `source_audio`; the panels reopen through constraints, §1-120／§1-126).
   MiniMaxH3: [
     "reference_video",
@@ -738,7 +738,7 @@ const MOCK_CHAIN_FEATURE_FIELDS: ReadonlyArray<{
   // §1-106: the end source, a chain feature MiniMax H3 publishes that no row
   // above carried.
   { field: "end_source", feature: "end_source" },
-  // 台帳 §1-121: the real H3 `CHAIN_REJECT_TABLE` dropped its opening-image row
+  // 台帳 §1-121: the real H3 `CHAIN_REJECT_TABLE` dropped its clip-image row
   // (`chain_start_image`) and refuses a clip image's `strength` instead — it
   // lives INSIDE `clips`, hence a predicate of its own (a clip list is always
   // non-empty, so the shared test would refuse every chain). LTX publishes no
@@ -2971,7 +2971,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       );
     }
     pickFileCounter += 1;
-    // "imageOrVideo" (Chain's unified source-input picker) has no unambiguous
+    // "imageOrVideo" (Chain's end-source picker) has no unambiguous
     // default extension when the caller doesn't override `pickFileName` —
     // default to an image ("png") like the plain "image" kind. Tests that need
     // deterministic image/video routing always pass `pickFileName` explicitly

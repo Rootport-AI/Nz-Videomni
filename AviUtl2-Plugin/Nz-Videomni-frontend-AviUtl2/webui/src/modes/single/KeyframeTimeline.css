@@ -48,6 +48,11 @@
   pointer-events: none;
 }
 
+/* The non-placeable head (the frames carried over from the previous clip). */
+.kf-deadzone-head {
+  border-radius: 4px 0 0 4px;
+}
+
 /* Gap markers between pins (decorative). Collapse silently when cramped. */
 .kf-interval {
   position: absolute;

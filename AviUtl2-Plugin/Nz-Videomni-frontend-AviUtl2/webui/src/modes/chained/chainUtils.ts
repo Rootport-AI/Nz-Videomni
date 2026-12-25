@@ -15,7 +15,7 @@
  * Create's single `num_frames` field, so this reuses `../single/paramUtils`
  * rather than re-deriving it.
  */
-import type { ChainClip, ConditioningImage, CropOutput, GenerateChainRequest, LoraSpec } from "../../api/types";
+import type { ChainClip, CropOutput, GenerateChainRequest, LoraSpec } from "../../api/types";
 import { nagRequestFields } from "../../shell/nagSettings";
 import type { NagSettings } from "../../shell/nagSettings";
 import { accelerationRequestFields } from "../../shell/accelerationSettings";
@@ -24,7 +24,6 @@ import { dynamicPromptsRequestFields } from "../../shell/dynamicPromptsSettings"
 import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
 import { STAGE2_WINDOW_DEFAULT } from "../../shell/tokenBudget";
 import type { Stage2Window } from "../../shell/tokenBudget";
-import { omitStrength } from "../single/keyframeUtils";
 import { clamp, LTX_FRAME_GRID, snapNumFrames } from "../single/paramUtils";
 import type { FrameGrid } from "../single/paramUtils";
 import { samplingRequestFields } from "../single/samplingValues";
@@ -626,7 +625,7 @@ export function audioSegmentWindows(
  * (nothing to join — the 窓内モード single-clip case never reaches this
  * check server-side either).
  *
- * §3-90: applies unchanged to the FORWARD `bridge` chain (a 素材（冒頭）on a
+ * §3-90: applies unchanged to the FORWARD `bridge` chain (a 冒頭動画 on a
  * 2+-clip end-source chain) — that mode appends no band either, so its joins
  * are the clips' own and the arithmetic is identical. Keyed on the clip count
  * alone, so no caller has to know which of the two modes it is in. */
@@ -825,7 +824,7 @@ export function snapContextFrames(raw: number, min: number, max: number): number
  * its own middle. `true` (ok) whenever the clip has MORE video-latent frames
  * than `kv + nEndV`.
  *
- * §3-90: applies unchanged to the FORWARD `bridge` chain (a 素材（冒頭）on a
+ * §3-90: applies unchanged to the FORWARD `bridge` chain (a 冒頭動画 on a
  * 2+-clip end-source chain) — the same geometry, only the direction of that
  * head のりしろ differs (frozen FROM the previous clip rather than handed back
  * TO it), and the server runs the same check for it. Keyed on the clip count
@@ -837,15 +836,15 @@ export function endSourceLastClipHasFreeLatents(lastClipFrames: number, kv: numb
 /** One clip card's editable state, owned by `useChainForm`. `prompt` empty
  * means "the chain-wide shared prompt alone"; non-empty is appended by the
  * server after the shared prompt for this clip's Stage-1 pass (Stage-2 uses
- * the shared prompt alone). `conditioningImages` is only ever read for index
- * 0 by `buildChainRequest`. */
+ * the shared prompt alone). The clip's images are not here: `ClipKeyframes`
+ * holds them and the screen adds them to the request. */
 export interface ChainClipInput {
   id: string;
   prompt: string;
   numFrames: number;
-  conditioningImages?: ConditioningImage[];
   /** §1-16 (long-form A2V): `false` once the user has TOUCHED this card — an
-   * edit to its prompt or a manual change to its length. `undefined` (the
+   * edit to its prompt, a manual change to its length, or an image added to its
+   * keyframes. `undefined` (the
    * out-of-the-box state) and `true` both mean "untouched", which is what
    * {@link isClipIntact} encodes.
    *
@@ -939,11 +938,6 @@ export interface BuildChainRequestParams {
    * request. `null`/omitted (LTX) sends none of the three. */
   sampling?: SamplingValues | null;
   clips: ChainClipInput[];
-  /** 台帳 §1-121: `true` while the loaded base model has no keyframe strength
-   * (`keyframe_strength` — MiniMax H3, which 422s any value): clip 0's images
-   * go out without the `strength` key (`keyframeUtils.omitStrength`, Create's
-   * rule). Omitted/`false` = LTX, byte-identical to before. */
-  omitStartImageStrength?: boolean;
   sourceVideo?: SourceVideoInput | null;
   /** §1-16 long-form A2V (`GenerateChainRequest.source_audio`). `null`/
    * `undefined` omits the field entirely, matching every other optional field
@@ -1014,17 +1008,13 @@ export interface BuildChainRequestParams {
  * state. Per-clip `prompt` is omitted entirely (not sent as `""`) when the
  * user left it blank or whitespace-only; otherwise it is sent untrimmed — the
  * server trims both halves and appends it after the shared prompt for that
- * clip's Stage-1 pass. `conditioning_images` is only ever attached to clip 0,
- * matching `ChainClip`'s documented shape (Docs/API_REFERENCE.md §5.2). */
+ * clip's Stage-1 pass. The clips carry no `conditioning_images` here: the
+ * screen adds them (`ChainedScreen`'s `buildSubmission`), and a Batch template
+ * built from this body has none. */
 export function buildChainRequest(params: BuildChainRequestParams): GenerateChainRequest {
-  const clips: ChainClip[] = params.clips.map((clip, index) => {
+  const clips: ChainClip[] = params.clips.map((clip) => {
     const out: ChainClip = { num_frames: clip.numFrames };
     if (clip.prompt.trim().length > 0) out.prompt = clip.prompt;
-    if (index === 0 && clip.conditioningImages && clip.conditioningImages.length > 0) {
-      out.conditioning_images = params.omitStartImageStrength
-        ? omitStrength(clip.conditioningImages)
-        : clip.conditioningImages;
-    }
     return out;
   });
 

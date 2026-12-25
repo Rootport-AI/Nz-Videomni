@@ -551,7 +551,7 @@ try {
                 Write-Info ('次: ' + (Join-Path $ProjectRoot 'run.bat') + ' をダブルクリックしてアプリを起動し、AviUtl2 の操作パネルの')
                 Write-Info '    Toolbox タブで「物体追尾」が使えることを確認してください。'
                 Write-Info '（アプリが起動中なら、約 10 秒で反映されます。）'
-                Write-Info '使い方: 部分フィルタを置いて枠を合わせ、タイムラインで右クリック →「物体追尾（部分フィルタを使用）」'
+                Write-Info '使い方: 部分フィルタを置いて枠を合わせ、タイムラインで右クリック →「部分フィルタ」→「物体追尾」'
             } else {
                 Write-Info ('次: ' + (Join-Path $ProjectRoot 'run.bat') + ' をダブルクリックし、画面上部のベースモデルの一覧から')
                 Write-Info ('    「' + $plan.DisplayName + '」を選んでください。')

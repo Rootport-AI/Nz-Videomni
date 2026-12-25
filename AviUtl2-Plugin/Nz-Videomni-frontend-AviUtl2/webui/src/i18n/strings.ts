@@ -411,7 +411,7 @@ export const en = {
       summary:
         "Repaints only what is inside a 部分フィルタ (partial filter) box, leaving the rest of the picture untouched. Right-click the partial filter and the video to repaint on the timeline and send each of them to this screen. (To place a partial filter: right-click the timeline → Add media object → Screen effects → Partial filter.)",
       /** The manual-tab-switch state: nothing has been right-clicked yet. */
-      idle: "Right-click the partial filter on the timeline and choose “Use this partial filter as the mask”, then right-click the video and choose “Inpaint this video”. Either order works.",
+      idle: "Right-click the partial filter on the timeline and choose “🎯 Partial filter → 🖌 Inpainting: use this partial filter as the mask”, then right-click the video and choose “Inpaint this video”. Either order works.",
       clearButton: "Clear this inpainting and reset the settings",
 
       partialFilterHeading: "Partial filter (the mask)",
@@ -653,19 +653,18 @@ export const en = {
      * `batch.unavailableOnBaseModel` already uses for its whole panel. */
     unavailableOnBaseModel: {
       sourceVideo:
-        "A source VIDEO cannot be used on the selected base model (continuing an existing video, V2V). Everything else about this card still works — clip 1's opening IMAGE is unaffected. To attach a video, switch the base model in the header.",
+        "Start source is not available on the selected base model. Chained generation itself still works — switch the base model in the header to attach a video.",
       sourceAudio:
         "Generating from an audio track (A2V) is not available on the selected base model. Chained generation itself still works — switch the base model in the header to attach audio.",
       endSource:
         "End source is not available on the selected base model. Chained generation itself still works — switch the base model in the header to attach an end material.",
       referenceVideo:
         "Reference video (control IC-LoRA) is not available on the selected base model. Chained generation itself still works — switch the base model in the header to attach an IC-LoRA reference.",
-      /** §1-106: clip 1's opening IMAGE (feature `chain_start_image`). Shown
-       * above the SOURCE card, which then greys as a whole when the video half
-       * is closed too. No shipped engine publishes the name since 台帳 §1-121
-       * (MiniMax H3's chain takes an opening image too). */
+      /** The clips' keyframes (feature `chain_start_image`). Shown in every
+       * clip card in place of the keyframe controls. No shipped engine
+       * publishes the name; the line is the mechanism. */
       startImage:
-        "An opening image for clip 1 cannot be used on the selected base model — the chain starts from the prompt. Chained generation itself still works; switch the base model in the header to start from an image.",
+        "Keyframes are not available on the selected base model. Chained generation itself still works — switch the base model in the header to use images.",
     },
     /** Sprint 2 item 9: chain preset dropdown (`config.generation_presets`),
      * mirroring Create's `strings.single.presets` naming. */
@@ -715,6 +714,13 @@ export const en = {
     addClipButton: "Add clip",
     removeClipButton: "Remove clip",
     clipLabel: (index: number): string => `Clip ${index + 1}`,
+    /** Each clip card's keyframes (`modes/chained/ClipKeyframes.tsx`). */
+    clipKeyframes: {
+      toggleLabel: "Keyframes",
+      carriedOverHint: (frames: number): string =>
+        `The first ${frames} frames are carried over from the previous clip, so images can't be placed there.`,
+      blockedBySourceVideo: "Clip 1 can't use images while a start source is set.",
+    },
     clipPromptLabel: "Unique prompt",
     clipPromptPlaceholder: "Add a unique prompt to this clip.",
     clipNumFramesLabel: "Duration",
@@ -806,33 +812,19 @@ export const en = {
        * recommended size instead. */
       overBudgetWarning: "Generation may slow down because of VRAM overflow.",
     },
-    /** Chain's unified source-input slot (task brief "Chainのソース入力欄一本
-     * 化"): one picker button that accepts either an image (start frame for a
-     * from-scratch chain) or a video (V2V continuation), auto-routed by
-     * extension (`modes/chained/sourceRouting.ts`) — replaces the old separate
-     * `startFrame`/`sourceVideo` choose buttons. Rendered by
-     * `modes/chained/SourceInputPanel.tsx`. */
+    /** The source VIDEO the chain continues (V2V), rendered by
+     * `modes/chained/SourceInputPanel.tsx`. Its counterpart at the other end
+     * is {@link chained.endSource}, below the clip list. */
     sourceInput: {
-      /** 素材（末尾）追加に伴う改名: this slot is the chain's START material, so
-       * it is named for that now that a matching END slot
-       * ({@link chained.endSource}) sits below the clip list. Only consumer:
-       * `modes/chained/SourceInputPanel.tsx`. */
       heading: "Start source",
-      note: "Generates a video that continues from the attached material (video or image).",
-      chooseButton: "Choose image or video…",
-      /** §3-102: the same button while the loaded base model cannot take a
-       * source video — the dialog it opens is filtered to images, so the label
-       * must not keep offering both. */
-      chooseImageOnlyButton: "Choose image…",
+      note: "Generates a video that continues from the attached video.",
+      chooseButton: "Choose video…",
       changeButton: "Change…",
       uploadingButton: "Uploading…",
-      /** Detaches whichever is currently attached, returning the screen to
-       * from-scratch mode if it was a video. The only way back once a source
-       * video is attached. */
+      /** Detaches the video, returning the screen to from-scratch mode. */
       clearButton: "Clear",
       none: "No source selected.",
       videoPlaceholderAlt: "Source video",
-      strengthLabel: "Strength",
       /** The attached file's name line, with the material's pixel size appended
        * (owner request 2026-08-10: it is what the width/height sliders below
        * are being matched against). Same shape as Retake's `sourceReadout`: the
@@ -841,8 +833,6 @@ export const en = {
        * file reports no dimensions). */
       sourceReadout: (fileName: string, width: number, height: number): string =>
         width > 0 && height > 0 ? `${fileName} — ${width} x ${height}` : fileName,
-      unsupportedType:
-        "Unsupported file type. Choose an image (.png, .jpg, .jpeg, .webp) or a video (.mp4, .mov, .webm, .mkv).",
     },
     sourceVideo: {
       contextFramesLabel: "Context frames",
@@ -1184,6 +1174,8 @@ export const en = {
         clipNumbers.length === 1
           ? `The audio of clip ${clipNumbers[0]} is too short. Use a longer audio, or lower the frame count.`
           : `The audio of clips ${clipNumbers.join(", ")} is too short. Use longer audio, or lower the frame counts.`,
+      clipKeyframesInvalid: (clipNumbers: readonly number[]): string =>
+        `${clipNumbers.length === 1 ? "Clip" : "Clips"} ${clipNumbers.join(", ")}: some images are out of range or share a position. Move or remove them.`,
       clipA2vAudioMissing: (clipNumbers: readonly number[]): string =>
         clipNumbers.length === 1
           ? `Clip ${clipNumbers[0]}: attach the audio to use for Audio to video.`
@@ -1489,7 +1481,7 @@ export const en = {
     /** Advisory notes — none of these blocks Start. */
     notes: {
       seedFixed: "The seed is fixed, so every image is generated with the same seed. Set the seed to -1 on the Chained form to vary it per image.",
-      startFrameIgnored: "The start frame on the Chained form is not used — each row's own image takes its place.",
+      clipImagesIgnored: "Images on the Chained form's clips are not used — each row's own image becomes the opening frame.",
       concurrency: "Only one batch runs at a time, and Generate on the Chained form is unavailable while this batch is running.",
     },
   },
@@ -2137,7 +2129,7 @@ export const en = {
        * parenthetical gives the menu path for placing one (owner wording,
        * 2026-09-13). */
       intro:
-        'Right-click a partial filter placed on the timeline and choose "🎯 Object tracking (uses a partial filter)". You can also start from "🎯 Start tracking" on the Toolbox tab. (To place one: right-click the timeline → Add media object → Screen effects → Partial filter.)',
+        'Right-click a partial filter placed on the timeline and choose "🎯 Partial filter → 🎯 Object tracking". You can also start from "🎯 Start tracking" on the Toolbox tab. (To place one: right-click the timeline → Add media object → Screen effects → Partial filter.)',
       model: {
         label: "Model",
         uetrack: "UETrack",
@@ -2441,6 +2433,13 @@ export const en = {
      * feedback; this reinforces it). */
     appendedImageToKeyframe: (fileName: string): string =>
       `Appended the image to a keyframe: ${fileName}`,
+    /** A right-clicked image (or the captured current frame) was added to a
+     * Chained clip. Both numbers are 1-based. */
+    addedImageToClip: (clipNumber: number, fileName: string): string =>
+      `Added the image to Clip ${clipNumber}: ${fileName}`,
+    /** The same, when clips had to be added for it. */
+    addedClipsAndImage: (clipCount: number, clipNumber: number, fileName: string): string =>
+      `Extended to ${clipCount} clips and added the image to Clip ${clipNumber}: ${fileName}`,
     /** §3-54 物体追尾: the 追尾 right-click arrived on a server that cannot run
      * tracking (`/status.tracking.available !== true`). Refused in the §4 guard
      * shape — guidance only, no tab switch — because opening a panel whose
@@ -2559,7 +2558,7 @@ export const en = {
   },
   /** Contract v7: drag-and-drop file acceptance (`shell/useFileDrop.ts`),
    * shared by Create's reference-video/source-audio cards and Chain's
-   * unified source input — each card is its own whole-card drop target now
+   * source inputs — each card is its own whole-card drop target now
    * (the old `DropZone` wrapper was retired in the IC-LoRA/A2V redesign).
    * `unsupportedVideo`/`unsupportedAudio`/
    * `unsupportedSource` each enumerate the extensions THAT slot accepts, so
@@ -3137,7 +3136,7 @@ export const ja: Strings = {
       heading: "Inpainting（マスクによる部分再生成）",
       summary:
         "部分フィルタの枠の内側だけを描き替えます。タイムラインで部分フィルタと対象の動画をそれぞれ右クリックして、この画面へ送ってください。（※部分フィルタの設置方法：タイムラインを右クリック→メディアオブジェクトを追加→画面効果→部分フィルタ）",
-      idle: "タイムライン上で部分フィルタを右クリックして「この部分フィルタをマスクに使う」を、動画を右クリックして「この動画をInpaintingする」を選んでください。順番はどちらからでも構いません。",
+      idle: "タイムライン上で部分フィルタを右クリックして「🎯 部分フィルタ → 🖌 Inpainting: この部分フィルタをマスクに使う」を、動画を右クリックして「この動画をInpaintingする」を選んでください。順番はどちらからでも構いません。",
       clearButton: "Inpaintingを取りやめて設定を戻す",
 
       partialFilterHeading: "マスクに使う部分フィルタ",
@@ -3290,7 +3289,7 @@ export const ja: Strings = {
       "サーバーからプリセット・上限値を取得できませんでした — 内蔵の既定値を使用しています。実際のサーバーと値が異なる場合があります。",
     unavailableOnBaseModel: {
       sourceVideo:
-        "素材に動画を使うこと（動画の続きを生成する＝V2V）は、選択中のベースモデルでは使えません。この欄のほかの機能はそのまま使えます——クリップ1の開始画像は影響を受けません。動画を読み込むには、上のベースモデルを切り替えてください。",
+        "冒頭動画は、選択中のベースモデルでは使えません。連結生成そのものは使えます。動画を読み込むには、上のベースモデルを切り替えてください。",
       sourceAudio:
         "音声から生成（A2V）は、選択中のベースモデルでは使えません。連結生成そのものは使えます。音声を読み込むには、上のベースモデルを切り替えてください。",
       endSource:
@@ -3298,7 +3297,7 @@ export const ja: Strings = {
       referenceVideo:
         "参照動画（制御系IC-LoRA）は、選択中のベースモデルでは使えません。連結生成そのものは使えます。IC-LoRA の参照動画を読み込むには、上のベースモデルを切り替えてください。",
       startImage:
-        "クリップ1の開始画像は、選択中のベースモデルでは使えません（プロンプトから連結します）。連結生成そのものは使えます。画像から始めるには、上のベースモデルを切り替えてください。",
+        "キーフレーム制御は、選択中のベースモデルでは使えません。連結生成そのものは使えます。画像を使うには、上のベースモデルを切り替えてください。",
     },
     presets: {
       label: "プリセット",
@@ -3335,6 +3334,12 @@ export const ja: Strings = {
     addClipButton: "クリップを追加",
     removeClipButton: "クリップを削除",
     clipLabel: (index: number): string => `クリップ ${index + 1}`,
+    clipKeyframes: {
+      toggleLabel: "キーフレーム制御",
+      carriedOverHint: (frames: number): string =>
+        `先頭の ${frames} フレームは前のクリップから引き継ぐため、画像を置けません。`,
+      blockedBySourceVideo: "冒頭動画があるため、クリップ 1 には画像を置けません。",
+    },
     clipPromptLabel: "個別プロンプト",
     clipPromptPlaceholder: "このクリップに個別のプロンプトを追加する。",
     clipNumFramesLabel: "尺",
@@ -3376,20 +3381,16 @@ export const ja: Strings = {
       overBudgetWarning: "VRAM溢れにより生成が遅くなる可能性があります。",
     },
     sourceInput: {
-      heading: "素材（冒頭）",
-      note: "入力された素材（動画 or 画像）に続く動画を生成します。",
-      chooseButton: "画像または動画を選択…",
-      chooseImageOnlyButton: "画像を選択…",
+      heading: "冒頭動画",
+      note: "入力された動画の続きを生成します。",
+      chooseButton: "動画を選択…",
       changeButton: "変更…",
       uploadingButton: "アップロード中…",
       clearButton: "クリア",
       none: "素材が選択されていません。",
       videoPlaceholderAlt: "元動画",
-      strengthLabel: "強さ",
       sourceReadout: (fileName: string, width: number, height: number): string =>
         width > 0 && height > 0 ? `${fileName}／${width}×${height}` : fileName,
-      unsupportedType:
-        "対応していないファイル形式です。画像（.png, .jpg, .jpeg, .webp）または動画（.mp4, .mov, .webm, .mkv）を選択してください。",
     },
     sourceVideo: {
       contextFramesLabel: "引き継ぎフレーム数",
@@ -3525,6 +3526,8 @@ export const ja: Strings = {
       chainA2vAudioTooShort: "音声が短すぎます。『各クリップに割り当て』を押してください。",
       clipA2vAudioTooShort: (clipNumbers: readonly number[]): string =>
         `クリップ ${clipNumbers.join("・")} の音声が短すぎます。音声を長くするかフレーム数を減らしてください。`,
+      clipKeyframesInvalid: (clipNumbers: readonly number[]): string =>
+        `クリップ ${clipNumbers.join("・")}: 範囲の外にあるか、同じ位置に重なっている画像があります。位置を動かすか、削除してください。`,
       clipA2vAudioMissing: (clipNumbers: readonly number[]): string =>
         `クリップ ${clipNumbers.join("・")}：Audio to video に使う音声を入力してください。`,
       referenceNotReady: "参照動画を添付し直してください（アップロードに失敗しました）。",
@@ -3704,7 +3707,7 @@ export const ja: Strings = {
     },
     notes: {
       seedFixed: "シードが固定されているため、すべての画像が同じシードで生成されます。画像ごとに変えたい場合は、Chained画面のシードを-1にしてください。",
-      startFrameIgnored: "Chained画面の開始フレーム画像は使われません。各行の画像がその位置に入ります。",
+      clipImagesIgnored: "Chained画面のクリップに入れた画像は使われません。各行の画像が冒頭に入ります。",
       concurrency: "バッチは同時に1つしか実行できません。実行中はChained画面の生成ボタンも使えなくなります。",
     },
   },
@@ -4125,7 +4128,7 @@ export const ja: Strings = {
     tracking: {
       heading: "物体追尾",
       intro:
-        "タイムラインに配置した部分フィルタを右クリックして、「🎯 物体追尾（部分フィルタを使用）」を選んでください。Toolboxタブの「🎯 追尾を開始」からも始められます。（※部分フィルタの配置方法：タイムラインを右クリック → メディアオブジェクトを追加 → 画面効果 → 部分フィルタ）",
+        "タイムラインに配置した部分フィルタを右クリックして、「🎯 部分フィルタ → 🎯 物体追尾」を選んでください。Toolboxタブの「🎯 追尾を開始」からも始められます。（※部分フィルタの配置方法：タイムラインを右クリック → メディアオブジェクトを追加 → 画面効果 → 部分フィルタ）",
       model: {
         label: "モデル",
         uetrack: "UETrack",
@@ -4304,6 +4307,10 @@ export const ja: Strings = {
       `Reference の ${kindLabel} のカードが満杯です。🔁 でカードを空けてから、もう一度お試しください。`,
     appendedImageToKeyframe: (fileName: string): string =>
       `画像をキーフレームに追記しました: ${fileName}`,
+    addedImageToClip: (clipNumber: number, fileName: string): string =>
+      `クリップ ${clipNumber} に画像を追加しました: ${fileName}`,
+    addedClipsAndImage: (clipCount: number, clipNumber: number, fileName: string): string =>
+      `クリップを ${clipCount} 本に増やし、クリップ ${clipNumber} に画像を追加しました: ${fileName}`,
     trackingUnavailable:
       "このサーバーでは物体追尾を使えません。バックエンドのフォルダで install-UETrack.bat を実行し、サーバーを再起動してから、もう一度お試しください。",
     trackingBusy: "追尾が進行中です。🚫停止で止めてからやり直してください。",

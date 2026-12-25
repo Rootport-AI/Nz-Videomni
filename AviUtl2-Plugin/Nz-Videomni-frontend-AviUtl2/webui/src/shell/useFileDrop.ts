@@ -85,7 +85,7 @@ export interface UseFileDropResult {
 /**
  * Drag-and-drop file acceptance for a single-file input slot (contract v7).
  * Only the first dropped file is ever used — every slot this wires into
- * (Create's reference-video/source-audio, Chain's unified source input) is a
+ * (Create's reference-video/source-audio, Chain's source cards) is a
  * single-file slot, so a multi-file drop's remaining entries are simply
  * ignored rather than surfaced as an error.
  *

@@ -13,9 +13,10 @@ Ref2VA references (台帳 §1-109) through the REAL ``_encode`` /
 (tests/test_h3_engine.py's ``_ref_job``, as a chain); (3) the REAL ``_denoise``
 on the tiny DiT of tests/test_h3_engine.py: the fixed rows end as the clean
 latents bit for bit and are injected as the latents themselves, also next to
-reference rows; (4) video-to-video and clip 0's key frames (台帳 §1-121) on the
-stubbed pipeline: the input video's latents as clip 0's fixed head, the trimmed
-decode, the ``v2v`` block, the I2V steps of clip 0 and the chain's refusals.
+reference rows and key frames; (4) video-to-video and the clips' key frames
+(台帳 §1-121) on the stubbed pipeline: the input video's latents as clip 0's
+fixed head, the trimmed decode, the ``v2v`` block, the I2V steps of a clip with
+key frames and the chain's refusals.
 """
 
 from __future__ import annotations
@@ -309,7 +310,7 @@ def test_refused_before_any_stage(monkeypatch, frames, kw, match):
 
 def _ref_chain_job(monkeypatch, tmp_path, clip_refs, frames=(39, 39, 39), samples=2000, seen=None, decoded=None,
                    negative_prompt="", keep_reference_latents=False, shared_files=False, pipe=None, fail_clip=None,
-                   keep_text_conditioning=False, prompts=None, clip0_images=(), video_frames=None,
+                   keep_text_conditioning=False, prompts=None, clip_images=(), video_frames=None,
                    te_combined_read=False):
     """``run_chain_h3`` through the REAL ``_encode`` / ``_read_references`` /
     ``_te_references`` / ``_encode_references`` with a stand-in text encoder,
@@ -326,7 +327,8 @@ def _ref_chain_job(monkeypatch, tmp_path, clip_refs, frames=(39, 39, 39), sample
     denoise raises. ``builds`` also counts ``video_encodes`` / ``audio_encodes``
     and holds the pipeline (``pipe``). ``keep_text_conditioning``: the base's
     (台帳 §1-298). ``prompts``: the clips' prompts (None = ``clip i``).
-    ``clip0_images``: clip 0's key frames, ``(frame_idx, path)``. ``video_frames``:
+    ``clip_images``: per clip, its key frames as ``(frame_idx, path)`` (clips past its
+    end have none); the stand-in's conditioning depends on them. ``video_frames``:
     None = the reader's fixed 22 frames; a number = a reference video that long,
     cut as the real reader cuts it (``min(length, num_frames)`` down to 17k + 5).
     ``te_combined_read``: the base's (台帳 1-303 方向 B); the stand-in's ``encode_many``
@@ -376,7 +378,8 @@ def _ref_chain_job(monkeypatch, tmp_path, clip_refs, frames=(39, 39, 39), sample
                 self.read_report["references"] = [
                     {"kind": r.kind, "slot": r.slot, "vision_tokens": 5 * r.slot} for r in refs if r.kind == "picture"
                 ]
-            return torch.zeros(3, 8), torch.ones(3, dtype=torch.long)
+            seen_pixels = float(sum(im.getpixel((0, 0))[0] for im in images))
+            return torch.full((3, 8), seen_pixels), torch.ones(3, dtype=torch.long)
 
         def release(self):
             pass
@@ -443,7 +446,7 @@ def _ref_chain_job(monkeypatch, tmp_path, clip_refs, frames=(39, 39, 39), sample
                 else:
                     path.write_bytes(b"x")
             inputs.append(P.H3ReferenceInput(kind, str(path), slot, max_sec))
-        images = tuple(P.H3ImageInput(str(p), f) for f, p in clip0_images) if i == 0 else ()
+        images = tuple(P.H3ImageInput(str(p), f) for f, p in (clip_images[i] if i < len(clip_images) else ()))
         clips.append(CH.H3ChainClipSpec(f"clip {i}" if prompts is None else prompts[i], n,
                                         references=tuple(inputs), images=images))
     base = P.H3GenerateRequest(prompt="p", seed=1, width=64, height=64, num_frames=frames[0], output_path="o.mp4",
@@ -747,9 +750,11 @@ def test_real_denoise_inject_clean_one_keeps_the_time_cap(monkeypatch, tmp_path)
         assert t[layout.video][:12].tolist() == [float(torch.tensor(0.999))] * 12   # frames 0..2 x grid 4
 
 
-def test_real_denoise_in_a_chain_carries_the_tail(monkeypatch, tmp_path):
+@pytest.mark.parametrize("key_frames", [(), (22, 38)], ids=["no_key_frame", "key_frames"])
+def test_real_denoise_in_a_chain_carries_the_tail(monkeypatch, tmp_path, key_frames):
     """Two clips (22 + 39 frames) through run_chain_h3 with the real denoise: clip 1's
-    head is clip 0's whole latent bit for bit, and the decode gets the timeline."""
+    head is clip 0's whole latent bit for bit, and the decode gets the timeline. Clip
+    1's own key frames are condition rows next to that head and leave it as it is."""
     from test_h3_engine import TEXT, _fake_int8, _tiny_pipe_and_dit
 
     _fake_int8(monkeypatch)
@@ -767,14 +772,17 @@ def test_real_denoise_in_a_chain_carries_the_tail(monkeypatch, tmp_path):
         return 1
 
     monkeypatch.setattr(pipe, "_encode", encode)
+    monkeypatch.setattr(pipe, "_encode_image", lambda images, *_a, **_k: torch.ones(len(images) * 4, 96))
     monkeypatch.setattr(pipe, "_decode", decode)
+    images = _key_frame_files(tmp_path, key_frames)
     spec = CH.H3ChainSpec(
         base=P.H3GenerateRequest(prompt="p", seed=0, width=64, height=64, num_frames=22, output_path="o.mp4",
                                  num_inference_steps=2, keep_resident=True),
-        clips=(CH.H3ChainClipSpec("a", 22), CH.H3ChainClipSpec("b", 39)), seed=11,
+        clips=(CH.H3ChainClipSpec("a", 22), CH.H3ChainClipSpec("b", 39, images=images)), seed=11,
     )
     done = CH.run_chain_h3(pipe, spec, lambda *a, **k: None, lambda m: None)
     assert [c["head_equals_prev_tail"] for c in done["chain"]["clips"]] == [None, True]
+    assert [p["denoise"]["sequence"]["cond"] for p in done["h3"]["phases"]["clips"]] == [0, 4 * len(key_frames)]
     frames, video, audio, keep = decoded[0]
     assert frames == 39 and keep is True                  # 22 + 39 - 22
     assert video.shape[2] == 12 and audio.shape[2] == 65  # T'(39) = 12, all of clip 0 is clip 1's head
@@ -880,7 +888,7 @@ def test_real_denoise_in_a_chain_with_references(monkeypatch, tmp_path):
 
 
 # --------------------------------------------------------------------------- #
-# video-to-video and clip 0's key frames (台帳 §1-121)
+# video-to-video and the clips' key frames (台帳 §1-121)
 # --------------------------------------------------------------------------- #
 
 SRC_SEED = 999
@@ -1213,6 +1221,22 @@ def test_i2v_clip_0_runs_the_single_jobs_key_frame_steps(monkeypatch, tmp_path):
     assert dec[5] == {}
 
 
+def test_i2v_on_a_later_clip_runs_its_steps_next_to_the_fixed_head(monkeypatch, tmp_path):
+    rec = _Recorder()
+    pipe, _original = _stub_pipe(monkeypatch, rec)
+    _image_stub(monkeypatch, pipe, rec)
+    spec = _with_images(_spec(frames=(56, 39)), 1, tmp_path, frames=(22, 38))
+    done = CH.run_chain_h3(pipe, spec, _progress_into(rec), lambda m: None)
+    assert [c[0] for c in rec.calls] == [
+        "encode", "denoise", "encode", "image_encode", "denoise", "release", "decode", "release"]
+    enc = [c for c in rec.calls if c[0] == "encode"]
+    assert [(len(c[2]), c[3]) for c in enc] == [(0, False), (1, True)]   # the last frame to the vision tower
+    den = [c[2] for c in rec.calls if c[0] == "denoise"]
+    assert [d["cond_frame_idx"] for d in den] == [[], [22, 38]]
+    assert den[1]["cond_clean"].shape == (8, 96) and den[1]["video_fix"] is not None
+    assert done["images_used"] == 2
+
+
 def test_i2v_clip_0_with_references_sends_no_vision_images(monkeypatch, tmp_path):
     rec = _Recorder()
     pipe, _original = _stub_pipe(monkeypatch, rec)
@@ -1272,7 +1296,6 @@ def _with_images(spec, i, tmp_path, frames=(0,)):
 
 
 @pytest.mark.parametrize("make, match", [
-    (lambda tp: _with_images(_spec(frames=(56, 39)), 1, tp), r"クリップ 0 にだけ.*clips\[1\]"),
     (lambda tp: _with_images(_v2v_spec(), 0, tp), "同時には使えません"),
     (lambda tp: _v2v_spec(context=21), r"source_video\.context_frames must be one of 22, 39, 56, 73 .*\(21\)"),
     (lambda tp: _v2v_spec(frames=(22, 39)), r"clips\[0\]: num_frames must be at least 39 \(source context 22"),

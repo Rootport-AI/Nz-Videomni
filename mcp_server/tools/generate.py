@@ -1210,7 +1210,7 @@ async def submit_generate(
 def _serialize_chain_clip(clip: ChainClipArg) -> dict[str, Any]:
     """``ChainClipArg`` を送信用dictへ変換する。``prompt`` が None（=共通
     プロンプトだけを使う。指定時は共通プロンプトの後ろに追記される）と
-    ``conditioning_images`` が None/空（=クリップ0以外、または画像なし）の
+    ``conditioning_images`` が None/空（=画像なし）の
     場合はキーごと省略する（「Noneまたは空は送らない」の送信規約）。
     ``references`` も同じ規約で、あれば ``exclude_none=True`` で送る（画像の
     参照に ``max_sec: null`` を載せないため）。``source_audio`` も、あれば
@@ -1373,7 +1373,7 @@ async def submit_chain(
     LTX には無い概念で、送っても無視されます。``overlap_frames`` /
     ``overlap_strength`` / ``stage2_window`` / ``chunked_upsample`` は H3 では無視されます
     （H3 の重なりは ``overlap_pixel_frames``。LTX では逆に 422 FEATURE_UNSUPPORTED）。
-    ``clips[0].conditioning_images``（冒頭画像）は H3 でも使えます（``strength``
+    ``clips[i].conditioning_images``（キーフレーム）は H3 でも使えます（``strength``
     は指定しない。指定すると 422 FEATURE_UNSUPPORTED の ``keyframe_strength``）。
     ``source_video_id``（V2V）も使えます（引き継ぐフレーム数 ``source_video_context_frames``
     は 22 / 39 / 56 / 73 で、省略すると 22。それ以外は 422。入力動画があればクリップ 0 は
@@ -1427,8 +1427,8 @@ async def submit_chain(
         73、H3 は 22 / 39 / 56 / 73 で 22）がクリップ0の先頭として凍結されます。クリップ0には
         ``conditioning_images`` を同時指定できません（先頭が既に元動画で埋まっているため）。
       * ``source_audio_id`` を使う場合、アップロード音声に映像が同期するよう
-        生成されます。クリップ0の ``conditioning_images``（開始フレーム画像）
-        とは併用でき、撮り直し（``retake_video_id``）とは併用できません（422）。
+        生成されます。``conditioning_images`` とは併用でき、撮り直し
+        （``retake_video_id``）とは併用できません（422）。
       * **MiniMax H3**（``list_models`` の ``constraints.chain.source_audio`` がある
         ベースモデル）では、``source_audio_id`` を最上位では送らず、自分の ``source_audio``
         を持たないクリップへ同じ ID と開始位置 ``offset_frames`` で配ります（S_0=0、
@@ -1442,8 +1442,14 @@ async def submit_chain(
         ``strength``（0〜1、省略で 0.5）は連結では 1.0 でも元の波形は付かず、
         ``offset_frames`` はその音声のどこから使うか（省略で 0）。``source_video_id``・
         ``retake_video_id`` とは併用できません（422）。
-      * ``conditioning_images`` はどのモードでもクリップ0のみ有効です
-        （クリップ1以降は前クリップの潜在表現を引き継ぐ後続セグメントのため）。
+      * ``conditioning_images`` はどのクリップにも置けます。``frame_idx`` は
+        そのクリップの先頭から数えます。クリップ1以降の先頭は前のクリップと
+        重なるので、置けるのはその後ろからです（最初の位置は、LTX が
+        8×``overlap_frames``−7 で既定 17、H3 が ``overlap_pixel_frames`` で
+        既定 22）。それより前の ``frame_idx``（省略時の 0 も）は、その最初の
+        位置へ寄せられます。逆順Chained（下の項）では、最後以外のクリップの
+        末尾も次のクリップの冒頭を引き継ぐので、そこに近い画像は効きが
+        弱くなります。
       * ``end_source_video_id`` / ``end_source_image_id``（素材（末尾））は
         **クリップが何件でも使えます**。指定した素材の
         先頭 ``end_source_context_frames`` フレーム（8の倍数。既定の8は

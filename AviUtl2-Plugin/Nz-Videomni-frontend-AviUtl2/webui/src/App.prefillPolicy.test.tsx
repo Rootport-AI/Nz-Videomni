@@ -10,6 +10,7 @@ import {
   PREFILL_FPS_POLICY_STORAGE_KEY,
 } from "./shell/PrefillPolicyContext";
 import { resetProvisionalReservation } from "./timeline/provisionalReservation";
+import { resetChainLiveCommands } from "./timeline/chainLiveCommands";
 import { resetCreateLiveCommands } from "./timeline/createLiveCommands";
 import { ACCELERATION_STORAGE_KEY } from "./shell/accelerationSettings";
 
@@ -95,6 +96,7 @@ describe("App / right-click prefill size & fps policies (W1)", () => {
   beforeEach(() => {
     resetProvisionalReservation();
     resetCreateLiveCommands();
+    resetChainLiveCommands();
     window.localStorage.clear();
   });
   afterEach(() => {
@@ -322,6 +324,29 @@ describe("App / right-click prefill size & fps policies (W1)", () => {
         },
         { timeout: 5_000 },
       );
+    },
+    15_000,
+  );
+
+  it(
+    "② project (an image for a clip): the project's size, and every clip's length follows that size, not the image's",
+    async () => {
+      setSizePolicy("project");
+      const bridge = await renderReady({ delayMs: 0, editInfo: { width: 1024, height: 512, rate: 30, scale: 1 } });
+      const lengths = () =>
+        Array.from(panel().querySelectorAll(".clip-card")).map(
+          (card) => card.querySelector<HTMLInputElement>("input[type='number']")!.value,
+        );
+
+      // At 3840x2160 the comfort ceiling is far below the one at 1024x512.
+      act(() => {
+        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToClip2", selection: imageSel(3840, 2160, 30, 1) });
+      });
+      await screen.findByText("Added the image to Clip 2: a.png", undefined, { timeout: 5_000 });
+      expect(within(panel()).getAllByDisplayValue("1024").length).toBeGreaterThan(0);
+      expect(within(panel()).getAllByDisplayValue("512").length).toBeGreaterThan(0);
+      expect(fpsInput().value).toBe("30");
+      expect(lengths()).toEqual(["481", "481"]);
     },
     15_000,
   );

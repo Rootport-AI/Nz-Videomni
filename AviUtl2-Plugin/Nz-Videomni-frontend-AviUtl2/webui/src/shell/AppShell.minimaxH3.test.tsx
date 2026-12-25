@@ -472,19 +472,25 @@ describe("AppShell — MiniMax H3 Chained (§1-106)", () => {
       expect(fps).toBeDisabled();
       expect(fps.value).toBe("24");
 
-      // 台帳 §1-121: the SOURCE card is open for both halves (V2V and the
-      // opening image), with no reason line. 裁定 119: the batch is Batch
+      // 台帳 §1-121: the SOURCE card is open, and so is every clip's keyframe
+      // box, with no reason line. 裁定 119: the batch is Batch
       // Chained: MiniMax H3 (it takes images too); Batch i2v-long is not drawn.
       const source = panel.querySelector(".source-section") as HTMLElement;
-      expect(within(source).getByRole("button", { name: "Choose image or video…", hidden: true })).not.toBeDisabled();
-      expect(within(panel).queryByText(/An opening image for clip 1 cannot be used/)).not.toBeInTheDocument();
-      expect(within(panel).queryByText(/A source VIDEO cannot be used/)).not.toBeInTheDocument();
+      expect(
+        within(source).getByRole("button", { name: en.chained.sourceInput.chooseButton, hidden: true }),
+      ).not.toBeDisabled();
+      const boxes = within(panel).getAllByRole("checkbox", {
+        name: en.chained.clipKeyframes.toggleLabel,
+        hidden: true,
+      });
+      expect(boxes).toHaveLength(2);
+      for (const box of boxes) expect(box).toBeEnabled();
+      expect(within(panel).queryByText(en.chained.unavailableOnBaseModel.startImage)).not.toBeInTheDocument();
+      expect(within(panel).queryByText(en.chained.unavailableOnBaseModel.sourceVideo)).not.toBeInTheDocument();
       expect(within(panel).getByText("Batch Chained: MiniMax H3")).toBeInTheDocument();
       expect(within(panel).queryByText("Batch i2v-long (prototype)")).not.toBeInTheDocument();
-      // No keyframe strength on H3: the opening image's strength slider is not
-      // rendered. The carried-over frames and the overlap are two radio groups,
-      // each with its own choice.
-      expect(within(source).queryByText(en.chained.sourceInput.strengthLabel)).not.toBeInTheDocument();
+      // The carried-over frames and the overlap are two radio groups, each with
+      // its own choice.
       expect(source.querySelectorAll("input[type='range']")).toHaveLength(0);
       const checkedIn = (container: HTMLElement, name: string) =>
         within(within(container).getByRole("radiogroup", { name, hidden: true })).getByRole("radio", {

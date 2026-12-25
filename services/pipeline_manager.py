@@ -1809,10 +1809,11 @@ class PipelineManager:
                 self.load()
             self.state = self.STATE_RUNNING
 
-            # Only clip 0 may carry conditioning images (validator enforces this).
-            clip0_cond_paths = [
-                self.upload_store.path_for(ci.image_id)
-                for ci in chain.clips[0].conditioning_images
+            # Conditioning images: one path list per clip, each in the clip's
+            # request order.
+            clip_cond_paths = [
+                [self.upload_store.path_for(ci.image_id) for ci in clip.conditioning_images]
+                for clip in chain.clips
             ]
 
             # IC-LoRA adapters (style/character and control): resolve adapter
@@ -2044,7 +2045,7 @@ class PipelineManager:
                 chain,
                 output_dir=output_dir,
                 progress_callback=on_progress,
-                clip0_conditioning_paths=clip0_cond_paths,
+                clip_conditioning_paths=clip_cond_paths,
                 source_tail_path=source_tail_path,
                 source_context_frames=source_context_frames,
                 source_audio_path=source_audio_path,

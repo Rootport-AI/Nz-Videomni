@@ -53,6 +53,7 @@ export function resetProvisionalReservation(): void {
   publishedKeyframeCount = 0;
   singleHasMaterial = false;
   retakeReservationPendingId = null;
+  chainReservationPendingId = null;
   // Y3: clear the shared inserted-jobs store too (and notify, so any live
   // subscriber re-reads a clean state), keeping tests isolated per-module.
   insertedJobIds.clear();
@@ -119,17 +120,18 @@ export function subscribeInserted(listener: () => void): () => void {
 
 // --- Chain-discard confirm source (I8 §3-4 ※) --------------------------------
 //
-// #1/#6 remount the Chain form, discarding any in-progress chain build. Before
-// that remount `AppShell.handleRoute` must know whether the CURRENTLY-mounted
-// Chain form has diverged from its defaults, so it can raise the "破棄して
-// 読み込みますか？" confirm only when there is real work to lose. The Chain
-// screen is always mounted (all tabs mount at once), so `useChainForm` PUBLISHES
+// A Chained right-click that loads a video or a sound remounts the Chain form,
+// discarding any in-progress chain build. Before that remount
+// `AppShell.handleRoute` must know whether the CURRENTLY-mounted Chain form has
+// diverged from its defaults, so it can raise the "破棄して読み込みますか？"
+// confirm only when there is real work to lose. The Chain screen is always
+// mounted (all tabs mount at once), so `useChainForm` PUBLISHES
 // its live `isDirty` here whenever it changes and `AppShell` READS it — the same
 // lightweight module-level shared-reference pattern `publishedFormValues` uses.
 
 let chainDirty = false;
 
-/** Publish the Chain form's current dirty state for the #1/#6 confirm gate. */
+/** Publish the Chain form's current dirty state for the discard confirm. */
 export function publishChainDirty(dirty: boolean): void {
   chainDirty = dirty;
 }
@@ -241,6 +243,25 @@ export function publishRetakeReservation(pendingId: string | null): void {
 /** 最後に publish された Retake 由来の `pending-…` id（未発行なら `null`）。 */
 export function getRetakeReservationPendingId(): string | null {
   return retakeReservationPendingId;
+}
+
+// --- The seat a Chained right-click took -------------------------------------
+//
+// The first image added to a chain moves the seat after that image, unless a
+// Chained right-click ("continue this video" …) has already placed it. Same
+// arrangement as the Retake id above: a move always issues a new pending id, so
+// a seat another tab has taken over since never matches.
+
+let chainReservationPendingId: string | null = null;
+
+/** Record the `pending-…` id a Chained placement got. */
+export function publishChainReservation(pendingId: string): void {
+  chainReservationPendingId = pendingId;
+}
+
+/** Whether the seat is still the one a Chained placement took. */
+export function isChainReservation(): boolean {
+  return state.phase === "reserved" && state.pendingId !== null && state.pendingId === chainReservationPendingId;
 }
 
 /** Current phase of the single reservation seat. */

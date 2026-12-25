@@ -1,9 +1,8 @@
 /**
- * Pure routing for Chain's unified source-input picker (task brief
- * "Chainのソース入力欄一本化"): `ui.pickFile({kind:"imageOrVideo"})` returns one
- * file regardless of type, and `useChainForm.pickSource` uses this to decide
- * whether it's an image (start-frame / scratch mode) or a video (source
- * video / V2V mode).
+ * Pure routing of a chosen file to "image" or "video" by its extension, for
+ * Chain's two source cards: the end source takes either (its picker,
+ * `ui.pickFile({kind:"imageOrVideo"})`, returns one file regardless of type),
+ * the start source a video only.
  *
  * The extension lists below MUST stay in sync with native's combined
  * "imageOrVideo" filter (`native/src/bridge_core.cpp`'s `PickFileFilter`) —

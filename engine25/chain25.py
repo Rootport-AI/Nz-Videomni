@@ -16,7 +16,7 @@ instead of being an ffmpeg cut between independently decoded videos.
 
 The PROCEDURE is 2.3's, which is the validated one
 (``engine/pipeline/chain_pipeline.py``: ``_crossfade_concat``,
-``_denoise_av_with_carry``, ``_tile_images``, ``_chunked_upsample_cpu``, and the
+``_denoise_av_with_carry``, ``_chunked_upsample_cpu``, and the
 order of ``run_chain``'s phases). The CODE is not: 2.3 reaches into a wheel
 surface -- ``ModelLedger``, ``encode_text``, ``simple_denoising_func``,
 ``euler_denoising_loop(denoise_fn=)`` -- that the LTX-2 release engine25 is
@@ -73,7 +73,7 @@ Two 2.5-only facts the band has to answer for:
 Scope
 -----
 Multi-clip T2V/I2V, plus V2V and A2V, RETAKE, the END SOURCE and
-Style/IC-LoRA: per-clip prompts, clip 0's conditioning images, the
+Style/IC-LoRA: per-clip prompts, per-clip conditioning images, the
 overlap knobs, ``chunked_upsample``, ``stage2_window``, ``source``,
 ``audio_source``, ``retake``, ``end_source`` and the LoRA / reference
 arguments. The end source runs in the modes the API can reach (``in_window``
@@ -165,6 +165,7 @@ from chain_math import (
     freeze_mask_values,
     plan_upsample_chunks,
     resolve_stage2_window,
+    stage2_tile_keyframes,
     tail_tile_bands,
     video_segment_windows,
 )
@@ -715,25 +716,6 @@ def _video_conditionings(
     return conds
 
 
-def _tile_images(
-    images: Sequence[ImageConditioningInput], vs: int, vlen: int
-) -> list[ImageConditioningInput]:
-    """Filter + remap clip-0's conditioning images to the stage-2 tile ``[vs, vs+vlen)``.
-
-    Verbatim from 2.3. A conditioning belongs to the tile whose global latent
-    range contains its latent frame, and ``frame_idx`` is remapped to the
-    tile-local pixel offset because tiles restart their RoPE positions. For the
-    common case (a start frame at index 0) everything lands in tile 0 unchanged.
-    """
-    out: list[ImageConditioningInput] = []
-    for im in images:
-        g_lat = 0 if im.frame_idx == 0 else (im.frame_idx - 1) // VIDEO_TIME_FACTOR + 1
-        if vs <= g_lat < vs + vlen:
-            local = 0 if im.frame_idx == 0 else im.frame_idx - vs * VIDEO_TIME_FACTOR
-            out.append(im._replace(frame_idx=max(0, local)))
-    return out
-
-
 class _StatsOnlyEncoder:
     """Just the ``per_channel_statistics`` of a video encoder, outliving it.
 
@@ -1066,7 +1048,7 @@ class _Ingest(NamedTuple):
     fact, not a formatting one.
     """
 
-    stage1_conds: list[ConditioningItem]
+    stage1_conds: list[list[ConditioningItem]]
     tile_conds: list[list[ConditioningItem]]
     src_half: torch.Tensor | None
     src_full: torch.Tensor | None
@@ -1975,14 +1957,14 @@ def run_chain(  # noqa: PLR0915 -- one linear procedure; splitting it would hide
         "run_chain: ic_reference is mutually exclusive with source (V2V), retake "
         "and end_source"
     )
-    # Clip-0 keyframes and a retake are API-exclusive too, and this assertion is
-    # SPENT below rather than merely stated: the stage-1 conditioning list is
-    # built as ``band_v + (stage1_conds if i == 0 else []) + ref_conds[i]``, and
-    # what makes that expression "the band items alone" on a retake -- which is
+    # Keyframes and a retake (always one clip) are API-exclusive too, and this
+    # assertion is SPENT below rather than merely stated: the stage-1
+    # conditioning list is built as ``band_v + stage1_conds[i] + ref_conds[i]``,
+    # and what makes that expression "the band items alone" on a retake -- which is
     # what 2.3 writes as a literal empty list -- is precisely this exclusion
     # together with the reference one above.
     assert not (retake is not None and clips[0].images), (
-        "run_chain: retake and clip-0 conditioning images are mutually exclusive"
+        "run_chain: retake and conditioning images are mutually exclusive"
     )
 
     # ── Geometry: the SHARED pure module, called the way the app calls it ─────
@@ -2427,14 +2409,15 @@ def run_chain(  # noqa: PLR0915 -- one linear procedure; splitting it would hide
         # the images must be re-compressed at, and ``crf=None`` reaches
         # ``load_image_and_preprocess`` as a hard failure.
         #
-        # A V2V request never carries clip-0 images (the API refuses the pair), an
-        # image request never carries a source, and a RETAKE carries neither
-        # (refused with both). An end source, by contrast, can arrive with a V2V
-        # source or with clip-0 images, so one call can do two of the jobs; the
-        # closure handles them all because the block that OWNS the encoder should
-        # not have to know which.
-        clip0_images: list[ImageConditioningInput] = list(clips[0].images)
-        stage1_conds: list[ConditioningItem] = []
+        # A V2V request never carries images on clip 0 (the API refuses the
+        # pair) and a RETAKE carries neither. Every other pairing can arrive
+        # together -- a V2V source with later clips' images, an end source with
+        # either -- so one call can do several of the jobs; the closure handles
+        # them all because the block that OWNS the encoder should not have to
+        # know which.
+        has_images = any(clip.images for clip in clips)
+        # ONE list per stage-1 segment, like ``ref_conds`` below.
+        stage1_conds: list[list[ConditioningItem]] = [[] for _ in range(n_seg)]
         tile_conds: list[list[ConditioningItem]] = [[] for _ in range(n_tiles)]
         src_half: torch.Tensor | None = None
         src_full: torch.Tensor | None = None
@@ -2447,30 +2430,35 @@ def run_chain(  # noqa: PLR0915 -- one linear procedure; splitting it would hide
         # ``conds_v`` on a chain without one.
         ref_conds: list[list[ConditioningItem]] = [[] for _ in range(n_seg)]
         if (
-            clip0_images
+            has_images
             or source is not None
             or ic_reference is not None
             or retake is not None
             or end_source is not None
         ):
-            if clip0_images:
-                clip0_images = dp.image_conditioner.resolve_crf(clip0_images)
+            clip_images: list[list[ImageConditioningInput]] = [
+                dp.image_conditioner.resolve_crf(list(clip.images)) if clip.images else []
+                for clip in clips
+            ]
 
             def _build_all(encoder: Any) -> _Ingest:
-                half: list[ConditioningItem] = []
-                full: list[list[ConditioningItem]] = [[] for _ in v_tiles]
-                if clip0_images:
-                    half = _video_conditionings(
-                        clip0_images, height=height // 2, width=width // 2,
+                half = [
+                    _video_conditionings(
+                        images, height=height // 2, width=width // 2,
                         video_encoder=encoder, device=device,
                     )
-                    full = [
-                        _video_conditionings(
-                            _tile_images(clip0_images, vs, vlen), height=height, width=width,
-                            video_encoder=encoder, device=device,
-                        )
-                        for vs, vlen in v_tiles
-                    ]
+                    for images in clip_images
+                ]
+                full = [
+                    _video_conditionings(
+                        [clip_images[c][k]._replace(frame_idx=idx) for c, k, idx in keyframes],
+                        height=height, width=width,
+                        video_encoder=encoder, device=device,
+                    )
+                    for keyframes in stage2_tile_keyframes(
+                        layout, [[im.frame_idx for im in images] for images in clip_images]
+                    )
+                ]
                 head_half = head_full = None
                 if source is not None:
                     head_half, head_full = _encode_source_heads(
@@ -2479,7 +2467,7 @@ def run_chain(  # noqa: PLR0915 -- one linear procedure; splitting it would hide
                         frame_rate=frame_rate, tiling_config=tiling_config,
                         scale_factors=stage.video_scale_factors, device=device,
                     )
-                # AFTER the clip-0 images and the source heads, and all n_seg of
+                # AFTER the images and the source heads, and all n_seg of
                 # them in one pass. 2.3 could encode each window lazily just
                 # before its segment because its video encoder was a long-lived
                 # object it could carry into the loop; 2.5's
@@ -2879,8 +2867,7 @@ def run_chain(  # noqa: PLR0915 -- one linear procedure; splitting it would hide
                 # is actually about.
                 clear_keyframes=seg_clear_kf,
             )
-            # Clip 0's images are the TIMELINE's opening keyframes, so they go on
-            # clip 0 only -- and AFTER the band items, which must see an
+            # This clip's own images go AFTER the band items, which must see an
             # un-extended token axis (see AudioBandMask).
             # THIS segment's window of the long reference (long IC-LoRA),
             # appended last. An empty list is both "no reference asked for" and
@@ -2891,8 +2878,8 @@ def run_chain(  # noqa: PLR0915 -- one linear procedure; splitting it would hide
             # 2.3 writes as a literal empty conditioning list. It is not a
             # coincidence to be re-checked here: both of the other two terms are
             # empty by the two exclusions asserted at the top of this function
-            # (no clip-0 keyframes, no IC-LoRA reference).
-            conds_v = band_v + (stage1_conds if i == 0 else []) + ref_conds[i]
+            # (no keyframes, no IC-LoRA reference).
+            conds_v = band_v + stage1_conds[i] + ref_conds[i]
 
             noiser = GaussianNoiser(generator=torch.Generator(device=device).manual_seed(seeds[i]))
             video_context, audio_context = seg_ctx[i]

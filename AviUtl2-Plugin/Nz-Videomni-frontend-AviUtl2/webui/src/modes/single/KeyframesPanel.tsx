@@ -24,6 +24,9 @@ export interface KeyframesPanelProps {
    * Omitted = usable.
    */
   strengthUnavailable?: boolean | undefined;
+  /** The first frame an image may take (Chained's clips 2+: the frames carried
+   * over from the previous clip come before it). Omitted = `0`. */
+  minFrameIdx?: number | undefined;
 }
 
 /**
@@ -49,6 +52,7 @@ export function KeyframesPanel({
   gridOffset,
   disabled,
   strengthUnavailable = false,
+  minFrameIdx = 0,
 }: KeyframesPanelProps) {
   const strings = useStrings();
   const t = strings.single.keyframes;
@@ -58,8 +62,11 @@ export function KeyframesPanel({
   // The counter/cap clamps against BOTH the server's own image cap and the
   // number of grid positions the current duration can hold — a short duration
   // (e.g. numFrames=9 -> only {0, 1}) tightens "max" below the server cap.
-  const effectiveMax = Math.min(keyframes.maxItems, placeableSlotCount(numFrames, frameIdxMultiple, gridOffset));
-  const nextPos = nextAddPosition(occupied, numFrames, frameIdxMultiple, gridOffset);
+  const effectiveMax = Math.min(
+    keyframes.maxItems,
+    placeableSlotCount(numFrames, frameIdxMultiple, gridOffset, minFrameIdx),
+  );
+  const nextPos = nextAddPosition(occupied, numFrames, frameIdxMultiple, gridOffset, minFrameIdx);
   const atCapacity = items.length >= effectiveMax;
   // `nextPos === null` means there's no free grid slot after the last pin even
   // though the count cap isn't reached yet (a distinct, more actionable state
@@ -80,6 +87,7 @@ export function KeyframesPanel({
         frameRate={frameRate}
         multiple={frameIdxMultiple}
         offset={gridOffset}
+        min={minFrameIdx}
         disabled={disabled}
         onCommitFrameIdx={keyframes.setFrameIdx}
       />
@@ -94,6 +102,7 @@ export function KeyframesPanel({
               frameRate={frameRate}
               multiple={frameIdxMultiple}
               offset={gridOffset}
+              min={minFrameIdx}
               occupiedOthers={new Set(items.filter((other) => other.id !== item.id).map((other) => other.frameIdx))}
               disabled={disabled}
               strengthHidden={strengthUnavailable}

@@ -13,10 +13,10 @@
  * can be exhaustively unit-tested; the `useMenuRouter` hook applies it.
  *
  * IMPORTANT — identifier source of truth: the identifiers below must match the
- * strings `plugin.cpp` emits. The shipping plugin emits the eighteen concrete
+ * strings `plugin.cpp` emits. The shipping plugin emits the concrete
  * object/layer identifiers of the right-click redesign
  * (`extendVideo`, `referenceVideo`, `referenceVideoChain`,
- * `imageToVideo`, `addImageKeyframe`, `imageToClipChain`, `endWithThis`,
+ * `imageToVideo`, `addImageKeyframe`, `imageToClip1`–`imageToClip6`, `endWithThis`,
  * `audioToVideo`,
  * `audioToLongA2v`, `appendText`, `insertProvisionalResult`, `outpaintVideo`,
  * `retakeRange` for the object menu;
@@ -139,11 +139,24 @@ export interface MenuRouteInfo {
   /** Which provisional-object placement系統 the generated result uses (§5-9).
    * `null`: see `MenuPlacement`. */
   placement: MenuPlacement;
+  /** The Chained clip (0-based) the image goes into. Only the rows that add an
+   * image to a clip carry it. */
+  clipIndex?: number;
 }
 
 /** A resolved route: `action` plus its `MenuRouteInfo`. */
 export interface MenuRoute extends MenuRouteInfo {
   action: string;
+}
+
+/** #6 long i2v: Chained画面 (live, no remount). Add the selected image to one
+ * clip's keyframes. The provisional starts after the image (placement A) and is
+ * placed by the Chained screen, for the first image only. */
+function imageToClip(clipIndex: number): MenuRouteInfo {
+  return {
+    targetMode: "chained", intent: "image-to-clip-chain", needsSelection: true,
+    requiredKind: "image", placement: "A", clipIndex,
+  };
 }
 
 /**
@@ -153,7 +166,7 @@ export interface MenuRoute extends MenuRouteInfo {
  * Design judgments (per spec):
  *  - Object commands whose output is a *new clip that extends from / chains off
  *    the selected object* — `extendVideo` (v2v continuation) and
- *    `imageToClipChain` (long i2v) — route to **chained**, whose
+ *    `imageToClip1`–`imageToClip6` (long i2v) — route to **chained**, whose
  *    `source_video`/multi-clip machinery is exactly the home for that.
  *  - `referenceVideo` (IC-LoRA) routes to **single**: it is the single-shot
  *    IC-LoRA generation, the one the Single form's reference slot serves.
@@ -225,13 +238,12 @@ export const MENU_ROUTING_TABLE: Readonly<Record<string, MenuRouteInfo>> = {
     targetMode: "single", intent: "add-image-keyframe", needsSelection: true,
     requiredKind: "image", placement: null,
   },
-  /** #6 long i2v: Chained画面. Set the selected image as the chain's
-   * opening keyframe for a long-form generation. Result starts after the image
-   * (placement A). */
-  imageToClipChain: {
-    targetMode: "chained", intent: "image-to-clip-chain", needsSelection: true,
-    requiredKind: "image", placement: "A",
-  },
+  imageToClip1: imageToClip(0),
+  imageToClip2: imageToClip(1),
+  imageToClip3: imageToClip(2),
+  imageToClip4: imageToClip(3),
+  imageToClip5: imageToClip(4),
+  imageToClip6: imageToClip(5),
   /** 素材（末尾）(2026-08-15): Chain画面. Generate a video that ENDS with the
    * selected material — the mirror image of #1 `extendVideo`, which generates
    * what comes AFTER it. Two differences from #1, both deliberate:
@@ -338,13 +350,13 @@ export const MENU_ROUTING_TABLE: Readonly<Record<string, MenuRouteInfo>> = {
     targetMode: "single", intent: "add-current-frame-keyframe", needsSelection: false,
     requiredKind: null, placement: null,
   },
-  /** #12 current-frame-to-clip-chain (W5): Chain画面. Capture the current frame
-   * and set it as the chain's opening keyframe (Clip 1's head) for a long-form
-   * i2v generation. Position-based (`requiredKind: null`); placed at the
+  /** #12 current-frame-to-clip-chain (W5): Chain画面 (live, no remount). Capture
+   * the current frame and add it to Clip 1's keyframes, on the same path as
+   * `imageToClip1`. Position-based (`requiredKind: null`); placed at the
    * right-click position (placement C). */
   currentFrameToClipChain: {
     targetMode: "chained", intent: "current-frame-to-clip-chain", needsSelection: false,
-    requiredKind: null, placement: "C",
+    requiredKind: null, placement: "C", clipIndex: 0,
   },
   /** W3 ⬇ quick-insert here: insert the most-recent completed generation result
    * at the right-click position as a PLAIN insert (`downloadAndInsertVideo`'s
@@ -430,8 +442,8 @@ export function routeMenuAction(action: string): MenuRoute | null {
   return { action, ...info };
 }
 
-/** Reverse index of {@link MENU_ROUTING_TABLE}, keyed on `intent`. Every intent
- * string appears on exactly ONE row, so the reverse direction is a function —
+/** Reverse index of {@link MENU_ROUTING_TABLE}, keyed on `intent`. Rows that
+ * share an intent share its `targetMode`, so the reverse direction is a function —
  * built once at module load rather than re-scanned per lookup. */
 const TARGET_MODE_BY_INTENT: ReadonlyMap<string, MenuTargetMode> = new Map(
   Object.values(MENU_ROUTING_TABLE).map((info) => [info.intent, info.targetMode]),

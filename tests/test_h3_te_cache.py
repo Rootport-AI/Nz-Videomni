@@ -88,7 +88,7 @@ def _frame_images(tmp_path, frames, name="k"):
     for n in frames:
         path = tmp_path / f"{name}{n}.png"
         if not path.exists():
-            Image.new("RGB", (64, 64), (40,) * 3).save(path)
+            Image.new("RGB", (64, 64), (40 + n,) * 3).save(path)
         out.append(P.H3ImageInput(str(path), n))
     return tuple(out)
 
@@ -594,14 +594,14 @@ def test_chain_clips_of_two_lengths_keep_both_keys(monkeypatch, tmp_path):
 def test_chain_a_new_start_image_goes_through_on_clip_0_only(monkeypatch, tmp_path):
     a, b = _frame_images(tmp_path, (0,), name="a")[0], _frame_images(tmp_path, (0,), name="b")[0]
     done, te_calls, _p, _kw, builds = _chain(monkeypatch, tmp_path, [[]] * 3, frames=(39, 39, 39),
-                                             clip0_images=[(0, a.path)])
+                                             clip_images=[[(0, a.path)]])
     assert _clip_caches(done) == [{"positive": "miss"}] * 3 and te_calls[0]["images"] == 1
     pipe = builds["pipe"]
     done, te_calls, _p, _kw, _b = _chain(monkeypatch, tmp_path, [[]] * 3, frames=(39, 39, 39),
-                                         clip0_images=[(0, a.path)], pipe=pipe)
+                                         clip_images=[[(0, a.path)]], pipe=pipe)
     assert _clip_caches(done) == [{"positive": "hit"}] * 3 and te_calls == []
     done, te_calls, _p, _kw, _b = _chain(monkeypatch, tmp_path, [[]] * 3, frames=(39, 39, 39),
-                                         clip0_images=[(0, b.path)], pipe=pipe)
+                                         clip_images=[[(0, b.path)]], pipe=pipe)
     assert _clip_caches(done) == [{"positive": "miss"}, {"positive": "hit"}, {"positive": "hit"}]
     assert [(c["prompt"], c["images"]) for c in te_calls] == [("clip 0", 1)]
 
@@ -612,7 +612,7 @@ def test_chain_begin_and_the_clips_make_the_same_heads(monkeypatch, tmp_path):
     pic = tmp_path / "k0.png"
     _frame_images(tmp_path, (0,))
     refs = [("picture", 1, None), ("video", 1, None), ("audio", 1, None)]
-    kw = dict(negative_prompt="cars", clip0_images=[(0, str(pic))], prompts=["a", "b", "b"])
+    kw = dict(negative_prompt="cars", clip_images=[[(0, str(pic))]], prompts=["a", "b", "b"])
     first, _te, _p, _kw, builds = _chain(monkeypatch, tmp_path, [[], refs, refs], **kw)
     assert _clip_caches(first) == [{"positive": "miss", "negative": "miss"}, {"positive": "miss"},
                                    {"positive": "hit"}]
@@ -643,7 +643,7 @@ def test_chain_off_passes_no_key_to_encode(monkeypatch, tmp_path):
     pic = tmp_path / "k0.png"
     _frame_images(tmp_path, (0,))
     refs = [("picture", 1, None), ("audio", 1, None)]
-    kw = dict(frames=(39, 39), negative_prompt="cars", clip0_images=[(0, str(pic))])
+    kw = dict(frames=(39, 39), negative_prompt="cars", clip_images=[[(0, str(pic))]])
     _done, _te, _p, _kw, builds = _chain(monkeypatch, tmp_path, [[], refs], **kw)
     pipe = builds["pipe"]
     passed = []
@@ -706,6 +706,24 @@ def test_chain_combined_with_the_cache_combines_the_misses_once(monkeypatch, tmp
     assert _clip_caches(done) == [{"positive": "hit", "negative": "hit"}, {"positive": "hit"}, {"positive": "hit"}]
     assert te_calls == [] and builds["te_built"] == 0
     assert all("te" not in p["encode"] for p in done["h3"]["phases"]["clips"])
+
+
+def test_chain_combined_conditions_a_later_clip_on_its_last_key_frame(monkeypatch, tmp_path):
+    """The combined read gives clip 1 what its own read gives it: its last frame goes to
+    the text encoder, a middle one does not. What it leaves held is what the next chain,
+    with the combined read off, hits."""
+    middle, last = _frame_images(tmp_path, (25, 38))
+    kw = dict(frames=(39, 39), clip_images=[[], [(25, middle.path), (38, last.path)]])
+
+    def shas(done):
+        return [p["encode"]["conditioning_sha256"] for p in done["h3"]["phases"]["clips"]]
+
+    off, off_calls, _p, _kw, _b = _chain(monkeypatch, tmp_path, [[], []], **kw)
+    assert [c["images"] for c in off_calls] == [0, 1] and shas(off)[0] != shas(off)[1]
+    done, te_calls, _p, _kw, builds = _chain(monkeypatch, tmp_path, [[], []], te_combined_read=True, **kw)
+    assert builds["many"] == [off_calls] and shas(done) == shas(off)
+    again, te_calls, _p, _kw, _b = _chain(monkeypatch, tmp_path, [[], []], pipe=builds["pipe"], **kw)
+    assert _clip_caches(again) == [{"positive": "hit"}] * 2 and te_calls == [] and shas(again) == shas(off)
 
 
 def test_chain_combined_cache_off_then_on(monkeypatch, tmp_path):

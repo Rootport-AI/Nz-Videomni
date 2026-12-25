@@ -268,7 +268,7 @@ export function ChainEndSourcePanel({
           {/* The extension list is identical to the START slot's, so its sentence
               is reused verbatim rather than written twice. */}
           {form.endSourceError === "UNSUPPORTED_FILE_TYPE"
-            ? strings.chained.sourceInput.unsupportedType
+            ? strings.dnd.unsupportedSource
             : form.endSourceError}
         </p>
       )}

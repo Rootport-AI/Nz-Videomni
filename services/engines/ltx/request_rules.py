@@ -430,7 +430,12 @@ class RequestRules:
         return None
 
     def normalize_keyframes(
-        self, images: Sequence["ConditioningImage"], num_frames: int, *, where: str = ""
+        self,
+        images: Sequence["ConditioningImage"],
+        num_frames: int,
+        *,
+        where: str = "",
+        lower: int = 0,
     ) -> str | None:
         """Snap one request's keyframes onto this family's grid, in place.
 
@@ -438,15 +443,21 @@ class RequestRules:
         position), or ``None``. ``where`` is the prefix the chain request puts
         on its messages (``clips[i]: ``).
 
-        ``frame_idx`` 0 is the start frame and stays 0. Any other position
-        snaps DOWN onto ``keyframe_step * n + keyframe_offset`` and is clamped
-        into the smallest grid point above 0 .. the last grid point that still
-        has a full step before ``num_frames`` (the screens' last placeable
-        position). LTX (8, 1): ``(f-1)//8*8+1`` clamped to ``1..num_frames-8``
-        — frame_idx is LTX's RAW PIXEL RoPE offset into the guide path, so it
-        must be a latent-frame START pixel (ComfyUI's LTXVAddGuide
-        convention). MiniMax H3 (1, 0): every frame ``1..num_frames-1`` stays
-        as it is, and a larger one becomes ``num_frames-1``.
+        ``lower`` (0, or a grid point no later than the last placeable one) is
+        the first position a keyframe may take: a chain's clip 1 and later
+        start with the frames carried over from the previous clip, and any
+        position among those, 0 included, moves up to ``lower``.
+
+        With ``lower`` 0, ``frame_idx`` 0 is the start frame and stays 0. Any
+        other position snaps DOWN onto ``keyframe_step * n + keyframe_offset``
+        and is clamped into the smallest grid point above 0 (or ``lower``) ..
+        the last grid point that still has a full step before ``num_frames``
+        (the screens' last placeable position). LTX (8, 1): ``(f-1)//8*8+1``
+        clamped to ``1..num_frames-8`` — frame_idx is LTX's RAW PIXEL RoPE
+        offset into the guide path, so it must be a latent-frame START pixel
+        (ComfyUI's LTXVAddGuide convention). MiniMax H3 (1, 0): every frame
+        ``1..num_frames-1`` stays as it is, and a larger one becomes
+        ``num_frames-1``.
 
         The snapped ``frame_idx`` is written back, and so is the family's
         ``keyframe_strength_default`` over a ``None`` strength. The count cap
@@ -454,13 +465,13 @@ class RequestRules:
         schema.
         """
         step, offset = self.keyframe_step, self.keyframe_offset
-        first = offset if offset > 0 else step
+        first = max(lower, offset if offset > 0 else step)
         last = (num_frames - offset) // step * step + offset - step
 
         claimed_by: dict[int, int] = {}  # snapped position -> the raw frame_idx that took it first
         for image in images:
             raw = image.frame_idx
-            if raw == 0:
+            if raw == 0 and lower == 0:
                 snapped = 0
             else:
                 snapped = max(first, min((raw - offset) // step * step + offset, last))

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import type {
   AppConfig,
   GenerateChainRequest,
+  ConditioningImage,
   ReferenceInputBody,
   TransformerQuantClass,
   TransformerRole,
@@ -32,12 +33,13 @@ import { isChainStage1OverBudget } from "../../shell/tokenBudget";
 import { STAGE2_WINDOW_OPTIONS } from "../../shell/tokenBudget";
 import type { Stage2Window } from "../../shell/tokenBudget";
 import { computeTargetNumFrames } from "../../timeline/deriveDuration";
-import { resolvePrefillSeed, seedKeyframeCount } from "../../timeline/prefillSeed";
+import { resolvePrefillSeed } from "../../timeline/prefillSeed";
 import type { GenerationPrefill } from "../../timeline/generationPrefill";
 import {
   bindToJob,
   getReservationState,
   publishChainDirty,
+  publishChainReservation,
   reservePlacement,
   rollbackReservedPlacement,
 } from "../../timeline/provisionalReservation";
@@ -47,7 +49,7 @@ import type { SourceTrimDecision } from "../../timeline/sourceTrim";
 import { tailAlignedStartFrame } from "../../timeline/tailAlign";
 import { ConfirmDialog } from "../../shell/ConfirmDialog";
 import { extractAudioFailureNote, extractObjectAudio } from "../../timeline/extractObjectAudio";
-import { fileNameFromPath } from "../single/keyframeUtils";
+import { fileNameFromPath, omitStrength } from "../single/keyframeUtils";
 import {
   CropOutputField,
   FrameRateSeedFields,
@@ -63,7 +65,8 @@ import { RepeatCountField } from "../single/RepeatCountField";
 import { submissionFingerprint } from "../single/repeatRun";
 import type { ReferenceAccordionA2v } from "../single/ReferenceAccordion";
 import { useGenerationSubmit } from "../single/useGeneration";
-import { clamp } from "../single/paramUtils";
+import { clamp, roundToMultiple, snapFrameRate } from "../single/paramUtils";
+import type { FrameGrid } from "../single/paramUtils";
 import { useConfig } from "../single/useConfig";
 import { useRepeatRun, useRepeatRunDriver } from "../single/useRepeatRun";
 import {
@@ -82,6 +85,8 @@ import { ChainAudioPanel } from "./ChainAudioPanel";
 import { ChainEndSourcePanel } from "./ChainEndSourcePanel";
 import { ChainReferencePanel } from "./ChainReferencePanel";
 import { ClipCard } from "./ClipCard";
+import { ClipKeyframes } from "./ClipKeyframes";
+import type { ClipKeyframeEntry } from "./ClipKeyframes";
 import { ClipReferences } from "./ClipReferences";
 import { FrameChoiceRadios } from "./FrameChoiceRadios";
 import { LatentAnchorAccordion } from "./LatentAnchorAccordion";
@@ -107,10 +112,14 @@ import {
   MAX_OVERLAP_STRENGTH,
   MIN_OVERLAP_FRAMES,
   MIN_OVERLAP_STRENGTH,
+  pxFromVLatent,
+  snapClipNumFrames,
 } from "./chainUtils";
 import { SourceInputPanel } from "./SourceInputPanel";
 import { useChainForm } from "./useChainForm";
 import type { ChainFormInitial, UseChainFormResult } from "./useChainForm";
+import { useClipImageCommands } from "./useClipImageCommands";
+import type { ChainAutoValues } from "./useClipImageCommands";
 import "./ChainedScreen.css";
 
 /** §1-109: the Reference rules before any base model has published
@@ -136,8 +145,9 @@ export interface ChainedScreenProps {
   baseUrl: string | null;
   /** One-shot right-click prefill. Seeds the common width/height from the routed
    * selection and (I8, SPEC §3-4) auto-loads the material: #1 `extend-video` →
-   * the source video slot, #6 `image-to-clip-chain` → clip 0's opening
-   * keyframe. Consumed once on the remount that carries it. */
+   * the source video slot, and so on per intent. Consumed once on the remount
+   * that carries it. An image for a clip does not come this way: it arrives
+   * live (`useClipImageCommands`). */
   initialIntent?: GenerationPrefill | undefined;
   /** A recorded video's conditions the form starts from (Toolbox › mp4 info).
    * Consumed once on the remount that carries it, like `initialIntent`; the two
@@ -241,18 +251,17 @@ export interface ChainedScreenProps {
   a2vUnavailable?: boolean | undefined;
   endSourceUnavailable?: boolean | undefined;
   referenceUnavailable?: boolean | undefined;
-  /** §1-106 (`chain_start_image`): clip 0's opening IMAGE — the image half of
-   * the SOURCE card — is closed on the loaded base model. No shipped engine
-   * publishes it since 台帳 §1-121. Same finished-boolean contract as the
-   * flags above. */
+  /** §1-106 (`chain_start_image`): the clips' keyframes are closed on the
+   * loaded base model. No shipped engine publishes it since 台帳 §1-121. Same
+   * finished-boolean contract as the flags above. */
   startImageUnavailable?: boolean | undefined;
   /** 台帳 §1-121: the closed parts the feature table HIDES outright
    * (`featureScope.chainPanelsHiddenFor`; MiniMax H3) — the 素材（末尾） and
-   * IC-LoRA accordions are not rendered, and the SOURCE card's opening-image
-   * strength slider is not either. Material left in a hidden panel (attached
+   * IC-LoRA accordions are not rendered, and the keyframe cards' strength
+   * slider is not either. Material left in a hidden panel (attached
    * on another base model) reads as absent: it neither blocks Generate nor
    * rides on the request, and comes back on a switch to a base model that
-   * shows the panel. A hidden opening-image strength is not sent. Omitted =
+   * shows the panel. A hidden keyframe strength is not sent. Omitted =
    * nothing hidden. */
   endSourceHidden?: boolean | undefined;
   referenceHidden?: boolean | undefined;
@@ -474,9 +483,9 @@ function ChainedScreenBody({
       noteRepeatSubmitted(jobId);
       await jobsCtx.refresh();
       onJobSubmitted(jobId);
-      // I12 §5-3 用途a: hand a waiting #1/#6 reservation off to this real job.
+      // I12 §5-3 用途a: hand a waiting right-click reservation off to this real job.
       // `bindToJob` is a no-op unless a reservation is actually waiting (phase
-      // "reserved"), so a plain Chain Generate (not via #1/#6) never touches the
+      // "reserved"), so a plain Chain Generate never touches the
       // seat. Runs only after the backend accepts the job, so a busy/422 sync
       // rejection leaves the reservation at stage 1 (spec design intent) — same
       // as SingleScreen.onSubmitted.
@@ -485,7 +494,7 @@ function ChainedScreenBody({
       // pending id at right-click) to this real job id, at the same hand-off
       // moment `bindToJob` re-stamps the placeholder. Read the pending id BEFORE
       // the bind (which keeps it in state but sets the jobId); `rekeySourceLocation`
-      // is a no-op when nothing was recorded (a plain manual v2v / #6 chain), so
+      // is a no-op when nothing was recorded (a plain manual v2v / image chain), so
       // this is safe for every Chain Generate. (JOIN_FEATURE_RESEARCH.md §4.5.)
       const reservedPendingId = getReservationState().pendingId;
       try {
@@ -499,7 +508,7 @@ function ChainedScreenBody({
     [jobsCtx, onJobSubmitted, nativeBridge, noteRepeatSubmitted],
   );
   // X2(a): a synchronous submit failure (422/busy) never reaches `onSubmitted`,
-  // so a #1/#6/#12 right-click reservation would stay `reserved` forever and
+  // so a right-click reservation would stay `reserved` forever and
   // block every later generation. Roll the still-unbound seat + its placeholder
   // back to idle. `rollbackReservedPlacement` is a no-op unless a reservation is
   // actually waiting; it never touches a bound (`generating`) real job. The
@@ -529,9 +538,8 @@ function ChainedScreenBody({
     // fps + clip-0 DURATION from the SAME right-click inputs `AppShell`'s
     // reservation length uses, so a placed provisional's ribbon matches the
     // remounted Chain form (owner requirement 2026-07-21 #1). Every Chain prefill
-    // (#1 extend-video / #6 image-to-clip-chain / #12 current-frame-to-clip-chain
-    // / 台帳§1-16's long-a2v item) is the `comfortCeiling` DURATION policy —
-    // no Chain intent is materialClampedToCeiling, including long-a2v,
+    // (#1 extend-video / 台帳§1-16's long-a2v item …) is the `comfortCeiling`
+    // DURATION policy — no Chain intent is materialClampedToCeiling, including long-a2v,
     // whose track length re-lays the WHOLE clip list through the audio auto-fit
     // instead of clamping clip 0 — so the seed's `numFrames` is that
     // resolution's comfort ceiling — on MiniMax H3 (ledger §1-276) clip 0's
@@ -585,7 +593,7 @@ function ChainedScreenBody({
       // X4: #1 extend-video attaches a source video (V2V, 1-clip floor), but the
       // source is still idle at mount, so open the clip list at a single clip
       // instead of the scratch 2-clip minimum — otherwise a stray 2nd clip card
-      // lingers even after the source turns ready. #6/#12 scratch chains keep the
+      // lingers even after the source turns ready. Every other prefill keeps the
       // 2-clip default.
       //
       // 素材（末尾）: `end-with-this` joins it for the same structural reason —
@@ -631,7 +639,6 @@ function ChainedScreenBody({
       constraints,
       unavailablePanels: {
         v2v: v2vUnavailable,
-        startImage: startImageUnavailable,
         a2v: a2vUnavailable,
         endSource: endSourceUnavailable,
         reference: referenceUnavailable,
@@ -686,8 +693,46 @@ function ChainedScreenBody({
       return next;
     });
   }, []);
+  // Each clip's `ClipKeyframes` owns its image cards and registers them here,
+  // the same arrangement. The ref follows synchronously, so a reader can tell
+  // whether the rendered registry is already the latest one.
+  const [clipKeyframes, setClipKeyframes] = useState<Readonly<Record<string, ClipKeyframeEntry>>>({});
+  const clipKeyframesRef = useRef(clipKeyframes);
+  const registerClipKeyframes = useCallback((clipId: string, entry: ClipKeyframeEntry) => {
+    clipKeyframesRef.current = { ...clipKeyframesRef.current, [clipId]: entry };
+    setClipKeyframes(clipKeyframesRef.current);
+  }, []);
+  const unregisterClipKeyframes = useCallback((clipId: string) => {
+    const { [clipId]: _removed, ...rest } = clipKeyframesRef.current;
+    clipKeyframesRef.current = rest;
+    setClipKeyframes(rest);
+  }, []);
+  const keyframeGrid = (constraints ?? LTX_GENERATION_CONSTRAINTS).keyframeGrid;
+  /** The frames clips 2+ take over from the previous clip — no image fits there. */
+  const carriedOverFrames = form.fixedOverlapFrames ?? pxFromVLatent(form.overlapFrames);
   const role = transformerRole ?? null;
   const { clips, hasSourceVideo } = form;
+  /** What the clips' images amount to. A clip whose box is off, or that cannot
+   * take images right now, sends nothing and blocks nothing; its cards still
+   * count as work in progress (`anyCard`). */
+  const clipImages = useMemo(() => {
+    const bodies: Record<string, ConditioningImage[]> = {};
+    const invalidClips: number[] = [];
+    let uploading = false;
+    let anyCard = false;
+    clips.forEach((clip, index) => {
+      const entry = clipKeyframes[clip.id];
+      if (!entry) return;
+      if (entry.items.length > 0) anyCard = true;
+      if (!entry.active) return;
+      if (entry.images.length > 0) {
+        bodies[clip.id] = startImageStrengthHidden ? omitStrength(entry.images) : entry.images;
+      }
+      if (entry.uploading) uploading = true;
+      if (entry.invalid) invalidClips.push(index + 1);
+    });
+    return { bodies, invalidClips, uploading, anyCard, anySent: Object.keys(bodies).length > 0 };
+  }, [clips, clipKeyframes, startImageStrengthHidden]);
   // A follow clip that left the list hides nothing (clip ids are never reused).
   const followIndex = followFromClipId === null ? -1 : clips.findIndex((c) => c.id === followFromClipId);
   /** Clip id -> the cards the clip actually uses: its own, or (after the
@@ -720,11 +765,11 @@ function ChainedScreenBody({
 
   // Ledger §1-276: each clip's comfort marker on MiniMax H3's sequence-rows
   // line. A clip's S is Single's formula at the clip's length
-  // (`shell/h3SequenceRows.ts`): the shared size, clip 0's opening image as the
-  // one keyframe (none on a V2V chain; the overlap pins rows, it adds none),
-  // and the Reference cards the clip uses only while References is on (exactly
-  // what `buildSubmission` sends). Derived, not stored — no state, no effect.
-  // Empty (no marker) when the engine serves no rows line (LTX).
+  // (`shell/h3SequenceRows.ts`): the shared size, the images the clip uses
+  // (the overlap pins rows, it adds none), and the Reference cards the clip
+  // uses only while References is on (exactly what `buildSubmission` sends).
+  // Derived, not stored — no state, no effect. Empty (no marker) when the
+  // engine serves no rows line (LTX).
   //
   // 裁定 113: the per-clip composition is built once (`clipSequenceInputs`) and
   // read by both the comfort marker and Spark-H3's "short video" note below,
@@ -732,23 +777,22 @@ function ChainedScreenBody({
   const clipFrameMin = form.clipFrameLimits.min;
   const clipFrameMax = form.clipFrameLimits.max;
   const { width: commonWidth, height: commonHeight } = form.common;
-  const startFrameItems = form.startFrame.items;
   const clipSequenceInputs = useMemo(() => {
-    const openingImage = startFrameItems.some((item) => item.status === "ready" || item.status === "uploading");
-    return clips.map((clip, index): { clip: (typeof clips)[number]; input: H3SequenceInput } => {
+    return clips.map((clip): { clip: (typeof clips)[number]; input: H3SequenceInput } => {
       const entry = usedReferences[clip.id];
+      const keyframes = clipKeyframes[clip.id];
       return {
         clip,
         input: {
           width: commonWidth,
           height: commonHeight,
-          keyframeCount: index === 0 && !hasSourceVideo && openingImage ? 1 : 0,
+          keyframeCount: keyframes?.active ? keyframes.imageCount : 0,
           references:
             isH3 && referencesOn && entry ? sequenceReferences(entry.summary, entry.slots, role, isH3) : [],
         },
       };
     });
-  }, [clips, commonWidth, commonHeight, hasSourceVideo, startFrameItems, referencesOn, usedReferences, role, isH3]);
+  }, [clips, commonWidth, commonHeight, clipKeyframes, referencesOn, usedReferences, role, isH3]);
   const clipComfort = useMemo(() => {
     const comfort: Record<string, number | null> = {};
     clipSequenceInputs.forEach(({ clip, input }) => {
@@ -1184,6 +1228,15 @@ function ChainedScreenBody({
       }
     : undefined;
 
+  /** What this screen last filled in by itself — the right-click seed the form
+   * mounted with, the `project` overwrite below, and the first image's
+   * (`useClipImageCommands`). */
+  const autoValuesRef = useRef<ChainAutoValues>({
+    size: seed ? { width: form.common.width, height: form.common.height } : null,
+    frameRate: seed ? form.common.frameRate : null,
+    clipFrames: new Map(seed && form.clips[0] ? [[form.clips[0].id, form.clips[0].numFrames]] : []),
+  });
+
   // W7 `project` policy: read the AviUtl2 project's own resolution/fps via
   // `getEditInfo` ONCE on this prefilling remount and overwrite the common
   // width/height/frameRate. A consumed ref limits it to a single run; a
@@ -1203,21 +1256,25 @@ function ChainedScreenBody({
         if (sizePolicy === "project") {
           form.setWidth(editInfo.width);
           form.setHeight(editInfo.height);
+          const { minWidth, maxWidth, minHeight, maxHeight } = form.limits;
+          autoValuesRef.current.size = {
+            width: roundToMultiple(editInfo.width, form.sizeMultiple, minWidth, maxWidth),
+            height: roundToMultiple(editInfo.height, form.sizeMultiple, minHeight, maxHeight),
+          };
         }
         if (fpsPolicy === "project" && editInfo.scale > 0 && editInfo.rate > 0) {
           form.setFrameRate(editInfo.rate / editInfo.scale);
+          autoValuesRef.current.frameRate = snapFrameRate(editInfo.rate / editInfo.scale) ?? null;
         }
         // W1/W8 (② project policy): every Chain intent is `comfortCeiling`, whose
         // DURATION depends on width/height ONLY (fps never enters the ceiling
-        // calc; on MiniMax H3 the seed's keyframe count does too, and the
-        // intent fixes it), so clip 0's DURATION is recomputed only when the
-        // SIZE axis is `project` — an fps-only project overwrite leaves the
-        // width/height seed (and therefore the ceiling) untouched. Ledger
-        // §1-276: an engine with a sequence-rows line (H3) re-derives clip 0's
-        // marker at the project size on the served grid, exactly as
-        // `resolvePrefillSeed` seeded it; every other engine keeps the legacy
-        // table. Leaves the seed in place when the ceiling can't be resolved
-        // (null).
+        // calc), so clip 0's DURATION is recomputed only when the SIZE axis is
+        // `project` — an fps-only project overwrite leaves the width/height seed
+        // (and therefore the ceiling) untouched. Ledger §1-276: an engine with a
+        // sequence-rows line (H3) re-derives clip 0's marker at the project size
+        // on the served grid, exactly as `resolvePrefillSeed` seeded it; every
+        // other engine keeps the legacy table. Leaves the seed in place when the
+        // ceiling can't be resolved (null).
         // §1-120 (plan §10): not on H3's assign mode — clip 0 keeps the default
         // length the audio is assigned from (and stays intact for the y/n rule).
         if (sizePolicy === "project" && !h3LongA2vAssign) {
@@ -1230,8 +1287,7 @@ function ChainedScreenBody({
               {
                 width: editInfo.width,
                 height: editInfo.height,
-                keyframeCount: seedKeyframeCount(initialIntent.intent),
-                references: H3_NO_CONDITIONING.references,
+                ...H3_NO_CONDITIONING,
               },
               rowsBudget,
               frameLimits.minNumFrames,
@@ -1258,7 +1314,18 @@ function ChainedScreenBody({
             });
           }
           const clip0 = form.clips[0];
-          if (target !== null && clip0) form.setClipNumFrames(clip0.id, target);
+          if (target !== null && clip0) {
+            form.setClipNumFrames(clip0.id, target);
+            autoValuesRef.current.clipFrames.set(
+              clip0.id,
+              snapClipNumFrames(
+                target,
+                clipFrameMax,
+                { step: clipGridStep, offset: clipGridOffset },
+                clipFrameMin,
+              ),
+            );
+          }
         }
       } catch {
         // Fall back to the material-derived seed already in the form (③ behavior).
@@ -1279,20 +1346,20 @@ function ChainedScreenBody({
   };
 
   // I8 §3-4 (※): publish the live dirty state so `AppShell.handleRoute` can
-  // decide whether a #1/#6 remount needs the "破棄して読み込みますか？" confirm.
+  // decide whether a remounting right-click needs the "破棄して読み込みますか？" confirm.
   // Chain is always mounted (all tabs at once), so this keeps the shared flag
   // current no matter which tab is visible.
-  // §1-109: a clip's filled Reference card counts too, so the remount confirm
-  // is asked before a right-click would silently drop it.
-  const chainDirty = form.isDirty || referenceView.anyFilled;
+  // §1-109: a clip's filled Reference card and any image card (box off
+  // included) count too, so the remount confirm is asked before a right-click
+  // would silently drop them.
+  const chainDirty = form.isDirty || referenceView.anyFilled || clipImages.anyCard;
   useEffect(() => {
     publishChainDirty(chainDirty);
   }, [chainDirty]);
 
   // I8 §3-4 / §6: auto-load the routed material ONCE on this remount. #1
   // `extend-video` loads the selected video into the source_video slot (V2V
-  // continuation); #6 `image-to-clip-chain` sets the selected image as clip 0's
-  // opening keyframe; §1-15 W4 `reference-video-chain` loads it into the
+  // continuation); §1-15 W4 `reference-video-chain` loads it into the
   // reference slot. A lazy useState initializer can't drive the async upload,
   // so this runs in a mount effect guarded by a consumed ref (StrictMode-safe;
   // the whole body remounts via `key` on a new intent, so a fresh ref = a fresh
@@ -1336,8 +1403,6 @@ function ChainedScreenBody({
     const intent = initialIntent?.intent;
     if (
       intent !== "extend-video" &&
-      intent !== "image-to-clip-chain" &&
-      intent !== "current-frame-to-clip-chain" &&
       intent !== "audio-to-long-a2v" &&
       intent !== "reference-video-chain" &&
       // 素材（末尾）: 🎬🖼️「これで終わる動画を作る」. Forgetting this line is a
@@ -1387,34 +1452,6 @@ function ChainedScreenBody({
       return;
     }
 
-    // W5 #12 (current-frame-to-clip-chain): unlike #1/#6, this layer item has NO
-    // selected object. It CAPTURES the current timeline frame and loads that PNG
-    // as clip 0's opening keyframe (the same start-frame slot #6 uses). The
-    // capture is async, so it runs as its own routine (mirroring the #18
-    // extraction branch above); the fresh remount guarantees sourceVideo is idle,
-    // so the form stays in "scratch" mode and buildRequest injects startFrame.
-    if (intent === "current-frame-to-clip-chain") {
-      void (async () => {
-        const bridge = nativeBridge ?? defaultBridge;
-        try {
-          const captured = await bridge.request("timeline.captureFrame", {});
-          if (!mountedRef.current) return;
-          const fileName = fileNameFromPath(captured.filePath);
-          // §6 receipt at capture success — the visible start-frame fill is the
-          // primary feedback; this reinforces it. The status-watch below
-          // downgrades to the missing-material note if the upload then fails.
-          showNote("info", strings.notes.capturedFrameToKeyframe);
-          autoLoadPendingRef.current = true;
-          void form.startFrame.addFromPath(captured.filePath, fileName);
-        } catch {
-          if (!mountedRef.current) return;
-          // The captureFrame round trip itself failed — nothing to load.
-          showNote("warning", strings.notes.captureFrameFailed);
-        }
-      })();
-      return;
-    }
-
     const selection = initialIntent?.selection;
     const item = selection?.selected[0];
     const filePath = item?.filePath ?? null;
@@ -1456,10 +1493,7 @@ function ChainedScreenBody({
       void form.attachReferenceByPath(filePath, fileName, decision);
     } else if (intent === "end-with-this") {
       // 素材（末尾）: image OR video path → the END slot, which routes by
-      // extension itself (`attachEndSourceByPath` -> `routeSourceByExtension`),
-      // exactly like #1's start-slot twin above. Placed BEFORE the trailing
-      // `else` on purpose: that arm is the image → START-frame fallback, so an
-      // image dropped through this intent would otherwise land in the wrong slot.
+      // extension itself (`attachEndSourceByPath` -> `routeSourceByExtension`).
       //
       // The ribbon range is honoured the same way #1 and `reference-video-chain`
       // honour it — one `decideSourceTrim` on the same (item, selection) pair —
@@ -1487,12 +1521,6 @@ function ChainedScreenBody({
         trim: decision,
         knownDurationSec: item && item.mediaDurationSec > 0 ? item.mediaDurationSec : null,
       });
-    } else {
-      // #6: image → clip 0's start frame (useKeyframes maxItems 1). The fresh
-      // remount guarantees sourceVideo is idle, so the form stays in "scratch"
-      // mode and buildRequest injects startFrame onto clip 0 — startFrame is
-      // scratch-only (a V2V source would supply clip 0 instead). See useChainForm.
-      void form.startFrame.addFromPath(filePath, fileName);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot mount consume
   }, []);
@@ -1500,10 +1528,8 @@ function ChainedScreenBody({
   // §6-2: replace the receipt with the missing-material note if the auto-load
   // upload failed. Gated on `autoLoadPendingRef` so it fires only for the
   // auto-load's own terminal state, then stops watching (a later manual re-pick
-  // that errors won't re-trigger it). #6 image-to-clip-chain and #12
-  // current-frame-to-clip-chain both feed the start-frame slot, so its status is
-  // the terminal signal for either; only #1 extend-video watches sourceVideo.
-  // 台帳§1-16: the long-a2v intent feeds the AUDIO slot instead, so it
+  // that errors won't re-trigger it). Each intent watches the slot it feeds.
+  // 台帳§1-16: the long-a2v intent feeds the AUDIO slot, so it
   // watches that one — the extraction itself already reported its own failures
   // above, and this covers the upload of the extracted wav failing afterwards.
   // §1-15 W4: `reference-video-chain` feeds the REFERENCE slot, so it watches
@@ -1520,7 +1546,7 @@ function ChainedScreenBody({
             // (image or video), so one arm serves both material kinds.
             autoLoadIntent === "end-with-this"
             ? form.endSourceStatus
-            : form.startFrame.items[0]?.status;
+            : undefined;
   useEffect(() => {
     if (!autoLoadPendingRef.current) return;
     if (autoLoadStatus === "error") {
@@ -1540,6 +1566,31 @@ function ChainedScreenBody({
   const submitting = submitState.phase === "submitting";
   const serverBusy = jobsCtx.serverBusy;
   const disabled = submitting;
+
+  useClipImageCommands({
+    config,
+    nativeBridge: nativeBridge ?? defaultBridge,
+    form,
+    entries: clipKeyframes,
+    liveEntries: clipKeyframesRef,
+    autoValues: autoValuesRef,
+    sequenceInputs: clipSequenceInputs,
+    carriedOverFrames,
+    keyframeGrid,
+    clipGrid: { step: clipGridStep, offset: clipGridOffset },
+    seedInputs: {
+      sizePolicy,
+      fpsPolicy,
+      engineFamily,
+      acceleration,
+      sageAvailable,
+      weightClass,
+      quantClass: transformerQuantClass,
+      constraints,
+    },
+    fromRecipe: recipe !== undefined,
+    paused: disabled || distributionConfirm !== null,
+  });
 
   /**
    * 素材（末尾）系統E: Generate 押下時の順序（EditScreen の Retake と同じ作法）:
@@ -1566,6 +1617,7 @@ function ChainedScreenBody({
   // 台帳 §1-104 / §1-106: the request this screen sends — the form's, minus
   // every LoRA's `audio_strength` on a base model whose LoRAs have one strength
   // only (Create's `buildSubmission` applies the same rule).
+  // Each clip that uses images gets its own `conditioning_images`.
   // §1-109: with References on, each clip whose cards make a non-empty body
   // gets its own `references` (`buildReferenceBody` is empty off H3 and on
   // FL2VA, so neither ever receives the key). `buildRequest` maps `clips` one
@@ -1573,6 +1625,7 @@ function ChainedScreenBody({
   const buildRequest = form.buildRequest;
   const formClips = form.clips;
   const referenceBodies = referenceView.bodies;
+  const clipImageBodies = clipImages.bodies;
   // §1-120: in the distribute mode (no source video) each clip whose declared
   // "Audio to video" card is ready also gets its own `source_audio`, after
   // `references` — the long audio with `offset_frames = S_i`, a hand-put audio
@@ -1582,15 +1635,18 @@ function ChainedScreenBody({
     const built = buildRequest();
     const withLoras =
       loraAudioHidden && built.loras ? { ...built, loras: omitLoraAudioStrength(built.loras) } : built;
-    if (!referencesOn) return withLoras;
     return {
       ...withLoras,
       clips: withLoras.clips.map((clip, i) => {
         const clipId = formClips[i]?.id;
-        const references = clipId !== undefined ? referenceBodies[clipId] : undefined;
-        const withReferences = references && references.length > 0 ? { ...clip, references } : clip;
-        const entry = clipId !== undefined && sendClipAudio ? clipReferences[clipId] : undefined;
-        if (!entry || clipId === undefined) return withReferences;
+        if (clipId === undefined) return clip;
+        const images = clipImageBodies[clipId];
+        const withImages = images ? { ...clip, conditioning_images: images } : clip;
+        if (!referencesOn) return withImages;
+        const references = referenceBodies[clipId];
+        const withReferences = references && references.length > 0 ? { ...withImages, references } : withImages;
+        const entry = sendClipAudio ? clipReferences[clipId] : undefined;
+        if (!entry) return withReferences;
         const sourceAudio = clipSourceAudioBody(entry, {
           longAudioId,
           start: clipStarts[i] ?? 0,
@@ -1604,6 +1660,7 @@ function ChainedScreenBody({
     loraAudioHidden,
     referencesOn,
     formClips,
+    clipImageBodies,
     referenceBodies,
     sendClipAudio,
     clipReferences,
@@ -1622,7 +1679,7 @@ function ChainedScreenBody({
       const frozenTail = form.outputTailFrames;
       if (anchor && form.hasEndSource && frozenTail > 0 && getReservationState().phase === "reserved") {
         try {
-          await reservePlacement(nativeBridge ?? defaultBridge, {
+          const moved = await reservePlacement(nativeBridge ?? defaultBridge, {
             placement: "E",
             material: {
               layer: anchor.layer,
@@ -1646,6 +1703,7 @@ function ChainedScreenBody({
             textPrefix: strings.provisional.reservedPrefix,
             displayText: strings.provisional.reservedBody,
           });
+          publishChainReservation(moved.pendingId);
         } catch {
           // 打ち直せなくても送信は続ける（上の doc 参照）。
         }
@@ -1666,10 +1724,15 @@ function ChainedScreenBody({
     () => pushToast({ kind: "warning", message: strings.repeatRun.settingsChangedToast }),
     [pushToast, strings],
   );
+  // The images' own gates stay on this screen, out of `form.validityReasons`:
+  // Batch i2v-long reads those and does not send the clips' images.
+  const clipImagesInvalid = clipImages.invalidClips.length > 0;
+  const canGenerate =
+    form.isValid && !referenceUploading && !h3A2vBlocked && !clipImages.uploading && !clipImagesInvalid;
   useRepeatRunDriver(repeat, {
     jobs: jobsCtx.jobs,
     submitPhase: submitState.phase,
-    canSubmit: form.isValid && !referenceUploading && !h3A2vBlocked,
+    canSubmit: canGenerate,
     getFingerprint: getRequestFingerprint,
     send: sendRepeat,
     onSettingsChanged: onRepeatSettingsChanged,
@@ -1696,6 +1759,7 @@ function ChainedScreenBody({
     firstClipMinFrames: form.firstClipMinFrames,
     clipA2vAudioTooShortClips: h3A2v.tooShortClips,
     clipA2vAudioMissingClips: h3A2v.missingClips,
+    clipKeyframesInvalidClips: clipImages.invalidClips,
   });
 
   // W3 レイアウト再構成 (2026-08-11): the reference-video (§1-15) and A2V
@@ -1837,24 +1901,11 @@ function ChainedScreenBody({
 
         {/* §3-102: one line saying why, the same shape `BatchSection` already
             uses for its own refusal, placed ABOVE the card it explains so a
-            greyed control is never read before its reason.
-
-            This card is the ONE exception to "grey the whole panel": it is a
-            single slot for two different materials, and only the V2V source
-            VIDEO is out of scope — clip 0's opening IMAGE is part of chained
-            generation proper and must stay attachable. So `disabled` is left
-            alone and `videoUnavailable` closes just that half. */}
-        {/* §1-106: with the IMAGE half closed too (`chain_start_image`) the
-            card greys as a whole, and the image line replaces the video one
-            (whose "the opening image is unaffected" would no longer be true).
-            No shipped engine closes either half since 台帳 §1-121 — MiniMax
-            H3's chain takes a source video and an opening image too, so both
-            banners are the mechanism for a server that publishes the names. */}
-        {v2vUnavailable && !startImageUnavailable && (
+            greyed control is never read before its reason. No shipped engine
+            closes it: the banner is the mechanism for a server that publishes
+            the name. */}
+        {v2vUnavailable && (
           <p className="warning-banner">{strings.chained.unavailableOnBaseModel.sourceVideo}</p>
-        )}
-        {startImageUnavailable && (
-          <p className="warning-banner">{strings.chained.unavailableOnBaseModel.startImage}</p>
         )}
         <SourceInputPanel
           form={form}
@@ -1862,8 +1913,6 @@ function ChainedScreenBody({
           nativeBridge={nativeBridge}
           mediaSize={form.sourceMediaSize}
           videoUnavailable={v2vUnavailable}
-          imageUnavailable={startImageUnavailable}
-          imageStrengthHidden={startImageStrengthHidden}
         />
 
         <ClipsSection
@@ -1872,6 +1921,17 @@ function ChainedScreenBody({
           tokenCounts={clipTokens?.clips ?? null}
           tokenLimit={promptTokenLimit}
           clipComfort={clipComfort}
+          keyframes={{
+            config,
+            nativeBridge,
+            entries: clipKeyframes,
+            grid: keyframeGrid,
+            carriedOverFrames,
+            strengthHidden: startImageStrengthHidden,
+            unavailable: startImageUnavailable,
+            register: registerClipKeyframes,
+            unregister: unregisterClipKeyframes,
+          }}
           references={{
             isH3,
             cardsMounted: referenceCardsMounted,
@@ -2019,7 +2079,7 @@ function ChainedScreenBody({
               happened, so the user knows the slider above is still theirs to
               move. §3-90: shown for the REVERSE chain only
               (`isReverseEndSource`, the same flag the nudge itself keys on) —
-              attaching a 素材（冒頭）makes it the forward `bridge` chain, where
+              attaching a 冒頭動画 makes it the forward `bridge` chain, where
               nothing was nudged and there is nothing to say. */}
           {form.isReverseEndSource && (
             <p className="field-hint">{strings.chained.endSource.reverseOverlapHint}</p>
@@ -2069,7 +2129,7 @@ function ChainedScreenBody({
         {!form.isTotalFramesValid && (
           <p className="warning-banner">{strings.chained.totalFramesExceeded(MAX_CHAIN_TOTAL_FRAMES)}</p>
         )}
-        {form.activeSourceKind === "video" && form.sourceVideo.state.status === "ready" && !form.isContextFramesValid && (
+        {form.sourceVideo.state.status === "ready" && !form.isContextFramesValid && (
           <p className="warning-banner">{strings.chained.sourceVideo.contextFramesError}</p>
         )}
       </div>
@@ -2077,7 +2137,7 @@ function ChainedScreenBody({
       <div className="generation-column">
         <GenerateButtonBar
           label={repeating ? strings.repeatRun.stopButton(repeat.remaining) : generateLabel}
-          disabled={repeating ? false : submitting || serverBusy || !form.isValid || referenceUploading || h3A2vBlocked}
+          disabled={repeating ? false : submitting || serverBusy || !canGenerate}
           onGenerate={
             repeating
               ? repeat.stop
@@ -2103,6 +2163,8 @@ function ChainedScreenBody({
           reasons={
             [
               ...form.validityReasons,
+              ...(clipImages.uploading ? ["clipKeyframeUploading" as const] : []),
+              ...(clipImagesInvalid ? ["clipKeyframesInvalid" as const] : []),
               ...(referenceUploading ? ["referenceCardUploading" as const] : []),
               ...h3A2v.codes,
             ] satisfies ChainScreenReasonCode[]
@@ -2130,13 +2192,14 @@ function ChainedScreenBody({
       </div>
     </div>
     {/* §1-7 バッチi2v-long: Chainの設定を流用して画像1枚ごとに長尺chainを直列生成
-        §1-106: closed (not rendered) where clip 0 cannot take an image.
+        §1-106: closed (not rendered) where a clip cannot take an image.
         裁定 119: not rendered while Batch Chained: MiniMax H3 is (it takes
         images itself) — so not on MiniMax H3. */}
     {!batchI2vLongUnavailable && !mergedBatchShown && (
       <BatchI2vLongSection
         config={config}
         chain={form}
+        clipImagesIgnored={clipImages.anySent}
         serverBusy={serverBusy}
         nativeBridge={nativeBridge}
         loraRefreshKey={loraRefreshKey}
@@ -2200,12 +2263,29 @@ interface ClipsSectionReferences {
   onFollowChange: (clipId: string | null) => void;
 }
 
+/** What `ClipsSection` needs for the per-clip keyframes. */
+interface ClipsSectionKeyframes {
+  config: AppConfig;
+  nativeBridge?: NativeBridge | undefined;
+  /** Every clip's cards, by clip id. */
+  entries: Readonly<Record<string, ClipKeyframeEntry>>;
+  grid: FrameGrid;
+  /** The frames clips 2+ carry over from the previous clip. */
+  carriedOverFrames: number;
+  strengthHidden: boolean;
+  /** The loaded base model takes no images on its clips. */
+  unavailable: boolean;
+  register: (clipId: string, entry: ClipKeyframeEntry) => void;
+  unregister: (clipId: string) => void;
+}
+
 function ClipsSection({
   form,
   disabled,
   tokenCounts,
   tokenLimit,
   clipComfort,
+  keyframes,
   references,
 }: {
   form: UseChainFormResult;
@@ -2214,6 +2294,7 @@ function ClipsSection({
   tokenLimit: number | null | undefined;
   /** Ledger §1-276: each clip's comfort marker by clip id (empty = none). */
   clipComfort: Readonly<Record<string, number | null>>;
+  keyframes: ClipsSectionKeyframes;
   references: ClipsSectionReferences;
 }) {
   const strings = useStrings();
@@ -2243,6 +2324,7 @@ function ClipsSection({
             the badge. */}
         {form.clips.map((clip, index) => {
           const hidden = references.followIndex >= 0 && index > references.followIndex;
+          const images = keyframes.entries[clip.id];
           return (
             <ClipCard
               key={clip.id}
@@ -2260,6 +2342,32 @@ function ClipsSection({
               onPromptChange={(value) => form.setClipPrompt(clip.id, value)}
               onNumFramesChange={(value, snap) => form.setClipNumFrames(clip.id, value, snap)}
               onRemove={() => form.removeClip(clip.id)}
+              keyframeGuard={
+                images?.active ? { items: images.items, remove: images.ops.remove, grid: keyframes.grid } : undefined
+              }
+              keyframesSlot={
+                <ClipKeyframes
+                  clipId={clip.id}
+                  config={keyframes.config}
+                  nativeBridge={keyframes.nativeBridge}
+                  numFrames={clip.numFrames}
+                  frameRate={form.common.frameRate}
+                  grid={keyframes.grid}
+                  carriedOverFrames={index === 0 ? 0 : keyframes.carriedOverFrames}
+                  strengthHidden={keyframes.strengthHidden}
+                  blockedReason={
+                    keyframes.unavailable
+                      ? strings.chained.unavailableOnBaseModel.startImage
+                      : index === 0 && form.hasSourceVideo
+                        ? strings.chained.clipKeyframes.blockedBySourceVideo
+                        : null
+                  }
+                  disabled={disabled}
+                  touchClip={form.touchClip}
+                  register={keyframes.register}
+                  unregister={keyframes.unregister}
+                />
+              }
               // §1-109: mounted (not drawn) off H3 too once H3 was seen, so the
               // cards survive H3 -> LTX -> H3; drawn only while H3 + References on.
               referencesSlot={

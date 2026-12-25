@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { KeyframeItem } from "./keyframeUtils";
 import {
   findOverflowFrameIdxs,
+  nearestGridPosition,
   nextAddPosition,
   placeableSlotCount,
   resolveLanding,
@@ -34,6 +35,36 @@ describe("validPositions", () => {
     expect(positions[0]).toBe(0);
     expect(positions[1]).toBe(1);
     expect(positions[positions.length - 1]).toBe(249);
+  });
+});
+
+describe("with a lower bound (a Chained clip after the first one)", () => {
+  const MIN = 17;
+
+  it("offers, counts and lands on nothing below it — position 0 included", () => {
+    expect(validPositions(41, MULTIPLE, OFFSET, MIN)).toEqual([17, 25, 33]);
+    expect(placeableSlotCount(41, MULTIPLE, OFFSET, MIN)).toBe(3);
+    expect(nearestGridPosition(0, 41, MULTIPLE, OFFSET, MIN)).toBe(17);
+    // Backward from the taken end: 25 and 17 are taken too, and 9 is not a way out.
+    expect(
+      resolveLanding({
+        desired: 33,
+        occupied: new Set([17, 25, 33]),
+        numFrames: 41,
+        multiple: MULTIPLE,
+        offset: OFFSET,
+        min: MIN,
+        origin: 25,
+      }),
+    ).toBe(25);
+  });
+
+  it("puts the first image on it, and the next one halfway to the end", () => {
+    expect(nextAddPosition(new Set(), 257, MULTIPLE, OFFSET, MIN)).toBe(17);
+    expect(nextAddPosition(new Set([17]), 257, MULTIPLE, OFFSET, MIN)).toBe(137);
+    // MiniMax H3: every frame up to the last one.
+    expect(nextAddPosition(new Set(), 124, 1, 0, 22)).toBe(22);
+    expect(validPositions(124, 1, 0, 22).at(-1)).toBe(123);
   });
 });
 

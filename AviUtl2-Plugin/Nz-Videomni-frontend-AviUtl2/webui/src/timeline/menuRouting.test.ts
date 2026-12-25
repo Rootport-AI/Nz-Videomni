@@ -16,6 +16,7 @@ const EXPECTED: Array<{
   needsSelection: boolean;
   requiredKind: MenuRequiredKind;
   placement: MenuPlacement;
+  clipIndex?: number;
 }> = [
   // Object-menu commands (#1-#8 + the §1-16 long-a2v pair), in spec order. All
   // needsSelection.
@@ -33,7 +34,16 @@ const EXPECTED: Array<{
   { action: "audioToLongA2v", targetMode: "chained", intent: "audio-to-long-a2v", needsSelection: true, requiredKind: ["audio", "video"], placement: "B" },
   { action: "imageToVideo", targetMode: "single", intent: "image-to-video", needsSelection: true, requiredKind: "image", placement: "A" },
   { action: "addImageKeyframe", targetMode: "single", intent: "add-image-keyframe", needsSelection: true, requiredKind: "image", placement: null },
-  { action: "imageToClipChain", targetMode: "chained", intent: "image-to-clip-chain", needsSelection: true, requiredKind: "image", placement: "A" },
+  // One intent for all six (the length rule keys on it); the clip travels beside it.
+  ...[0, 1, 2, 3, 4, 5].map((clipIndex) => ({
+    action: `imageToClip${clipIndex + 1}`,
+    targetMode: "chained" as const,
+    intent: "image-to-clip-chain",
+    needsSelection: true,
+    requiredKind: "image" as const,
+    placement: "A" as const,
+    clipIndex,
+  })),
   // 素材（末尾）(2026-08-15): the mirror of #1 `extendVideo`, and the FIRST entry
   // whose requiredKind is a SET — it accepts a video or an image. The row-level
   // assertion below uses `toEqual`, so the array compares structurally.
@@ -55,7 +65,7 @@ const EXPECTED: Array<{
   { action: "textToVideoHere", targetMode: "single", intent: "text-to-video", needsSelection: false, requiredKind: null, placement: "C" },
   { action: "imageFromCurrentFrame", targetMode: "single", intent: "image-from-frame", needsSelection: false, requiredKind: null, placement: "C" },
   { action: "addCurrentFrameAsKeyframe", targetMode: "single", intent: "add-current-frame-keyframe", needsSelection: false, requiredKind: null, placement: null },
-  { action: "currentFrameToClipChain", targetMode: "chained", intent: "current-frame-to-clip-chain", needsSelection: false, requiredKind: null, placement: "C" },
+  { action: "currentFrameToClipChain", targetMode: "chained", intent: "current-frame-to-clip-chain", needsSelection: false, requiredKind: null, placement: "C", clipIndex: 0 },
   // W3 ⬇ layer quick-insert here: position-based, no provisional (plain insert
   // at the cursor), so requiredKind and placement are both null.
   { action: "insertLatestResultHere", targetMode: "single", intent: "insert-latest-result", needsSelection: false, requiredKind: null, placement: null },
@@ -77,10 +87,8 @@ const EXPECTED: Array<{
 describe("routeMenuAction", () => {
   it.each(EXPECTED)(
     "routes $action -> $targetMode / $intent (needsSelection=$needsSelection, kind=$requiredKind, placement=$placement)",
-    ({ action, targetMode, intent, needsSelection, requiredKind, placement }) => {
-      const route = routeMenuAction(action);
-      expect(route).not.toBeNull();
-      expect(route).toEqual({ action, targetMode, intent, needsSelection, requiredKind, placement });
+    (expected) => {
+      expect(routeMenuAction(expected.action)).toEqual(expected);
     },
   );
 });

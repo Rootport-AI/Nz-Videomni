@@ -4708,7 +4708,7 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **何をしたか**（2026-12-25）: LTX 2.3・LTX 2.5・MiniMax H3 の Chained で、どのクリップにもキーフレームの画像を置けるようにしました。操作パネルでは、各クリップに「キーフレーム制御」が付きます。「素材（冒頭）」は動画専用にし、名前を「冒頭動画」に改めました。MCP は説明文だけを直しました。Gradio は変えていません（同書 3-324）。
 - **あわせて直したもの**: LTX の仕上げで、2 枚目以降の区間の先頭にちょうど当たった画像の扱いを直しました（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §288.2）。
 - **合格の根拠**: 自動の試験と、GPU での確認 13 本（記録簿 §288）。
-- **派生**: 操作パネルと右クリックの、オーナーの実機での確認は、同書 §2 の 3-325 です。
+- **派生**: 操作パネルと右クリックの、オーナーの実機での確認は、本書 3-325 です。
 - **正本・出典**: 仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2 の凍結制約 7、設計は [`CHAIN_STAGE2_RESEARCH_NOTES.md`](CHAIN_STAGE2_RESEARCH_NOTES.md) 2 節（LTX）と [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.3（MiniMax H3）、操作パネルはフロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §208。
 - **状態**: 完結（2026-12-25。実装と、自動の試験・GPU での確認）。コミットのハッシュは git の履歴を正とします。
 
@@ -4717,7 +4717,7 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **出自**: 3-58 と一緒に進めた案件です。[`PENDING_TASKS.md`](PENDING_TASKS.md) には載せず、済んだものとして本書に記録します。
 - **何をしたか**（2026-12-25）: 似た項目を 1 つの親にまとめ、いちばん上の行を 17 から 13 に減らしました。画像の「🖼 Chained i2v」の下に「クリップ 1に」〜「クリップ 6に」を置き、組み立て中の Chained を消さずに、選んだクリップへ画像を足せます。
 - **合格の根拠**: 操作パネルとネイティブの自動の試験の全件（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §288.4）。
-- **派生**: オーナーの実機での確認は、[`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 3-325 です。
+- **派生**: オーナーの実機での確認は、本書 3-325 です。
 - **正本・出典**: フロントエンド [`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) §3-3・§3-4、同 [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §208。
 - **状態**: 完結（2026-12-25。実装と、自動の試験）。コミットのハッシュは git の履歴を正とします。
 
@@ -4748,3 +4748,21 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **留保**: 変更前の通しは測っていないので、縮む秒は計算のままです。クリップ 2 と 3 の境目の 1 コマに薄い四角いむらがあり、原因は切り分けていません。
 - **正本・出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §289.8（条件・数字・動画の置き場）、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.8・裁定 126 ①。
 - **状態**: 完結（2026-12-25）。コミットのハッシュは git の履歴を正とします。
+
+### 3-325. Chained の各クリップのキーフレームと、階層にした右クリックメニューの、実機での確認（起票：2026-12-25、クローズ：2026-12-26）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §2 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) §2 のチェックリスト。**同書側は欠番**。3-252 と一緒に閉じて空になったので、同書 §2 は見出しごと消しました。
+- **何を確かめたか**: 本書 3-58・3-323 で変えた、クリップごとのキーフレームと、階層にした右クリックメニューの動きです。MiniMax H3 で 1 本生成しました。
+- **合格の根拠**: オーナーが実機で手順を行い、合格としました（2026-12-26）。`metadata.json` でも、クリップの数・尺・重なりが手順と合っていました。クリップ 3 の画像は、手順の 50 より 1 つ後の 51 フレーム目でした。
+- **留保**: クリップ 1 の画像は、オーナーの入れ忘れで入っていません。動画がその画像で始まることは、実機では見ていません。
+- **正本・出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §288.13、フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §208。
+- **状態**: 完結（2026-12-26）。
+
+### 3-252. MiniMax H3 の LoRA で動画・音声に個別の強度（audio_strength）（起票：2026-10-24、クローズ：2026-12-26）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §2 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-252。実装のあと同書 §2 へ移し、3-325 と同じ操作で確かめました。**同書側は欠番**。
+- **何をしたか**（2026-12-25）: MiniMax H3 の LoRA で、映像と音声に別々の強度を付けられるようにしました。書かなければ、音声は映像の強度に合わせます。映像の強度は 0 も受けます。この 2 つは LTX 2.3／2.5 も同じです。
+- **合格の根拠**: 自動の試験と GPU での確認 8 本（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §290）。オーナーの実機の生成でも、映像 0.8・音声 0 が、操作パネルからエンジンまでそのまま届きました。
+- **留保**: 🔇 をもう一度押すと映像の強度に戻ることを、実機で見たかは確かめていません（自動の試験は合格）。効き目で確かめていないことは、記録簿 §290.7 です。
+- **正本・出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.6・裁定 127、記録簿 §290、フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §209。
+- **状態**: 完結（2026-12-26）。コミットのハッシュは git の履歴を正とします。

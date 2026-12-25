@@ -4720,3 +4720,13 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **派生**: オーナーの実機での確認は、[`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 3-325 です。
 - **正本・出典**: フロントエンド [`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) §3-3・§3-4、同 [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §208。
 - **状態**: 完結（2026-12-25。実装と、自動の試験）。コミットのハッシュは git の履歴を正とします。
+
+### 3-53（VAE の復号の `torch.compile` と int8 の回転の整数化）. 生成時間の小粒最適化の積み上げ（起票：2026-08-03、クローズ：2026-12-25）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 に残っていた 2 つの候補です。LTX 固有の候補は、本書の「3-53（LTX固有候補のみ）」で先に閉じました。本書の無印の 3-53（旧§4-26）とは別の案件です。
+- **区分**: **オーナー裁定によるクローズ（作らない）**。int8 の回転の整数化は、再訪条件つきです。
+- **VAE の復号の `torch.compile` を作らない理由**: ふだん使う復号では、縮む時間が小さいためです。MiniMax H3 の Sol と pi-H3 はほぼ変わらず、LTX 2.3 の PrunaVAED は 1 本 3〜8 秒の見込みです（推定。GPU では測っていません）。最初のコンパイルの待ち時間と、Windows での動作の不安も増えます。
+- **int8 の回転の整数化**: MiniMax H3 の推論には効かないので、同書の「再訪条件つきでクローズした項目」の 3-53 へ移しました。
+- **派生**: この議論から、MiniMax H3 の動画の VAE エンコードの高速化を、同書 3-326 として起票しました。
+- **正本・出典**: [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (2)・(8)・(9)、記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §274.4。オーナー裁定 2026-12-25。
+- **状態**: 完結（2026-12-25）。

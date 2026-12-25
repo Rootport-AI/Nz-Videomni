@@ -39,17 +39,9 @@
 
 オーナーが指定した優先順位の階層「**将来の改修項目＞将来の研究課題**」のうち、上位にあたるグループ。
 
-#### 3-53. 生成時間の小粒最適化の積み上げ（起票：2026-08-03）
-
-- **概要**: モデル固有の制約に依らず次世代モデルにも転用可能な小粒〜中粒の生成時間短縮施策を積み上げるテーマ。候補の一覧・詳細・履歴の正本は [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md)。残る候補は次の 2 つ。
-  - (2) VAE デコードの単独 `torch.compile`（全 3 系統で `TORCH_COMPILE_DISABLE=1` 固定の共通論点）。元になる時間〔VAE の復号が全体に占める割合〕は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §274.4。どれだけ速くなるかの記録は無い。
-  - (8) `int8 ConvRot` 回転の整数化（`torch._int_mm`・`engine/sft_quant/dequant.py` 2 分岐・20〜40 行・出自 [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-214・詳細は [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (8)。MiniMax H3 の推論ホットパスは `comfy_kitchen` による活性化側回転のため非該当〔`engine_h3/pi_h3.py` の `apply_adapter` によるロード時 CPU 上 1 回のみの素 BF16 層向け呼出を除く〕だが、weight-only dequant 方針の後発モデルへの転用可能性を否定できないため条件付き存置。`torch._int_mm` の Windows／CUDA 実機動作と速度は未確認）。
-- **候補にしないもの**: 動画エンコードの NVENC 化・VAE の復号と書き出しの並行処理・音声生成との並行化。縮む時間の上限が小さい（理由と数字は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §274.4）。
-- **状態**: 将来の改修項目（着手はオーナー判断待ち）。
-
 #### 3-246. MiniMax H3 の INT8 ConvRot カーネル高速化（起票：2026-10-21）
 
-- **概要**: 候補は Bit-exact Triton fusion〔ビット一致を目指した融合カーネル〕・RMSNorm／RoPE／SwiGLU の kernel fusion・INT8 GEMM epilogue fusion〔行列積の後処理の融合〕・AdaLN〔条件づけ用の正規化〕の計算の再利用・Regional Compile〔部分的なコンパイル〕・CUDA Graph〔GPU の呼び出し列を記録して再生する仕組み〕。数値が変わりうる候補は裁定 46 の門つきで扱う。「INT8 ConvRot の回転の整数化（weight-only 逆回転向けのため活性化側回転の H3 推論ホットパスには非該当。LTX／同方針の後発モデル向けとして [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 に条件付き存置）」は本項では扱わない。
+- **概要**: 候補は Bit-exact Triton fusion〔ビット一致を目指した融合カーネル〕・RMSNorm／RoPE／SwiGLU の kernel fusion・INT8 GEMM epilogue fusion〔行列積の後処理の融合〕・AdaLN〔条件づけ用の正規化〕の計算の再利用・Regional Compile〔部分的なコンパイル〕・CUDA Graph〔GPU の呼び出し列を記録して再生する仕組み〕。数値が変わりうる候補は裁定 46 の門つきで扱う。「INT8 ConvRot の回転の整数化（weight-only 逆回転向けのため活性化側回転の H3 推論ホットパスには非該当。LTX／同方針の後発モデル向けとして [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 に再訪条件つきで置く）」は本項では扱わない。
 - **判断材料**: 各候補の概要と未確認の点は研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.3。費用対効果は同 §14.6。
 - **出典**: 研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.3、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.5（「採らないもの」の行）、[`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (8)。
 
@@ -70,6 +62,7 @@
 
 - **概要**: 再現はするが実害が小さい症状の原因究明を溜め、ある程度の数が溜まったところでまとめて調べる受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
   - MiniMax H3 で、ワーカーが立ち上がって最初のジョブのテキストエンコーダーの段に、読み込みと計算の外の約 13 秒が乗ることがある。オーナーが操作パネルで流した連結 2 本（2026-11-26。どちらも、記録の上では立ち上がって最初のジョブ）のうち 1 本で観測し、もう 1 本では起きませんでした。数字は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §240.9。過去の記録にも「起動して最初のジョブでだけ、段が 14〜18 秒長い」という観測があります（調査ノート [`H3_TE_READ_NOTES.md`](H3_TE_READ_NOTES.md) §3）が、同じものかは確かめていません。原因は確かめていません。オーナーの見解（2026-11-29）: resident transformerの構築などの影響で、初回生成時には生成が遅くなることがある。着手する際は、そのような自然な挙動との切り分けから。
+  - LTX 2.3 の Chained で、クリップ 2 以降に置いた画像が、指定した位置より 1〜3 フレーム遅れて出る。3 クリップの動画 1 本で観測し、遅れはクリップ 2 で 3 フレーム、クリップ 3 で 1 フレームでした。LTX 2.5 と MiniMax H3 では、指定した位置に出ました。原因も、前からの性質かどうかも、確かめていません。条件と数字は記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §288.6。
 - **留意**: 調べるときは仮説を立てて順番に潰す（先行の設計変更へ跳ばない）。新しい件が見つかったら本項に足し、別番号を立てません。
 - **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11。
 
@@ -114,6 +107,10 @@
 #### 3-38. 該当GPUが手に入ったとき → Turing・Hopper・Blackwellの実測
 
 **Turing・Hopper・Blackwellいずれかの世代のGPUを入手したとき** → 実機で生成を通し、動作実績として記録する（詳しくは[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-38）。Ampere（`sm_86`）はサブマシンで実動を確認済みだが、残る3世代はtorch 2.9.1+cu128の同梱カーネル一覧とCUDAのバイナリ互換性からの**理論上の互換**にとどまる。
+
+#### 3-53. 重みだけを量子化する方式の新しいモデルを足すとき → int8 ConvRot の回転の整数化
+
+**int8 ConvRot の重みを、使うたびに元へ戻して計算する方式（weight-only dequant）の新しいモデルを足すとき** → 回転を戻す計算を整数のまま行う案（`torch._int_mm`）を見直す（見込み・規模・未確認の点は [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (8)、経緯は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-53（VAE の復号の `torch.compile` と int8 の回転の整数化））。MiniMax H3 の推論には効かない。
 
 ### 研究課題（つづき）
 
@@ -193,6 +190,13 @@
 - **前提**: 配布物は Alibaba PAI の Fun ControlNet Union（2.0 まで）があり、参照行ではなく本体の 5 か所に付く別の制御の枝である（研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §17.2。重みは H3 Community License、同 §17.7）。残る事前調査は、姿勢と深度の入力の形、重みの大きさと VRAM、VRAM 16GB mode や量子化した重みとの併用。
 - **出典**: [`OWNER_memo_speedup_longvideo.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-roadmap-2026-10-19/OWNER_memo_speedup_longvideo.md)（未裏取り）。
 - **状態**: 将来の研究課題（着手時期未定）。§1-108 は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-108 へ移植済み。
+
+#### 3-326. MiniMax H3 の動画の VAE エンコードの高速化（起票：2026-12-25）
+
+- **概要**: 参照動画や冒頭動画などを潜在に直す計算を速くする。いまは、5 秒の参照動画 1 本に約 78 秒かかる。縮む見込みは、16 ビット化すれば約 40〜60 秒、精度を落とさずに処理をまとめる（コンパイルなど）なら約 16〜21 秒。どちらも計算による推定で、GPU では測っていない。
+- **方針**: 16 ビット化は前提にしない。参照動画には「この動画の続きを作る」という使い方もあり、冒頭動画と同じく、精度の劣化は少ないほうがよいため。着手するときは、`comfy_kitchen` の部品を参考に、精度を落とさずに似たことをする仕組みを自前で作る見通し（オーナー 2026-12-25）。
+- **判断材料・出典**: [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (9)。
+- **状態**: 将来の研究課題（着手時期未定）。
 
 ---
 

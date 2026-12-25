@@ -1,10 +1,10 @@
 # 生成高速化 研究ノート
 
-本書は、生成の高速化にまつわるアイディアと検討結果を集約する置き場である。台帳（[`PENDING_TASKS.md`](PENDING_TASKS.md)）は優先度順の一覧を保つための文書であり、高速化ネタを検討するたびにそこへ長文を書き足すと台帳が肥大化する。そこで個々のアイディアの概要・見込み・前提条件・リスクは本書に置き、台帳側は本書への相対リンク1本（§3-53）で委譲する。**個々の実測値そのものの正本は各テーマの[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md)の該当節**であり、本書はそれらを見比べて次に着手する候補を選ぶための整理用ノートという位置づけである。
+本書は、生成の高速化にまつわるアイディアと検討結果を集約する置き場である。台帳（[`PENDING_TASKS.md`](PENDING_TASKS.md)）は優先度順の一覧を保つための文書であり、高速化ネタを検討するたびにそこへ長文を書き足すと台帳が肥大化する。そこで個々のアイディアの概要・見込み・前提条件・リスクは本書に置き、台帳側は本書への相対リンクで委譲する。**個々の実測値そのものの正本は各テーマの[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md)の該当節**であり、本書はそれらを見比べて次に着手する候補を選ぶための整理用ノートという位置づけである。
 
 ## 現在地（2026-08-04時点）
 
-> **【2026-12-20 整理注記】** 本節および末尾「次の一歩」に記載した **165 秒**（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §48.10）・**147.60 秒**（同 §50）・**119.20 秒**（逆量子化 1 カーネル化後のベースライン、同 §52.8。PrunaVAED の短縮は既定 OFF の選択制）の分解計測は **LTX 2.3 当時の歴史的計測資料**であり、現行製品（LTX 2.5・MiniMax H3）の性能基準値ではない。あわせて LTX 2.5 では `metadata.json` の `ltx25.phases` に段ごとの秒数とテキストエンコード（`10_prompt_encode`）の内訳（`10a_te_build`・`10b_ep_build` 等）が記録される（正本は [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.6）。これらはいずれも研究資料として本書に保全し、台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 には次世代モデルにも転用可能な施策を存置する。
+> **【2026-12-20 整理注記】** 本節および末尾「次の一歩」に記載した **165 秒**（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §48.10）・**147.60 秒**（同 §50）・**119.20 秒**（逆量子化 1 カーネル化後のベースライン、同 §52.8。PrunaVAED の短縮は既定 OFF の選択制）の分解計測は **LTX 2.3 当時の歴史的計測資料**であり、現行製品（LTX 2.5・MiniMax H3）の性能基準値ではない。あわせて LTX 2.5 では `metadata.json` の `ltx25.phases` に段ごとの秒数とテキストエンコード（`10_prompt_encode`）の内訳（`10a_te_build`・`10b_ep_build` 等）が記録される（正本は [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.6）。これらはいずれも研究資料として本書に保全する。
 
 768p/257f・attention（SageAttention）・block_swap_prefetch・keep_residentの三者併用フルスタックで**165秒**（実測は[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §48.10）。大物——先読みblock swap・SageAttention・モデル骨格の常駐（keep_resident）——はすべて適用済みで、以後の高速化は**1〜2秒級の小物を積み上げる段階**に入っている。
 
@@ -84,11 +84,25 @@ int8 ConvRot（アダマール回転を重みに焼き込んだ形式）の高�
 
 > **実装済み（2026-11-25）**: `keep_text_conditioning` として MiniMax H3（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-298・[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.10）および LTX 2.3／LTX 2.5（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-299・[`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §5.9）の全 3 系統で実装・クローズ済み（LTX 2.3・H3 は Positive／Negative 独立保持、LTX 2.5 は文字列の並び全体が前回と一致したときのみ再利用する系統差がある）。
 
-### (2) VAEデコードの単独torch.compile
+### (2) VAEデコードの単独torch.compile ── 作らずにクローズ（2026-12-25）
 
 VAEデコードはタイル形状が512/64固定＝静的shapeでcompileに向いている。常駐ワーカー方式のため初回コンパイルのコストを2本目以降で償却できる。見込みはVAEデコード単体の実測秒数次第（次の一歩待ち）。
 
-**状態（2026-12-22）**: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 に存置（全 3 系統で `TORCH_COMPILE_DISABLE=1` 固定の共通論点）。元になる映像の復号が全体に占める割合は [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §274.4。
+**状態（2026-12-25）**: 作らないと決めて閉じた（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-53（VAE の復号の `torch.compile` と int8 の回転の整数化））。ふだん使う復号では、縮む時間が小さい。下の表の「いま」は実測、「見込み」は計算による推定で、GPU では測っていない（全 3 系統とも `TORCH_COMPILE_DISABLE=1` 固定のまま）。
+
+| 復号 | いま（復号／全体。秒） | 見込み |
+|---|---|---|
+| MiniMax H3・Sol | 16.56／610.05 | ほぼ変わらない |
+| MiniMax H3・pi-H3 | 15.66／556.76 | ほぼ変わらない |
+| MiniMax H3・通常の VAE | 約 145／751.85 | 1.1〜1.3 倍速。Sol に替えれば約 130 秒縮む |
+| LTX 2.3・PrunaVAED | 20.22／106.66 | 1.2〜1.7 倍速と仮定して、3〜8 秒の短縮 |
+| LTX 2.3・標準の VAE | 32.53／119.20 | 同じ仮定で、5〜13 秒の短縮 |
+
+- **条件と出典**: H3 は 1280×768・124 フレーム × 5 本の連結・4 ステップ（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §229.7・§225.7）、LTX 2.3 は 1280×768・257 フレーム（同 §52.8）。
+- **Sol と pi-H3**: 重い計算は `comfy_kitchen` の部品に入っていて、`torch.compile` では速くならない。
+- **1.2〜1.7 倍**: 別のモデルの VAE の公開値から置いた仮定で、LTX の実測ではない。
+- **準備の時間**: 測っていない。H3 の復号をまるごとコンパイルすると 1,427 秒かかり、エラーになったという報告がある（[Unsloth の PR #11801](https://github.com/unslothai/unsloth/pull/11801) の説明文）。
+- **CUDA Graph**（NVIDIA の Sol の公式コードの方式）: 動画全体の形ごとに手順を記録するので、連結 1 本につき 1 回しか使えない。作業用の VRAM も確保し続けるので、ノイズ除去の前に手放さないと快適上限が下がる。
 
 ### (3) 逆量子化バッファの使い回し
 
@@ -142,7 +156,39 @@ ConvRot形式（アダマール回転を重みへ焼き込んだint8）のtransf
 
 台帳の対応項目: [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-214。
 
-**状態（2026-12-20）**: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 に条件付き存置（MiniMax H3 の推論ホットパスは `comfy_kitchen` 活性化側回転のため非該当〔`engine_h3/pi_h3.py` のロード時 CPU 上 1 回のみの素 BF16 層向け呼出を除く〕だが、weight-only dequant 方針の後発モデルへの転用可能性を否定できないため存置。Windows／CUDA での動作と速度は未確認）。
+**状態（2026-12-25）**: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53（再訪条件つきでクローズした項目）に置く（MiniMax H3 の推論ホットパスは `comfy_kitchen` 活性化側回転のため非該当〔`engine_h3/pi_h3.py` のロード時 CPU 上 1 回のみの素 BF16 層向け呼出を除く〕だが、weight-only dequant 方針の後発モデルへの転用可能性を否定できないため存置。Windows／CUDA での動作と速度は未確認）。
+
+### (9) MiniMax H3 の動画の VAE エンコードの高速化
+
+参照動画・冒頭動画・Outpainting の元動画などを潜在に直す計算（`engine_h3/video_vae.py` の `H3VideoEncoder`）を速くする案。
+
+**いまの時間**: 参照動画は、124 フレームで 77.72 秒、15 秒の動画で 203.5 秒（[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §180.4・§196.3）。冒頭動画は末尾の 22 フレームしか使わないので、1280×768 で約 19 秒（計算）。参照画像は 1 枚約 1 秒なので、対象にしない。
+
+**遅い理由**: 32 ビット精度で計算している。動画は 256×256・17 フレームの小片に分けて計算し、124 フレームの参照動画なら小片は 224 個になる。小片 1 個は約 9 兆回の計算で、0.35 秒かかる。これは、RTX 4070 Ti SUPER の 32 ビットの公称性能の約 6 割にあたる。
+
+**見込み**（124 フレームの参照動画 1 本。計算による推定で、GPU では測っていない）:
+
+| 方法 | 時間 | 短縮 | 結果 |
+|---|---|---|---|
+| 精度を落とさず、畳み込み以外の処理をまとめる（`torch.compile` か、自前の融合カーネル） | 57〜62 秒 | 約 16〜21 秒 | ビット一致を目指せるが、保証は無い |
+| 16 ビット化して `comfy_kitchen` の部品を使う | 20〜40 秒 | 約 40〜60 秒 | 変わる |
+
+- **`comfy_kitchen` の部品**: `group_norm_silu_pad3d`（正規化・SiLU・余白の追加を 1 回で行う）と、`fp16_conv3d`（畳み込み。足し算の途中も 16 ビット）。どちらも 16 ビットの入力しか受け付けないので、精度を落とさない方法にはそのまま使えない。GPU で動く計算本体のソースは読んでいない。
+- **公開の実測**: RTX 5090・1344×768・129 フレームで、これらの部品により 16.0 秒が 7.3 秒になった（[cozy-runtime の PR #2223](https://github.com/cozy-creator/cozy-runtime/pull/2223) の説明文）。RTX 40 系の実測は見つかっていない。
+
+**精度の判断材料**:
+
+- 「参照動画の続きを作る」は、公式の[プロンプトガイド](https://huggingface.co/MiniMaxAI/MiniMax-H3/raw/main/docs/VIDEO_PROMPT_WRITING_GUIDE_ref_en.md)にある使い方である。動きを写すだけの素材とは決められないので、冒頭動画と同じく、精度の劣化は少ないほうがよい。
+- 16 ビット化が「続き」の画質に与える影響を比べた報告は、見つからなかった（2026-12-25 に調査。Reddit は見られなかった）。
+- エンコードの誤差が 0.17% でも、生成し直した動画どうしの一致度は 37.2 dB だった、という報告がある（[cozy の PR #747](https://github.com/cozy-creator/packages/pull/747)）。
+
+**着手するとき**:
+
+- 16 ビット化は前提にしない。`comfy_kitchen` の部品を参考に、精度を落とさずに似たことをする仕組みを自前で作る見通し（オーナー 2026-12-25）。自前の融合カーネルでビット一致のまま速くした前例は、「検討済み・no-go」の 1 番（LTX の逆量子化）にある。
+- 快適上限を決めているのはノイズ除去の段なので、その前に VRAM の使用量をいまと同じまで戻す。
+- 同じ参照素材を使い回す生成は、「参照素材の潜在の常駐」でエンコードを省ける。効くのは、行ごとに違う参照動画を使うバッチなどである。
+
+**状態（2026-12-25）**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 3-326。
 
 ## 次の一歩
 
@@ -164,10 +210,10 @@ ConvRot形式（アダマール回転を重みへ焼き込んだint8）のtransf
 **この結果を受けた優先順位**:
 
 - **逆量子化の1カーネル化は完了した**（上記「検討済み・no-go」の1番。実測短縮25.28秒＝約17.5%）。
-- **次の候補は(2)VAEデコードの単独torch.compile**。土台となる映像VAEデコードは**33.07秒**と大きい。ただし本番は`TORCH_COMPILE_DISABLE=1`固定であり、この制約をどう扱うかが先決である。
+- **次の候補は(2)VAEデコードの単独torch.compile**。土台となる映像VAEデコードは**33.07秒**と大きい。ただし本番は`TORCH_COMPILE_DISABLE=1`固定であり、この制約をどう扱うかが先決である。2026-12-25 に、作らずに閉じた（上記 (2)）。
 - **その次は後処理の動画エンコード（x264）の36.77秒**。ただし、この時間は映像VAEデコードの33.07秒を内側に含み、ファイル書き出しの分は残りの約3.7秒である。2026-12-22 に候補から外した（上記「検討済み・no-go」の7番）。
 - (1)プロンプト埋め込みのジョブ間キャッシュ: 土台となるテキストエンコードは**3.81秒**と判明した。全部消せたとしても上限3.8秒で、しかも同一プロンプト運用に限られる。**優先度は下がる**。
 
-**整理サマリー（2026-12-22）**: 上記の 2026-08-04 表および優先順位は LTX 2.3 当時の歴史的計測資料である。現在の台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 に存置するのは、(2) VAEデコードの単独 `torch.compile` と (8) `int8 ConvRot` 回転の整数化（条件付き存置）の 2 つである。動画エンコードの NVENC 化・復号と書き出しの並行処理（「検討済み・no-go」の7番）と (4) 音声生成と動画VAEデコードの並行化は、候補から外した。一方、LTX 固有の (3)・(5)・(6)・(7) は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) `3-53（LTX固有候補のみ）` で未実装クローズし研究資料として本書に保全した。(1) プロンプト埋め込みのジョブ間キャッシュは `keep_text_conditioning` として全 3 系統で実装・クローズ済みである（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-298・1-299）。
+**整理サマリー（2026-12-25）**: 上記の 2026-08-04 表および優先順位は LTX 2.3 当時の歴史的計測資料である。台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) にあるのは、(8) `int8 ConvRot` 回転の整数化（§3-53。再訪条件つき）と (9) MiniMax H3 の動画の VAE エンコードの高速化（3-326）の 2 つである。(2) VAEデコードの単独 `torch.compile` は、作らずに閉じた。動画エンコードの NVENC 化・復号と書き出しの並行処理（「検討済み・no-go」の7番）と (4) 音声生成と動画VAEデコードの並行化は、候補から外した。一方、LTX 固有の (3)・(5)・(6)・(7) は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) `3-53（LTX固有候補のみ）` で未実装クローズし研究資料として本書に保全した。(1) プロンプト埋め込みのジョブ間キャッシュは `keep_text_conditioning` として全 3 系統で実装・クローズ済みである（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-298・1-299）。
 
-台帳の対応項目: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53（2026-08-04に§4-27から昇格）。
+台帳の対応項目: [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53・3-326。

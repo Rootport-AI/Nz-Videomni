@@ -29,6 +29,15 @@
   4. 「冒頭動画」に動画を入れる → クリップ 1 の「キーフレーム制御」が灰色になり、「冒頭動画があるため、クリップ 1 には画像を置けません。」と出る。🔁（クリア）で動画を外すと、元に戻る。
   5. 3 本のクリップの「尺」をどれも 90 フレームにして、「生成」を押す。完成したら、仮オブジェクトを右クリックして「⬇ この生成結果を今すぐ挿入」を選ぶ → 動画は 1 枚目の画像で始まり、全体の 186 フレーム目（24 fps なら約 7.8 秒）に 2 枚目の画像が出る。仮オブジェクトの場所に、完成した動画が入る。
 
+### 3-327. 長い連結も Sol-H3-VAE で復号されることの、実機での確認（起票：2026-12-25）
+
+- **概要**: 345 フレーム × 5 クリップの連結（1280×768・896×1152）も Sol で復号されるように、上限を広げた。ふだんのバッチのついでに見る。**確認のためだけの生成は要らない。**
+- **出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.8・裁定 126、記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §289。
+
+#### バッチのあとの Toolbox（MiniMax H3。追加の生成は無し）
+
+- [ ] (3-327) サーバーを起動し直したあと、次に「Fast VAE」を「Sol」にして 345 フレーム × 5 クリップのバッチを流したら、できた動画を 1 本、Toolbox の「mp4 info」で開く → `sol_vae_used` が `on` なら合格。1 本の時間も分かれば、見込み（前より約 480〜510 秒短い。記録簿 §289.6 の計算）と比べる（合否には入れない）。
+
 ---
 
 ## 3. 将来の研究課題
@@ -41,9 +50,9 @@
 
 #### 3-246. MiniMax H3 の INT8 ConvRot カーネル高速化（起票：2026-10-21）
 
-- **概要**: 候補は Bit-exact Triton fusion〔ビット一致を目指した融合カーネル〕・RMSNorm／RoPE／SwiGLU の kernel fusion・INT8 GEMM epilogue fusion〔行列積の後処理の融合〕・AdaLN〔条件づけ用の正規化〕の計算の再利用・Regional Compile〔部分的なコンパイル〕・CUDA Graph〔GPU の呼び出し列を記録して再生する仕組み〕。数値が変わりうる候補は裁定 46 の門つきで扱う。「INT8 ConvRot の回転の整数化（weight-only 逆回転向けのため活性化側回転の H3 推論ホットパスには非該当。LTX／同方針の後発モデル向けとして [`PENDING_TASKS.md`](PENDING_TASKS.md) §3-53 に再訪条件つきで置く）」は本項では扱わない。
-- **判断材料**: 各候補の概要と未確認の点は研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.3。費用対効果は同 §14.6。
-- **出典**: 研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.3、[`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.5（「採らないもの」の行）、[`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (8)。
+- **概要**: 残る候補は、自作の計算部品だけ。ノイズ除去の変調・ゲート・RoPE の足し算や掛け算を、1 回の GPU 呼び出しにまとめる（Triton で書く融合カーネル）。丸めの回数と順番を今の計算に合わせ、出力を変えないことを目指す。PyTorch の書き方だけでできる分は実装済み（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §289）。
+- **判断材料**: 縮められるのは、残っている要素ごとの計算（896×1152・124 フレームで 1 ステップ約 3 秒の計算。同 §289.6）の一部。どれだけ縮むかは測っていない。部品を 3 つほど作り、VRAM 16GB mode のオンとオフの両方で一致を確かめる手間がかかる。費用対効果の基準は研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §14.6。
+- **出典**: 同 §14.3（部品の先例と、調べて外した案）、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.5・裁定 126。
 
 #### 3-252. MiniMax H3 の LoRA で動画・音声に個別の強度（audio_strength）（起票：2026-10-24）
 

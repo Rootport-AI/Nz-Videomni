@@ -74,7 +74,7 @@ def _spy_attention(monkeypatch, *, compute="same"):
 def _plan(vram16: bool):
     from engine_h3.lowvram import Vram16Plan
 
-    return Vram16Plan(head_group=3, row_chunk=16) if vram16 else None   # 4 heads: groups of 3 and 1
+    return Vram16Plan(head_group=3, row_chunk=16, element_chunk=5) if vram16 else None   # 4 heads: groups of 3 and 1
 
 
 # --------------------------------------------------------------------------- #

@@ -16,7 +16,7 @@ What is pinned:
   * ``sol_start`` (once at the start: no file -> "file_missing", a broken file refuses the job
     before the text encoder) and ``validate_request``'s pi-H3 + Sol refusal;
   * ``_decode``: the size judged on the latents (inside / exactly / above
-    ``MAX_LATENT_TOKENS``), the stock decoder untouched when Sol decodes, the records;
+    ``max_latent_tokens``), the stock decoder untouched when Sol decodes, the records;
   * ``generate`` and the chain on the tiny DiT: "on" / "on->off" and ``h3.sol_vae``; a job
     without ``sol_vae`` reaches none of the Sol code and its records are unchanged; the chain's
     Sol decoder gets the joined latents;
@@ -273,21 +273,22 @@ def test_the_fallback_reasons():
     assert SV.file_fallback("") == SV.file_fallback("   ") == "file_missing"
     assert SV.file_fallback("Z:/no/such/file.safetensors") == "file_missing"
     assert SV.file_fallback(__file__) is None
-    limit = SV.MAX_LATENT_TOKENS
-    assert limit == 1_650_000
-    # The three chains the experiment measured are inside the limit.
-    for frames, w, h in ((940, 1280, 768), (685, 1920, 1088), (362, 2560, 1472)):
-        from engine_h3.constants import latent_frames
-
-        shape = (1, 24, latent_frames(frames), h // 16, w // 16)
-        assert SV.size_fallback(shape) is None, (frames, w, h)
     assert SV.latent_tokens((1, 24, 10, 20, 30)) == 6000
+
+
+@pytest.mark.parametrize("w, h, last", [(1280, 768, 607), (896, 1152, 577), (1920, 1088, 252), (2560, 1472, 112),
+                                        (3840, 2176, 47)])
+def test_the_size_limit_of_each_picture_size(w, h, last):
+    """``last``: the most latent frames (5n + 2) Sol decodes at w x h; one block more is too large."""
+    shape = lambda t: (1, 24, t, h // 16, w // 16)  # noqa: E731
+    assert SV.size_fallback(shape(last)) is None
+    assert SV.size_fallback(shape(last + 5)) == "too_large"
 
 
 @pytest.mark.parametrize("tokens, reason", [(5999, "too_large"), (6000, None), (6001, None)],
                          ids=["above", "exactly", "inside"])
 def test_the_size_limit_is_above_not_at(monkeypatch, tokens, reason):
-    monkeypatch.setattr(SV, "MAX_LATENT_TOKENS", tokens)
+    monkeypatch.setattr(SV, "max_latent_tokens", lambda shape: tokens)
     assert SV.size_fallback((1, 24, 10, 20, 30)) == reason
 
 
@@ -396,7 +397,7 @@ def _lat(t=7, h=4, w=4):
 def test_decode_judges_the_size_on_the_latents(monkeypatch, limit, used):
     from engine_h3 import pipeline_h3 as P
 
-    monkeypatch.setattr(SV, "MAX_LATENT_TOKENS", limit)
+    monkeypatch.setattr(SV, "max_latent_tokens", lambda shape: limit)
     pipe, rec = _decode_pipe(monkeypatch)
     video, audio = _lat()             # 7 x 4 x 4 = 112 latent tokens
     entry: dict = {}
@@ -479,7 +480,7 @@ def test_generate_records_on_and_on_to_off(monkeypatch, tmp_path):
     off = job(str(tmp_path / "missing.safetensors"))
     assert off["sol_vae_used"] == "on->off"
     assert off["h3"]["sol_vae"] == {"used": "on->off", "reason": "file_missing", "latent_tokens": 112,
-                                    "max_latent_tokens": SV.MAX_LATENT_TOKENS}
+                                    "max_latent_tokens": SV.max_latent_tokens((1, 24, 7, 4, 4))}
     assert off["h3"]["phases"]["decode"]["vae_source"] == "file" and rec["decoders"] == 1
 
 
@@ -500,7 +501,8 @@ def test_a_job_without_sol_reaches_none_of_the_sol_code(monkeypatch, tmp_path):
     def boom(*a, **k):
         raise AssertionError("a job without sol_vae reached the Sol code")
 
-    for name in ("file_fallback", "file_problems", "size_fallback", "latent_tokens", "kitchen_problem"):
+    for name in ("file_fallback", "file_problems", "size_fallback", "latent_tokens", "max_latent_tokens",
+                 "kitchen_problem"):
         monkeypatch.setattr(SV, name, boom)
     monkeypatch.setattr(SV.SolDecoder, "from_file", classmethod(boom))
     done = job(None)
@@ -545,7 +547,7 @@ def test_the_chain_decodes_the_joined_latents_with_sol(monkeypatch, tmp_path):
     assert _FakeSol.built[-1].seen == [(1, 24, 12, 4, 4)]
     assert done["sol_vae_used"] == "on" and done["h3"]["sol_vae"]["latent_tokens"] == 12 * 16
     assert tuple(rec["frames"][-1].shape) == (39, 64, 64, 3)
-    monkeypatch.setattr(SV, "MAX_LATENT_TOKENS", 12 * 16 - 1)
+    monkeypatch.setattr(SV, "max_latent_tokens", lambda shape: 12 * 16 - 1)
     done = CH.run_chain_h3(pipe, spec(str(sol)), lambda *a, **k: None, lambda m: None)
     assert done["sol_vae_used"] == "on->off" and done["h3"]["sol_vae"]["reason"] == "too_large"
     assert len(_FakeSol.built) == 1

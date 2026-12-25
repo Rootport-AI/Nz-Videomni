@@ -1,8 +1,8 @@
 """VRAM 16GB mode: the DiT's denoise with its activations cut into pieces (台帳 §1-101).
 
-The off path (``H3DiTBlock.forward`` / ``H3DiT.final_rows``) is untouched; a
-block whose ``vram16`` attribute holds a :class:`Vram16Plan` comes here
-instead (``engine_h3/dit.py`` branches at the top of the two methods). Nothing
+The off path is ``H3DiTBlock.forward`` / ``H3DiT.final_rows``; a block whose
+``vram16`` attribute holds a :class:`Vram16Plan` comes here instead
+(``engine_h3/dit.py`` branches at the top of the two methods). Nothing
 here is new maths: every number is produced by the SAME functions the off path
 calls (``_modulate``, ``_gate``, ``block.mlp``, ``attend``, ``apply_rope``,
 ``_linear_f32``, the norms, and the negative prompt's ``vsf.flip_values``),
@@ -29,8 +29,9 @@ What is cut, and why it lowers the peak (VERIFICATION_LOG §168):
     copied into one ``[S, 7168]`` buffer before ``out_proj``;
   * FFN: ``block.mlp`` over equal row chunks (``row_chunks``), so the
     ``[S, 2 * ffn]`` fc1 output exists for one chunk at a time;
-  * AdaLN modulation / gates and the final layer: per row chunk, so their
-    float32 temporaries are chunk sized.
+  * norm1 / norm2, the AdaLN modulation and the gates per ``element_chunk``
+    rows, the final layer per ``row_chunk`` rows: their float32 temporaries
+    are chunk sized.
 
 Split units come from the shape alone (裁定 51; ``engine_h3.constants``).
 Called inside ``torch.no_grad()`` (the pipeline's), like the off path.
@@ -51,6 +52,7 @@ from engine_h3 import dit as _dit
 from engine_h3 import lora as _lora
 from engine_h3.constants import (
     VRAM16_BLOCKS_ON_GPU,
+    VRAM16_ELEMENT_CHUNK,
     VRAM16_HEAD_GROUP,
     VRAM16_ROW_CHUNK,
 )
@@ -63,6 +65,7 @@ class Vram16Plan:
 
     head_group: int = VRAM16_HEAD_GROUP
     row_chunk: int = VRAM16_ROW_CHUNK
+    element_chunk: int = VRAM16_ELEMENT_CHUNK
 
 
 def row_chunks(s: int, chunk: int) -> list[tuple[int, int]]:
@@ -114,9 +117,9 @@ def derive_memory_cap(free: int, total: int, reserved: int, margin: int) -> floa
 
 
 def _rows_into(out: torch.Tensor, chunks, fn) -> torch.Tensor:
-    """``out[r0:r1] = fn(r0, r1)`` for every chunk; returns ``out``."""
+    """``fn(r0, r1, out[r0:r1])``, which writes those rows, for every chunk; returns ``out``."""
     for r0, r1 in chunks:
-        out[r0:r1] = fn(r0, r1)
+        fn(r0, r1, out[r0:r1])
     return out
 
 
@@ -139,18 +142,18 @@ def block_forward(
     """``H3DiTBlock.forward`` with the activations cut by ``block.vram16``.
 
     Same steps, same functions, same order as the off path; each one over a
-    row range (AdaLN, FFN) or a head group (attention).
+    row range (the norms, AdaLN, FFN) or a head group (attention).
     """
     plan: Vram16Plan = block.vram16
     s = x.shape[0]
     chunks = row_chunks(s, plan.row_chunk)
+    element_chunks = row_chunks(s, plan.element_chunk)
     shift_msa, scale_msa, gate_msa, shift_mlp, scale_mlp, gate_mlp = block.adaln_proj(t_emb)
 
-    # attention input: norm1, then the modulation per row chunk
-    n1 = block.norm1(x)
-    h = _rows_into(torch.empty_like(n1), chunks,
-                   lambda r0, r1: _dit._modulate(n1[r0:r1], shift_msa, scale_msa, adaln_index[r0:r1]))
-    del n1
+    # attention input: norm1 and the modulation, per element chunk
+    h = _rows_into(torch.empty_like(x), element_chunks,
+                   lambda r0, r1, out: _dit._modulate(block.norm1(x[r0:r1]), shift_msa, scale_msa,
+                                                      adaln_index[r0:r1], out=out))
 
     # attention per head group; q, k, v straight from the [q; k; v] weight rows
     attn = block.attn
@@ -191,25 +194,24 @@ def block_forward(
     a = attn.out_proj(o)
     del o
 
-    # attention residual, per row chunk
-    x2 = _rows_into(torch.empty_like(x), chunks,
-                    lambda r0, r1: _dit._gate(x[r0:r1], gate_msa, a[r0:r1], adaln_index[r0:r1]))
+    # attention residual, per element chunk
+    x2 = _rows_into(torch.empty_like(x), element_chunks,
+                    lambda r0, r1, out: _dit._gate(x[r0:r1], gate_msa, a[r0:r1], adaln_index[r0:r1], out=out))
     del a
 
-    # FFN input, then the FFN per row chunk
-    n2 = block.norm2(x2)
-    h2 = _rows_into(torch.empty_like(n2), chunks,
-                    lambda r0, r1: _dit._modulate(n2[r0:r1], shift_mlp, scale_mlp, adaln_index[r0:r1]))
-    del n2
+    # FFN input (norm2 and the modulation) per element chunk, then the FFN per row chunk
+    h2 = _rows_into(torch.empty_like(x2), element_chunks,
+                    lambda r0, r1, out: _dit._modulate(block.norm2(x2[r0:r1]), shift_mlp, scale_mlp,
+                                                       adaln_index[r0:r1], out=out))
     # fc1 / fc2 run once per chunk: an fp8 layer on the bf16 path keeps its dequantized
     # weight for this loop only (H3QuantLinear.dequant_cache; a no-op for the others)
     with _dequant_cache(block.mlp.fc1), _dequant_cache(block.mlp.fc2):
-        m = _rows_into(torch.empty_like(x2), chunks, lambda r0, r1: block.mlp(h2[r0:r1]))
+        m = _rows_into(torch.empty_like(x2), chunks, lambda r0, r1, out: out.copy_(block.mlp(h2[r0:r1])))
     del h2
 
-    # FFN residual, per row chunk
-    return _rows_into(torch.empty_like(x2), chunks,
-                      lambda r0, r1: _dit._gate(x2[r0:r1], gate_mlp, m[r0:r1], adaln_index[r0:r1]))
+    # FFN residual, per element chunk
+    return _rows_into(torch.empty_like(x2), element_chunks,
+                      lambda r0, r1, out: _dit._gate(x2[r0:r1], gate_mlp, m[r0:r1], adaln_index[r0:r1], out=out))
 
 
 def _dequant_cache(layer):

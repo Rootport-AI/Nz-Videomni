@@ -788,7 +788,7 @@ class GenerateRequest(BaseModel):
     # わずかに違う。重みのファイルは記述子の assets.sol_vae_path
     # （models/MiniMaxH3/VAE/Sol/）。重みが無い、または動画が大きすぎる
     # （復号器に渡る潜在のトークン数が engine_h3/sol_vae.py の
-    # MAX_LATENT_TOKENS を超える）ときは、通常の VAE で復号し、
+    # max_latent_tokens（画面の大きさで決まる上限）を超える）ときは、通常の VAE で復号し、
     # metadata.json の sol_vae_used が "on->off" になる（生成は完走する。
     # 受付では断らない）。ファイルはあるが形式が合わないときは、エンジンが
     # 生成の最初でジョブを失敗にする。

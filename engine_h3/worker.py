@@ -101,7 +101,7 @@ Protocol (one JSON object per line; parent -> worker):
       job, else ``{"path"}`` (a string, empty allowed: no file there = the
       stock video decoder decodes, ``sol_vae_used`` "on->off"; a file that is
       there but does not fit fails the job before the text encoder; a clip
-      above ``sol_vae.MAX_LATENT_TOKENS`` latent tokens is decoded by the stock
+      above ``sol_vae.max_latent_tokens`` of its picture size is decoded by the stock
       decoder too; ``engine_h3.pipeline_h3.H3SolVaeInput``). Not with
       ``pi_h3``. Unknown inner keys are logged once and ignored. A chain takes
       it too (its one decode).

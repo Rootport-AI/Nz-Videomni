@@ -363,9 +363,7 @@ export interface DurationFieldProps {
    * so a caller can react to "duration just changed" without reacting to
    * every intermediate drag position. `snap` mirrors `onChange`'s meaning
    * (`true` for slider/stepper-driven commits, `false` for free typing).
-   * Omitted entirely by Chain's `ClipCard` — when unset this is a strict
-   * no-op with zero other behavior change, so Chain's duration field is
-   * unaffected. */
+   * Omitted = no commit signal, no other difference. */
   onCommit?: (value: number, snap: boolean) => void;
   /** Ready-to-render "N frames ≈ X.Xs @ fps" hint (`paramUtils.formatDurationHint`). */
   hint: string;

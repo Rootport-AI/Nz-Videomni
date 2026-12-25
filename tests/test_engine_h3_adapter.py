@@ -203,7 +203,7 @@ def test_unsupported_features_is_both_reject_tables_plus_fused_kernel():
     # 台帳 §1-106: ``chain`` is no longer published (the Chained tab opens);
     # the chain shapes H3 does not run are named one by one instead. 台帳
     # §1-121: ``v2v`` and ``chain_start_image`` are no longer among them (the
-    # chain runs an input video and clip 0's key frames); the chain's
+    # chain runs an input video and the clips' key frames); the chain's
     # ``keyframe_strength`` row is the single path's name, listed once. 台帳
     # §1-123: ``retake`` is no longer among them (the chain runs a Retake).
     # 台帳 §1-125: nor is ``outpaint`` (the single path runs Outpainting).
@@ -1614,7 +1614,7 @@ _CHAIN_CLASSIFICATIONS = {
 }
 
 #: The chain fields allowed in two tables: honoured AND refused in part
-#: (``clips``: the prompts, lengths, clip 0's key frames and references run, a
+#: (``clips``: the prompts, lengths, key frames and references run, a
 #: key frame's strength does not; ``nag_enabled``: the VSF method runs, the NAG
 #: method does not).
 _ALLOWED_CHAIN_OVERLAP = {"clips", "nag_enabled"}
@@ -2059,7 +2059,7 @@ def test_generate_chain_payload_clip0_images_golden(tmp_path):
     pic = tmp_path / "pic.png"
     be.generate_chain(
         chain, tmp_path / "job", seed=42,
-        clip0_conditioning_paths=[first, middle], clip_reference_paths=[[pic], []],
+        clip_conditioning_paths=[[first, middle], []], clip_reference_paths=[[pic], []],
     )
     payload = captured[0]
     assert list(payload) == GOLDEN_CHAIN_KEYS_H3
@@ -2070,6 +2070,26 @@ def test_generate_chain_payload_clip0_images_golden(tmp_path):
         {"path": str(middle), "frame_idx": 60},
     ]
     assert list(clip1) == ["prompt", "num_frames"]
+
+
+@pytest.mark.parametrize("overlap, first_frame", [(None, 22), (39, 39)])
+def test_generate_chain_payload_images_on_a_later_clip(tmp_path, overlap, first_frame):
+    # A position in the overlap, 0 included, moves to the frame after it; the
+    # overlap is the resolved one when the request leaves it out.
+    captured: list[dict] = []
+    be = _capturing_backend(captured, CHAIN_DONE_EVENT)
+    a, b = tmp_path / "a.png", tmp_path / "b.png"
+    chain = _validated_chain(
+        overlap_pixel_frames=overlap,
+        clips=[
+            {"num_frames": 124},
+            {"num_frames": 124, "conditioning_images": [_IMG, {"image_id": "img-2", "frame_idx": 500}]},
+        ],
+    )
+    be.generate_chain(chain, tmp_path / "job", seed=42, clip_conditioning_paths=[[], [a, b]])
+    clip0, clip1 = captured[0]["clips"]
+    assert list(clip0) == ["prompt", "num_frames"]
+    assert clip1["images"] == [{"path": str(a), "frame_idx": first_frame}, {"path": str(b), "frame_idx": 123}]
 
 
 def test_chain_key_frames_are_snapped_as_on_the_single_path():

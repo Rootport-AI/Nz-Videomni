@@ -52,8 +52,8 @@ const H3_RANGES = resolveGenerationConstraints({
 const LTX = resolveGenerationConstraints(LTX_BLOCK);
 
 /** 台帳 §1-121: what `AppShell` derives from MiniMax H3's list — the SOURCE card
- * (V2V and the opening image) is open; A2V greys; End source and IC-LoRA are
- * closed AND hidden, and the opening image's strength is hidden. */
+ * (V2V) is open; A2V greys; End source and IC-LoRA are closed AND hidden, and
+ * the clips' keyframe strength is hidden. */
 const H3_CLOSED: ChainUnavailablePanels = { a2v: true, endSource: true, reference: true };
 const H3_HIDDEN: ChainHiddenPanels = { endSource: true, reference: true, startImageStrength: true };
 
@@ -150,12 +150,12 @@ describe("useChainForm — material left in a closed panel (§1-106)", () => {
       { initialProps: { closed: {} as ChainUnavailablePanels } },
     );
     await act(async () => {
-      await result.current.attachSourceByPath("C:\\img\\start.png", "start.png");
+      await result.current.attachSourceByPath("C:\\v\\clip.mp4", "clip.mp4");
     });
     expect(result.current.validityReasons).not.toContain("materialInClosedPanel");
-    rerender({ closed: { v2v: true } });
+    rerender({ closed: { reference: true } });
     expect(result.current.validityReasons).not.toContain("materialInClosedPanel");
-    rerender({ closed: { startImage: true } });
+    rerender({ closed: { v2v: true } });
     expect(result.current.validityReasons).toContain("materialInClosedPanel");
     expect(result.current.isValid).toBe(false);
     // Removing it (the clear button stays live in a closed panel) lifts the block.
@@ -165,7 +165,7 @@ describe("useChainForm — material left in a closed panel (§1-106)", () => {
   });
 });
 
-describe("useChainForm — MiniMax H3 V2V and the opening image (台帳 §1-121)", () => {
+describe("useChainForm — MiniMax H3 V2V (台帳 §1-121)", () => {
   async function attachVideo(result: { current: ReturnType<typeof useChainForm> }) {
     await act(async () => {
       await result.current.attachSourceByPath("C:\\v\\clip.mp4", "clip.mp4");
@@ -277,23 +277,6 @@ describe("useChainForm — MiniMax H3 V2V and the opening image (台帳 §1-121)
     });
     act(() => batch.current.latentAnchorControls.setWindow(0, 3));
     expect(batch.current.buildRequest().latent_anchor?.anchor_end_frame).toBe(85);
-  });
-
-  it("sends the opening image without `strength` while the strength is hidden; LTX keeps sending it", async () => {
-    for (const [hidden, expectStrength] of [
-      [H3_HIDDEN, false],
-      [{} as ChainHiddenPanels, true],
-    ] as const) {
-      const { result } = renderForm(hidden === H3_HIDDEN ? H3 : undefined, { hiddenPanels: hidden });
-      await act(async () => {
-        await result.current.attachSourceByPath("C:\\img\\start.png", "start.png");
-      });
-      await waitFor(() => expect(result.current.startFrame.items[0]?.status).toBe("ready"));
-      expect(result.current.omitStartImageStrength).toBe(!expectStrength);
-      const image = result.current.buildRequest().clips[0]!.conditioning_images![0]!;
-      expect(image.frame_idx).toBe(0);
-      expect("strength" in image).toBe(expectStrength);
-    }
   });
 
   it("End source and IC-LoRA material left in a HIDDEN panel reads as absent, and comes back on LTX", async () => {

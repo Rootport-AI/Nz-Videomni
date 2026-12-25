@@ -119,24 +119,17 @@ describe("useChainForm", () => {
     });
   });
 
-  it("buildRequest's clips carry per-clip prompts and only clip 0 gets the start frame (scratch mode)", async () => {
+  it("buildRequest's clips carry per-clip prompts, a blank one omitted, and no images (the screen adds those)", () => {
     const { result } = setup();
     act(() => {
       const secondId = result.current.clips[1]?.id;
       if (secondId) result.current.setClipPrompt(secondId, "a dog joins in");
     });
 
-    act(() => {
-      void result.current.startFrame.addFromCapture();
-    });
-    await waitFor(() => expect(result.current.startFrame.items).toHaveLength(1));
-    await waitFor(() => expect(result.current.startFrame.items[0]?.status).toBe("ready"));
-
     const request = result.current.buildRequest();
-    expect(request.clips[0]?.conditioning_images).toHaveLength(1);
-    expect(request.clips[1]).not.toHaveProperty("conditioning_images");
     expect(request.clips[1]?.prompt).toBe("a dog joins in");
-    expect(request.clips[0]).not.toHaveProperty("prompt"); // left blank -> omitted
+    expect(request.clips[0]).not.toHaveProperty("prompt");
+    for (const clip of request.clips) expect(clip).not.toHaveProperty("conditioning_images");
   });
 
   it("attaching a source video switches to v2v mode: relaxes the floor to 1 and bumps clip 0 so context_frames stays valid", async () => {
@@ -312,58 +305,8 @@ describe("useChainForm", () => {
     });
   });
 
-  describe("pickSource / clearSource (unified source-input picker)", () => {
-    it("picking an image after a video replaces it (single-slot exclusivity: image wins, video drops)", async () => {
-      const opts: MockBridgeOptions = { delayMs: 0, pickFileName: "clip.mp4" };
-      const mockBridge = createMockBridge(opts);
-      const { result } = renderHook(() =>
-        useChainForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard", { nativeBridge: mockBridge }),
-      );
-
-      act(() => {
-        void result.current.pickSource();
-      });
-      await waitFor(() => expect(result.current.sourceVideo.state.status).toBe("ready"));
-      expect(result.current.activeSourceKind).toBe("video");
-
-      opts.pickFileName = "photo.png";
-      act(() => {
-        void result.current.pickSource();
-      });
-      await waitFor(() => expect(result.current.startFrame.items).toHaveLength(1));
-      await waitFor(() => expect(result.current.startFrame.items[0]?.status).toBe("ready"));
-
-      expect(result.current.activeSourceKind).toBe("image");
-      expect(result.current.mode).toBe("scratch");
-      expect(result.current.sourceVideo.state.status).toBe("idle");
-    });
-
-    it("picking a video after an image replaces it (single-slot exclusivity: video wins, image drops)", async () => {
-      const opts: MockBridgeOptions = { delayMs: 0, pickFileName: "photo.png" };
-      const mockBridge = createMockBridge(opts);
-      const { result } = renderHook(() =>
-        useChainForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard", { nativeBridge: mockBridge }),
-      );
-
-      act(() => {
-        void result.current.pickSource();
-      });
-      await waitFor(() => expect(result.current.startFrame.items).toHaveLength(1));
-      await waitFor(() => expect(result.current.startFrame.items[0]?.status).toBe("ready"));
-      expect(result.current.activeSourceKind).toBe("image");
-
-      opts.pickFileName = "clip.mp4";
-      act(() => {
-        void result.current.pickSource();
-      });
-      await waitFor(() => expect(result.current.sourceVideo.state.status).toBe("ready"));
-
-      expect(result.current.activeSourceKind).toBe("video");
-      expect(result.current.mode).toBe("v2v");
-      expect(result.current.startFrame.items).toHaveLength(0);
-    });
-
-    it("clearSource detaches both slots, returns to scratch, and re-pads clips back to 2", async () => {
+  describe("pickSource / clearSource (the start source takes a video only)", () => {
+    it("clearSource detaches the video, returns to scratch, and re-pads clips back to 2", async () => {
       const mockBridge = createMockBridge({ delayMs: 0, pickFileName: "clip.mp4" });
       const { result } = renderHook(() =>
         useChainForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard", { nativeBridge: mockBridge }),
@@ -384,16 +327,14 @@ describe("useChainForm", () => {
 
       act(() => result.current.clearSource());
 
-      expect(result.current.activeSourceKind).toBeNull();
       expect(result.current.hasSourceVideo).toBe(false);
       expect(result.current.mode).toBe("scratch");
       expect(result.current.clips).toHaveLength(2);
       expect(result.current.sourceVideo.state.status).toBe("idle");
-      expect(result.current.startFrame.items).toHaveLength(0);
     });
 
-    it("an unrecognised extension sets sourceError and leaves clips/mode untouched", async () => {
-      const mockBridge = createMockBridge({ delayMs: 0, pickFileName: "notes.txt" });
+    it.each(["notes.txt", "photo.png"])("%s sets sourceError and leaves clips/mode untouched", async (pickFileName) => {
+      const mockBridge = createMockBridge({ delayMs: 0, pickFileName });
       const { result } = renderHook(() =>
         useChainForm(FALLBACK_APP_CONFIG, "a cat riding a skateboard", { nativeBridge: mockBridge }),
       );
@@ -404,17 +345,15 @@ describe("useChainForm", () => {
       });
       await waitFor(() => expect(result.current.sourceError).toBe("UNSUPPORTED_FILE_TYPE"));
 
-      expect(result.current.activeSourceKind).toBeNull();
       expect(result.current.mode).toBe("scratch");
       expect(result.current.clips).toBe(clipsBefore);
-      expect(result.current.startFrame.items).toHaveLength(0);
       expect(result.current.sourceVideo.state.status).toBe("idle");
     });
   });
 
   // Owner request 2026-08-10: the SOURCE card shows the attached material's
   // pixel size, measured by ONE `fs.probeMediaInfo` per ready attachment —
-  // covering both source modes and every way the size can be unknown.
+  // covering every way the size can be unknown.
   describe("sourceMediaSize (SOURCE card resolution readout)", () => {
     function setupProbe(options: { width?: number; height?: number; rejects?: boolean } = {}) {
       const calls = { media: 0 };
@@ -428,20 +367,19 @@ describe("useChainForm", () => {
       return { result, calls };
     }
 
-    it("re-probes after swapping the material (image -> video)", async () => {
+    it("re-probes after swapping the material", async () => {
       const { result, calls } = setupProbe({ width: 1280, height: 768 });
 
       await act(async () => {
-        await result.current.attachSourceByPath("C:\\Users\\mock\\Downloads\\photo.png", "photo.png");
+        await result.current.attachSourceByPath("C:\\Users\\mock\\Downloads\\first.mp4", "first.mp4");
       });
       await waitFor(() => expect(result.current.sourceMediaSize).toEqual({ width: 1280, height: 768 }));
 
       await act(async () => {
         await result.current.attachSourceByPath("C:\\Users\\mock\\Downloads\\clip.mp4", "clip.mp4");
       });
-      await waitFor(() => expect(result.current.activeSourceKind).toBe("video"));
+      await waitFor(() => expect(calls.media).toBe(2));
       await waitFor(() => expect(result.current.sourceMediaSize).toEqual({ width: 1280, height: 768 }));
-      expect(calls.media).toBe(2);
     });
 
     it("survives a REJECTING fs.probeMediaInfo (native's BAD_REQUEST) with no size", async () => {
@@ -1502,7 +1440,7 @@ describe("useChainForm", () => {
         expect(result.current.overlapFrames).toBe(5);
       });
 
-      // §3-90: the 素材（冒頭）is the THIRD edge of the same one-shot rule.
+      // §3-90: the 冒頭動画 is the THIRD edge of the same one-shot rule.
       // Attaching one turns the chain from `reverse` into the forward `bridge`
       // chain, whose comfortable seam-blend width is the plain-chain default
       // again — so the nudge undoes itself, and re-arms if the start material

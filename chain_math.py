@@ -1797,6 +1797,8 @@ def video_segment_windows(layout: ChainLayout) -> list[tuple[int, int]]:
     the API level (``api/models.py``), so a layout that carries
     ``source_context_px`` / ``retake_glue_px`` can never reach this function
     with a reference attached — there is no trimmed head to compensate for.
+    :func:`stage2_tile_keyframes` does read the starts of such a layout, and
+    wants them as they are: on the timeline as generated, before any trim.
 
     Adjacent windows overlap by exactly ``8 * kv - 7`` pixel frames (17 at the
     default K_v=3), which is precisely the pixel span the K_v latent carry-over
@@ -1813,6 +1815,38 @@ def video_segment_windows(layout: ChainLayout) -> list[tuple[int, int]]:
         s_i = sum(layout.seg_latent[:i]) - i * layout.kv
         windows.append((VIDEO_TIME_FACTOR * s_i, clip_px))
     return windows
+
+
+def stage2_tile_keyframes(
+    layout: ChainLayout, clip_frame_idx: list[list[int]]
+) -> list[list[tuple[int, int, int]]]:
+    """Per stage-2 video tile, the key frames it is conditioned on.
+
+    ``clip_frame_idx[i]`` holds clip ``i``'s key frame positions, each counted
+    from that clip's own first pixel frame. Every entry of the result is
+    ``(clip, k, frame_idx)``: ``clip_frame_idx[clip][k]``, with ``frame_idx``
+    counted from the TILE's first pixel frame (each tile restarts its RoPE
+    positions).
+
+    A tile owns the key frames whose global latent frame it contains, so a key
+    frame inside a tile overlap goes to both tiles. The exception is a later
+    tile's own first latent: it is hard-frozen from the previous tile, which
+    holds the same key frame, and the tile-local position would be negative.
+    """
+    starts = [start for start, _len in video_segment_windows(layout)]
+    tiles: list[list[tuple[int, int, int]]] = []
+    for vs, vlen in layout.v_tiles:
+        first = vs + 1 if vs else 0
+        owned: list[tuple[int, int, int]] = []
+        for clip, positions in enumerate(clip_frame_idx):
+            for k, frame_idx in enumerate(positions):
+                pos = starts[clip] + frame_idx
+                # The latent holding pixel ``pos``: 0 alone, then groups of 8.
+                latent = (pos - 1) // VIDEO_TIME_FACTOR + 1
+                if first <= latent < vs + vlen:
+                    owned.append((clip, k, pos - vs * VIDEO_TIME_FACTOR))
+        tiles.append(owned)
+    return tiles
 
 
 def tail_tile_bands(

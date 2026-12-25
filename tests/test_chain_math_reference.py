@@ -12,10 +12,32 @@ torch, no GPU — matching the style of ``tests/test_chain_math_a2v.py``.
 
 from __future__ import annotations
 
+import pytest
+
 import chain_math
 
 
 FPS = 24.0
+
+
+# ── stage2_tile_keyframes ────────────────────────────────────────────────────
+@pytest.mark.parametrize("window", sorted(chain_math.STAGE2_WINDOW_PRESETS))
+def test_every_key_frame_position_reaches_a_tile_and_never_as_a_later_tiles_frame_0(window):
+    """Every placeable position of a chain, on every stage-2 window: at least one
+    tile holds it, and only the timeline's start frame is anyone's frame 0 (a
+    later tile's first latent goes to the tile before it)."""
+    v_tile, v_adv = chain_math.STAGE2_WINDOW_PRESETS[window]
+    clip_frames = [121] if window == "full_length" else [241, 121, 241]
+    layout = chain_math.compute_chain_layout(clip_frames, FPS, v_tile=v_tile, v_adv=v_adv)
+    positions = [
+        ([0] if i == 0 else []) + list(range(17 if i else 1, frames - 7, 8)) for i, frames in enumerate(clip_frames)
+    ]
+    tiles = chain_math.stage2_tile_keyframes(layout, positions)
+    assert len(tiles) == layout.n_tiles
+    assert {(clip, k) for tile in tiles for clip, k, _idx in tile} == {
+        (clip, k) for clip, frames in enumerate(positions) for k in range(len(frames))
+    }
+    assert [entry for tile in tiles for entry in tile if entry[2] <= 0] == [(0, 0, 0)]
 
 
 # ── video_segment_windows: single clip / clip 0 ──────────────────────────────

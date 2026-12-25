@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 
 BASE = {
     "prompt": "a serene mountain lake at dawn",
@@ -392,18 +394,6 @@ def test_chain_rejects_empty_clip_list(client):
     assert r.status_code == 422
 
 
-def test_chain_rejects_conditioning_on_nonfirst_clip(client):
-    clips = [
-        {"num_frames": 25},
-        {"num_frames": 25, "conditioning_images": [
-            {"image_id": "x", "frame_idx": 0, "strength": 0.8}
-        ]},
-    ]
-    r = _run_chain(client, clips)
-    assert r.status_code == 422
-    assert "only clip 0" in r.text
-
-
 def test_chain_rejects_overlap_larger_than_clip(client):
     # overlap_frames must be < each non-first clip's stage-1 latent frames.
     # num_frames=9 -> stage1 = (9-1)//8+1 = 2 latent frames; overlap 8 >= 2.
@@ -413,13 +403,10 @@ def test_chain_rejects_overlap_larger_than_clip(client):
     assert "overlap_frames" in r.text
 
 
-def test_chain_clip0_conditioning_image_missing_404(client):
-    clips = [
-        {"num_frames": 25, "conditioning_images": [
-            {"image_id": "nope", "frame_idx": 0, "strength": 0.8}
-        ]},
-        {"num_frames": 25},
-    ]
+@pytest.mark.parametrize("clip", [0, 1])
+def test_chain_conditioning_image_missing_404(client, clip):
+    clips = [{"num_frames": 25}, {"num_frames": 25}]
+    clips[clip]["conditioning_images"] = [{"image_id": "nope", "frame_idx": 0, "strength": 0.8}]
     r = _run_chain(client, clips)
     assert r.status_code == 404
     assert r.json()["error"]["code"] == "IMAGE_NOT_FOUND"
@@ -481,21 +468,30 @@ def test_chain_accepts_ten_conditioning_images_on_clip0(client, png_bytes):
     assert r.status_code == 202, r.text
 
 
-def test_chain_clip0_omitted_strength_is_recorded_as_08(client, png_bytes):
-    # The chain schema snaps clip 0's keyframes with LTX's rules, which also
+def test_chain_key_frames_of_every_clip_reach_the_runner_and_the_record(client, png_bytes, monkeypatch):
+    # The chain schema snaps every clip's keyframes with LTX's rules, which also
     # write the default strength back: metadata.json records 0.8, never null.
-    iid = _upload(client, png_bytes)
+    # From clip 1 on, a position in the overlap (BASE's 2 latents = frames 0-8)
+    # moves to the frame after it.
+    a, b = _upload(client, png_bytes), _upload(client, png_bytes)
     clips = [
-        {"num_frames": 49, "conditioning_images": [{"image_id": iid, "frame_idx": 10}]},
-        {"num_frames": 25},
+        {"num_frames": 49, "conditioning_images": [{"image_id": a, "frame_idx": 10}]},
+        {"num_frames": 49, "conditioning_images": [{"image_id": b}, {"image_id": a, "frame_idx": 30}]},
     ]
+    runner = client.app_context.pipeline_manager.runner
+    real, calls = runner.generate_chain, []
+    monkeypatch.setattr(runner, "generate_chain", lambda *args, **kw: calls.append(kw) or real(*args, **kw))
     r = _run_chain(client, clips)
     assert r.status_code == 202, r.text
+    path_for = client.app_context.upload_store.path_for
+    assert calls[0]["clip_conditioning_paths"] == [[path_for(a)], [path_for(b), path_for(a)]]
     job_id = r.json()["job_id"]
     assert client.get(f"/api/v1/jobs/{job_id}").json()["status"] == "completed"
     meta = json.loads((client.app_context.config.output_dir / job_id / "metadata.json").read_text(encoding="utf-8"))
-    image = meta["request"]["clips"][0]["conditioning_images"][0]
-    assert (image["frame_idx"], image["strength"]) == (9, 0.8)
+    assert [
+        [(image["frame_idx"], image["strength"]) for image in clip["conditioning_images"]]
+        for clip in meta["request"]["clips"]
+    ] == [[(9, 0.8)], [(9, 0.8), (25, 0.8)]]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -610,8 +606,6 @@ def test_chain_carry_always_fits_current_segment():
 # the move, on both LTX families. The ``kept_*`` rows are checks that stayed in
 # the schema; they are pinned the same way.
 # --------------------------------------------------------------------------- #
-
-import pytest
 
 _CHAR_BASE = {
     "prompt": "a lake",
@@ -728,13 +722,15 @@ _CHAR_CASES: dict[str, tuple] = {
     "kept_crop": ({"crop_output": {"width": 400, "height": 200}}, "crop_output.width must be <= width"),
     "kept_clip_count": ({"clips": [{"num_frames": 25}]}, "chain requires at least 2 clips"),
     "kept_nag": ({"nag_enabled": True}, "nag_enabled requires a non-empty negative_prompt"),
-    "kept_keyframe_on_clip1": (
-        {"clips": [
+    "two_keyframes_in_clip1s_overlap": (
+        {"overlap_frames": 3, "clips": [
             {"num_frames": 25},
-            {"num_frames": 25, "conditioning_images": [{"image_id": "a", "frame_idx": 0}]},
+            {"num_frames": 49, "conditioning_images": [
+                {"image_id": "a", "frame_idx": 0}, {"image_id": "b", "frame_idx": 9},
+            ]},
         ]},
-        "only clip 0 may carry conditioning_images (later clips are later segments of "
-        "one continuous timeline)",
+        "clips[1]: conditioning_images: frame_idx 0 and 9 both snap to frame 17 "
+        "(positions must be distinct)",
     ),
 }
 

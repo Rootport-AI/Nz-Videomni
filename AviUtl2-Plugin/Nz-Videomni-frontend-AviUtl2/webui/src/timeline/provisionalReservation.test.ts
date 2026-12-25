@@ -4,6 +4,8 @@ import {
   bindToJob,
   getReservationPhase,
   getReservationState,
+  isChainReservation,
+  publishChainReservation,
   reconcileFromTimeline,
   releaseIfSettled,
   reserveAtCursor,
@@ -212,6 +214,25 @@ describe("reservePlacement (§5-9 systems A/B/C/D)", () => {
     expect(second.pendingId).not.toBe(first.pendingId);
     expect(getSourceLocation(second.pendingId)).toEqual(memo);
     expect(getSourceLocation(first.pendingId)).toBeNull();
+  });
+});
+
+describe("isChainReservation", () => {
+  it("is true only while the seat is the one a Chained right-click took", async () => {
+    const bridge = createMockBridge({ delayMs: 0 });
+    const placement = {
+      placement: "A" as const,
+      material: { layer: 2, frameStart: 10, frameEnd: 130 },
+      numFrames: 49,
+      genFps: 30,
+      displayText: "(i2v)",
+    };
+    expect(isChainReservation()).toBe(false);
+    publishChainReservation((await reservePlacement(bridge, placement)).pendingId);
+    expect(isChainReservation()).toBe(true);
+    // Another screen's right-click takes the seat over.
+    await reservePlacement(bridge, placement);
+    expect(isChainReservation()).toBe(false);
   });
 });
 

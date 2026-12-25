@@ -150,7 +150,7 @@ Protocol (one JSON object per line; parent -> worker):
       ``clips[i].references`` (台帳 §1-109): that clip's own Ref2VA references,
       the entries of ``generate``'s ``references`` (absent / null / [] = none;
       unknown inner keys are logged as ``clips[].references[].<key>`` and
-      ignored). ``clips[i].images`` (台帳 §1-121, clip 0 only): that clip's key
+      ignored). ``clips[i].images`` (台帳 §1-121): that clip's own key
       frames, the entries of ``generate``'s ``images`` (unknown inner keys
       logged as ``clips[].images[].<key>``). ``source`` (台帳 §1-121): absent /
       null = none, else ``{"path", "context_frames"}``, the app's cut of an
@@ -184,7 +184,7 @@ Events (worker -> parent; STDOUT, ``@@LTX@@`` + compact JSON):
             (there is no stage2: the app adapter, services/engines/h3/adapter.py,
             reads these with ``_read_worker_events(one_stage=True)``, as Alpha
             Gen does; ``encode`` counts 3 steps, +1 with a negative prompt (``nag``; on a chain's clip 0 only), +1 when the job has any
-            key frame (on a chain's clip 0, also a ``source``), +1 when it has references, +1 when it encodes a source_audio
+            key frame (a chain: that clip's; on its clip 0, also a ``source``), +1 when it has references, +1 when it encodes a source_audio
             (strength > 0); the reference and the audio encodings are one
             ``encode`` step each, and ``reference_encode`` / ``audio_encode`` are only phase names in
             ``done.h3.phases``, not a progress stage)
@@ -370,7 +370,7 @@ _CHAIN_FIELDS = (
     "clips", "overlap_frames", "source", "retake", "latent_anchor",
 }
 #: The keys of one ``clips`` entry this engine reads (``references``: 台帳 §1-109;
-#: ``images``: 台帳 §1-121, clip 0 only; ``source_audio``: 台帳 §1-120, the
+#: ``images``: 台帳 §1-121; ``source_audio``: 台帳 §1-120, the
 #: clip's own A2V audio, the single job's keys plus ``offset_frames``).
 _CHAIN_CLIP_FIELDS = frozenset({"prompt", "num_frames", "images", "references", "source_audio"})
 #: The keys of ``source`` this engine reads (台帳 §1-121).

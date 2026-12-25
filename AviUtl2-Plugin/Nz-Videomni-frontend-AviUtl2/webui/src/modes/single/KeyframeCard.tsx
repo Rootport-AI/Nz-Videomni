@@ -22,6 +22,8 @@ export interface KeyframeCardProps {
   multiple: number;
   /** The base model's keyframe grid origin (`constraints.keyframes.offset`; LTX 1). */
   offset: number;
+  /** The first frame this card may take. Omitted = `0`. */
+  min?: number | undefined;
   /** `frameIdx`s held by every *other* card — this card's own position must
    * already be excluded by the caller (`keyframeGrid.resolveLanding`'s own
    * contract). */
@@ -57,17 +59,23 @@ export interface KeyframeCardProps {
 }
 
 /** Snaps a raw (possibly off-grid, out-of-range, or negative) typed FRAME
- * value to a placeable grid position: `<=0` stays `0`; otherwise previews
+ * value to a placeable grid position: `<=0` becomes `min`; otherwise previews
  * the server's keyframe-grid snap (`snapFrameIdx`) and then clamps down to the
  * largest position the current `numFrames` can still hold
  * (`keyframeGrid.maxPlaceablePosition`) so a value typed while `numFrames`
  * is transiently small/off-grid never produces a `desired` that
  * `resolveLanding` can't find in its own `validPositions`. */
-function snapToPlaceableGrid(raw: number, numFrames: number, multiple: number, offset: number): number {
-  const snapped = snapFrameIdx(raw, multiple, offset);
+function snapToPlaceableGrid(
+  raw: number,
+  numFrames: number,
+  multiple: number,
+  offset: number,
+  min: number,
+): number {
+  const snapped = Math.max(snapFrameIdx(raw, multiple, offset), min);
   if (snapped <= 0) return 0;
   const maxPlaceable = maxPlaceablePosition(numFrames, multiple, offset);
-  if (maxPlaceable < offset) return 0; // no non-zero slot fits at all
+  if (maxPlaceable < Math.max(offset, min)) return min; // no slot past it fits at all
   return Math.min(snapped, maxPlaceable);
 }
 
@@ -93,6 +101,7 @@ export function KeyframeCard({
   frameRate,
   multiple,
   offset,
+  min = 0,
   occupiedOthers,
   disabled,
   strengthHidden = false,
@@ -127,13 +136,14 @@ export function KeyframeCard({
     if (!isEditingFrame) setFrameDraft(item.frameIdx);
   }, [item.frameIdx, isEditingFrame]);
 
-  const landingDesired = snapToPlaceableGrid(frameDraft, numFrames, multiple, offset);
+  const landingDesired = snapToPlaceableGrid(frameDraft, numFrames, multiple, offset, min);
   const resolvedLanding = resolveLanding({
     desired: landingDesired,
     occupied: occupiedOthers,
     numFrames,
     multiple,
     offset,
+    min,
     origin: item.frameIdx,
   });
 
@@ -225,7 +235,7 @@ export function KeyframeCard({
           <span className="kfc-field-label">{t.frameIdxLabel}</span>
           <input
             type="number"
-            min={0}
+            min={min}
             max={Math.max(0, numFrames - 1)}
             value={frameDraft}
             disabled={disabled}

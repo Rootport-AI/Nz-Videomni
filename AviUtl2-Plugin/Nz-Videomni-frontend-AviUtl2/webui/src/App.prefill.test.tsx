@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { createMockBridge, createMockFs } from "./bridge/mockBridge";
 import { bridge as singletonBridge, TIMELINE_MENU_INVOKED_EVENT, TIMELINE_PROJECT_LOADED_EVENT } from "./bridge";
 import type { MockBridge, MockBridgeOptions, ResultOf } from "./bridge";
+import { en } from "./i18n/strings";
 import { AppShell } from "./shell/AppShell";
 import {
   PREFILL_SIZE_POLICY_STORAGE_KEY,
@@ -15,6 +16,7 @@ import {
   getReservationPhase,
   resetProvisionalReservation,
 } from "./timeline/provisionalReservation";
+import { resetChainLiveCommands } from "./timeline/chainLiveCommands";
 import { resetCreateLiveCommands } from "./timeline/createLiveCommands";
 import { snapNumFrames } from "./modes/single/paramUtils";
 import { suggestFramesForAudio } from "./modes/chained/chainUtils";
@@ -234,6 +236,7 @@ describe("App / right-click routing -> prefill", () => {
   beforeEach(() => {
     window.localStorage.clear();
     resetCreateLiveCommands();
+    resetChainLiveCommands();
     resetExtractObjectAudioChain();
   });
   afterEach(() => {
@@ -384,7 +387,7 @@ describe("App / right-click routing -> prefill", () => {
     15_000,
   );
 
-  // --- I8: #1/#6 Chain-discard confirm (§3-4 ※) ----------------------------
+  // --- I8: Chain-discard confirm (§3-4 ※) ----------------------------------
 
   // Loads a source into the Chain form (via #1) so it becomes dirty, leaving the
   // app on the Chain tab with a reserved seat. Shared setup for the two dialog
@@ -399,12 +402,12 @@ describe("App / right-click routing -> prefill", () => {
       },
       { timeout: 5_000 },
     );
-    // The published dirty flag is what the #6 route's confirm gate reads.
+    // The published dirty flag is what the confirm gate reads.
     await waitFor(() => expect(getChainDirty()).toBe(true), { timeout: 5_000 });
   }
 
   it(
-    "a dirty Chain shows the discard dialog on a #6 route; Cancel does nothing (no load, no remount)",
+    "a dirty Chain shows the discard dialog on an end-source route; Cancel does nothing (no load, no remount)",
     async () => {
       resetProvisionalReservation();
       const bridge = createMockBridge({ delayMs: 0 });
@@ -417,7 +420,7 @@ describe("App / right-click routing -> prefill", () => {
       const user = userEvent.setup();
       const routeAndCancel = async () => {
         act(() => {
-          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToClipChain", selection: imageSelection(2, 10, 130) });
+          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "endWithThis", selection: imageSelection(2, 10, 130) });
         });
         // The confirm dialog appears (Chain form is dirty from the #1 source).
         const dialog = await screen.findByRole("dialog", undefined, { timeout: 5_000 });
@@ -439,7 +442,7 @@ describe("App / right-click routing -> prefill", () => {
   );
 
   it(
-    "a dirty Chain's #6 route continues the load when the discard dialog is confirmed (OK)",
+    "a dirty Chain's end-source route continues the load when the discard dialog is confirmed (OK)",
     async () => {
       resetProvisionalReservation();
       const bridge = createMockBridge({ delayMs: 0 });
@@ -450,14 +453,14 @@ describe("App / right-click routing -> prefill", () => {
 
       const spy = vi.spyOn(bridge, "request");
       act(() => {
-        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToClipChain", selection: imageSelection(2, 10, 130) });
+        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "endWithThis", selection: imageSelection(2, 10, 130) });
       });
 
       const dialog = await screen.findByRole("dialog", undefined, { timeout: 5_000 });
       const user = userEvent.setup();
       await user.click(within(dialog).getByRole("button", { name: /^ok$/i }));
 
-      // OK: the #6 image now auto-loads (remount + prefill proceeds).
+      // OK: the end source now auto-loads (remount + prefill proceeds).
       await waitFor(
         () => {
           expect(spy).toHaveBeenCalledWith(
@@ -468,6 +471,41 @@ describe("App / right-click routing -> prefill", () => {
         { timeout: 5_000 },
       );
       expect(await screen.findByText(/loaded from a right-click: a\.png/i)).toBeInTheDocument();
+    },
+    20_000,
+  );
+
+  it(
+    "an image for a clip joins the chain being built: no discard dialog, the start source stays, and so does the seat",
+    async () => {
+      resetProvisionalReservation();
+      const bridge = createMockBridge({ delayMs: 0 });
+      render(<AppShell nativeBridge={bridge} />);
+      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
+
+      await makeChainDirtyViaExtendVideo(bridge);
+      await waitFor(() => expect(getReservationPhase()).toBe("reserved"), { timeout: 5_000 });
+
+      const spy = vi.spyOn(bridge, "request");
+      act(() => {
+        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToClip2", selection: imageSelection(2, 10, 130) });
+      });
+      // The start source came with one clip, so the second one is added for the image.
+      expect(
+        await screen.findByText(en.notes.addedClipsAndImage(2, 2, "a.png"), undefined, { timeout: 5_000 }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(within(panel()).getByRole("button", { name: en.chained.sourceInput.clearButton })).toBeEnabled();
+      expect(spy).not.toHaveBeenCalledWith("timeline.updateProvisionalReservation", expect.anything());
+
+      // Clip 1 is the start source's.
+      act(() => {
+        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToClip1", selection: imageSelection(2, 10, 130) });
+      });
+      await waitFor(() =>
+        expect(screen.getAllByText(en.chained.clipKeyframes.blockedBySourceVideo)).toHaveLength(2),
+      );
+      expect(spy.mock.calls.filter(([method]) => method === "backend.uploadFile")).toHaveLength(1);
     },
     20_000,
   );
@@ -872,18 +910,15 @@ describe("App / right-click routing -> prefill", () => {
     15_000,
   );
 
-  // --- W5: #12 currentFrameToClipChain (capture -> Chain clip 0 opening frame) ---
+  // --- W5: #12 currentFrameToClipChain (capture -> clip 1's keyframes) ---
 
   it(
-    "currentFrameToClipChain shows the discard confirm on a dirty Chain, then captures the frame into clip 0's opening keyframe (#12)",
+    "currentFrameToClipChain captures the frame into clip 1 and reserves at the cursor (#12)",
     async () => {
       resetProvisionalReservation();
       const bridge = createMockBridge({ delayMs: 0 });
       render(<AppShell nativeBridge={bridge} />);
       await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
-
-      // Make Chain dirty first (via #1) so the §3-4 ※ discard gate is exercised.
-      await makeChainDirtyViaExtendVideo(bridge);
 
       const spy = vi.spyOn(bridge, "request");
       act(() => {
@@ -893,29 +928,16 @@ describe("App / right-click routing -> prefill", () => {
         });
       });
 
-      // The confirm dialog appears (Chain form is dirty from the #1 source); OK
-      // continues the remount + capture load.
-      const dialog = await screen.findByRole("dialog", undefined, { timeout: 5_000 });
-      const user = userEvent.setup();
-      await user.click(within(dialog).getByRole("button", { name: /^ok$/i }));
-
-      // The current frame is captured and uploaded as an IMAGE (clip 0's opening
-      // keyframe). (No "never video" assertion here: the just-dirtied #1 source
-      // video's own upload can still be settling on the shared bridge — the #6
-      // dirty-OK test omits it for the same reason.)
-      await waitFor(() => expect(spy).toHaveBeenCalledWith("timeline.captureFrame", {}), { timeout: 5_000 });
-      await waitFor(
-        () => {
-          expect(spy).toHaveBeenCalledWith(
-            "backend.uploadFile",
-            expect.objectContaining({ kind: "image" }),
-          );
-        },
-        { timeout: 5_000 },
-      );
-      // §6 receipt and still on Chain (#12's target).
-      expect(await screen.findByText(/captured the current frame into a keyframe/i)).toBeInTheDocument();
+      expect(await screen.findByText(/^Added the image to Clip 1: /, undefined, { timeout: 5_000 })).toBeInTheDocument();
       expect(screen.getByRole("tab", { name: /^chained$/i })).toHaveAttribute("aria-selected", "true");
+      expect(spy).toHaveBeenCalledWith("timeline.captureFrame", {});
+      expect(spy).toHaveBeenCalledWith("backend.uploadFile", expect.objectContaining({ kind: "image" }));
+      await waitFor(() =>
+        expect(spy).toHaveBeenCalledWith(
+          "timeline.insertProvisional",
+          expect.objectContaining({ placement: "C", cursorLayer: 4, cursorFrame: 360 }),
+        ),
+      );
     },
     20_000,
   );

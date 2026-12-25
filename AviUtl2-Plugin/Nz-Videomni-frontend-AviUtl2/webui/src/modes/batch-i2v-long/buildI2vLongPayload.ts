@@ -159,8 +159,9 @@ function withoutConditioningImages(clip: GenerateChainRequest["clips"][number]):
  *    concern: the band lengthens every row's output, so a stray `end_source`
  *    would also make every delivered file longer than the panel's own summary
  *    says.
- * 6. `clips[0].conditioning_images` is emptied — whatever start frame the
- *    Chain screen had is replaced per row by {@link buildRowPayload}.
+ * 6. `clips[0].conditioning_images` is emptied — clip 0's image is each row's
+ *    own ({@link buildRowPayload}). The images on the Chain screen's clips never
+ *    reach `base`: the screen adds them to its own request only.
  * 7. `clips[1..]` pass through completely untouched (per-clip prompt,
  *    `num_frames`, everything) — by reference, so they must not be mutated.
  * 8. Every other field (width/height/crop/fps/seed/overlap/loras/
@@ -202,9 +203,8 @@ export interface BuildRowPayloadParams {
  *
  * - the chain-wide `prompt` becomes `composeBatchPrompt(template.prompt,
  *   rowPrompt, promptMode)` — so every image can carry its own text;
- * - clip 0 — and only clip 0 (Docs/API_REFERENCE.md §5.2: 「clip 0 のみ画像を
- *   持てる」; the server 422s a `conditioning_images` on any later clip) —
- *   carries this row's image as its single frame-0 keyframe at full strength
+ * - clip 0 — and only clip 0 — carries this row's image as its single frame-0
+ *   keyframe at full strength
  *   (台帳 §1-121: or with no `strength` key at all under `omitStrength`).
  *
  * 案A（驚き最小）is unchanged by the 2026-07-30 row-prompt redesign: the

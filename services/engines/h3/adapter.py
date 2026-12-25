@@ -56,7 +56,7 @@ the A2V audio encode is a step of ``encode`` (its own name,
 reader does not know holds the bar where it is.
 ``generate_chain`` carries the same keys minus ``num_frames`` / ``images`` /
 ``source_audio`` / ``references``, plus ``clips`` (``[{prompt, num_frames,
-images?, references?, source_audio?}]``; clip 0's ``images`` and a clip's ``references``
+images?, references?, source_audio?}]``; a clip's ``images`` and ``references``
 are the single op's shapes and ride only on a clip that has some — an
 absent key is "none"), ``overlap_frames`` (the clip overlap; only when it is
 not 22 — an absent key is 22) and, for a V2V chain, ``source`` (``{path,
@@ -488,7 +488,7 @@ GOVERNED_FIELDS: dict[str, str] = {
 # --------------------------------------------------------------------------- #
 #
 # The chain runs T2V, V2V (an input video's tail is clip 0's fixed
-# head) and i2v (clip 0's key frames) clips (裁定 84; 台帳 §1-121), and a
+# head) and i2v (a clip's own key frames) clips (裁定 84; 台帳 §1-121), and a
 # one-clip Retake (an input window's 22-frame head and tail are fixed; 台帳
 # §1-123); the end source and the top-level audio source are refused (a
 # clip's own ``source_audio`` rides in ``clips``), and so is a key
@@ -504,7 +504,7 @@ GOVERNED_FIELDS: dict[str, str] = {
 #: ``nag_enabled`` is refused only with ``neg_method`` other than "vsf" (the
 #: single path's row): the VSF negative prompt rides the chain too, so it is
 #: also HONOURED.
-#: ``clips`` is also HONOURED (the prompts, lengths, clip 0's key frames,
+#: ``clips`` is also HONOURED (the prompts, lengths, per-clip key frames,
 #: per-clip references and per-clip source audio): the audit allows exactly these two overlaps, as it
 #: allows ``conditioning_images`` and ``nag_enabled`` on the single path.
 #: Its ``clips`` row here refuses only a key frame's ``strength`` (the single
@@ -734,17 +734,19 @@ def validate_chain(request: GenerateChainRequest) -> None:
     defaults back (steps when omitted per ``model_fields_set``, shifts, VRAM 16GB
     mode; with ``pi_h3`` the choice's steps / shifts first, :func:`prefill_request`),
     checks the request-wide fields once, then each clip's ``num_frames``
-    and ``references`` counts / slots (``clips[i]: ``), then snaps each clip's
-    key frames as the single path does (``clips[i]: ``; only clip 0 can carry
-    any), then writes 22 back over an omitted ``overlap_pixel_frames`` (O) and
-    an omitted ``context_frames`` (C) of the input video, then a retake's
+    and ``references`` counts / slots (``clips[i]: ``), then writes 22 back
+    over an omitted ``overlap_pixel_frames`` (O) and an omitted
+    ``context_frames`` (C) of the input video, then a retake's
     ``head_px`` / ``tail_px`` (22 written back when omitted; any other explicit
     value refused), ``regenerate_audio`` (false refused) and
     ``audio_strength`` (the published default written back when omitted), then
     the timeline (:func:`_chain_layout`: O and C among their choices, each clip
     long enough for its fixed head; a retake is exactly one clip of at least 73,
-    with O 22), then the latent anchor (:func:`_validate_latent_anchor`: its
-    conflicts and ranges, its defaults written back).
+    with O 22), then snaps each clip's key frames as the single path does
+    (``clips[i]: ``; from clip 1 on, the fixed head's O frames take none: a
+    position inside them moves to O), then the latent anchor
+    (:func:`_validate_latent_anchor`: its conflicts and ranges, its defaults
+    written back).
     """
     if "num_inference_steps" not in request.model_fields_set:
         request.num_inference_steps = None
@@ -766,12 +768,6 @@ def validate_chain(request: GenerateChainRequest) -> None:
         )
         if message is not None:
             raise ValueError(f"clips[{i}]: {message}")
-    for i, clip in enumerate(request.clips):
-        message = REQUEST_RULES.normalize_keyframes(
-            clip.conditioning_images, clip.num_frames, where=f"clips[{i}]: "
-        )
-        if message is not None:
-            raise ValueError(message)
     if request.retake is not None:
         if not request.clip_prompt(0):
             raise ValueError("prompt must not be empty on MiniMax H3")
@@ -811,6 +807,15 @@ def validate_chain(request: GenerateChainRequest) -> None:
         if retake.audio_strength is None:
             retake.audio_strength = REQUEST_RULES.retake_audio_strength.default
     _chain_layout(request)
+    # After the layout: O is a number by now, and every clip from 1 on is longer
+    # than its O-frame head, so O is always a frame of the clip.
+    for i, clip in enumerate(request.clips):
+        message = REQUEST_RULES.normalize_keyframes(
+            clip.conditioning_images, clip.num_frames, where=f"clips[{i}]: ",
+            lower=request.overlap_pixel_frames if i else 0,
+        )
+        if message is not None:
+            raise ValueError(message)
     _validate_latent_anchor(request)
     for spec in request.loras:
         spec.audio_strength = None
@@ -1154,6 +1159,28 @@ def _reference_payload(request: GenerateRequest, reference_paths: list[Path] | N
             entry["max_sec"] = float(ref.max_sec)
         entries.append(entry)
     return entries
+
+
+def _clip_image_payloads(
+    chain: GenerateChainRequest, clip_conditioning_paths: list[list[Path]] | None
+) -> list[list[dict]]:
+    """Each clip's key frames with the resolved paths, as the worker takes them
+    (the single op's ``{path, frame_idx}``); ``[]`` for a clip without any.
+    ``clip_conditioning_paths`` is one path list per clip (``None`` = no clip
+    has key frames); a count that does not match raises ``RuntimeError``."""
+    if clip_conditioning_paths is None:
+        clip_conditioning_paths = [[] for _ in chain.clips]
+    wanted = [len(clip.conditioning_images) for clip in chain.clips]
+    resolved = [len(paths) for paths in clip_conditioning_paths]
+    if resolved != wanted:
+        raise RuntimeError(f"MiniMax H3: {wanted} key frame(s) per clip but {resolved} resolved")
+    return [
+        [
+            {"path": str(path), "frame_idx": image.frame_idx}
+            for image, path in zip(clip.conditioning_images, paths)
+        ]
+        for clip, paths in zip(chain.clips, clip_conditioning_paths)
+    ]
 
 
 def _clip_reference_payloads(
@@ -1600,7 +1627,7 @@ class _RealBackendH3(_RealBackend):
         chain_request,
         output_dir: Path,
         progress_callback: ProgressCallback | None = None,
-        clip0_conditioning_paths: list[Path] | None = None,
+        clip_conditioning_paths: list[list[Path]] | None = None,
         source_tail_path: Path | None = None,
         source_context_frames: int | None = None,
         source_audio_path: Path | None = None,
@@ -1626,15 +1653,15 @@ class _RealBackendH3(_RealBackend):
 
         THE CALL SHAPE IS LTX's thirteen keywords (``PipelineManager.run_chain_job``
         passes them to every runner) plus the H3-only ``clip_reference_paths``
-        (:meth:`H3Runner.generate_chain`). Used: ``clip0_conditioning_paths``,
+        (:meth:`H3Runner.generate_chain`). Used: ``clip_conditioning_paths``,
         ``source_tail_path``, ``source_context_frames``, ``retake_window_path``,
         ``lora_paths``, ``seed`` and ``clip_reference_paths``; the other material keywords
         belong to chain shapes :func:`reject_chain` refuses (re-checked here as
         the backstop, before the load).
 
-        ``clip0_conditioning_paths`` is clip 0's ``conditioning_images``
-        resolved by the image store, in request order (``None`` / empty when it
-        has none). ``source_tail_path`` is the input video's tail the app cut
+        ``clip_conditioning_paths`` is each clip's ``conditioning_images``
+        resolved by the image store: one path list per clip, in the clip's
+        request order (``None`` = no clip has any). ``source_tail_path`` is the input video's tail the app cut
         to ``source_context_frames`` (the request's own, 22 when omitted)
         frames; both are set only with ``source_video``.
         ``clip_reference_paths`` is each clip's ``references`` resolved by each
@@ -1645,7 +1672,7 @@ class _RealBackendH3(_RealBackend):
         The payload is the single ``generate`` one minus ``num_frames`` /
         ``images`` / ``source_audio`` / ``references``, plus ``clips``
         (``[{prompt, num_frames}]``; each prompt is the shared one with the
-        clip's own appended, :meth:`GenerateChainRequest.clip_prompt`). Clip 0
+        clip's own appended, :meth:`GenerateChainRequest.clip_prompt`). A clip
         with key frames also carries ``images`` (the single op's
         ``{path, frame_idx}``); a clip with references also carries
         ``references`` (the single op's ``{kind, path, slot, max_sec?}``); a
@@ -1688,20 +1715,10 @@ class _RealBackendH3(_RealBackend):
             {"prompt": chain.clip_prompt(i), "num_frames": chain.clips[i].num_frames}
             for i in range(len(chain.clips))
         ]
-        # images: clip 0's key frames (the schema allows them there only), the
-        # single op's {path, frame_idx}; only when it has some.
-        clip0_images = chain.clips[0].conditioning_images
-        clip0_conditioning_paths = clip0_conditioning_paths or []
-        if len(clip0_conditioning_paths) != len(clip0_images):
-            raise RuntimeError(
-                f"MiniMax H3: {len(clip0_images)} key frame(s) on clips[0] but "
-                f"{len(clip0_conditioning_paths)} resolved"
-            )
-        if clip0_images:
-            clips[0]["images"] = [
-                {"path": str(path), "frame_idx": image.frame_idx}
-                for image, path in zip(clip0_images, clip0_conditioning_paths)
-            ]
+        # images: only on a clip that has key frames (an absent key = none).
+        for entry, images in zip(clips, _clip_image_payloads(chain, clip_conditioning_paths)):
+            if images:
+                entry["images"] = images
         # references: only on a clip that has some (an absent key = none).
         for entry, references in zip(clips, _clip_reference_payloads(chain, clip_reference_paths)):
             if references:
@@ -2217,7 +2234,7 @@ class _MockBackendH3(_MockBackend):
         chain_request,
         output_dir: Path,
         progress_callback: ProgressCallback | None = None,
-        clip0_conditioning_paths: list[Path] | None = None,
+        clip_conditioning_paths: list[list[Path]] | None = None,
         source_tail_path: Path | None = None,
         source_context_frames: int | None = None,
         source_audio_path: Path | None = None,
@@ -2239,7 +2256,7 @@ class _MockBackendH3(_MockBackend):
         layout trims its context off the head, so the mp4 holds ``new_frames_px``
         frames, and ``chain.v2v`` carries the LTX mock's sixteen keys with a
         silent ``output_audio_handle.wav``; clip 0's first key frame (if any)
-        is drawn as the start image, and ``images_used`` counts clip 0's key
+        is drawn as the start image, and ``images_used`` counts every clip's key
         frames. With a retake the mp4 is the whole window (F frames) and
         ``chain.retake`` carries the layout's eight keys plus the run's (the
         LTX mock's names, ``audio_strength`` for ``regenerate_audio``, no
@@ -2286,9 +2303,8 @@ class _MockBackendH3(_MockBackend):
                     )
 
         start_image: Image.Image | None = None
-        clip0_conditioning_paths = clip0_conditioning_paths or []
-        if chain.clips[0].conditioning_images and clip0_conditioning_paths:
-            start_image = Image.open(clip0_conditioning_paths[0]).convert("RGB")
+        if clip_conditioning_paths and clip_conditioning_paths[0]:
+            start_image = Image.open(clip_conditioning_paths[0][0]).convert("RGB")
             start_image = start_image.resize((chain.width, chain.height))
 
         # The delivered length: the whole timeline, minus the input video's
@@ -2407,7 +2423,7 @@ class _MockBackendH3(_MockBackend):
                 "muxed_original_waveform": bool(strength == 1.0 and window_has_audio),
                 "decoded_frames_px": int(layout.total_frames),
             }
-        images_used = len(chain.clips[0].conditioning_images)
+        images_used = sum(len(clip.conditioning_images) for clip in chain.clips)
         mock_facts: dict = {"mock": True, "images_used": images_used}
         # A pi-H3 chain: the single mock's ``pi_h3`` record (the real worker's
         # ``done.h3.pi_h3``, merged into ``chain.h3`` -> metadata["h3"]) and its
@@ -2499,7 +2515,7 @@ class H3Runner(LTXRunner):
         chain_request,
         output_dir: Path,
         progress_callback: ProgressCallback | None = None,
-        clip0_conditioning_paths: list[Path] | None = None,
+        clip_conditioning_paths: list[list[Path]] | None = None,
         source_tail_path: Path | None = None,
         source_context_frames: int | None = None,
         source_audio_path: Path | None = None,
@@ -2530,7 +2546,7 @@ class H3Runner(LTXRunner):
             chain_request,
             output_dir=output_dir,
             progress_callback=progress_callback,
-            clip0_conditioning_paths=clip0_conditioning_paths,
+            clip_conditioning_paths=clip_conditioning_paths,
             source_tail_path=source_tail_path,
             source_context_frames=source_context_frames,
             source_audio_path=source_audio_path,

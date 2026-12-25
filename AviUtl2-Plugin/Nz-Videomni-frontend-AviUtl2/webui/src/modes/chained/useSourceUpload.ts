@@ -86,10 +86,9 @@ export interface UseSourceUploadResult {
    * `useKeyframes.pickReplaceFile`'s CANCELLED handling. */
   pick: () => Promise<void>;
   /** Uploads an already-resolved local file path, skipping `ui.pickFile` —
-   * used when the file was chosen through a different entry point, e.g.
-   * Chain's unified source-input picker (`useChainForm.pickSource`), which
-   * calls `ui.pickFile({kind:"imageOrVideo"})` itself and routes a video
-   * extension here. Mirrors `pick()`'s upload half exactly, including the
+   * used when the file was chosen through a different entry point (Chain's
+   * source cards pick the file themselves; drag-and-drop; a right-click).
+   * Mirrors `pick()`'s upload half exactly, including the
    * generation-token guard against a stale in-flight upload winning a race
    * against a subsequent `clear()`/re-pick.
    *
@@ -209,10 +208,8 @@ export function useSourceUpload(kind: "video" | "audio", deps: UseSourceUploadDe
   // against the ref before ever calling `setState` after an `await` — so a
   // slow upload whose result arrives after the user has since cleared (or
   // started replacing) the source can't win the race and resurrect a stale
-  // `ready`/`error` state. Needed once Chain's unified source-input picker can
-  // route straight to `uploadPath` mid-upload (see `useChainForm.pickSource`);
-  // a plain `clear()` racing an in-flight `pick()` was already a latent bug
-  // this closes too.
+  // `ready`/`error` state. The entry points that call `uploadPath` directly can start
+  // one mid-upload; a plain `clear()` racing an in-flight `pick()` is covered too.
   const generationRef = useRef(0);
 
   const uploadPath = useCallback(

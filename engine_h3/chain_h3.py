@@ -10,8 +10,9 @@ frames (cut by the app, ``H3ChainSpec.source``) are encoded and become clip
 0's fixed head as a previous clip's tail would (裁定 84-5 keeps the head's
 source replaceable; C is its own choice, not the clips' overlap); the decoded
 timeline then loses those C frames and their audio, and the untrimmed audio is kept as the JOIN's handle wav.
-Clip 0 may instead carry key frames (``H3ChainClipSpec.images``), handled as
-in a single I2V job. The two are exclusive.
+Any clip may carry key frames (``H3ChainClipSpec.images``), handled as in a
+single I2V job and next to the clip's fixed head; on clip 0 they and ``source``
+are exclusive.
 
 Retake (台帳 §1-123): one clip that IS a window of an input video
 (``H3ChainSpec.retake``, cut by the app). The whole window is encoded; its
@@ -107,8 +108,9 @@ class H3ChainClipAudio:
 @dataclass(frozen=True)
 class H3ChainClipSpec:
     """One clip: its whole prompt, its frame count, its own Ref2VA references
-    (台帳 §1-109; empty = none), its key frames (clip 0 only, 台帳 §1-121;
-    empty = none) and its own A2V source audio (台帳 §1-120; None = none)."""
+    (台帳 §1-109; empty = none), its own key frames (台帳 §1-121; ``frame_idx``
+    from the clip's first frame; empty = none) and its own A2V source audio
+    (台帳 §1-120; None = none)."""
 
     prompt: str
     num_frames: int
@@ -328,14 +330,12 @@ def _check_spec(spec: H3ChainSpec) -> None:
     if base.images or base.source_audio is not None or base.references:
         raise ValueError(
             "連結の共通設定（base）にはキーフレーム・音声・参照は付けられません"
-            "（冒頭画像はクリップ 0 に、参照はクリップごとに付けます）"
+            "（キーフレーム・音声・参照はクリップごとに付けます）"
         )
     if base.outpaint is not None:
         # 台帳 §1-125: Outpainting is a single job only (its chain is 台帳 §3-59).
         raise ValueError("Outpainting は連結では使えません（単発の生成で使います）")
     for i, clip in enumerate(spec.clips):
-        if i > 0 and clip.images:
-            raise ValueError(f"連結のキーフレーム（冒頭画像）はクリップ 0 にだけ付けられます（clips[{i}]）")
         _check_clip_audio(spec, i, clip.source_audio)
     retake = spec.retake
     if retake is not None:
@@ -432,18 +432,21 @@ def _load_key_frames(req: P.H3GenerateRequest):
 
 def _combined_text_items(pipe: P.H3Pipeline, requests, keep_te: bool) -> list:
     """The later clips' text encoder inputs for clip 0's combined read (te_combined_read,
-    台帳 1-303 方向 B), in clip order: each clip's references read as its own turn reads
-    them (``_read_references``; a file that cannot be used is refused here, with its
-    path), kept only as the text encoder takes them (``RefMedia``; a video's frames and
-    an audio's waveform go at once), and its conditioning key (``keep_te`` only). A later
-    clip has no key frames (``_check_spec``)."""
+    台帳 1-303 方向 B), in clip order: each clip's key frames that go to the vision tower
+    (``te_key_frames``) and its references, read as its own turn reads them (a file that
+    cannot be used is refused here, with its path), the references kept only as the text
+    encoder takes them (``RefMedia``; a video's frames and an audio's waveform go at
+    once), and its conditioning key (``keep_te`` only)."""
     items = []
     for req in requests:
+        frames = P.te_key_frames(req)
+        frame_ids = P.te_frame_identities(frames) if keep_te else None   # before the files are read
+        images, _idx, _size = _load_key_frames(dataclasses.replace(req, images=tuple(frames)))
         media = pipe._read_references(req)
-        key = None
-        if keep_te:
-            key = P.te_positive_key(req, media, P.te_frame_identities(P.te_key_frames(req)))
-        items.append(P.H3TextItem(prompt=req.prompt, images=(), refs=tuple(pipe._te_references(media)), key=key))
+        key = P.te_positive_key(req, media, frame_ids) if keep_te else None
+        items.append(P.H3TextItem(
+            prompt=req.prompt, images=tuple(images), refs=tuple(pipe._te_references(media)), key=key,
+        ))
         del media
     return items
 
@@ -532,7 +535,7 @@ def run_chain_h3(
     CPU before anything else, encoded in clip 0's ``source_encode`` phase (the
     ``encode`` stage's 4th step) and becomes clip 0's fixed head; the decode
     trims it off and writes ``<stem>_audio_handle.wav``, and ``chain`` gains
-    ``v2v``. Clip 0's key frames (``images``) run the single I2V job's steps:
+    ``v2v``. A clip's key frames (``images``) run the single I2V job's steps:
     read before its text encoder, the first / last frame to the vision tower
     (none with references; 裁定 59), encoded in an ``image_encode`` phase.
 
@@ -675,7 +678,7 @@ def run_chain_h3(
             pipe._progress = functools.partial(progress, outer_index=i, outer_total=n)
             try:
                 with torch.no_grad():
-                    # Key frames (clip 0 only, 台帳 §1-121): read on the CPU before the
+                    # Key frames (台帳 §1-121): read on the CPU before the
                     # text encoder, as in a single I2V job. Only the first and the last
                     # frame go to the vision tower (裁定 59); none with references
                     # (P.te_key_frames). For the conditioning's key (台帳 §1-298) their

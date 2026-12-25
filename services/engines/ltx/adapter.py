@@ -295,7 +295,7 @@ CHAIN_REJECT_TABLE: tuple[
     ("vram16_mode", "vram16_mode", lambda r: r.vram16_mode is True),
     # MiniMax H3 only (Ref2VA per clip). A clip's default is []. LAST, so the
     # existing first-offender order is unchanged; ``clips`` is also honoured
-    # (the prompts, lengths and clip-0 images) — the same overlap LTX 2.5's
+    # (the prompts, lengths and conditioning images) — the same overlap LTX 2.5's
     # audit allows (2.3 has no such audit).
     ("clips", "references", lambda r: any(clip.references for clip in r.clips)),
     # MiniMax H3 only (a clip's own A2V, 台帳 §1-120). A clip's default is None.
@@ -1002,7 +1002,7 @@ class LTXRunner:
         chain_request,
         output_dir: Path,
         progress_callback: ProgressCallback | None = None,
-        clip0_conditioning_paths: list[Path] | None = None,
+        clip_conditioning_paths: list[list[Path]] | None = None,
         source_tail_path: Path | None = None,
         source_context_frames: int | None = None,
         source_audio_path: Path | None = None,
@@ -1066,7 +1066,7 @@ class LTXRunner:
             chain_request,
             output_dir=output_dir,
             progress_callback=progress_callback,
-            clip0_conditioning_paths=clip0_conditioning_paths,
+            clip_conditioning_paths=clip_conditioning_paths,
             source_tail_path=source_tail_path,
             source_context_frames=source_context_frames,
             source_audio_path=source_audio_path,
@@ -1537,7 +1537,7 @@ class _MockBackend:
         chain_request,
         output_dir: Path,
         progress_callback: ProgressCallback | None = None,
-        clip0_conditioning_paths: list[Path] | None = None,
+        clip_conditioning_paths: list[list[Path]] | None = None,
         source_tail_path: Path | None = None,
         source_context_frames: int | None = None,
         source_audio_path: Path | None = None,
@@ -1614,9 +1614,8 @@ class _MockBackend:
             progress_callback(None, None, 0.05)
 
         start_image: Image.Image | None = None
-        clip0_conditioning_paths = clip0_conditioning_paths or []
-        if chain.clips[0].conditioning_images and clip0_conditioning_paths:
-            start_image = Image.open(clip0_conditioning_paths[0]).convert("RGB")
+        if clip_conditioning_paths and clip_conditioning_paths[0]:
+            start_image = Image.open(clip_conditioning_paths[0][0]).convert("RGB")
             start_image = start_image.resize((chain.width, chain.height))
 
         # The delivered length, for EVERY chain shape, is one expression:
@@ -2717,7 +2716,7 @@ class _RealBackend:
         chain_request,
         output_dir: Path,
         progress_callback: ProgressCallback | None = None,
-        clip0_conditioning_paths: list[Path] | None = None,
+        clip_conditioning_paths: list[list[Path]] | None = None,
         source_tail_path: Path | None = None,
         source_context_frames: int | None = None,
         source_audio_path: Path | None = None,
@@ -2778,27 +2777,25 @@ class _RealBackend:
             self.load()
 
         chain = chain_request
-        clip0_conditioning_paths = clip0_conditioning_paths or []
         lora_paths = lora_paths or []
         output_dir.mkdir(parents=True, exist_ok=True)
         output_path = output_dir / "output.mp4"
 
         seed = int(seed) if seed is not None else resolve_seed(chain.seed)
 
-        # Only clip 0 may carry conditioning images (validator enforces this).
-        clip0_images: list[dict] = []
-        if chain.clips[0].conditioning_images and clip0_conditioning_paths:
-            clip0_images = [
-                {"path": str(path), "frame_idx": ci.frame_idx, "strength": ci.strength}
-                for ci, path in zip(chain.clips[0].conditioning_images, clip0_conditioning_paths)
-            ]
+        clip_conditioning_paths = clip_conditioning_paths or [[] for _ in chain.clips]
         clips_payload = [
             {
                 "prompt": chain.clip_prompt(i),
-                "num_frames": chain.clips[i].num_frames,
-                "images": clip0_images if i == 0 else [],
+                "num_frames": clip.num_frames,
+                "images": [
+                    {"path": str(path), "frame_idx": ci.frame_idx, "strength": ci.strength}
+                    for ci, path in zip(clip.conditioning_images, paths, strict=True)
+                ],
             }
-            for i in range(len(chain.clips))
+            for i, (clip, paths) in enumerate(
+                zip(chain.clips, clip_conditioning_paths, strict=True)
+            )
         ]
 
         target = (output_dir / "_full.mp4") if chain.crop_output is not None else output_path

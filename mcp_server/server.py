@@ -113,8 +113,8 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   submit_chain の num_inference_steps / shift_video / shift_audio で選べ、
   省略で既定の 20 / 12 / 3。pi_h3 を選んだときは選択の値で動きます）に
   対応します。連結の
-  冒頭画像（clips[0].conditioning_images。strength は指定しない。指定すると
-  422 FEATURE_UNSUPPORTED の keyframe_strength）も使えます。V2V
+  キーフレーム（clips[i].conditioning_images。どのクリップにも置ける。strength は
+  指定しない。指定すると 422 FEATURE_UNSUPPORTED の keyframe_strength）も使えます。V2V
   （source_video_id）で引き継ぐフレーム数 source_video_context_frames は、
   H3 では 22 / 39 / 56 / 73 です（省略で系統の既定。H3 は 22、
   LTX は 73。H3 で入力動画があればクリップ 0 は引き継ぎ＋17 フレーム以上で、
@@ -237,7 +237,7 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   が実用的な回避策です。
   end_source_context_frames の既定は 8 です（操作パネルが送る値）。実機比較で
   最良で、錨が長いほど窓を素材の再現に費やし、生成の創造性が下がります。
-  2件以上で source_video（素材（冒頭））を併用すると**ブリッジモード**になります。
+  2件以上で source_video（冒頭動画）を併用すると**ブリッジモード**になります。
   クリップは通常どおり正順（先頭から順）に生成され、最後のクリップだけが両側で
   条件付けされます——冒頭は1つ前のクリップからののりしろ、末尾は素材（末尾）の
   凍結フレームです。内容の似ている2本の動画の間の欠落区間を補完する用途を

@@ -80,7 +80,7 @@ async def upload_image(file_path: str) -> dict[str, Any]:
 
     返る ``image_id`` は、``submit_generate`` の ``conditioning_images``
     （I2V／キーフレーム条件付け）や、``submit_chain`` の
-    ``clips[0].conditioning_images``・``end_source_image_id``（素材（末尾））
+    ``clips[i].conditioning_images``・``end_source_image_id``（素材（末尾））
     に渡します。MiniMax H3 の Ref2VA では、この ``image_id`` を参照画像として
     ``references``（``kind="picture"``）の ``id`` にも使えます。
     許可される拡張子・最大サイズはバックエンドの設定

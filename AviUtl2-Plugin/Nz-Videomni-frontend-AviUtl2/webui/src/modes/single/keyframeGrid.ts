@@ -20,6 +20,10 @@
  * threshold, but this module doesn't special-case it: bar-drag snapping
  * (`nearestGridPosition`), keyboard stepping, and collision resolution
  * all treat `0` like any other grid tick.
+ *
+ * `min` (default `0`) is the first frame a keyframe may take. The Chain
+ * screen passes the length carried over from the previous clip for clips 2+;
+ * with it above `0` the grid may hold no position at all.
  */
 import type { KeyframeItem } from "./keyframeUtils";
 
@@ -36,31 +40,38 @@ export function maxPlaceablePosition(numFrames: number, multiple: number, offset
 }
 
 /** All frame indices a keyframe may occupy for the current `numFrames`,
- * ascending, always starting with `0`. Returns `[0]` alone when the grid is
- * too small to fit any non-zero position. */
-export function validPositions(numFrames: number, multiple: number, offset: number): number[] {
+ * ascending, starting with `0` unless `min` is higher. Returns `[0]` alone
+ * when the grid is too small to fit any non-zero position, and `[]` when
+ * nothing reaches a `min` above `0`. */
+export function validPositions(numFrames: number, multiple: number, offset: number, min = 0): number[] {
   const maxPlaceable = maxPlaceablePosition(numFrames, multiple, offset);
   // The smallest non-zero grid point: `offset`, or `multiple` when the grid
   // starts at 0 itself (so `0` is not listed twice).
   const first = offset > 0 ? offset : multiple;
-  if (maxPlaceable < first) return [0];
 
   const positions: number[] = [0];
   for (let pos = first; pos <= maxPlaceable; pos += multiple) {
     positions.push(pos);
   }
-  return positions;
+  return positions.filter((pos) => pos >= min);
 }
 
 /** Snaps an arbitrary frame (typically a pixel-to-frame conversion during a
  * bar drag) to the nearest grid position, including `0` — the UI can widen
  * the effective snap zone around the left edge if it wants dragging near
  * the start to reliably land on `0`. Ties break toward the smaller
- * position, so an exact tie between `0` and `offset` resolves to `0`. */
-export function nearestGridPosition(frame: number, numFrames: number, multiple: number, offset: number): number {
-  const candidates = validPositions(numFrames, multiple, offset);
+ * position, so an exact tie between `0` and `offset` resolves to `0`.
+ * Returns `min` when no position is available. */
+export function nearestGridPosition(
+  frame: number,
+  numFrames: number,
+  multiple: number,
+  offset: number,
+  min = 0,
+): number {
+  const candidates = validPositions(numFrames, multiple, offset, min);
   const first = candidates[0];
-  if (first === undefined) return offset;
+  if (first === undefined) return min;
 
   let best = first;
   let bestDist = Math.abs(frame - best);
@@ -78,7 +89,7 @@ export function nearestGridPosition(frame: number, numFrames: number, multiple: 
 
 export interface ResolveLandingArgs {
   /** The grid position the drag/drop is aiming for; must already be a
-   * member of `validPositions(numFrames, multiple, offset)`. */
+   * member of `validPositions(numFrames, multiple, offset, min)`. */
   desired: number;
   /** Positions currently held by *other* pins — the pin being placed must
    * already be excluded by the caller. */
@@ -86,6 +97,8 @@ export interface ResolveLandingArgs {
   numFrames: number;
   multiple: number;
   offset: number;
+  /** The first frame a keyframe may take. Omitted = `0`. */
+  min?: number;
   /** Fallback position (usually the pin's pre-drag position) returned when
    * every grid position is occupied. */
   origin: number;
@@ -98,10 +111,10 @@ export interface ResolveLandingArgs {
  * is free forward, walk backward from `desired` instead; (d) if the entire
  * grid is occupied, fall back to `origin`. */
 export function resolveLanding(args: ResolveLandingArgs): number {
-  const { desired, occupied, numFrames, multiple, offset, origin } = args;
+  const { desired, occupied, numFrames, multiple, offset, min = 0, origin } = args;
   if (!occupied.has(desired)) return desired;
 
-  const positions = validPositions(numFrames, multiple, offset);
+  const positions = validPositions(numFrames, multiple, offset, min);
   const idx = positions.indexOf(desired);
   if (idx === -1) return origin;
 
@@ -130,8 +143,9 @@ export function stepPin(
   numFrames: number,
   multiple: number,
   offset: number,
+  min = 0,
 ): number {
-  const positions = validPositions(numFrames, multiple, offset);
+  const positions = validPositions(numFrames, multiple, offset, min);
   const idx = positions.indexOf(current);
   if (idx === -1) return current;
 
@@ -147,7 +161,8 @@ export function stepPin(
  * the rightmost existing pin, never inserted before it (adding only ever
  * grows the tail). Returns `null` when there's no room left.
  *
- * `0` when there are no pins yet. Otherwise takes `lastPos = max(occupied)`,
+ * The first grid position (`0` unless `min` is higher) when there are no
+ * pins yet. Otherwise takes `lastPos = max(occupied)`,
  * rounds the midpoint between `lastPos` and the last frame to the nearest
  * non-zero grid position, and uses that as the desired spot. If that
  * desired spot isn't strictly after `lastPos` (e.g. the midpoint rounds
@@ -159,13 +174,14 @@ export function nextAddPosition(
   numFrames: number,
   multiple: number,
   offset: number,
+  min = 0,
 ): number | null {
-  if (occupied.size === 0) return 0;
+  const positions = validPositions(numFrames, multiple, offset, min);
+  if (occupied.size === 0) return positions[0] ?? null;
 
-  const positions = validPositions(numFrames, multiple, offset);
   const lastPos = Math.max(...occupied);
   const mid = (lastPos + (numFrames - 1)) / 2;
-  const desired = nearestGridPosition(mid, numFrames, multiple, offset);
+  const desired = nearestGridPosition(mid, numFrames, multiple, offset, min);
 
   let startIdx: number;
   if (desired <= lastPos) {
@@ -225,6 +241,6 @@ export function ratioToFrame(ratio: number, numFrames: number): number {
 /** Total number of grid positions (including `0`) available for the
  * current `numFrames` — the upper bound the "N/max" keyframe counter should
  * clamp against alongside the panel's own `maxItems`. */
-export function placeableSlotCount(numFrames: number, multiple: number, offset: number): number {
-  return validPositions(numFrames, multiple, offset).length;
+export function placeableSlotCount(numFrames: number, multiple: number, offset: number, min = 0): number {
+  return validPositions(numFrames, multiple, offset, min).length;
 }

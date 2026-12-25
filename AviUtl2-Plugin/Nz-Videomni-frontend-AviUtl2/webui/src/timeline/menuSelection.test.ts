@@ -68,7 +68,7 @@ function route(action: string): MenuRoute {
 
 const OBJECT_ACTIONS = [
   "extendVideo", "referenceVideo", "imageToVideo",
-  "addImageKeyframe", "imageToClipChain", "audioToVideo", "appendText",
+  "addImageKeyframe", "imageToClip1", "audioToVideo", "appendText",
   // 台帳§1-16 長尺A2V (2026-08-10). Like #7 it accepts an audio OR a video
   // object (台帳 §1-113), so the matrix below covers a two-kind set too.
   "audioToLongA2v",

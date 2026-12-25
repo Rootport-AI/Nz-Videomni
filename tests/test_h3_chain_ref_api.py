@@ -109,9 +109,9 @@ def test_the_nested_chain_clip_fields_are_all_accounted_for_on_h3():
     assert "num_frames" in source
     assert "_clip_reference_payloads(chain, clip_reference_paths)" in source  # references
     assert "_clip_source_audio_payloads(chain, clip_source_audio_paths)" in source  # source_audio (台帳 §1-120)
-    # conditioning_images: clip 0's key frames are read (台帳 §1-121); only a
+    # conditioning_images: every clip's key frames are read (台帳 §1-121); only a
     # strength is refused, by the last row (``keyframe_strength``).
-    assert "chain.clips[0].conditioning_images" in source
+    assert "_clip_image_payloads(chain, clip_conditioning_paths)" in source
     assert ("source_audio", "a2v") == h3.CHAIN_REJECT_TABLE[0][:2]
     assert ("clips", "keyframe_strength") == h3.CHAIN_REJECT_TABLE[-1][:2]
 

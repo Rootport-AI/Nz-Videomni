@@ -122,9 +122,6 @@ export type I2vLongBlockReason =
 export interface I2vLongNotes {
   /** `seed >= 0`: every image gets the SAME seed. */
   seedFixed: boolean;
-  /** The Chain form has a start-frame image on clip 0; each row's own image
-   * replaces it. */
-  startFrameIgnored: boolean;
 }
 
 export interface I2vLongSummary {
@@ -342,10 +339,7 @@ export function useBatchI2vLongForm(
   //
   // `chain.buildRequest` is a `useCallback` whose identity changes exactly when
   // one of the Chain form's request-relevant values does, which is what makes it
-  // a correct (and cheap) memo dependency. `startFrameIgnored` is derived from
-  // the SAME `base` the template was built from — building it here avoids a
-  // second `buildRequest()` call and keeps the note in lockstep with the body
-  // that will actually be sent.
+  // a correct (and cheap) memo dependency.
   //
   // oxlint's `exhaustive-deps` wants `chain` here instead of `chain.buildRequest`
   // — deliberately not done: `chain` is a fresh object on EVERY Chain-screen
@@ -355,14 +349,7 @@ export function useBatchI2vLongForm(
   // identity already changes exactly when the request would. Same trade-off, and
   // the same suppressed warning, as `shell/useControlLoraNames.ts`.
   const chainBuildRequest = chain.buildRequest;
-  const built = useMemo(() => {
-    const base = chainBuildRequest();
-    return {
-      template: buildI2vLongTemplate({ base }),
-      startFrameIgnored: (base.clips[0]?.conditioning_images?.length ?? 0) > 0,
-    };
-  }, [chainBuildRequest]);
-  const templatePreview = built.template;
+  const templatePreview = useMemo(() => buildI2vLongTemplate({ base: chainBuildRequest() }), [chainBuildRequest]);
 
   // --- Scan ------------------------------------------------------------------
 
@@ -399,7 +386,7 @@ export function useBatchI2vLongForm(
     runtime.setInputs({ rows: latest.map((r, i) => (i === index ? { ...r, prompt: value } : r)) });
   }, []);
 
-  const chainPrompt = built.template.prompt;
+  const chainPrompt = templatePreview.prompt;
   const copyChainPromptToRow = useCallback(
     (index: number) => setRowPromptLocal(index, chainPrompt),
     [setRowPromptLocal, chainPrompt],
@@ -520,11 +507,8 @@ export function useBatchI2vLongForm(
   }, [chain.isValid, chain.validityReasons, sourceVideoAttached, sourceAudioAttached, referenceVideoAttached, endSourceAttached]);
 
   const notes = useMemo<I2vLongNotes>(
-    () => ({
-      seedFixed: templatePreview.seed >= 0,
-      startFrameIgnored: built.startFrameIgnored,
-    }),
-    [templatePreview, built.startFrameIgnored],
+    () => ({ seedFixed: templatePreview.seed >= 0 }),
+    [templatePreview],
   );
 
   const canStart =

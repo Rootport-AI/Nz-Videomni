@@ -366,7 +366,7 @@ CHAIN_REJECT_TABLE: tuple[
     ("vram16_mode", "vram16_mode", lambda r: r.vram16_mode is True),
     # MiniMax H3 only (Ref2VA per clip). A clip's default is []. LAST, so the
     # existing first-offender order is unchanged; ``clips`` is also honoured
-    # (the prompts, lengths and clip-0 images), the overlap this adapter's
+    # (the prompts, lengths and conditioning images), the overlap this adapter's
     # audit allows.
     ("clips", "references", lambda r: any(clip.references for clip in r.clips)),
     # MiniMax H3 only (a clip's own A2V, 台帳 §1-120). A clip's default is None.
@@ -422,7 +422,7 @@ CHAIN_IGNORED_FIELDS: dict[str, str] = {
 #: acceleration and residency flags ride it as additive keys (see
 #: :meth:`_RealBackend25.generate_chain`), ``prompt`` and ``clips`` together
 #: become the per-clip list (stage-1 prompt = the shared prompt with the clip's
-#: own appended / num_frames / clip-0 images) while ``prompt`` alone also rides
+#: own appended / num_frames / conditioning images) while ``prompt`` alone also rides
 #: as the top-level ``prompt`` stage 2 refines with, and
 #: ``crop_output`` is the app-side ffmpeg centre-crop applied to the finished
 #: mp4 — the same engine-independent ruling the single path makes.
@@ -1266,7 +1266,7 @@ class _RealBackend25(_RealBackend):
         chain_request,
         output_dir: Path,
         progress_callback: ProgressCallback | None = None,
-        clip0_conditioning_paths: list[Path] | None = None,
+        clip_conditioning_paths: list[list[Path]] | None = None,
         source_tail_path: Path | None = None,
         source_context_frames: int | None = None,
         source_audio_path: Path | None = None,
@@ -1291,8 +1291,8 @@ class _RealBackend25(_RealBackend):
         request fields this engine refuses are ruled on by
         ``CHAIN_REJECT_TABLE``, not by this signature.
 
-        HONOURED, and worth naming: ``clip0_conditioning_paths`` (clip 0's I2V
-        keyframes — the only clip the schema lets carry them) and
+        HONOURED, and worth naming: ``clip_conditioning_paths`` (each clip's I2V
+        keyframes, one path list per clip in request order) and
         ``crop_output``, the app-side ffmpeg centre-crop of the finished mp4,
         which is engine-independent for a chain exactly as it is for a single
         job.
@@ -1342,7 +1342,6 @@ class _RealBackend25(_RealBackend):
         if not self.loaded:
             self.load()
 
-        clip0_conditioning_paths = clip0_conditioning_paths or []
         lora_paths = lora_paths or []
         output_dir.mkdir(parents=True, exist_ok=True)
         output_path = output_dir / "output.mp4"
@@ -1351,21 +1350,19 @@ class _RealBackend25(_RealBackend):
         # worker, exactly as in the single path and in the 2.3 chain backend.
         seed = int(seed) if seed is not None else resolve_seed(chain.seed)
 
-        # Only clip 0 may carry conditioning images (the schema validator
-        # enforces that), so every other clip's list is empty by construction.
-        clip0_images: list[dict] = []
-        if chain.clips[0].conditioning_images and clip0_conditioning_paths:
-            clip0_images = [
-                {"path": str(path), "frame_idx": ci.frame_idx, "strength": ci.strength}
-                for ci, path in zip(chain.clips[0].conditioning_images, clip0_conditioning_paths)
-            ]
+        clip_conditioning_paths = clip_conditioning_paths or [[] for _ in chain.clips]
         clips_payload = [
             {
                 "prompt": chain.clip_prompt(i),
-                "num_frames": chain.clips[i].num_frames,
-                "images": clip0_images if i == 0 else [],
+                "num_frames": clip.num_frames,
+                "images": [
+                    {"path": str(path), "frame_idx": ci.frame_idx, "strength": ci.strength}
+                    for ci, path in zip(clip.conditioning_images, paths, strict=True)
+                ],
             }
-            for i in range(len(chain.clips))
+            for i, (clip, paths) in enumerate(
+                zip(chain.clips, clip_conditioning_paths, strict=True)
+            )
         ]
 
         # crop_output: the worker writes the full-size mp4 to a temp file and the

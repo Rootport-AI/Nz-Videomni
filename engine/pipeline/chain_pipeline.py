@@ -46,6 +46,7 @@ from chain_math import (
     freeze_mask_values,
     plan_upsample_chunks,
     retake_tail_token_range,
+    stage2_tile_keyframes,
     tail_tile_bands,
     video_segment_windows,
 )
@@ -536,26 +537,6 @@ def _denoise_av_with_carry(
     astate = atools.clear_conditioning(astate)
     astate = atools.unpatchify(astate)
     return vstate, astate
-
-
-def _tile_images(images: list[ImageConditioningInput], vs: int, vlen: int) -> list[ImageConditioningInput]:
-    """Filter+remap clip-0 conditioning images to a stage-2 tile [vs, vs+vlen).
-
-    A conditioning applies to the tile whose global latent range contains its
-    latent frame; frame_idx is remapped to the tile-local pixel offset (tiles
-    restart RoPE positions locally). For the common case (start-frame idx==0 and
-    low keyframes on clip 0) everything lands in tile 0 (vs==0) unchanged.
-    """
-    out: list[ImageConditioningInput] = []
-    for im in images:
-        if im.frame_idx == 0:
-            g_lat = 0
-        else:
-            g_lat = (im.frame_idx - 1) // VIDEO_TIME_FACTOR + 1
-        if vs <= g_lat < vs + vlen:
-            local = 0 if im.frame_idx == 0 else im.frame_idx - vs * VIDEO_TIME_FACTOR
-            out.append(im._replace(frame_idx=max(0, local)))
-    return out
 
 
 def _encode_source_heads(
@@ -1210,7 +1191,7 @@ def run_chain(
     # clip's own tail) and on every chain without an end source, ``n_seg == n``.
     # The loop, the seeds and the progress denominator all run on ``n_seg``;
     # ``n`` survives only as the number of USER clips (metadata ``n_clips``,
-    # clip-0 conditioning), which is what a client counts.
+    # the clips' conditioning images), which is what a client counts.
     seg_frames = layout.seg_frames
     n_seg = len(seg_frames)
     assert n_seg == n + (
@@ -1540,6 +1521,15 @@ def run_chain(
         # further down. None means "the audio tail is held at whatever the video
         # tail resolves to", which is what every caller but the end source wants.
         seg_audio_tail_mask_value: float | None = None
+        # This clip's own conditioning images at HALF resolution (stage 1),
+        # whichever branch below builds its head. The end source's appended band
+        # segment (``i == n``) has no clip. A retake and a V2V clip 0 carry no
+        # images: the API refuses both pairs.
+        conds = _build_video_conditionings(
+            clips[i].images if i < n else [],
+            height=height // 2, width=width // 2,
+            video_encoder=video_encoder, device=device,
+        )
         if i == 0 and retake is not None:
             # ── retake: freeze BOTH ends of the single window segment ────────
             # The init tensor carries the ORIGINAL window's stage-1-res latents
@@ -1573,7 +1563,6 @@ def run_chain(
                 init_a = None
             fkv, fka = n_head_v, n_head_a
             ftv, fta = n_tail_v, n_tail_a
-            conds = []  # retake & conditioning_images are mutually exclusive (app-enforced)
         elif i == 0 and source is not None:
             # video-to-video: freeze the source tail as clip-0's head (same
             # carry mechanism as an inter-clip join; mask = 1-overlap_strength).
@@ -1593,7 +1582,6 @@ def run_chain(
             else:
                 init_a = None
             fkv, fka = n_ctx_v, freeze_ka
-            conds = []  # source & conditioning_images are mutually exclusive (app-enforced)
         elif layout.seg_head_source[i] is not None:
             # ── forward carry: freeze the PREVIOUS segment's tail as this head ─
             # ``h`` is that previous segment, read from the layout's table rather
@@ -1623,7 +1611,6 @@ def run_chain(
             init_a = torch.zeros(tuple(a_shape), dtype=prev_a.dtype, device=prev_a.device)
             init_a[:, :, :ka_i] = prev_a[:, :, prev_a.shape[2] - ka_i:]
             fkv, fka = kv, ka_i
-            conds = []
         else:
             # ── free head: nothing is frozen at the front of this segment ─────
             # Every segment with no head source lands here: the timeline's first
@@ -1633,18 +1620,6 @@ def run_chain(
             # what it must END on.
             init_v = init_a = None
             fkv = fka = 0
-            # Clip-0 conditioning at HALF resolution (stage-1), and ONLY on the
-            # TIMELINE's first clip — the keyframes belong to the start of the
-            # video, not to whichever segment happens to be generated first. In
-            # ``reverse`` mode that segment is generated LAST, which is exactly
-            # what the API contract already says (``clips[0].conditioning_images``).
-            conds = (
-                _build_video_conditionings(
-                    clips[0].images, height=height // 2, width=width // 2,
-                    video_encoder=video_encoder, device=device,
-                )
-                if i == 0 else []
-            )
         # ── reverse carry (additive): freeze the NEXT segment's HEAD as this ──
         #    segment's TAIL — the mirror image of the forward carry above.
         # Another INDEPENDENT if for the same reason the end-source block below
@@ -1812,9 +1787,8 @@ def run_chain(
         # ── clip-wise IC-LoRA reference (additive) ────────────────────────────
         # THIS segment's window of the long reference, decoded + VAE-encoded right
         # here (one window per iteration, never pre-batched) and appended to
-        # whatever conditioning the branch above produced — which for i >= 1 is
-        # the empty list. ``ref_windows is None`` (no reference) leaves that
-        # conditioning as the branch above built it; clips=1 yields the single
+        # the clip's own conditioning images. ``ref_windows is None`` (no
+        # reference) leaves those as they are; clips=1 yields the single
         # (0, clip_frames[0]) window. ``None`` from the generator == the
         # reference ran out: that segment generates WITHOUT one (owner decision:
         # never an error). The encoded latent stays on the GPU —
@@ -1958,6 +1932,10 @@ def run_chain(
     # implied by a fully-frozen video one (the two grids advance differently), so
     # it is recorded separately rather than inferred.
     end_fully_frozen_tiles_a: list[int] = []
+    # Every clip's conditioning images, routed to the tiles that own them.
+    tile_keyframes = stage2_tile_keyframes(
+        layout, [[im.frame_idx for im in clip.images] for clip in clips]
+    )
     for i in range(n_tiles):
         # Per-step shim phase for this tile's denoise (observation only).
         progress_shim.set_phase("stage2_denoise", outer_index=i, outer_total=n_tiles)
@@ -2093,9 +2071,9 @@ def run_chain(
             init_a = a2v_a[:, :, as_:as_ + alen].contiguous().clone().to(DTYPE)
             fka = alen
             mv = 0.0
-        # clip-0 conditioning routed to the tile that owns each keyframe (full res).
+        # This tile's conditioning images (full res).
         conds = _build_video_conditionings(
-            _tile_images(clips[0].images, vs, vlen),
+            [clips[c].images[k]._replace(frame_idx=idx) for c, k, idx in tile_keyframes[i]],
             height=height, width=width, video_encoder=video_encoder, device=device,
         )
         noiser2 = GaussianNoiser(generator=torch.Generator(device=device).manual_seed(base_seed + 100 + i))

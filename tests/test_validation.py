@@ -282,6 +282,29 @@ def test_ltx_normalize_keyframes_duplicate_messages():
     assert LTX_REQUEST_RULES.normalize_keyframes(_images(10, 12), 49, where="clips[0]: ").startswith(
         "clips[0]: conditioning_images: frame_idx 10 and 12"
     )
+    # Behind a carried-over head there is no start frame to name.
+    assert LTX_REQUEST_RULES.normalize_keyframes(_images(0, 0), 49, lower=17) == (
+        "conditioning_images: frame_idx 0 and 0 both snap to frame 17 (positions must be distinct)"
+    )
+
+
+@pytest.mark.parametrize(
+    "rules, num_frames, lower, raws, expected",
+    [
+        (LTX_REQUEST_RULES, 49, 17, (0, 1, 16, 17, 24, 25, 100), (17, 17, 17, 17, 17, 25, 41)),
+        # The shortest clip a 3-latent overlap leaves: its last position is the first one too.
+        (LTX_REQUEST_RULES, 25, 17, (0, 24), (17, 17)),
+        (H3_RULES, 39, 22, (0, 21, 22, 23, 38, 500), (22, 22, 22, 23, 38, 38)),
+    ],
+    ids=["ltx", "ltx_shortest", "h3"],
+)
+def test_normalize_keyframes_behind_a_carried_over_head(rules, num_frames, lower, raws, expected):
+    snapped = []
+    for raw in raws:
+        images = _images(raw)
+        assert rules.normalize_keyframes(images, num_frames, lower=lower) is None
+        snapped.append(images[0].frame_idx)
+    assert tuple(snapped) == expected
 
 
 @pytest.mark.parametrize(

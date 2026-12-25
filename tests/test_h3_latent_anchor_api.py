@@ -475,7 +475,7 @@ def test_on_payload_with_key_frames_on_clip_0(tmp_path):
                {"num_frames": 124}],
         latent_anchor={},
     )
-    be.generate_chain(chain, tmp_path / "job", seed=42, clip0_conditioning_paths=[tmp_path / "a.png"])
+    be.generate_chain(chain, tmp_path / "job", seed=42, clip_conditioning_paths=[[tmp_path / "a.png"], []])
     assert list(captured[0]) == GOLDEN_CHAIN_KEYS_H3 + [FIELD]
 
 

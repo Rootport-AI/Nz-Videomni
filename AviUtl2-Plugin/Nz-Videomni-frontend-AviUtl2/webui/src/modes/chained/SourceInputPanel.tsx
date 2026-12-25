@@ -2,21 +2,12 @@ import type { NativeBridge } from "../../bridge";
 import { useStrings } from "../../i18n/LanguageContext";
 import { useFileDrop } from "../../shell/useFileDrop";
 import { VIDEO_PLACEHOLDER_DATA_URL } from "../../shell/thumbnailPlaceholders";
-import { DEFAULT_STRENGTH, STRENGTH_MAX, STRENGTH_MIN, STRENGTH_STEP } from "../single/keyframeUtils";
 import { FrameChoiceRadios } from "./FrameChoiceRadios";
 import type { UseChainFormResult } from "./useChainForm";
 
-/** Contract v7 (drag-and-drop) accepted extensions for Chain's unified source
- * input — the union of `sourceRouting.ts`'s IMAGE_EXTENSIONS/VIDEO_EXTENSIONS,
- * which itself must stay in sync with native's combined "imageOrVideo"
- * `ui.pickFile` filter (see that file's own header comment). */
-const SOURCE_INPUT_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "mp4", "mov", "webm", "mkv"];
-
-/** §3-102: the same list with the VIDEO half removed, used while
- * {@link SourceInputPanelProps.videoUnavailable} is set. Dropping a video then
- * lands on `useFileDrop`'s existing "unsupported" error line instead of
- * attaching — no new refusal path, just a shorter `accept`. */
-const IMAGE_ONLY_SOURCE_EXTENSIONS = SOURCE_INPUT_EXTENSIONS.slice(0, 4);
+/** The extensions a drop on this card accepts — `sourceRouting.ts`'s video
+ * half. */
+const SOURCE_INPUT_EXTENSIONS = ["mp4", "mov", "webm", "mkv"];
 
 export interface SourceInputPanelProps {
   form: UseChainFormResult;
@@ -38,91 +29,48 @@ export interface SourceInputPanelProps {
    * rather than read off `form` so the readout can be driven directly in
    * tests. */
   mediaSize: { width: number; height: number } | null;
-  /** §3-102 (LTX 2.5 Chained, first stage): the loaded base model's engine
-   * cannot continue from a SOURCE VIDEO (feature `v2v`), but chains perfectly
-   * well from clip 0's opening IMAGE.
-   *
-   * This card is one control for both, so it is greyed by half rather than
-   * whole: the picker opens as `kind:"image"`, the drop target stops accepting
-   * video extensions, and the CONTEXT FRAMES control goes dead. Everything the
-   * image half needs — choose, clear, strength, the thumbnail — stays live,
-   * because that half IS in scope.
-   * `ChainedScreen` renders the sentence explaining it directly above the
-   * card. Omitted -> no restriction. No shipped engine publishes `v2v` since
-   * 台帳 §1-121 (MiniMax H3's chain continues a source video too); the prop
-   * is the mechanism. */
+  /** The loaded base model's engine cannot continue from a source video
+   * (feature `v2v`): everything that adds or edits is dead, and the clear
+   * button stays live. `ChainedScreen` renders the sentence explaining it
+   * directly above the card. Omitted -> no restriction. No shipped engine
+   * publishes the name; the prop is the mechanism. */
   videoUnavailable?: boolean | undefined;
-  /** §1-106 (`chain_start_image`): closes clip 0's opening image (strength
-   * slider dead; an attached image keeps its thumbnail so it can be cleared).
-   * With `videoUnavailable` too, the whole card closes via `closed`. No shipped
-   * engine publishes the name since 台帳 §1-121 (MiniMax H3's chain takes an
-   * opening image and a source video too); the prop is the mechanism. */
-  imageUnavailable?: boolean | undefined;
-  /** 台帳 §1-121 (`keyframe_strength`, MiniMax H3): the loaded base model has
-   * no keyframe strength — the image half's strength slider is not rendered
-   * (the request then carries no `strength`, `useChainForm`'s side). Omitted ->
-   * shown. */
-  imageStrengthHidden?: boolean | undefined;
 }
 
-/** Chain's unified source-input slot (task brief "Chainのソース入力欄一本
- * 化"): a single choose/change button routes to either the from-scratch
- * "start frame" (`form.startFrame`, an image) or the V2V "source video"
- * (`form.sourceVideo`, a video) depending on the picked file's extension —
- * see `useChainForm.pickSource`/`sourceRouting.ts`. Replaces the old separate
- * `StartFramePanel` and `ChainedScreen`'s inline `SourceVideoSection`.
+/** Chain's source-video slot (V2V, `form.sourceVideo`): choose/change, clear,
+ * drop, and how many frames carry over.
  *
- * The thumbnail/controls area keeps the SAME footprint in every state — image
- * attached, video attached, or nothing yet — so switching between them does
- * not reflow the rest of the form (a note wrapping past its two reserved lines
- * in a narrow column aside). To keep that true regardless of how long
- * either mode's text runs, the control is kept to "label, slider, a short
- * numeric readout" ONLY (image: strength's "0.90"; video: the bare frame
- * count) in both modes on LTX, and is the same radio group in every state on
- * MiniMax H3; the one piece of prose that differs in length (video's
- * `contextFramesHint` sentence vs. image having none) lives in its own
- * always-rendered `.source-input-note` line below the control, sized by CSS
- * (`min-height` on `.source-input-controls`/
- * `.source-input-note` in `ChainedScreen.css`) rather than by whichever mode's
- * text happens to be present — see `noteText` below, which also absorbs the
- * "no source selected" hint so that line doesn't disappear (and shrink the
- * panel) the moment something IS selected. */
+ * The thumbnail/controls area keeps the SAME footprint whether or not a video
+ * is attached, so attaching one does not reflow the rest of the form (a note
+ * wrapping past its two reserved lines in a narrow column aside): the
+ * carried-over-frames control is mounted in every state — the slider on LTX,
+ * the radio group on MiniMax H3 — and the prose lives in its own
+ * always-rendered `.source-input-note` line below it, sized by CSS
+ * (`min-height` on `.source-input-controls`/`.source-input-note` in
+ * `ChainedScreen.css`). */
 export function SourceInputPanel({
   form,
   disabled,
   nativeBridge,
   mediaSize,
   videoUnavailable = false,
-  imageUnavailable = false,
-  imageStrengthHidden = false,
 }: SourceInputPanelProps) {
-  // §1-106: both halves closed = the card takes no material at all. Everything
-  // that adds or edits reads `closed`; the clear button reads `disabled` alone.
-  const closed = disabled || (videoUnavailable && imageUnavailable);
+  // Everything that adds or edits reads `closed`; the clear button reads
+  // `disabled` alone.
+  const closed = disabled || videoUnavailable;
   const strings = useStrings();
   const t = strings.chained.sourceInput;
   const svt = strings.chained.sourceVideo;
-  const kf = strings.single.keyframes;
 
-  const imageItem = form.startFrame.items[0] ?? null;
   const videoState = form.sourceVideo.state;
-  const kind = form.activeSourceKind;
+  const attached = form.hasSourceVideo;
 
-  const busy = form.isPickingSource || imageItem?.status === "uploading" || videoState.status === "uploading";
-  const hasSelection = kind !== null;
-  // §3-102: with the video half closed the button must not keep promising
-  // "image or video" — the dialog it opens offers images only.
-  const emptyLabel = videoUnavailable ? t.chooseImageOnlyButton : t.chooseButton;
-  const chooseLabel = busy ? t.uploadingButton : hasSelection ? t.changeButton : emptyLabel;
+  const busy = form.isPickingSource || videoState.status === "uploading";
+  const chooseLabel = busy ? t.uploadingButton : attached ? t.changeButton : t.chooseButton;
 
   // The one always-rendered prose line under the control (see the class doc
-  // comment above): video's descriptive `contextFramesHint` sentence, the
-  // "no source selected" hint when nothing is attached yet, or a non-breaking
-  // space to hold the line's height in image mode (strength needs no prose).
-  // Keeping this a single slot — rather than conditionally rendering (or
-  // omitting) a `<p>` per state — is what keeps the panel from reflowing on
-  // every unselected/image/video transition.
-  const noteText = kind === "video" ? svt.contextFramesHint(form.contextFrames) : kind === "image" ? " " : t.none;
+  // comment above).
+  const noteText = attached ? svt.contextFramesHint(form.contextFrames) : t.none;
 
   // 台帳 §1-121: a server that offers one carry-over value only leaves nothing
   // to choose — a read-only number instead.
@@ -130,20 +78,17 @@ export function SourceInputPanel({
   // MiniMax H3's radios are there in every state: Batch Chained's video rows use
   // their value whatever is attached here.
   const contextFramesAsRadios = form.fixedOverlapFrames !== null && contextFramesAdjustable;
-  const contextFramesDisabled = closed || videoUnavailable || (kind === "video" && videoState.status !== "ready");
+  const contextFramesDisabled = closed || (attached && videoState.status !== "ready");
 
-  // Owner redesign (2026-07-18): the whole SOURCE card is the drop target now
-  // (not just a `DropZone`-wrapped button row) — mirrors KeyframeCard.tsx's
-  // own card-wide D&D. `accept`/`onFile` carried over unchanged from the old
-  // `DropZone` usage this replaces.
+  // The whole card is the drop target — mirrors KeyframeCard.tsx's own
+  // card-wide D&D.
   const {
     isDragOver,
     error: dropError,
     handlers: dropHandlers,
   } = useFileDrop({
-    accept: videoUnavailable ? IMAGE_ONLY_SOURCE_EXTENSIONS : SOURCE_INPUT_EXTENSIONS,
-    onFile: (filePath, fileName) =>
-      void form.attachSourceByPath(filePath, fileName, undefined, { imagesOnly: videoUnavailable }),
+    accept: SOURCE_INPUT_EXTENSIONS,
+    onFile: (filePath, fileName) => void form.attachSourceByPath(filePath, fileName),
     disabled: closed || busy,
     nativeBridge,
   });
@@ -170,7 +115,7 @@ export function SourceInputPanel({
           className="icon-action-button source-input-clear"
           title={t.clearButton}
           aria-label={t.clearButton}
-          disabled={disabled || busy || !hasSelection}
+          disabled={disabled || busy || !attached}
           onClick={form.clearSource}
         >
           <span aria-hidden="true">🔁</span>
@@ -181,7 +126,7 @@ export function SourceInputPanel({
           title={chooseLabel}
           aria-label={chooseLabel}
           disabled={closed || busy}
-          onClick={() => void form.pickSource({ imagesOnly: videoUnavailable })}
+          onClick={() => void form.pickSource()}
         >
           <span aria-hidden="true">📁</span>
         </button>
@@ -192,17 +137,7 @@ export function SourceInputPanel({
 
       <div className="source-input-body">
         <div className="keyframe-thumb">
-          {kind === "image" ? (
-            imageItem?.status === "uploading" ? (
-              <span className="keyframe-spinner" role="status" aria-label={kf.uploading} />
-            ) : imageItem?.thumbnailDataUrl ? (
-              <img src={imageItem.thumbnailDataUrl} alt={imageItem.fileName || t.heading} />
-            ) : (
-              <span className="keyframe-thumb-filename" title={imageItem?.fileName}>
-                {imageItem?.fileName || "—"}
-              </span>
-            )
-          ) : kind === "video" ? (
+          {attached ? (
             videoState.status === "uploading" ? (
               <span className="keyframe-spinner" role="status" aria-label={t.uploadingButton} />
             ) : (
@@ -214,13 +149,6 @@ export function SourceInputPanel({
         </div>
 
         <div className="source-input-controls">
-          {/* Before anything is picked (`kind === null`), LTX falls into the
-           * STRENGTH branch below (disabled, at the default value) rather than
-           * showing nothing — the scratch/image mode is the default, and
-           * keeping the same control mounted from the start means the very
-           * first pick never reflows the panel either. On LTX both branches
-           * render the SAME shape — label, slider, a short numeric readout,
-           * never a sentence — so neither can grow taller than the other. */}
           {contextFramesAsRadios ? (
             <FrameChoiceRadios
               label={svt.contextFramesLabel}
@@ -230,7 +158,7 @@ export function SourceInputPanel({
               fps={form.common.frameRate}
               onChange={form.setContextFrames}
             />
-          ) : kind === "video" ? (
+          ) : (
             <label className="field">
               <span className="field-label">{svt.contextFramesLabel}</span>
               {contextFramesAdjustable && (
@@ -240,30 +168,15 @@ export function SourceInputPanel({
                   max={form.contextFramesLimits.max}
                   step={form.contextFramesLimits.step}
                   value={form.contextFrames}
-                  disabled={contextFramesDisabled}
+                  // On LTX the value means nothing until a video is attached.
+                  disabled={contextFramesDisabled || !attached}
                   onChange={(e) => form.setContextFrames(Number(e.target.value))}
                 />
               )}
               <span className="field-hint">{form.contextFrames}</span>
             </label>
-          ) : imageStrengthHidden ? null : (
-            <label className="field">
-              <span className="field-label">{t.strengthLabel}</span>
-              <input
-                type="range"
-                min={STRENGTH_MIN}
-                max={STRENGTH_MAX}
-                step={STRENGTH_STEP}
-                value={imageItem?.strength ?? DEFAULT_STRENGTH}
-                disabled={closed || imageUnavailable || !imageItem || imageItem.status === "error"}
-                onChange={(e) => imageItem && form.startFrame.setStrength(imageItem.id, Number(e.target.value))}
-              />
-              <span className="field-hint">{(imageItem?.strength ?? DEFAULT_STRENGTH).toFixed(2)}</span>
-            </label>
           )}
-          {/* The one piece of prose that varies by mode/state (see `noteText`
-           * above) — always rendered, height reserved by CSS, so it can never
-           * be the thing that makes one mode/state taller than another. */}
+          {/* Always rendered, height reserved by CSS (see `noteText` above). */}
           <p className="field-hint source-input-note">{noteText}</p>
         </div>
       </div>
@@ -274,10 +187,7 @@ export function SourceInputPanel({
        * request 2026-08-10: the material's pixel size is appended here (Retake's
        * `sourceReadout` precedent — the size half is dropped entirely when it
        * isn't known, never shown as "0x0" or "unknown"). */}
-      {kind === "image" && imageItem?.fileName && (
-        <p className="field-hint">{t.sourceReadout(imageItem.fileName, mediaSize?.width ?? 0, mediaSize?.height ?? 0)}</p>
-      )}
-      {kind === "video" && videoState.fileName && (
+      {attached && videoState.fileName && (
         <p className="field-hint">{t.sourceReadout(videoState.fileName, mediaSize?.width ?? 0, mediaSize?.height ?? 0)}</p>
       )}
 
@@ -288,26 +198,16 @@ export function SourceInputPanel({
        * omitted: an unsupported/unresolvable drop must still be visible. */}
       {dropError && (
         <p className="field-hint field-hint-error">
-          {dropError === "unsupported" ? strings.dnd.unsupportedSource : strings.dnd.resolveFailed}
+          {dropError === "unsupported" ? strings.dnd.unsupportedVideo : strings.dnd.resolveFailed}
         </p>
       )}
 
-      {kind === "image" && imageItem?.status === "error" && (
-        <p className="field-hint field-hint-error">{imageItem.errorCode}</p>
-      )}
-      {kind === "video" && videoState.status === "error" && (
+      {videoState.status === "error" && (
         <p className="field-hint field-hint-error">{videoState.errorCode}</p>
       )}
       {form.sourceError && (
         <p className="field-hint field-hint-error">
-          {form.sourceError === "UNSUPPORTED_FILE_TYPE"
-            ? t.unsupportedType
-            : // §3-102: a video that reached the form anyway (a typed path, a
-              // drop that slipped past `accept`) — say the same thing the line
-              // above the card says, rather than showing a bare error code.
-              form.sourceError === "VIDEO_SOURCE_UNSUPPORTED"
-              ? strings.chained.unavailableOnBaseModel.sourceVideo
-              : form.sourceError}
+          {form.sourceError === "UNSUPPORTED_FILE_TYPE" ? strings.dnd.unsupportedVideo : form.sourceError}
         </p>
       )}
     </div>

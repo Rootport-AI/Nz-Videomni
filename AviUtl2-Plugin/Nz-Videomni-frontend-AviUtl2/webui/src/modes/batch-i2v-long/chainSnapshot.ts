@@ -23,9 +23,8 @@ export interface ChainSnapshotSource {
    * identity is stable enough to be a `useMemo` dependency. */
   buildRequest: () => GenerateChainRequest;
   /** `"v2v"` once a source video is attached. Batch i2v-long blocks on this
-   * (`blockReasons.sourceVideoAttached`): `buildRequest` drops clip 0's
-   * `conditioning_images` in V2V mode, so a row's image would be silently
-   * ignored. */
+   * (`blockReasons.sourceVideoAttached`): the server takes a source video or
+   * an image on clip 0, not both, and every row puts its image there. */
   mode: "scratch" | "v2v";
   /** §1-16 長尺A2V: `true` once an audio track is attached to the Chain form.
    * Batch i2v-long blocks on this too (`blockReasons.sourceAudioAttached`):
@@ -53,8 +52,8 @@ export interface ChainSnapshotSource {
   hasEndSource?: boolean;
   /** 台帳 §1-121: `true` while the loaded base model has no keyframe strength
    * — every row's clip-0 image then goes out without `strength`
-   * (`buildRowPayload`'s `omitStrength`), the way the Chain form sends its own
-   * opening image. Optional for the same reason as {@link hasSourceAudio}: an
+   * (`buildRowPayload`'s `omitStrength`), the way the Chain screen sends its
+   * clips' images. Optional for the same reason as {@link hasSourceAudio}: an
    * omitted value reads as "strength sent". */
   omitStartImageStrength?: boolean;
   /** The clip list — read only for its length, by `chainSummary` in

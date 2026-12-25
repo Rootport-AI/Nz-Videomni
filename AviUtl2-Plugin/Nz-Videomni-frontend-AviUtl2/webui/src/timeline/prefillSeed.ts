@@ -25,8 +25,9 @@
  * provisional off the same call. The Settings policy that ignores the material
  * is now `"panel"` (keep the panel's current width/height/fps, handed in as
  * {@link ResolvePrefillSeedArgs.panel}); it replaced `"defaults"`, which always
- * took `config.generation_defaults`. Chained (still remounted) passes no
- * `panel`, so there "the panel's values" are the rebuilt form's defaults.
+ * took `config.generation_defaults`. A remounted Chained passes no
+ * `panel`, so there "the panel's values" are the rebuilt form's defaults; an
+ * image added to a Chained clip is live and passes the form's own.
  */
 
 import type { AppConfig, TransformerQuantClass } from "../api/types";
@@ -218,11 +219,10 @@ export function selectedRangeFramesForIntent(
  * the sequence-rows line — 1 for the intents that land an image on frame 0
  * (#4 `image-to-video`, #10 `image-from-frame`; `SingleScreen`'s
  * `prefillMaterial` / `captureFrameToKeyframe` — and, ledger §1-276, the Chain
- * intents that open clip 0 on an image: #6 `image-to-clip-chain`, #12
- * `current-frame-to-clip-chain`; `ChainedScreen`'s mount loads), 0 for every
- * other (#1 `extend-video` is V2V: its clip 0 has no opening image). A seed
- * counts no Reference card (on H3 #2 and #7 go to the Reference cards and never
- * reach a seed — `AppShell`). */
+ * intents that put an image on a clip: #6 `image-to-clip-chain`, #12
+ * `current-frame-to-clip-chain`), 0 for every other (#1 `extend-video` is V2V:
+ * its clip 0 has no opening image). A seed counts no Reference card (on H3 #2
+ * and #7 go to the Reference cards and never reach a seed — `AppShell`). */
 export function seedKeyframeCount(intent: string): number {
   return intent === "image-to-video" ||
     intent === "image-from-frame" ||
@@ -246,10 +246,11 @@ export interface ResolvePrefillSeedArgs {
    * later overwritten off `getEditInfo` by the caller). */
   sizePolicy: PrefillResolutionPolicy;
   /** 台帳 §1-114: the panel's CURRENT width/height/fps, read by the `panel`
-   * policy on either axis. Only the Single-bound callers pass it (`SingleScreen`
-   * from its live form, `AppShell` from the published form values when the
-   * target is Single); Chained/Edit omit it, so `panel` there falls back to the
-   * config defaults their freshly remounted form starts from. */
+   * policy on either axis. Only the callers with a live form pass it
+   * (`SingleScreen`, `AppShell` from the published form values when the target
+   * is Single, and `useClipImageCommands`, which has already settled the size);
+   * the remounted Chained/Edit omit it, so `panel` there falls back to the config
+   * defaults their freshly remounted form starts from. */
   panel?: { width: number; height: number; frameRate: number } | undefined;
   /** W1: the Settings FPS policy (`usePrefillPolicy().fpsPolicy`), driving the
    * frame rate only. `panel` keeps {@link panel}'s fps (the config default when

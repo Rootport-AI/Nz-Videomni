@@ -182,10 +182,10 @@ def generate_chain(
     # check, before a job exists. Chained, V2V and Retake all come through here.
     preflight_engine_files(context, request)
 
-    # Validate clip-0 conditioning images exist up front (only clip 0 may carry
-    # them; the model validator already enforces that).
-    for ci in request.clips[0].conditioning_images:
-        context.upload_store.path_for(ci.image_id)  # raises IMAGE_NOT_FOUND
+    # Validate every clip's conditioning images exist up front.
+    for clip in request.clips:
+        for ci in clip.conditioning_images:
+            context.upload_store.path_for(ci.image_id)  # raises IMAGE_NOT_FOUND
 
     # Reference (Ref2VA, MiniMax H3): each clip's references must name uploads
     # of their own kind's store (404 REFERENCE_NOT_FOUND naming

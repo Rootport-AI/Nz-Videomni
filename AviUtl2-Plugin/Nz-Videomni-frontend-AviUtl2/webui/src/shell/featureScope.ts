@@ -122,10 +122,10 @@ interface FeatureUiEntry {
  *    IC-LoRA is LTX's own mechanism); `v2v` still greys (no shipped engine
  *    publishes it since 台帳 §1-121).
  *  - **chain_start_image** (§1-106) is the request field
- *    `clips[0].conditioning_images`: it closes the image half of the Chain
- *    screen's SOURCE card, and the Batch i2v-long section with it — every row
+ *    `clips[].conditioning_images`: it closes the keyframes of the Chain
+ *    screen's clips, and the Batch i2v-long section with them — every row
  *    of that section puts its image on clip 0. Since 台帳 §1-121 no shipped
- *    engine publishes it (MiniMax H3's chain takes an opening image too); the
+ *    engine publishes it (MiniMax H3's chain takes images too); the
  *    row stays as the translation of a server feature name.
  *  - **retake / outpaint / inpaint** are the three Edit sub-tabs. Note the
  *    SERVER's features are `outpaint`/`inpaint` (that is what a request field
@@ -396,8 +396,8 @@ export interface ChainPanelsDisabled {
   endSource: boolean;
   /** `ChainReferencePanel` — the IC-LoRA reference (`reference_video_id`). */
   reference: boolean;
-  /** §1-106: `SourceInputPanel`'s image half — clip 0's opening image
-   * (`clips[0].conditioning_images`). */
+  /** §1-106: `ClipKeyframes` — the clips' images
+   * (`clips[].conditioning_images`). */
   startImage: boolean;
 }
 
@@ -440,7 +440,7 @@ export interface ChainPanelsHidden {
   /** `ChainReferencePanel`'s accordion — the IC-LoRA reference
    * (`reference_video`). */
   reference: boolean;
-  /** The SOURCE card's opening-image strength slider; clip 0's images are then
+  /** The strength slider on the clips' keyframe cards; the images are then
    * sent without `strength` (`keyframe_strength`). */
   startImageStrength: boolean;
 }

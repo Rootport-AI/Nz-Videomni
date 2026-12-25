@@ -89,9 +89,12 @@ def validate_ltx_chain(request: "GenerateChainRequest") -> None:
                 f"clips[{i}] stage-1 latent frames ({stage1_frames})"
             )
         # Snap onto LTX's keyframe grid and refuse duplicates (the count cap is
-        # not a family fact and stays on the schema).
+        # not a family fact and stays on the schema). From clip 1 on, the first
+        # position is the one after the carried-over latents; the overlap check
+        # above keeps it at or below the clip's last placeable one.
         message = LTX_REQUEST_RULES.normalize_keyframes(
-            clip.conditioning_images, clip.num_frames, where=f"clips[{i}]: "
+            clip.conditioning_images, clip.num_frames, where=f"clips[{i}]: ",
+            lower=chain_math.px_from_v_latent(request.overlap_frames) if i else 0,
         )
         if message is not None:
             raise ValueError(message)

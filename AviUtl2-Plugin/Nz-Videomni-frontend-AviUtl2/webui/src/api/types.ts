@@ -471,9 +471,9 @@ export interface AlphaGenRequestBody {
  * `ChainClip`, `api/models.py`). `prompt` is appended after the chain-wide
  * common prompt for this clip's Stage-1 pass (the server trims both and joins
  * them with one space; omitted, empty or whitespace-only means "the shared
- * prompt alone"). Stage-2 uses the shared prompt alone. `conditioning_images`
- * is only ever populated for clip 0 (M6 scope: "clip 0のみ画像を持てる") — the
- * WebUI never attaches it to any other clip. */
+ * prompt alone"). Stage-2 uses the shared prompt alone. `conditioning_images`:
+ * any clip, `frame_idx` counted from that clip's own first frame; on clips 2+
+ * the frames carried over from the previous clip take no image. */
 export interface ChainClip {
   prompt?: string;
   num_frames: number;

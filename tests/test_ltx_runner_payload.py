@@ -251,10 +251,18 @@ MATERIAL = [
      {"prompt": "  a harbour \n", "clips": [
          {"num_frames": 33, "prompt": " gulls overhead\n", "conditioning_images": _KEYFRAMES},
          {"num_frames": 41}]},
-     {"clip0_conditioning_paths": _KEYFRAME_PATHS},
+     {"clip_conditioning_paths": [_KEYFRAME_PATHS, []]},
      {"prompt": "a harbour", "clips": [
          {"prompt": "a harbour gulls overhead", "num_frames": 33, "images": _KEYFRAME_BLOCK},
          {"prompt": "a harbour", "num_frames": 41, "images": []}]}),
+    ("keyframes_on_a_later_clip", CHAIN,
+     {"clips": [
+         {"num_frames": 33, "conditioning_images": _KEYFRAMES[:1]},
+         {"num_frames": 41, "conditioning_images": _KEYFRAMES[1:]}]},
+     {"clip_conditioning_paths": [_KEYFRAME_PATHS[:1], _KEYFRAME_PATHS[1:]]},
+     {"clips": [
+         {"prompt": PROMPT, "num_frames": 33, "images": _KEYFRAME_BLOCK[:1]},
+         {"prompt": PROMPT, "num_frames": 41, "images": _KEYFRAME_BLOCK[1:]}]}),
     # ``audio_strength`` rides only when the adapter has one, and 0 is one.
     ("loras", ALL, {"loras": [{"name": "style"}]},
      {"lora_paths": [

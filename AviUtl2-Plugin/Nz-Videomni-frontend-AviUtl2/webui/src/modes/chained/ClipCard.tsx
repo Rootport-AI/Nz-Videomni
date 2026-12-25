@@ -4,9 +4,31 @@ import { useStrings } from "../../i18n/LanguageContext";
 import { TokenCounter, isOverTokenLimit } from "../../shell/TokenCounter";
 import { useAutoResizeTextarea } from "../../shell/useAutoResizeTextarea";
 import { DurationField } from "../single/CommonGenerationFields";
+import { KeyframeShrinkModal } from "../single/KeyframeShrinkModal";
+import type { KeyframeItem } from "../single/keyframeUtils";
 import { formatDurationHint, LTX_FRAME_GRID } from "../single/paramUtils";
+import type { FrameGrid } from "../single/paramUtils";
+import { useDurationShrinkGuard } from "../single/useDurationShrinkGuard";
 import { MAX_CLIP_NUM_FRAMES, MIN_CLIP_NUM_FRAMES } from "./chainUtils";
 import type { AudioSegmentWindow, ChainClipInput } from "./chainUtils";
+
+/** The images a shorter duration could push out of the clip. */
+export interface ClipKeyframeGuard {
+  /** The cards in use, at the positions they are sent with. */
+  items: readonly KeyframeItem[];
+  remove: (id: string) => void;
+  grid: FrameGrid;
+}
+
+const NO_KEYFRAMES: ClipKeyframeGuard = {
+  items: [],
+  remove: () => undefined,
+  grid: LTX_FRAME_GRID,
+};
+
+/** A clip has no preset of its own. */
+const noPreset = () => undefined;
+const noPresetFrames = () => null;
 
 export interface ClipCardProps {
   clip: ChainClipInput;
@@ -38,6 +60,12 @@ export interface ClipCardProps {
   /** Ruling 84-6: show the one-line audio note under the duration
    * (`useChainForm.clipAudioDriftFlags[index]`). Omitted = hidden. */
   showAudioDriftNote?: boolean | undefined;
+  /** The clip's keyframes (`ClipKeyframes`), drawn under the duration. The
+   * card itself only needs {@link keyframeGuard}. Omitted = nothing. */
+  keyframesSlot?: ReactNode | undefined;
+  /** The images to ask about before a shorter duration drops them. Omitted =
+   * none, and the duration never asks. */
+  keyframeGuard?: ClipKeyframeGuard | undefined;
   /** §1-109: drawn last in the card — the clip's Reference accordion
    * (`ClipReferences`), supplied by the caller. The card itself knows nothing
    * about references. Omitted = nothing. */
@@ -54,9 +82,8 @@ export interface ClipCardProps {
  * pass (blank = the shared prompt alone; Stage-2 always uses the shared
  * prompt alone) and its
  * `num_frames` (8n+1, reusing `formatDurationHint` verbatim from Create's
- * `paramUtils` — the hint text is identical in meaning). Clip 0's keyframe
- * panel is rendered by the caller (`ChainClipsForm`), not here, since it's
- * the one piece of clip-card UI that only exists for index 0. */
+ * `paramUtils` — the hint text is identical in meaning). Shortening the
+ * duration past an image asks first, with Create's own guard and dialog. */
 export function ClipCard({
   clip,
   index,
@@ -71,6 +98,8 @@ export function ClipCard({
   tokenLimit,
   frameLimits = { min: MIN_CLIP_NUM_FRAMES, max: MAX_CLIP_NUM_FRAMES, step: LTX_FRAME_GRID.step },
   showAudioDriftNote = false,
+  keyframesSlot,
+  keyframeGuard = NO_KEYFRAMES,
   referencesSlot,
   comfortThresholdFrames = null,
 }: ClipCardProps) {
@@ -78,6 +107,16 @@ export function ClipCard({
   const overComfort = comfortThresholdFrames !== null && clip.numFrames > comfortThresholdFrames;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   useAutoResizeTextarea(textareaRef, clip.prompt, { minRows: 2, maxRows: 6 });
+  const shrinkGuard = useDurationShrinkGuard({
+    numFrames: clip.numFrames,
+    setNumFrames: (value, snap = true) => onNumFramesChange(value, snap),
+    applyPreset: noPreset,
+    getPresetNumFrames: noPresetFrames,
+    items: keyframeGuard.items,
+    removeKeyframe: keyframeGuard.remove,
+    multiple: keyframeGuard.grid.step,
+    offset: keyframeGuard.grid.offset,
+  });
   return (
     <li className="clip-card">
       <div className="clip-card-head">
@@ -127,7 +166,8 @@ export function ClipCard({
         max={frameLimits.max}
         step={frameLimits.step}
         disabled={disabled}
-        onChange={onNumFramesChange}
+        onChange={shrinkGuard.onDurationChange}
+        onCommit={shrinkGuard.onDurationCommit}
         hint={formatDurationHint(clip.numFrames, frameRate)}
         spillThresholdFrames={comfortThresholdFrames}
         isOverSpillThreshold={overComfort}
@@ -137,7 +177,17 @@ export function ClipCard({
         tickId={`chain-clip-comfort-tick-${clip.id}`}
       />
       {showAudioDriftNote && <p className="clip-note">{strings.chained.audioDriftNote}</p>}
+      {keyframesSlot}
       {referencesSlot}
+      {shrinkGuard.pendingShrink && (
+        <KeyframeShrinkModal
+          pendingNumFrames={shrinkGuard.pendingShrink.pendingNumFrames}
+          overflowCount={shrinkGuard.pendingShrink.overflowIds.length}
+          origin={shrinkGuard.pendingShrink.origin}
+          onApply={shrinkGuard.confirmShrink}
+          onCancel={shrinkGuard.cancelShrink}
+        />
+      )}
     </li>
   );
 }

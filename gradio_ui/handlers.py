@@ -1560,8 +1560,7 @@ def _precheck_reject(message: str) -> str:
 # image, V2V/A2V source, end source, reference video) -> body
 # (ltx_chain.build_ltx_chain_payload) -> POST /generate/chain -> shared poll
 # loop. The 24 FIXED clip slots are flattened into positional args; only
-# slot 1 carries a start image + strength (structural guarantee that
-# conditioning lives on clip 0 only). ``clips`` are emitted in slot order,
+# slot 1 carries a start image + strength. ``clips`` are emitted in slot order,
 # enabled slots only.
 # --------------------------------------------------------------------------- #
 def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
@@ -1697,7 +1696,7 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
         lang = ui_lang or default_lang
         interval, timeout_s = _resolve_poll(poll_interval, poll_timeout_min)
         # The values by name (ltx_chain's ``form``). Slot 1 additionally
-        # carries the start image + strength (image conditions clip 0 only).
+        # carries the start image + strength.
         form = {
             "prompt": prompt, "negative_prompt": negative_prompt,
             "width": width, "height": height,

@@ -1466,7 +1466,7 @@ function ChainedScreenBody({
     showNote("info", strings.notes.loadedFromRightClick(fileName));
     autoLoadPendingRef.current = true;
     if (intent === "extend-video") {
-      // #1: video path → source_video (routes by extension via attachSourceByPath).
+      // #1: video path → source_video.
       // §1-6: this is the ONE attach route with a timeline selection to measure,
       // so it is the only one that passes an `AttachedSourceInfo` — the trim
       // decision (which adds the upload's trim query when it fires) plus the

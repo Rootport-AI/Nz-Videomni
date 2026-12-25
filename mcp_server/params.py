@@ -35,7 +35,7 @@ class ConditioningImageArg(_StrictArg):
     ベースモデルの規則に寄せられる（0 は開始フレーム。LTX はそれ以外を 8n+1
     へスナップ・クランプ、MiniMax H3 は 0〜``num_frames``−1 の任意の
     フレームをそのまま使い、それより後ろは最後のフレームに寄せる。どちらも
-    最大 10 枚）。``strength`` は省略
+    最大 10 枚。連結のクリップ1以降は ``ChainClipArg`` の説明のとおり）。``strength`` は省略
     （``None``）でベースモデルの既定になる（LTX は 0.8）。MiniMax H3 には
     強度が無く、値を指定すると 422 FEATURE_UNSUPPORTED（``keyframe_strength``）
     になる。

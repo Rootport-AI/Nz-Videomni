@@ -26,7 +26,7 @@
   1. ベースモデルを MiniMax H3 にして、メインプロンプトを書く。タイムラインの 1 枚目の画像を右クリックし、「🖼 Image: この画像から動画を生成（i2v）」→「🖼 Chained i2v」→「クリップ 1に」を選ぶ → メニューが 3 段で開く。操作パネルが Chained に切り替わり、クリップ 1 の「キーフレーム制御」がオンになって、0 フレーム目に画像が入る。タイムラインでは、画像のすぐ後ろに仮オブジェクトが置かれる。
   2. クリップ 1 の「個別プロンプト」に何か書き、2 枚目の画像で「クリップ 3に」を選ぶ → 確認の画面は出ず、クリップが 2 本から 3 本に増え、クリップ 3 の 22 フレーム目に画像が入る。クリップ 1 の画像と文は残り、仮オブジェクトは動かない。
   3. クリップ 3 の画像を、スライダーで右へ動かしてから左の端まで戻す → 22 フレーム目で止まり、灰色の範囲には入らない。そのまま「クリップ間の重なり（フレーム数）」を 39 にすると、画像は 39 フレーム目に移り、22 にすると 22 フレーム目に戻る。確かめたら、画像を 50 フレーム目へ動かしておく。
-  4. 「冒頭動画」に動画を入れる → クリップ 1 の「キーフレーム制御」が灰色になり、「冒頭動画があるため、クリップ 1 には画像を置けません。」と出る。「クリア」で動画を外すと、元に戻る。
+  4. 「冒頭動画」に動画を入れる → クリップ 1 の「キーフレーム制御」が灰色になり、「冒頭動画があるため、クリップ 1 には画像を置けません。」と出る。🔁（クリア）で動画を外すと、元に戻る。
   5. 3 本のクリップの「尺」をどれも 90 フレームにして、「生成」を押す。完成したら、仮オブジェクトを右クリックして「⬇ この生成結果を今すぐ挿入」を選ぶ → 動画は 1 枚目の画像で始まり、全体の 186 フレーム目（24 fps なら約 7.8 秒）に 2 枚目の画像が出る。仮オブジェクトの場所に、完成した動画が入る。
 
 ---
@@ -76,7 +76,7 @@
 #### 3-324. Gradio の連結で、クリップ 2 以降にも画像を置けるようにする（起票：2026-12-25）
 
 - **概要**: Gradio の「Clip Chain」（LTX）と「クリップ連結（MiniMax H3）」で画像を置けるのは、クリップ 1 の冒頭の 1 枚だけ。操作パネルと MCP では、どのクリップにも、位置を決めて置ける。サーバーの側で足すものは無い。
-- **触る場所の見当**: LTX は `gradio_ui/ui.py` のクリップの欄と `gradio_ui/ltx_chain.py`、MiniMax H3 は `gradio_ui/h3_chain_ui.py` と `gradio_ui/h3_chain.py`、文言は `gradio_ui/i18n.py`。
+- **触る場所の見当**: LTX は `gradio_ui/ui.py` のクリップの欄と `gradio_ui/ltx_chain.py`・`gradio_ui/handlers.py`、MiniMax H3 は `gradio_ui/h3_chain_ui.py` と `gradio_ui/h3_chain.py`、文言は `gradio_ui/i18n.py`。
 - **出典**: 仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2 の凍結制約 7・§12.2、記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §288。
 
 ### 研究課題（上の改修項目より優先度が下）
@@ -160,9 +160,9 @@
   2. **LTX 2.3のエンジン**: `engine/pipeline/chain_pipeline.py` の `run_chain` 冒頭の `assert ic_reference is None or (source is None and retake is None and end_source is None)`。**分岐ではなくassertにしてある**のは、排他が「場合分けして扱うもの」ではなく不変条件だという設計判断からである。
   3. **LTX 2.5のエンジン**: `engine25/chain25.py` の `run_chain` 冒頭の同文の assert。
 - **参照動画を窓区間で配る機構は既にある**: `chain_math.py` の `video_segment_windows` が、1本の長い参照動画をstage-1セグメントごとの`(開始画素, 長さ)`へ切り分ける。**撮り直しは1クリップなので、これは窓1つ（`[(0, clip_frames[0])]`）へ自然に縮退する**——同関数のdocstringが単発生成と同一になる旨を明記している。**ただし同じdocstring（`No V2V / retake terms appear here on purpose`）が「参照はAPI層で`source_video`・retakeと排他なので、`retake_glue_px`を持つレイアウトが参照つきでここへ到達することはない」を契約として書いている。** 排他を外すならこの契約文の見直しが必要で、**書き換えずに通すと、コードと契約文が食い違ったまま残る。**
-- **参照条件をどこへ挿すか（LTX 2.3）**: `engine/pipeline/chain_pipeline.py`（`run_chain`）の撮り直し分岐は `conds = []` 固定である（「retake & conditioning_images are mutually exclusive (app-enforced)」というコメント付き）。参照条件の注入はその後段の `conds = conds + pipe._reference_conditioning_from_pixels(...)` なので、**改修は「head側の分岐が作った空リストと、後段の注入を繋ぐ」形になる。**
+- **参照条件をどこへ挿すか（LTX 2.3）**: `engine/pipeline/chain_pipeline.py`（`run_chain`）の `conds` は分岐の前で、そのクリップの画像から作る（撮り直しでは画像が断られるので空）。参照条件は、その後段の `conds = conds + pipe._reference_conditioning_from_pixels(...)` で足される。
   - **凍結位置のずれは、この経路では既に対策済みである。** 尾側の凍結範囲は**絶対添字**（`chain_math.retake_tail_token_range`）で取っており、`m[:, -k*hw:]`のような負の添字は使っていない（`engine/pipeline/chain_pipeline.py` の `_denoise_av_with_carry` の docstring が「条件付けトークンを後ろへ足すと負の添字は静かに凍結不足になる」と理由まで書いている）。**つまり条件付けトークンが増えても、凍結する場所は動かない。**
-- **LTX 2.5は別実装になる**: `engine25/chain25.py`（`run_chain`）はセグメントごとの参照条件を `ref_conds` という別のリストで持ち（全セグメント空リストに初期化し、`_build_all` 内のローカル変数 `refs` から `ref_conds = ingest.ref_conds` で受け取る構造）、stage-1 ループで `conds_v = band_v + (stage1_conds if i == 0 else []) + ref_conds[i]` として足し合わせる。**載せる場所は構造としては既にあるが、直前のコメント（`ON A RETAKE this is band_v and nothing else`）が「撮り直しではこれは`band_v`だけになる。それは偶然ではなく、関数冒頭の2つの排他が保証している」と明記している。** 2.3側とは書き方が違うので、**改修は2エンジンぶんの別作業になる**（共有できるのは`chain_math`の窓計算だけである）。
+- **LTX 2.5は別実装になる**: `engine25/chain25.py`（`run_chain`）はセグメントごとの参照条件を `ref_conds` という別のリストで持ち（全セグメント空リストに初期化し、`_build_all` 内のローカル変数 `refs` から `ref_conds = ingest.ref_conds` で受け取る構造）、stage-1 ループで `conds_v = band_v + stage1_conds[i] + ref_conds[i]` として足し合わせる。**載せる場所は構造としては既にあるが、直前のコメント（`ON A RETAKE this is band_v and nothing else`）が「撮り直しではこれは`band_v`だけになる。それは偶然ではなく、関数冒頭の2つの排他が保証している」と明記している。** 2.3側とは書き方が違うので、**改修は2エンジンぶんの別作業になる**（共有できるのは`chain_math`の窓計算だけである）。
 - **未検証の懸念**: **凍結帯の境界で、制御の効きが不連続になる可能性がある。** 撮り直しの窓は前後ののりしろ（既定で頭25・尾24画素フレーム）が元映像のまま凍結され、その内側だけが作り直される。参照動画による制御は窓全体へ一様に掛かるので、**凍結された帯では制御が効かず、自由部分では効く**という段差が継ぎ目に出ないかは、実機で見るまで分からない。**着手時はここを最初に確かめること。**
 - **状態**: 未着手（将来の研究課題）。**急ぎではない**（撮り直しでもスタイルLoRAは使える）。
 - **出典**: [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-62-02（スタイルLoRA側の解禁記録と、そこで置いた設計判断）、`api/models.py`・`engine/pipeline/chain_pipeline.py`・`engine25/chain25.py`・`chain_math.py`（上記の各シンボル）、[`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §57（長尺IC-LoRAの窓機構）・§55.3（両側凍結の検証）。

@@ -112,17 +112,9 @@
   gap: 4px;
 }
 
-/* `SourceInputPanel`'s thumbnail + controls row: the thumbnail
- * (`.keyframe-thumb`, 64x64) stays a fixed size in every state — image
- * attached, video attached, or nothing yet. `.source-input-controls` renders
- * the SAME two-part shape regardless of state: one stacked `.field` (LTX:
- * STRENGTH for an image, CONTEXT FRAMES for a video — both "label, slider, a
- * short numeric readout", never a sentence, so neither can grow taller than
- * the other; MiniMax H3: the CONTEXT FRAMES radios in every state) plus one
- * `.source-input-note` line below it for whichever prose applies (video's
- * `contextFramesHint` sentence, the "no source selected" hint, or nothing in
- * image mode) — so switching between them moves the panel only where that
- * line wraps past its reserved two lines (a narrow column). */
+/* `SourceInputPanel`'s thumbnail + controls row: it keeps the same height
+ * whether or not a video is attached, so attaching or clearing one does not
+ * reflow it. */
 .source-input-body {
   display: flex;
   gap: 10px;
@@ -138,15 +130,9 @@
   min-height: 64px;
 }
 
-/* The one line of prose that varies in length by mode/state (see
- * `SourceInputPanel.tsx`'s `noteText`): video's `contextFramesHint` sentence
- * is the longest and may wrap onto a second line in a narrow panel, while
- * image mode has none (just a reserved space) and the unselected state has
- * the short "no source selected" hint. `min-height`, sized for two lines of
- * `.field-hint`'s 12px text, keeps this row's height constant across every
- * unselected/image/video transition instead of following whichever one
- * happens to be showing — the actual fix for the panel reflowing that a
- * sentence-length hint living inline with the slider used to cause. */
+/* The prose line (`SourceInputPanel.tsx`'s `noteText`), whose length differs
+ * with and without a video. `min-height`, sized for two lines of
+ * `.field-hint`'s 12px text, keeps the row's height constant. */
 .source-input-note {
   display: block;
   min-height: 2.4em;

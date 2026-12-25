@@ -2,7 +2,7 @@
  * Shared placeholder artwork for source-input thumbnail slots (the 64×64
  * `.keyframe-thumb` square). Inlined as SVG data URIs so no asset file or
  * network fetch is needed, and so the same glyph can back both Chain's
- * unified source input (`SourceInputPanel.tsx`) and Create's IC-LoRA / A2V
+ * start source (`SourceInputPanel.tsx`) and Create's IC-LoRA / A2V
  * source cards (`GenerationForm.tsx`).
  *
  * The dark palette (#2a2a33 / #3d3d47 / #c7cad1) is hardcoded to match the

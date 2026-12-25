@@ -150,7 +150,7 @@ Protocol (one JSON object per line; parent -> worker):
       ``clips[i].references`` (台帳 §1-109): that clip's own Ref2VA references,
       the entries of ``generate``'s ``references`` (absent / null / [] = none;
       unknown inner keys are logged as ``clips[].references[].<key>`` and
-      ignored). ``clips[i].images`` (台帳 §1-121): that clip's own key
+      ignored). ``clips[i].images``: that clip's own key
       frames, the entries of ``generate``'s ``images`` (unknown inner keys
       logged as ``clips[].images[].<key>``). ``source`` (台帳 §1-121): absent /
       null = none, else ``{"path", "context_frames"}``, the app's cut of an
@@ -370,8 +370,8 @@ _CHAIN_FIELDS = (
     "clips", "overlap_frames", "source", "retake", "latent_anchor",
 }
 #: The keys of one ``clips`` entry this engine reads (``references``: 台帳 §1-109;
-#: ``images``: 台帳 §1-121; ``source_audio``: 台帳 §1-120, the
-#: clip's own A2V audio, the single job's keys plus ``offset_frames``).
+#: ``images``; ``source_audio``: the clip's own A2V audio, the single job's
+#: keys plus ``offset_frames``).
 _CHAIN_CLIP_FIELDS = frozenset({"prompt", "num_frames", "images", "references", "source_audio"})
 #: The keys of ``source`` this engine reads (台帳 §1-121).
 _SOURCE_FIELDS = frozenset({"path", "context_frames"})

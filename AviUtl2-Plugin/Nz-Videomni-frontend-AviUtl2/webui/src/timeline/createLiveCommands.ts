@@ -2,9 +2,9 @@
  * A minimal live-command channel from `AppShell.handleRoute` to the
  * always-mounted Create screen (RIGHTCLICK_REDESIGN_SPEC.md §3-6 #10, §7-2).
  *
- * The Chained / Edit right-click routes deliver their intent through a REMOUNT
- * (a fresh `pendingIntent` + a bumped per-mode remount token), which the target
- * screen consumes once in a mount effect. Create is never remounted by a
+ * The remounting Chained / Edit right-click routes deliver their intent through
+ * a REMOUNT (a fresh `pendingIntent` + a bumped per-mode remount token), which the
+ * target screen consumes once in a mount effect. Create is never remounted by a
  * right-click: the keep-panel-state items ✨ (#9) and 📷 (#10, D3 decision)
  * and, since 台帳 §1-114 (2026-10-31), the material items #2/#4/#7
  * (`prefillMaterial`) all reach the live screen through this channel, WITHOUT

@@ -861,8 +861,8 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     //    SECOND right-click must not wipe what the first one delivered. The
     //    store is what makes either order work (実機ゲート G2);
     //  - **NO REMOUNT, and no `pendingIntent` at all** (敵対的レビュー M2/M3).
-    //    Every other Chained/Edit route bumps `remountTokens` so the target screen re-reads
-    //    a one-shot payload; this one must not, because this flow takes TWO
+    //    The remounting Chained/Edit routes bump `remountTokens` so the target
+    //    screen re-reads a one-shot payload; this one must not, because this flow takes TWO
     //    right-clicks and a remount between them throws away everything the
     //    screen itself holds — the frames field, the seed, the upload in
     //    flight, the mask progress. Tabs are always mounted, so switching mode
@@ -1346,8 +1346,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     // items ✨/📷 (D3) deliver nothing here; they only switch mode and reserve.
     // W5 #11 add-current-frame-keyframe is likewise a no-remount item (it lands
     // via its own early-return block above, mirroring #5, before this line is
-    // reached — this keeps the keep-panel-state set an accurate description of
-    // every no-remount intent).
+    // reached).
     const keepPanelState =
       intent === "text-to-video" ||
       intent === "image-from-frame" ||

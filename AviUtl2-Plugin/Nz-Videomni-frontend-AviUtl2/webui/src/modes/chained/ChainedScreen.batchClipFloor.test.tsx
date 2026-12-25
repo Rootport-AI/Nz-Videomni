@@ -51,7 +51,6 @@ const H3_PROPS: Partial<ChainedScreenProps> = {
   endSourceHidden: true,
   referenceHidden: true,
   startImageStrengthHidden: true,
-  loraAudioHidden: true,
 };
 
 const RULES = H3_REFERENCE.reference!;

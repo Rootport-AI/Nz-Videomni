@@ -128,8 +128,6 @@ export interface BatchEngineRules {
   dimensionMultiple: number;
   /** Create's `strengthOmitted` (no keyframe strength on the engine). */
   omitImageStrength: boolean;
-  /** Create's `loraAudioHidden` (one LoRA strength on the engine). */
-  omitLoraAudioStrength: boolean;
   /** Create's three sampling values (`null` when the engine has none). */
   sampling: SamplingValues | null;
   /** Create's A2V card Strength — every a2v row's `source_audio.strength`. */
@@ -920,15 +918,15 @@ export function useBatchForm(
       // three sampling values while pi-H3 is on (`samplingRequestFields`).
       ...(Object.keys(accelerationRequestFields(acceleration)).length > 0 ? { acceleration } : {}),
       ...(dynamicPrompts.enabled ? { dynamicPrompts: { ...dynamicPrompts } } : {}),
-      // §1-126 (MiniMax H3): the single-route A2V and Create's own omissions
-      // and sampling values, frozen with the rest. Absent on LTX, so an LTX
-      // run's settings (and every body built from them) are unchanged.
+      // §1-126 (MiniMax H3): the single-route A2V and Create's own
+      // image-strength omission and sampling values, frozen with the rest.
+      // Absent on LTX, so an LTX run's settings (and every body built from
+      // them) are unchanged.
       ...(engine
         ? {
             route: "generate" as const,
             sourceAudioStrength: engine.sourceAudioStrength,
             omitImageStrength: engine.omitImageStrength,
-            omitLoraAudioStrength: engine.omitLoraAudioStrength,
             ...(engine.sampling ? { sampling: engine.sampling } : {}),
           }
         : {}),

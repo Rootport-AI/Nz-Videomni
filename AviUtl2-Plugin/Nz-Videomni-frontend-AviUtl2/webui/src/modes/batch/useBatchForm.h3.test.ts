@@ -24,7 +24,6 @@ const H3_ENGINE: BatchEngineRules = {
   maxNumFrames: 481,
   dimensionMultiple: 32,
   omitImageStrength: true,
-  omitLoraAudioStrength: true,
   sampling: { numInferenceSteps: 20, shiftVideo: 12, shiftAudio: 3 },
   sourceAudioStrength: 0.65,
 };
@@ -133,7 +132,7 @@ describe("useBatchForm — §1-126 MiniMax H3", () => {
     expect(high.result.current.rows[0]).toMatchObject({ stat: "Skip", skipReason: "over-cap" });
   });
 
-  it("start: an a2v row goes to /generate with source_audio and Create's omissions and sampling values", async () => {
+  it("start: an a2v row goes to /generate with source_audio and Create's omission and sampling values", async () => {
     const base = createMockBridge({ delayMs: 0, fs: audioFs({ "a.wav": 5 }) });
     const { wrapped, submits } = captureSubmitBridge(base);
     const { result } = render(wrapped);

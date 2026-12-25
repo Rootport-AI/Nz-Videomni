@@ -68,7 +68,6 @@ const H3_PROPS: Partial<ChainedScreenProps> = {
   referenceHidden: true,
   startImageStrengthHidden: true,
   batchI2vLongUnavailable: true,
-  loraAudioHidden: true,
 };
 
 const t = en.chained.sourceAudio;

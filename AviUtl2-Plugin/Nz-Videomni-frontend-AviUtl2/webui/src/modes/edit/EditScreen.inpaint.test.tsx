@@ -481,7 +481,6 @@ describe("EditScreen — Inpainting（MiniMax H3・台帳 §1-124 弾 2）", () 
             onJobSubmitted={onJobSubmitted}
             engineLabel="MiniMax H3"
             constraints={H3}
-            loraAudioHidden
             {...(acceleration ? { acceleration } : {})}
           />
           <Toasts />

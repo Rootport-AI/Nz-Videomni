@@ -213,7 +213,7 @@ describe("useInpaintForm（H3）— フレーム数と窓", () => {
 describe("useInpaintForm（H3）— buildRequest", () => {
   it("H3 の形: inpaint の 5 鍵、32 のキャンバス、24fps、サンプリング、タグ由来の LoRA だけ", async () => {
     seedBothSlots();
-    const { result } = renderForm("a quiet street <lora:style-a:0.7:0.3>", { loraAudioHidden: true });
+    const { result } = renderForm("a quiet street <lora:style-a:0.7:0.3>");
     await waitFor(() => expect(result.current.isValid).toBe(true));
     const body = result.current.buildRequest("mask-1");
     expect(body).toMatchObject({
@@ -235,8 +235,8 @@ describe("useInpaintForm（H3）— buildRequest", () => {
       audio_strength: 0.5,
       blend_dilation_stage1: 1,
     });
-    // 固定の in-outpainting は無く、音声の強度は落ちる。
-    expect(body.loras).toEqual([{ name: "style-a", strength: 0.7 }]);
+    // 固定の in-outpainting は無く、音声の強度も載る。
+    expect(body.loras).toEqual([{ name: "style-a", strength: 0.7, audio_strength: 0.3 }]);
     expect(body).not.toHaveProperty("reference_video_id");
   });
 

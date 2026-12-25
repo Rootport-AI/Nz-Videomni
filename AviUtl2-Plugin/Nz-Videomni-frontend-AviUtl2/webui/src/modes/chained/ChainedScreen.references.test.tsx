@@ -57,7 +57,6 @@ const H3_PROPS: Partial<ChainedScreenProps> = {
   referenceUnavailable: true,
   startImageUnavailable: true,
   batchI2vLongUnavailable: true,
-  loraAudioHidden: true,
 };
 
 const NOTICE = {

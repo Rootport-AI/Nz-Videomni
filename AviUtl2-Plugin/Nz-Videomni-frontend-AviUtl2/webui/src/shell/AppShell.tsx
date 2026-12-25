@@ -83,7 +83,6 @@ import {
   chainPanelsDisabledFor,
   chainPanelsHiddenFor,
   editSubTabsDisabledFor,
-  loraAudioStrengthHiddenFor,
   nagMethodDisabledFor,
   settingsRowsHiddenFor,
   singleSectionsDisabledFor,
@@ -1837,10 +1836,6 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     showNote,
   });
 
-  // 台帳 §1-104: an engine whose LoRAs have one strength only hides each
-  // chip's audio side, and Single stops sending `audio_strength`.
-  const loraAudioHidden = loraAudioStrengthHiddenFor(baseModels.unsupportedFeatures);
-
   // §1-111 prompt token counters. The shared prompt is counted the way it is
   // sent (`<lora:>` tags stripped); Chained gets the same stripped string and
   // counts its own clips. The model key re-counts after a base-model switch or
@@ -1911,7 +1906,6 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
         // INTO only renders there; hiding them anywhere else would just make
         // a stray control tag invisible with no other way to see/remove it.
         hiddenNames={mode === "single" ? controlLoraNames : undefined}
-        audioStrengthHidden={loraAudioHidden}
         onCompositionStart={handlePromptCompositionStart}
         onCompositionEnd={handlePromptCompositionEnd}
         tokenCount={promptTokens?.prompt}
@@ -2020,7 +2014,6 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
               constraints={baseModels.activeConstraints}
               sectionsUnavailable={singleSections}
               sectionsHidden={singleHidden}
-              loraAudioHidden={loraAudioHidden}
               loraUnsupportedNotice={loraUnsupportedNotice}
             />
           </div>
@@ -2070,10 +2063,9 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
               referenceHidden={chainHidden.reference}
               startImageStrengthHidden={chainHidden.startImageStrength}
               batchI2vLongUnavailable={batchI2vLongDisabledFor(baseModels.unsupportedFeatures)}
-              /* §1-106: the same `audio_strength` rule as Create, and the loaded
-                 base model's numeric rules (clip grid, size multiple, fixed
-                 fps, sampling sliders, a pixel-frame overlap). */
-              loraAudioHidden={loraAudioHidden}
+              /* §1-106: the loaded base model's numeric rules (clip grid, size
+                 multiple, fixed fps, sampling sliders, a pixel-frame
+                 overlap). */
               constraints={baseModels.activeConstraints}
               /* §1-109: the per-clip Reference cards follow the same role
                  rule as Create's (not sent on FL2VA, the notices). */
@@ -2125,11 +2117,9 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
               loraRefreshKey={baseModels.active}
               /* §1-123: the Retake form follows the loaded base model's rules
                  (window grid, size multiple, fixed fps, sampling, and the H3
-                 shape via `constraints.retake`) and drops the LoRA audio
-                 strength where the engine has none — the same two inputs
-                 Chained takes. */
+                 shape via `constraints.retake`) — the same input Chained
+                 takes. */
               constraints={baseModels.activeConstraints}
-              loraAudioHidden={loraAudioHidden}
             />
           </div>
           <div role="tabpanel" hidden={mode !== "inventory"}>

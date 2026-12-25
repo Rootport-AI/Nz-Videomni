@@ -50,7 +50,7 @@ import type { ConditioningImage, CropOutput } from "../../api/types";
 import { BridgeError } from "../../bridge";
 import type { NativeBridge } from "../../bridge";
 import { dedupeLoraSpecs } from "../../lora/controlLoras";
-import { omitLoraAudioStrength, parseLoraPrompt } from "../../lora/loraTags";
+import { parseLoraPrompt } from "../../lora/loraTags";
 import type { NagSettings } from "../../shell/nagSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
 import type { DynamicPromptsSettings } from "../../shell/dynamicPromptsSettings";
@@ -146,9 +146,6 @@ export interface BatchRunnerCommonSettings {
   /** §1-126: leave `strength` out of every conditioning image (the engine has
    * no keyframe strength — Create's `strengthOmitted`). Both modes. */
   omitImageStrength?: boolean;
-  /** §1-126: leave `audio_strength` out of every LoRA (the engine's LoRAs have
-   * one strength — Create's `loraAudioHidden`). Both modes on `/generate`. */
-  omitLoraAudioStrength?: boolean;
   /** §1-126: Create's three sampling values, sent on every `/generate` row
    * (MiniMax H3). Omitted = none (LTX). */
   sampling?: SamplingValues;
@@ -394,10 +391,10 @@ export class BatchRunner {
         skipDynamicVariants: Boolean(settings.dynamicPrompts?.enabled),
       });
       const loras = dedupeLoraSpecs(parsed.loras);
-      // §1-126 (MiniMax H3): the two omissions Create's own `/generate` submit
+      // §1-126 (MiniMax H3): the omission Create's own `/generate` submit
       // applies, for the `/generate` rows only (i2v, and a2v on the
-      // `"generate"` route). An LTX run sets neither, so its bodies are as before.
-      const generateLoras = settings.omitLoraAudioStrength ? omitLoraAudioStrength(loras) : loras;
+      // `"generate"` route). An LTX run does not set it, so its bodies are as
+      // before.
       const generateImages = settings.omitImageStrength ? omitStrength(conditioningImages) : conditioningImages;
       const generateCommon = {
         prompt: parsed.strippedPrompt,
@@ -411,7 +408,7 @@ export class BatchRunner {
         ...(settings.nag ? { nag: settings.nag } : {}),
         ...(settings.acceleration ? { acceleration: settings.acceleration } : {}),
         ...(settings.dynamicPrompts ? { dynamicPrompts: settings.dynamicPrompts } : {}),
-        ...(generateLoras.length > 0 ? { loras: generateLoras } : {}),
+        ...(loras.length > 0 ? { loras } : {}),
         conditioningImages: generateImages,
       };
       const { payload, path } =

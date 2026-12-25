@@ -173,7 +173,7 @@ describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
   });
 
   it(
-    "MiniMax H3: the submitted body carries the three sampling values, fps 24, a 17n+5 length, the negative prompt in VSF, no keyframe strength and no LoRA audio strength",
+    "MiniMax H3: the submitted body carries the three sampling values, fps 24, a 17n+5 length, the negative prompt in VSF, no keyframe strength and the LoRA's audio strength",
     async () => {
       const bridge = await renderApp(appBridge);
       const requestSpy = vi.spyOn(bridge, "request");
@@ -189,19 +189,19 @@ describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
       // 台帳 §1-97: two keyframes, whose `strength` key must not be sent.
       await addCapturedKeyframes(user, singlePanel(), 2);
 
-      // 台帳 §1-104: a Library-style 3-argument tag — its chip shows no audio
-      // side on H3, and the third number is not sent.
+      // A 3-argument tag: its chip shows the audio side, and both numbers are
+      // sent.
       fireEvent.change(screen.getByPlaceholderText(/describe the video/i), {
-        target: { value: "a cat riding a skateboard <lora:Pixar_Toon:1.0:1.0>" },
+        target: { value: "a cat riding a skateboard <lora:Pixar_Toon:0.8:0.3>" },
       });
       const chip = await waitFor(() => {
         const el = document.querySelector('.lora-chip[data-lora-name="Pixar_Toon"]');
         expect(el).not.toBeNull();
         return el as HTMLElement;
       });
-      expect(chip.querySelector(".lora-chip-audio-toggle")).toBeNull();
-      expect(chip.querySelector(".lora-chip-video-icon")).toBeNull();
-      expect(chip.querySelector(".lora-chip-audio")).toBeNull();
+      expect(chip.querySelector(".lora-chip-audio-toggle")).not.toBeNull();
+      expect(chip.querySelector(".lora-chip-video-icon")).not.toBeNull();
+      expect(chip.querySelector(".lora-chip-audio")).toHaveTextContent("0.30");
       const generate = screen.getByRole("button", { name: /^generate$/i });
       await waitFor(() => expect(generate).not.toBeDisabled());
       await user.click(generate);
@@ -225,9 +225,7 @@ describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
       expect(images).toHaveLength(2);
       expect(images[0]?.frame_idx).toBe(0);
       for (const image of images) expect(image).not.toHaveProperty("strength");
-      const loras = body.loras as Record<string, unknown>[];
-      expect(loras).toEqual([{ name: "Pixar_Toon", strength: 1 }]);
-      expect(loras[0]).not.toHaveProperty("audio_strength");
+      expect(body.loras).toEqual([{ name: "Pixar_Toon", strength: 0.8, audio_strength: 0.3 }]);
       // The fixture validated it against H3's own rules and accepted it.
       expect(await requestSpy.mock.results[sent]!.value).toMatchObject({ status: 202 });
     },

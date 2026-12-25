@@ -413,7 +413,6 @@ describe("EditScreen — Retake（MiniMax H3・§1-123）", () => {
             onJobSubmitted={vi.fn()}
             engineLabel="MiniMax H3"
             constraints={H3}
-            loraAudioHidden
             {...(acceleration ? { acceleration } : {})}
           />
         </ToastProvider>

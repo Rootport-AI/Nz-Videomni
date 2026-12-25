@@ -56,7 +56,6 @@ const H3_PROPS: Partial<ChainedScreenProps> = {
   endSourceHidden: true,
   referenceHidden: true,
   startImageStrengthHidden: true,
-  loraAudioHidden: true,
 };
 
 /** The same with the references and the per-clip audio, i.e. with the question

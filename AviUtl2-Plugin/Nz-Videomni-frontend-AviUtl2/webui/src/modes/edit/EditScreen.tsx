@@ -120,11 +120,6 @@ export interface EditScreenProps {
    * constants (an engine whose rules differ closes it through
    * `unsupported_features`). Omitted ⇒ the LTX rules. */
   constraints?: GenerationConstraints | undefined;
-  /** §1-123: whether the loaded engine's LoRAs take one strength only
-   * (`featureScope.loraAudioStrengthHiddenFor`); Retake, Outpainting and
-   * Inpainting then drop `loras[].audio_strength`, as Chained does. Omitted ⇒
-   * `false`. */
-  loraAudioHidden?: boolean | undefined;
 }
 
 /** The Edit mode screen (2026-08-09). Until this day the Edit tab was a
@@ -213,7 +208,6 @@ export function EditScreen({
   engineLabel,
   loraRefreshKey,
   constraints,
-  loraAudioHidden,
 }: EditScreenProps = {}) {
   const strings = useStrings();
   // Consumed EXACTLY ONCE, in the lazy initializer: `AppShell` bumps
@@ -280,9 +274,8 @@ export function EditScreen({
     dynamicPrompts,
     nag,
     loraRefreshKey,
-    // §1-125: Retake と同じ 2 つ。`constraints.outpaint` の有無で H3 の形に切り替わる。
+    // §1-125: Retake と同じ入力。`constraints.outpaint` の有無で H3 の形に切り替わる。
     constraints,
-    loraAudioHidden,
   });
   // Wrapped rather than passed straight through: `onSubmitted` is an OPTIONAL
   // property and `exactOptionalPropertyTypes` forbids handing it an explicit
@@ -318,7 +311,6 @@ export function EditScreen({
     weightClass,
     engineLabel,
     constraints,
-    loraAudioHidden,
   });
   const retakeReasonMessages = useMemo(() => buildRetakeReasonMessages(strings), [strings]);
   const tr = strings.edit.retake;
@@ -457,10 +449,9 @@ export function EditScreen({
     nag,
     submitting: inpaintSubmitting,
     onMaskError: onInpaintMaskError,
-    // §1-124 弾 2: Outpainting と同じ 2 つ。`constraints.inpaint` の有無で H3 の形に
+    // §1-124 弾 2: Outpainting と同じ入力。`constraints.inpaint` の有無で H3 の形に
     // 切り替わる（席の `placement` も hook が H3 では `{numFrames: F, genFps: 24}` で返す）。
     constraints,
-    loraAudioHidden,
   });
   inpaintBindRef.current = {
     numFrames: inpaintForm.placement?.numFrames ?? 0,

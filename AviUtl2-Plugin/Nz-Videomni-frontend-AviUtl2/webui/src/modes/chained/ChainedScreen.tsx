@@ -27,7 +27,6 @@ import { frameLimitsFor, LTX_GENERATION_CONSTRAINTS } from "../../shell/generati
 import { H3_NO_CONDITIONING, h3ComfortFrames, h3SequenceRows } from "../../shell/h3SequenceRows";
 import type { H3SequenceInput } from "../../shell/h3SequenceRows";
 import { SparkH3Notes } from "../../shell/SparkH3Notes";
-import { omitLoraAudioStrength } from "../../lora/loraTags";
 import type { RecipeLoad } from "../../recipe/recipe";
 import { isChainStage1OverBudget } from "../../shell/tokenBudget";
 import { STAGE2_WINDOW_OPTIONS } from "../../shell/tokenBudget";
@@ -272,10 +271,6 @@ export interface ChainedScreenProps {
    * — that batch takes images itself), and this flag does not reach that
    * batch's image rows. */
   batchI2vLongUnavailable?: boolean | undefined;
-  /** 台帳 §1-104 / §1-106: the loaded base model's LoRAs have one strength
-   * only (`featureScope.loraAudioStrengthHiddenFor`) — the request then
-   * carries no `audio_strength`, exactly as Create's does. Omitted = sent. */
-  loraAudioHidden?: boolean | undefined;
   /** §1-106: the loaded base model's numeric rules
    * (`useBaseModels().activeConstraints`, the object Create reads) — the clip
    * grid, the size multiple, a fixed fps, the sampling sliders and the
@@ -328,7 +323,6 @@ export function ChainedScreen({
   referenceHidden,
   startImageStrengthHidden,
   batchI2vLongUnavailable,
-  loraAudioHidden,
   constraints,
   transformerRole,
 }: ChainedScreenProps) {
@@ -375,7 +369,6 @@ export function ChainedScreen({
       referenceHidden={referenceHidden}
       startImageStrengthHidden={startImageStrengthHidden}
       batchI2vLongUnavailable={batchI2vLongUnavailable}
-      loraAudioHidden={loraAudioHidden}
       constraints={constraints}
       transformerRole={transformerRole}
     />
@@ -417,7 +410,6 @@ interface ChainedScreenBodyProps {
   referenceHidden?: boolean | undefined;
   startImageStrengthHidden?: boolean | undefined;
   batchI2vLongUnavailable?: boolean | undefined;
-  loraAudioHidden?: boolean | undefined;
   constraints?: GenerationConstraints | undefined;
   transformerRole?: TransformerRole | null | undefined;
 }
@@ -457,7 +449,6 @@ function ChainedScreenBody({
   referenceHidden = false,
   startImageStrengthHidden = false,
   batchI2vLongUnavailable = false,
-  loraAudioHidden = false,
   constraints,
   transformerRole,
 }: ChainedScreenBodyProps) {
@@ -1614,9 +1605,7 @@ function ChainedScreenBody({
    * でも同じ意味（帯は常に最終クリップの内側）のままなので、この打ち直しは
    * クリップ数によらず成立する。
    */
-  // 台帳 §1-104 / §1-106: the request this screen sends — the form's, minus
-  // every LoRA's `audio_strength` on a base model whose LoRAs have one strength
-  // only (Create's `buildSubmission` applies the same rule).
+  // The request this screen sends — the form's, plus what each clip adds.
   // Each clip that uses images gets its own `conditioning_images`.
   // §1-109: with References on, each clip whose cards make a non-empty body
   // gets its own `references` (`buildReferenceBody` is empty off H3 and on
@@ -1633,11 +1622,9 @@ function ChainedScreenBody({
   const sendClipAudio = h3Distribution && !hasSourceVideo;
   const buildSubmission = useCallback((): GenerateChainRequest => {
     const built = buildRequest();
-    const withLoras =
-      loraAudioHidden && built.loras ? { ...built, loras: omitLoraAudioStrength(built.loras) } : built;
     return {
-      ...withLoras,
-      clips: withLoras.clips.map((clip, i) => {
+      ...built,
+      clips: built.clips.map((clip, i) => {
         const clipId = formClips[i]?.id;
         if (clipId === undefined) return clip;
         const images = clipImageBodies[clipId];
@@ -1657,7 +1644,6 @@ function ChainedScreenBody({
     };
   }, [
     buildRequest,
-    loraAudioHidden,
     referencesOn,
     formClips,
     clipImageBodies,

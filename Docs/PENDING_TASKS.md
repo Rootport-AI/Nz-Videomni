@@ -112,6 +112,10 @@
 
 **int8 ConvRot の重みを、使うたびに元へ戻して計算する方式（weight-only dequant）の新しいモデルを足すとき** → 回転を戻す計算を整数のまま行う案（`torch._int_mm`）を見直す（見込み・規模・未確認の点は [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (8)、経緯は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-53（VAE の復号の `torch.compile` と int8 の回転の整数化））。MiniMax H3 の推論には効かない。
 
+#### 3-326. 行ごとに違う長い参照動画をバッチで大量に流すとき → MiniMax H3 の動画の VAE エンコードの高速化
+
+**MiniMax H3 のバッチで、行ごとに違う長い参照動画を大量に流すようになったとき** → 参照動画のエンコード（5 秒の動画 1 本で約 78 秒）を、精度を落とさずに速くする案を見直す（測定の結果・見送った案・見直すときの注意は [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (9)、経緯は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-326）。
+
 ### 研究課題（つづき）
 
 #### 3-40. チェーン投入系の導線（構築中のチェーンへ素材やテキストを送る）
@@ -190,13 +194,6 @@
 - **前提**: 配布物は Alibaba PAI の Fun ControlNet Union（2.0 まで）があり、参照行ではなく本体の 5 か所に付く別の制御の枝である（研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §17.2。重みは H3 Community License、同 §17.7）。残る事前調査は、姿勢と深度の入力の形、重みの大きさと VRAM、VRAM 16GB mode や量子化した重みとの併用。
 - **出典**: [`OWNER_memo_speedup_longvideo.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-roadmap-2026-10-19/OWNER_memo_speedup_longvideo.md)（未裏取り）。
 - **状態**: 将来の研究課題（着手時期未定）。§1-108 は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-108 へ移植済み。
-
-#### 3-326. MiniMax H3 の動画の VAE エンコードの高速化（起票：2026-12-25）
-
-- **概要**: 参照動画や冒頭動画などを潜在に直す計算を速くする。いまは、5 秒の参照動画 1 本に約 78 秒かかる。縮む見込みは、16 ビット化すれば約 40〜60 秒、精度を落とさずに処理をまとめる（コンパイルなど）なら約 16〜21 秒。どちらも計算による推定で、GPU では測っていない。
-- **方針**: 16 ビット化は前提にしない。参照動画には「この動画の続きを作る」という使い方もあり、冒頭動画と同じく、精度の劣化は少ないほうがよいため。着手するときは、`comfy_kitchen` の部品を参考に、精度を落とさずに似たことをする仕組みを自前で作る見通し（オーナー 2026-12-25）。
-- **判断材料・出典**: [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (9)。
-- **状態**: 将来の研究課題（着手時期未定）。
 
 ---
 

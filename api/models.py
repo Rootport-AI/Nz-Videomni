@@ -233,17 +233,17 @@ class LoraSpec(BaseModel):
     path via ``config.model.ic_loras`` registrations or files scanned from
     ``config.model.lora_dir``) — NOT a filesystem path. Path-like names
     (containing ``/``, ``\\`` or ``..``) are rejected so a client can never point
-    the server at an arbitrary file. The bounds of ``strength`` are declared on
-    its Field.
+    the server at an arbitrary file. The bounds of the two strengths are declared
+    on their Fields.
     """
 
     name: str = Field(..., min_length=1, max_length=200)
-    strength: float = Field(1.0, gt=0.0, le=2.0)
+    # strength: 映像軸の適用強度。0 は映像側の重みを一切適用しない（=スキップ）。
+    strength: float = Field(1.0, ge=0.0, le=2.0)
     # audio_strength: 映像軸（strength）とは独立した音声軸の適用強度。省略
     # （None）なら音声側も strength に追従する。
     # 0 は音声側の重みを一切適用しない（=スキップ）——映像目的で訓練された
     # style LoRA の音声側差分が生成音声を壊す事例（雑音・音割れ）への対処。
-    # strength と異なり 0 を許容する（gt=0.0 ではなく ge=0.0）。
     audio_strength: float | None = Field(None, ge=0.0, le=2.0)
 
     @model_validator(mode="after")

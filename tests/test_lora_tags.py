@@ -34,8 +34,8 @@ def test_parse_basic_video_and_audio_strengths():
 @pytest.mark.parametrize(
     "tag, expected_strength, expected_audio",
     [
-        ("<lora:a:0>", 0.05, None),
-        ("<lora:a:-2.5>", 0.05, None),
+        ("<lora:a:0>", 0.0, None),
+        ("<lora:a:-2.5>", 0.0, None),
         ("<lora:a:5.0>", 2.0, None),
         ("<lora:a:>", 1.0, None),
         ("<lora:a:abc>", 1.0, None),

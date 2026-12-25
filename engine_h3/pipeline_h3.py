@@ -184,10 +184,15 @@ class H3ImageInput:
 
 @dataclass(frozen=True)
 class H3LoraInput:
-    """One LoRA file and its strength (engine_h3.lora; 台帳 §1-104)."""
+    """One LoRA file and its strength (engine_h3.lora; 台帳 §1-104).
+
+    ``audio_strength``: the strength on the audio rows (the audio and the audio
+    references); ``None`` = ``strength`` there too.
+    """
 
     path: str
     strength: float = 1.0
+    audio_strength: float | None = None
 
 
 @dataclass(frozen=True)
@@ -558,12 +563,16 @@ def validate_request(req: H3GenerateRequest, *, dit_path: str | None = None) -> 
         for lora in loras:
             if not str(lora.path or "").strip():
                 raise ValueError("LoRA のファイルのパスが空です")
-            try:
-                s = float(lora.strength)
-            except (TypeError, ValueError):
-                raise ValueError(f"LoRA の強度は数値で渡してください（{lora.strength!r}）") from None
-            if not (math.isfinite(s) and s > 0):
-                raise ValueError(f"LoRA の強度は正の値にしてください（{lora.strength}）")
+            strengths = [("強度", lora.strength)]
+            if lora.audio_strength is not None:
+                strengths.append(("音声の強度", lora.audio_strength))
+            for what, value in strengths:
+                try:
+                    s = float(value)
+                except (TypeError, ValueError):
+                    raise ValueError(f"LoRA の{what}は数値で渡してください（{value!r}）") from None
+                if not (math.isfinite(s) and s >= 0):
+                    raise ValueError(f"LoRA の{what}は 0 以上の値にしてください（{value}）")
             # The header only: a missing or broken file is refused here, before
             # the text encoder runs (the keys themselves never refuse a job).
             inspect_lora_file(lora.path)
@@ -2637,13 +2646,17 @@ class H3Pipeline:
                 # with their block. The file objects go once attached.
                 from engine_h3 import lora as _lora  # noqa: PLC0415
 
-                files = [(_lora.load_lora_file(item.path), float(item.strength)) for item in req.loras]
+                files = [(_lora.load_lora_file(item.path), float(item.strength), item.audio_strength)
+                         for item in req.loras]
                 report = _lora.attach(dit, files)
                 del files
                 if lora_report is not None:
                     lora_report.extend(report)
                 self._log("denoise: LoRA " + ", ".join(
-                    f"{r['name']} x{r['strength']} ({r['pairs_applied']} pairs, {len(r['skipped'])} skipped)"
+                    f"{r['name']} x{r['strength']}"
+                    + (f"（音声 x{r['audio_strength']}）"
+                       if r.get("audio_strength", r["strength"]) != r["strength"] else "")
+                    + f" ({r['pairs_applied']} pairs, {len(r['skipped'])} skipped)"
                     for r in report))
             if pi is not None:
                 # pi-H3's blocks 0-45 pairs: the product's LoRA path, after the

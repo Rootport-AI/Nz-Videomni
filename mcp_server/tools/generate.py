@@ -367,7 +367,7 @@ async def submit_generate(
     ``reference_video_id``、``conditioning_attention_strength`` /
     ``reference_video_strength`` は LTX 2.5 でも使えます。
     MiniMax H3 でも ``loras``（スタイル LoRA・Turbo LoRA）は使えます
-    （各要素の ``audio_strength`` は無視されます）。H3 では
+    （各要素の ``audio_strength`` も効きます）。H3 では
     ``reference_video_id`` は 422 FEATURE_UNSUPPORTED です。
     ``keep_resident`` も LTX 2.5 で使えます（既定off。
     2.5 が常駐させるのはテキストエンコーダの重み1つだけで約7.7GiBです）。
@@ -625,10 +625,10 @@ async def submit_generate(
             ``strength`` は省略でベースモデルの既定（LTX は 0.8）。MiniMax H3
             には強度が無く、指定すると 422 FEATURE_UNSUPPORTED。
         loras: 適用するIC-LoRAアダプタのリスト。各要素の ``audio_strength``
-            は映像軸（``strength``）とは独立した音声軸の適用強度（省略可、
+            は映像軸（``strength``。0〜2）とは独立した音声軸の適用強度（省略可、
             0〜2）。省略時は音声側も ``strength`` に追従する。0は
             音声側の重みを一切適用しない（style LoRAが生成音声を壊す事例
-            への対処）。MiniMax H3 では ``audio_strength`` は無視される。
+            への対処）。``strength`` の0は映像側の重みを一切適用しない。
         reference_video_id: 制御系IC-LoRA用の参照動画ID（``upload_video`` で
             取得）。画角拡張と部分の描き直しでは元動画のID。
         conditioning_attention_strength: 制御系IC-LoRAの追従の強さ（0〜1、
@@ -1635,10 +1635,10 @@ async def submit_chain(
         source_audio_id: A2V駆動音声のID（``upload_audio`` で取得。H3 では自分の音声を
             持たないクリップへ配る。上の「V2V / A2V」の節）。
         loras: 適用するIC-LoRAアダプタのリスト。各要素の ``audio_strength``
-            は映像軸（``strength``）とは独立した音声軸の適用強度（省略可、
+            は映像軸（``strength``。0〜2）とは独立した音声軸の適用強度（省略可、
             0〜2）。省略時は音声側も ``strength`` に追従。0は
             音声側の重みを一切適用しない（style LoRAが生成音声を壊す事例
-            への対処）。
+            への対処）。``strength`` の0は映像側の重みを一切適用しない。
         reference_video_id: 制御系IC-LoRA用の参照動画ID（``upload_video`` で
             取得。1〜24クリップに対応。上の「クリップ数の下限」の節を参照）。
         conditioning_attention_strength: 制御系IC-LoRAの追従の強さ（0〜1）。

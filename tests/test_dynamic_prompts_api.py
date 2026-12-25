@@ -673,11 +673,11 @@ def test_chain_retake_empty_prompt_after_dynamic_expansion_succeeds(client, tmp_
 
 
 # --------------------------------------------------------------------------- #
-# MiniMax H3 family compatibility (audio_strength cleared after dynamic LoRA)
+# MiniMax H3 family compatibility (a dynamic LoRA keeps its audio_strength)
 # --------------------------------------------------------------------------- #
 
 
-def test_h3_clears_audio_strength_on_dynamically_extracted_lora(three_family_client, tmp_path):
+def test_h3_keeps_audio_strength_on_dynamically_extracted_lora(three_family_client, tmp_path):
     r_load = three_family_client.post("/api/v1/pipeline/load", json={"base_model": "MiniMaxH3"})
     assert r_load.status_code == 200, r_load.text
 
@@ -701,7 +701,7 @@ def test_h3_clears_audio_strength_on_dynamically_extracted_lora(three_family_cli
     meta = _read_metadata(three_family_client, r.json()["job_id"])
     assert meta["request"]["prompt"] == "harbour"
     assert meta["request"]["loras"] == [
-        {"name": "h3style", "strength": 0.8, "audio_strength": None}
+        {"name": "h3style", "strength": 0.8, "audio_strength": 0.5}
     ]
 
 

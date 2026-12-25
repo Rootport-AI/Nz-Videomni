@@ -129,8 +129,7 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   reference_video_id は 422 FEATURE_UNSUPPORTED になります（使えない機能は
   unsupported_features を見てください）。H3 でも submit_generate と submit_chain の loras（スタイル LoRA・
   Turbo LoRA。名前は H3 を選んでいるときの list_loras で確認）は使えます。
-  H3 では loras の各要素の audio_strength は無視されます（422 にはならず、
-  サーバーが None に直します）。
+  H3 でも loras の各要素の audio_strength（音声だけの強度。省略時は strength と同じ）が効きます。
   H3 では参照素材からの生成（Ref2VA）も使えます（submit_generate の references、
   submit_chain の clips[i].references。詳細は submit_generate の説明）。
   全クリップで同じ素材を使うときは、各クリップに同じ id を書きます。

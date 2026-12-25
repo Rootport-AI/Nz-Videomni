@@ -20,7 +20,6 @@ from gradio_ui.adapters import ADAPTER_NONE
 from gradio_ui.handlers import (
     LORA_AUDIO_WEIGHT_MAX,
     LORA_WEIGHT_MAX,
-    LORA_WEIGHT_MIN,
     make_generate_handler,
     parse_prompt_loras,
 )
@@ -91,10 +90,19 @@ def test_weight_clamped_above_max():
     assert loras == [{"name": "neon-city", "strength": LORA_WEIGHT_MAX}]
 
 
-def test_weight_clamped_at_or_below_zero():
+def test_weight_zero_is_kept_without_a_warning(monkeypatch):
+    from gradio_ui import handlers as handlers_mod
+
+    toasts: list[str] = []
+    monkeypatch.setattr(
+        handlers_mod.gr, "Warning",
+        lambda message, *args, **kwargs: toasts.append(message),
+    )
+
     _c, loras, err = parse_prompt_loras("<lora:neon-city:0>", KNOWN)
     assert err is None
-    assert loras == [{"name": "neon-city", "strength": LORA_WEIGHT_MIN}]
+    assert loras == [{"name": "neon-city", "strength": 0.0}]
+    assert toasts == []
 
 
 def test_multiple_loras_in_order():

@@ -415,16 +415,15 @@ def _poll_job_until_done(api: ApiClient, job_id: str, lang: str = _DEFAULT_LANG,
 # Prompt-embedded style/character LoRA tokens: ``<lora:name:weight:audio_weight>``.
 # The video weight is optional (default 1.0) and the ``lora`` keyword is
 # case-insensitive (``<LORA:...>`` allowed). Nothing is invented client-side —
-# the weight range mirrors the server's ``0 < strength <= 2.0`` rule; out-of-
-# range weights are clamped into [MIN, MAX] (MIN reuses the Generate-tab
-# adapter-strength slider's own 0.05 floor) and a toast warns. Name resolution
+# the weight range mirrors the server's ``0 <= strength <= 2.0`` rule; out-of-
+# range weights are clamped into [MIN, MAX] and a toast warns. Name resolution
 # is against the GET /loras name set, case-insensitive with exact match
 # preferred; an unknown name aborts the send (mirrors the existing precheck
 # flow).
 #
 # A third, also-optional, numeric group carries the audio-side strength
-# (``audio_strength``, range [0.0, 2.0] — the 0.05 video floor does NOT apply
-# here since 0 is a valid "mute the audio-side delta" value). When the group is
+# (``audio_strength``, range [0.0, 2.0]; 0 mutes the audio-side delta, as a
+# video weight of 0 mutes the video-side one). When the group is
 # absent no ``audio_strength`` key is added to the parsed dict at all, so the
 # HTTP body carries no ``audio_strength`` key (G-BC,
 # Docs/LORA_AUDIO_STRENGTH_WORKORDER.md §6).
@@ -437,7 +436,7 @@ def _poll_job_until_done(api: ApiClient, job_id: str, lang: str = _DEFAULT_LANG,
 _LORA_TOKEN_RE = re.compile(
     r"<lora:([^:>]+)(?::([0-9]*\.?[0-9]+))?(?::([0-9]*\.?[0-9]+))?>", re.IGNORECASE
 )
-LORA_WEIGHT_MIN = 0.05
+LORA_WEIGHT_MIN = 0.0
 LORA_WEIGHT_MAX = 2.0
 LORA_WEIGHT_DEFAULT = 1.0
 LORA_AUDIO_WEIGHT_MIN = 0.0

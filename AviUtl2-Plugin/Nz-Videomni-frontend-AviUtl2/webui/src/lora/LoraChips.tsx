@@ -1,8 +1,6 @@
 import { useStrings } from "../i18n/LanguageContext";
 import {
   clampLoraStrength,
-  LORA_AUDIO_STRENGTH_DEFAULT,
-  LORA_AUDIO_STRENGTH_MIN,
   LORA_STRENGTH_STEP,
   parseLoraPrompt,
   removeLoraTag,
@@ -67,13 +65,7 @@ export function LoraChips({
           onAdjust={(delta) => onChange(setLoraTagStrength(prompt, tag, clampLoraStrength(tag.strength + delta)))}
           onRemove={() => onChange(removeLoraTag(prompt, tag))}
           onToggleAudio={() =>
-            onChange(
-              setLoraTagAudioStrength(
-                prompt,
-                tag,
-                tag.audio_strength === LORA_AUDIO_STRENGTH_MIN ? LORA_AUDIO_STRENGTH_DEFAULT : LORA_AUDIO_STRENGTH_MIN,
-              ),
-            )
+            onChange(setLoraTagAudioStrength(prompt, tag, tag.audio_strength === 0 ? undefined : 0))
           }
         />
       ))}
@@ -87,27 +79,20 @@ interface LoraChipProps {
   audioStrengthHidden: boolean;
   onAdjust: (delta: number) => void;
   onRemove: () => void;
-  /** Style LoRA音声強度制御 (2026-08-02): the mute toggle's click handler —
-   * see `LoraChip`'s own doc comment for the toggle rule. */
+  /** The mute toggle's click handler: an audible tag gets an audio strength
+   * of 0, a muted one loses its audio strength and follows the video again. */
   onToggleAudio: () => void;
 }
 
 function LoraChip({ tag, audioStrengthHidden, onAdjust, onRemove, onToggleAudio }: LoraChipProps) {
   const strings = useStrings();
-  // Style LoRA音声強度制御 (2026-08-02): "muted" is specifically
-  // `audio_strength === 0` (the LOWEST valid value, not falsy-check —
-  // `LORA_AUDIO_STRENGTH_MIN` is 0.0, so this IS a `=== 0` check written
-  // through the constant for clarity). `undefined` (2-arg tag, audio follows
-  // video) counts as "audible" for the toggle's starting state, exactly like
-  // any positive audio strength — only an explicit `:0` third argument reads
-  // as muted.
+  // Only an explicit `:0` third argument reads as muted. `undefined` (2-arg
+  // tag, audio follows video) counts as audible, like any positive value.
   const audioStrength = tag.audio_strength;
-  const muted = audioStrength === LORA_AUDIO_STRENGTH_MIN;
-  // Chip reorder (owner real-device review, 2026-08-02): the audio badge is
-  // ALWAYS shown now — not just for a 3-argument tag — so users can learn
-  // where the number lives by toggling mute and watching it move to 0.00
-  // and back. When `audio_strength` is `undefined` (2-arg tag, audio follows
-  // video), the badge's effective value is the video-side `strength`.
+  const muted = audioStrength === 0;
+  // The audio badge is shown for a 2-arg tag too, so users can learn where
+  // the number lives by toggling mute and watching it move to 0.00 and back
+  // to the video-side `strength`, which is what the audio then follows.
   const audioDisplay = audioStrength ?? tag.strength;
   return (
     <li className="lora-chip" data-lora-name={tag.name}>

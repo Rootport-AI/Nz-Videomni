@@ -21,7 +21,6 @@ import type {
 } from "../api/types";
 import type { ControlLoraSelection } from "../lora/controlLoras";
 import {
-  clampLoraAudioStrength,
   clampLoraStrength,
   isValidLoraName,
   LORA_STRENGTH_DEFAULT,
@@ -180,7 +179,7 @@ function readLoras(value: unknown): LoraSpec[] {
       {
         name,
         strength: clampLoraStrength(num(item.strength) ?? LORA_STRENGTH_DEFAULT),
-        ...(audio !== null ? { audio_strength: clampLoraAudioStrength(audio) } : {}),
+        ...(audio !== null ? { audio_strength: clampLoraStrength(audio) } : {}),
       },
     ];
   });

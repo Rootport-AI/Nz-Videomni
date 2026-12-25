@@ -827,7 +827,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                 value=ADAPTER_NONE, label=L("lbl_adapter"),
                             ), "lbl_adapter")
                             adapter_strength = reg(gr.Slider(
-                                0.05, 2.0, value=1.0, step=0.05,
+                                0.0, 2.0, value=1.0, step=0.05,
                                 label=L("lbl_adapter_strength"),
                             ), "lbl_adapter_strength")
                             control_adherence = reg(gr.Slider(
@@ -1150,7 +1150,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                 value=ADAPTER_NONE, label=L("lbl_adapter"),
                             ), "lbl_adapter")
                             chain_ref_adapter_strength = reg(gr.Slider(
-                                0.05, 2.0, value=1.0, step=0.05,
+                                0.0, 2.0, value=1.0, step=0.05,
                                 label=L("lbl_adapter_strength"),
                             ), "lbl_adapter_strength")
                             chain_ref_control_adherence = reg(gr.Slider(
@@ -1412,7 +1412,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             # =========================== Style LoRA ==========================
             # Style/character LoRA browser. GET /loras -> gallery of the
             # kind=="style" adapters only (thumbnails served by the API);
-            # selecting one appends a <lora:name:1.0:1.0> token to the shared
+            # selecting one appends a <lora:name:1.0> token to the shared
             # prompt above the tabs. Control LoRAs (the IC-LoRA adapters, e.g.
             # canny/pose/upscaler) are NOT shown here — they stay in the
             # Generate tab's reference-video adapter field.
@@ -3652,18 +3652,17 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
 
         def on_style_select(prompt_val, names, lang, evt: gr.SelectData):
             # Gallery.select gives evt.index (the selected tile index); resolve
-            # it to a name via style_names_state and APPEND a <lora:name:1.0:1.0>
+            # it to a name via style_names_state and APPEND a <lora:name:1.0>
             # token to the shared prompt above the tabs (existing value
-            # preserved). The 3-arg form surfaces the audio-strength slot up
-            # front (audio=1.0 numerically matches "follow video", so generation
-            # equals that of the 2-arg <lora:name:1.0> form).
+            # preserved). No audio number: the audio side follows the weight the
+            # user edits.
             idx = evt.index
             if isinstance(idx, (list, tuple)):
                 idx = idx[0] if idx else None
             if idx is None or not names or idx >= len(names):
                 return gr.update()
             name = names[idx]
-            token = f"<lora:{name}:1.0:1.0>"
+            token = f"<lora:{name}:1.0>"
             base = prompt_val or ""
             new_prompt = f"{base.rstrip()} {token}" if base.strip() else token
             gr.Info(L("style_added", lang).format(name=name))

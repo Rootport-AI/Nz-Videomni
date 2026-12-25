@@ -106,14 +106,14 @@ def test_on_style_select_appends_token_to_prompt():
     demo = build_ui(BASE, api_key=None)
     evt = SimpleNamespace(index=1)
     upd = demo.on_style_select("a scene", ["neon-city", "portrait"], "en", evt)
-    assert upd["value"] == "a scene <lora:portrait:1.0:1.0>"
+    assert upd["value"] == "a scene <lora:portrait:1.0>"
 
 
 def test_on_style_select_from_empty_prompt():
     demo = build_ui(BASE, api_key=None)
     evt = SimpleNamespace(index=0)
     upd = demo.on_style_select("", ["neon-city"], "en", evt)
-    assert upd["value"] == "<lora:neon-city:1.0:1.0>"
+    assert upd["value"] == "<lora:neon-city:1.0>"
 
 
 def test_on_style_select_out_of_range_is_noop():
@@ -182,7 +182,8 @@ def test_model_load_chain_refreshes_the_style_gallery():
     assert any(t[0] == load_btn._id and t[1] == "click" for t in root.targets)
 
 
-def test_style_note_mentions_h3_ignores_the_audio_number():
-    assert "MiniMax H3" in LABELS["en"]["style_note"]
-    assert "MiniMax H3" in LABELS["ja"]["style_note"]
-    assert "音声" in LABELS["ja"]["style_note"]
+def test_style_note_shows_how_to_change_only_the_audio():
+    assert "<lora:name:1.0>" in LABELS["en"]["style_note"]
+    assert "<lora:name:1.0:0.5>" in LABELS["en"]["style_note"]
+    assert "<lora:名前:1.0>" in LABELS["ja"]["style_note"]
+    assert "<lora:名前:1.0:0.5>" in LABELS["ja"]["style_note"]

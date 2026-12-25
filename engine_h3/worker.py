@@ -54,8 +54,10 @@ Protocol (one JSON object per line; parent -> worker):
       decoder and the audio VAE on the CPU for the next job; a job without it
       releases them. ``vram16_mode`` true runs the denoise in VRAM 16GB mode
       (``engine_h3.lowvram``; absent / null = off here, the app sends it every
-      job). ``loras``: [] or ``{"path", "strength"}`` entries (``engine_h3.lora``;
-      strength defaults to 1.0; the app sends the key every job).
+      job). ``loras``: [] or ``{"path", "strength", ["audio_strength"]}`` entries
+      (``engine_h3.lora``; strength defaults to 1.0; ``audio_strength`` is the
+      audio rows' own strength, absent / null = ``strength``; the app sends the
+      ``loras`` key every job).
       ``source_audio`` (A2V, 台帳 §1-103): absent / null = T2V / I2V as before, else
       ``{"path", "strength"}`` (``strength`` 0..1, defaults to 0.5; the file's
       waveform is encoded to the audio latents and, at strength 1.0, muxed into
@@ -211,7 +213,8 @@ Events (worker -> parent; STDOUT, ``@@LTX@@`` + compact JSON):
             (``h3.vsf`` only for a job with a negative prompt: rows [start, stop],
             scale, m_neg, m_text; ``engine_h3.vsf``)
             (``h3.loras`` only for a job with LoRA: one entry per file, its
-            name, strength, layout, dtype, pairs_applied and skipped;
+            name, strength, layout, dtype, pairs_applied and skipped, plus
+            audio_strength when the job gives one;
             ``h3.a2v`` only for an A2V job, passed through from the pipeline:
             mask_value, audio_latents, required_samples, encoded_samples,
             channels_used, resampler, encoder_tensors, audio_output,
@@ -351,8 +354,8 @@ _GENERATE_FIELDS = frozenset({
 })
 #: The keys of one ``images`` entry this engine reads (``strength`` is an LTX notion).
 _IMAGE_FIELDS = frozenset({"path", "frame_idx"})
-#: The keys of one ``loras`` entry this engine reads (``audio_strength`` is an LTX notion).
-_LORA_FIELDS = frozenset({"path", "strength"})
+#: The keys of one ``loras`` entry this engine reads.
+_LORA_FIELDS = frozenset({"path", "strength", "audio_strength"})
 #: The keys of ``source_audio`` this engine reads.
 _SOURCE_AUDIO_FIELDS = frozenset({"path", "strength"})
 #: The keys of one ``references`` entry this engine reads (Ref2VA, 台帳 §1-107).
@@ -556,7 +559,7 @@ def _loras(msg: dict) -> tuple[tuple, list[str]]:
     """``loras`` -> ``(H3LoraInput, ...)`` and the ignored inner keys.
 
     The shape is checked here (a list of objects with a ``path``); the path,
-    the strength and the file itself are the pipeline's ``validate_request``.
+    the strengths and the file itself are the pipeline's ``validate_request``.
     """
     from engine_h3.pipeline_h3 import H3LoraInput  # noqa: PLC0415
 
@@ -570,7 +573,8 @@ def _loras(msg: dict) -> tuple[tuple, list[str]]:
         if not isinstance(entry, dict) or "path" not in entry:
             raise ValueError(f"loras の各要素は path を持つオブジェクトです（{entry!r}）")
         ignored |= {k for k in entry if k not in _LORA_FIELDS}
-        out.append(H3LoraInput(path=str(entry["path"]), strength=_value_or(entry, "strength", 1.0, float)))
+        out.append(H3LoraInput(path=str(entry["path"]), strength=_value_or(entry, "strength", 1.0, float),
+                               audio_strength=_value_or(entry, "audio_strength", None, float)))
     return tuple(out), sorted(ignored)
 
 
@@ -969,7 +973,7 @@ def _do_generate(msg: dict) -> None:
         f"keep_text_conditioning={req.keep_text_conditioning} "
         f"te_combined_read={req.te_combined_read} "
         f"prefetch={req.block_swap_prefetch} vram16={req.vram16_mode} "
-        f"loras={[(Path(item.path).name, item.strength) for item in req.loras]} "
+        f"loras={[(Path(item.path).name, item.strength, item.audio_strength) for item in req.loras]} "
         + (
             f"source_audio={(Path(req.source_audio.path).name, req.source_audio.strength)} "
             if req.source_audio is not None else ""
@@ -1222,7 +1226,7 @@ def _do_generate_chain(msg: dict) -> None:
         f"keep_text_conditioning={base.keep_text_conditioning} "
         f"te_combined_read={base.te_combined_read} "
         f"prefetch={base.block_swap_prefetch} vram16={base.vram16_mode} "
-        f"loras={[(Path(item.path).name, item.strength) for item in base.loras]} "
+        f"loras={[(Path(item.path).name, item.strength, item.audio_strength) for item in base.loras]} "
         + (f"images={[len(c.images) for c in clips]} " if any(c.images for c in clips) else "")
         + (f"a2v={_chain_a2v_summary(clips)} " if any(c.source_audio is not None for c in clips) else "")
         + (f"source={(Path(source.path).name, source.context_frames)} " if source is not None else "")

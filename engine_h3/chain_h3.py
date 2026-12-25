@@ -108,9 +108,8 @@ class H3ChainClipAudio:
 @dataclass(frozen=True)
 class H3ChainClipSpec:
     """One clip: its whole prompt, its frame count, its own Ref2VA references
-    (台帳 §1-109; empty = none), its own key frames (台帳 §1-121; ``frame_idx``
-    from the clip's first frame; empty = none) and its own A2V source audio
-    (台帳 §1-120; None = none)."""
+    (empty = none), its own key frames (``frame_idx`` from the clip's first
+    frame; empty = none) and its own A2V source audio (None = none)."""
 
     prompt: str
     num_frames: int
@@ -431,8 +430,8 @@ def _load_key_frames(req: P.H3GenerateRequest):
 
 
 def _combined_text_items(pipe: P.H3Pipeline, requests, keep_te: bool) -> list:
-    """The later clips' text encoder inputs for clip 0's combined read (te_combined_read,
-    台帳 1-303 方向 B), in clip order: each clip's key frames that go to the vision tower
+    """The later clips' text encoder inputs for clip 0's combined read (te_combined_read),
+    in clip order: each clip's key frames that go to the vision tower
     (``te_key_frames``) and its references, read as its own turn reads them (a file that
     cannot be used is refused here, with its path), the references kept only as the text
     encoder takes them (``RefMedia``; a video's frames and an audio's waveform go at
@@ -678,7 +677,7 @@ def run_chain_h3(
             pipe._progress = functools.partial(progress, outer_index=i, outer_total=n)
             try:
                 with torch.no_grad():
-                    # Key frames (台帳 §1-121): read on the CPU before the
+                    # Key frames: read on the CPU before the
                     # text encoder, as in a single I2V job. Only the first and the last
                     # frame go to the vision tower (裁定 59); none with references
                     # (P.te_key_frames). For the conditioning's key (台帳 §1-298) their

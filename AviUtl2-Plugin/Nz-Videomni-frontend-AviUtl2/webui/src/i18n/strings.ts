@@ -2363,7 +2363,7 @@ export const en = {
      * same reason. */
     modeUnsupportedByBaseModel:
       "This command cannot be run on the selected base model. Switch the base model in the header and try again.",
-    /** I8 §6: receipt note shown at the START of a #1/#6 auto-load — the
+    /** I8 §6: receipt note shown at the START of an auto-load — the
      * routed material's file name is now being loaded into the source slot. */
     loadedFromRightClick: (fileName: string): string => `Loaded from a right-click: ${fileName}`,
     /** After a recorded video's conditions are loaded: what is left to the user. */
@@ -2510,7 +2510,7 @@ export const en = {
     fpsSnappedToast: (from: string, to: number): string =>
       `Frame rate ${from} was rounded to ${to} fps. Generation only runs at whole frame rates.`,
   },
-  /** I8 §3-4 (※): confirmation dialogs. `chainDiscard` guards a #1/#6 Chained
+  /** I8 §3-4 (※): confirmation dialogs. `chainDiscard` guards a Chained
    * remount that would throw away in-progress chain editing (only shown when
    * the Chained form is actually dirty). */
   dialogs: {

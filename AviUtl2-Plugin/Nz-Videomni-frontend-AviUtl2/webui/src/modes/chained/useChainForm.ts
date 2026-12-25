@@ -732,8 +732,8 @@ export interface UseChainFormResult {
   applyClipLengths: (lengths: readonly number[]) => string[];
   /** 台帳 §1-121: `true` while the loaded base model has no keyframe strength
    * (`UseChainFormDeps.hiddenPanels.startImageStrength`) — the clips' images go
-   * out without `strength`. Read by the screen (`buildSubmission`) and by the
-   * Batch sections, whose rows put their image on clip 0. */
+   * out without `strength`. Read by the Batch sections, whose rows put their
+   * image on clip 0. */
   omitStartImageStrength: boolean;
   /** Every clip card's duration slider: the grid step and the bounds
    * (`constraints.num_frames`, capped at {@link MAX_CLIP_NUM_FRAMES}). */
@@ -2380,9 +2380,8 @@ export function useChainForm(
   const endContextFrames = endSourceContext.frames;
   const endSourceLengthIssue = endSourceContext.issue;
 
-  // Shared by `pickEndSource` and `attachEndSourceByPath` — `attachRoutedSource`'s
-  // mirror, including its "decide the length BEFORE the await" ordering and its
-  // `trimQuery(info.trim)` handling.
+  // Shared by `pickEndSource` and `attachEndSourceByPath`. Decides the length
+  // BEFORE the await.
   //
   // Nothing about the anchor is seeded here: it is the constant 8, gated only on
   // whether this attach ends up producing usable material (see
@@ -2393,9 +2392,9 @@ export function useChainForm(
     async (filePath: string, fileName: string, info?: AttachedSourceInfo) => {
       const routed = routeSourceByExtension(fileName);
       if (routed === "image") {
-        // Single-slot replace, same ordering as `attachRoutedSource`: drop the
-        // previous card first (`addFromPath` has no capacity guard of its own),
-        // and detach the other half so the two are never both filled.
+        // Single-slot replace: drop the previous card first (`addFromPath` has no
+        // capacity guard of its own), and detach the other half so the two are
+        // never both filled.
         const existing = endSourceImage.items[0];
         if (existing) endSourceImage.remove(existing.id);
         endSourceVideo.clear();

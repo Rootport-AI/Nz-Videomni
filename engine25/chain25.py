@@ -1960,9 +1960,8 @@ def run_chain(  # noqa: PLR0915 -- one linear procedure; splitting it would hide
     # Keyframes and a retake (always one clip) are API-exclusive too, and this
     # assertion is SPENT below rather than merely stated: the stage-1
     # conditioning list is built as ``band_v + stage1_conds[i] + ref_conds[i]``,
-    # and what makes that expression "the band items alone" on a retake -- which is
-    # what 2.3 writes as a literal empty list -- is precisely this exclusion
-    # together with the reference one above.
+    # and what makes that expression "the band items alone" on a retake is
+    # precisely this exclusion together with the reference one above.
     assert not (retake is not None and clips[0].images), (
         "run_chain: retake and conditioning images are mutually exclusive"
     )
@@ -2874,8 +2873,7 @@ def run_chain(  # noqa: PLR0915 -- one linear procedure; splitting it would hide
             # "the reference ran out before this segment" -- the owner's rule is
             # that a missing reference means generate without one, never an error.
             # STAGE 1 ONLY; the stage-2 tiles below never get one.
-            # ON A RETAKE this is ``band_v`` and nothing else -- which is what
-            # 2.3 writes as a literal empty conditioning list. It is not a
+            # ON A RETAKE this is ``band_v`` and nothing else. It is not a
             # coincidence to be re-checked here: both of the other two terms are
             # empty by the two exclusions asserted at the top of this function
             # (no keyframes, no IC-LoRA reference).

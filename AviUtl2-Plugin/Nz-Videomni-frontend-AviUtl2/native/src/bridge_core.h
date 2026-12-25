@@ -726,10 +726,9 @@ struct PickFileFilterEntry {
 
 // Validate params of ui.pickFile. Requires a 'kind' of image/video/audio/
 // imageOrVideo/audioOrVideo (audioOrVideo, contract v18, is the audio+video
-// counterpart of imageOrVideo) - imageOrVideo is Chain's unified source-input picker (task brief
-// "unify Chain's source input field"), whose caller routes the picked file to the
-// image or video flow by extension after the fact instead of picking a kind
-// up front.
+// counterpart of imageOrVideo) - imageOrVideo is Chain's end-source picker,
+// whose caller routes the picked file to the image or video flow by extension
+// after the fact instead of picking a kind up front.
 // Returns false + *err_message on failure (mapped to BAD_REQUEST by the bridge).
 bool ParsePickFileKind(const json_t& params, std::string* kind_out,
                        std::string* err_message);

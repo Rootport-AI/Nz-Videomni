@@ -120,13 +120,12 @@ export function subscribeInserted(listener: () => void): () => void {
 
 // --- Chain-discard confirm source (I8 §3-4 ※) --------------------------------
 //
-// A Chained right-click that loads a video or a sound remounts the Chain form,
-// discarding any in-progress chain build. Before that remount
-// `AppShell.handleRoute` must know whether the CURRENTLY-mounted Chain form has
+// A Chained right-click that remounts the Chain form discards any in-progress
+// chain build. Before that remount `AppShell.handleRoute` must know whether the CURRENTLY-mounted Chain form has
 // diverged from its defaults, so it can raise the "破棄して読み込みますか？"
 // confirm only when there is real work to lose. The Chain screen is always
-// mounted (all tabs mount at once), so `useChainForm` PUBLISHES
-// its live `isDirty` here whenever it changes and `AppShell` READS it — the same
+// mounted (all tabs mount at once), so `ChainedScreen` PUBLISHES
+// its live dirty state here whenever it changes and `AppShell` READS it — the same
 // lightweight module-level shared-reference pattern `publishedFormValues` uses.
 
 let chainDirty = false;

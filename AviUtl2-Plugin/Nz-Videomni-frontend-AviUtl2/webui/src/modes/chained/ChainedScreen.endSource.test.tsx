@@ -198,7 +198,7 @@ describe("ChainedScreen — 素材（末尾）", () => {
       });
     });
 
-    it("opens the accordion and loads an IMAGE into the end slot (never the clip-0 start frame)", async () => {
+    it("opens the accordion and loads an IMAGE into the end slot (never the start source)", async () => {
       const { container, requestSpy } = renderChain({
         intent: "end-with-this",
         targetMode: "chained",
@@ -216,8 +216,7 @@ describe("ChainedScreen — 素材（末尾）", () => {
           ),
         { timeout: 5_000 },
       );
-      // The clip-0 start frame stayed empty — the branch sits BEFORE the
-      // image→start-frame fallback.
+      // The start source stayed empty.
       expect(screen.getByText(en.chained.sourceInput.none)).toBeInTheDocument();
       expect(requestSpy).toHaveBeenCalledWith("backend.uploadFile", {
         kind: "image",

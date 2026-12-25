@@ -7,11 +7,9 @@ import { MAX_END_SOURCE_STRENGTH, MIN_END_SOURCE_STRENGTH } from "./chainUtils";
 import type { UseChainFormResult } from "./useChainForm";
 
 /** This card's own drop-target extensions — the union of `sourceRouting.ts`'s
- * IMAGE/VIDEO lists, i.e. exactly what `SourceInputPanel`'s
- * `SOURCE_INPUT_EXTENSIONS` accepts (the two slots route the same file types
- * through the same `routeSourceByExtension`). Kept as a local copy rather than a
- * shared export for the same reason every other card here keeps its own — see
- * `shell/useFileDrop.ts`'s doc comment on why only the AUDIO list is shared. */
+ * IMAGE/VIDEO lists. Kept as a local copy rather than a shared export for the
+ * same reason every other card here keeps its own — see `shell/useFileDrop.ts`'s
+ * doc comment on why only the AUDIO list is shared. */
 const END_SOURCE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "mp4", "mov", "webm", "mkv"];
 
 export interface ChainEndSourcePanelProps {
@@ -265,8 +263,6 @@ export function ChainEndSourcePanel({
       )}
       {form.endSourceError && (
         <p className="field-hint field-hint-error">
-          {/* The extension list is identical to the START slot's, so its sentence
-              is reused verbatim rather than written twice. */}
           {form.endSourceError === "UNSUPPORTED_FILE_TYPE"
             ? strings.dnd.unsupportedSource
             : form.endSourceError}

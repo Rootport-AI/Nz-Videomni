@@ -55,7 +55,6 @@ import { subscribeCreateCommands } from "../../timeline/createLiveCommands";
 import type { CreateLiveCommand } from "../../timeline/createLiveCommands";
 import { useShowNote } from "../../shell/NoteArea";
 import { fileNameFromPath, omitStrength } from "./keyframeUtils";
-import { omitLoraAudioStrength } from "../../lora/loraTags";
 import type { RecipeLoad } from "../../recipe/recipe";
 import { findOverflowFrameIdxs, nextAddPosition, placeableSlotCount } from "./keyframeGrid";
 import { KeyframeShrinkModal } from "./KeyframeShrinkModal";
@@ -357,10 +356,6 @@ export interface SingleScreenProps {
    * (`featureScope.singleSectionsHiddenFor`) — passed through to
    * `GenerationForm`. Omitted = nothing hidden. */
   sectionsHidden?: SingleSectionsHidden | undefined;
-  /** 台帳 §1-104: the loaded base model's LoRAs have one strength only
-   * (`featureScope.loraAudioStrengthHiddenFor`), so `audio_strength` is left
-   * out of every `loras[]` entry. Omitted = sent as typed. */
-  loraAudioHidden?: boolean | undefined;
   /** 台帳 §1-104: a LoRA in the prompt is marked unsupported by the server's
    * list — shows a non-blocking note under Generate (it never disables the
    * button). Omitted = no note. */
@@ -398,7 +393,6 @@ export function SingleScreen({
   constraints,
   sectionsUnavailable,
   sectionsHidden,
-  loraAudioHidden,
   loraUnsupportedNotice,
   onPromptChange,
 }: SingleScreenProps) {
@@ -433,7 +427,6 @@ export function SingleScreen({
       constraints={constraints}
       sectionsUnavailable={sectionsUnavailable}
       sectionsHidden={sectionsHidden}
-      loraAudioHidden={loraAudioHidden}
       loraUnsupportedNotice={loraUnsupportedNotice}
       onPromptChange={onPromptChange}
     />
@@ -463,7 +456,6 @@ interface SingleScreenBodyProps {
   constraints?: GenerationConstraints | undefined;
   sectionsUnavailable?: SingleSectionsDisabled | undefined;
   sectionsHidden?: SingleSectionsHidden | undefined;
-  loraAudioHidden?: boolean | undefined;
   loraUnsupportedNotice?: boolean | undefined;
   onPromptChange?: Dispatch<SetStateAction<string>> | undefined;
 }
@@ -491,7 +483,6 @@ function SingleScreenBody({
   constraints,
   sectionsUnavailable,
   sectionsHidden,
-  loraAudioHidden = false,
   loraUnsupportedNotice = false,
   onPromptChange,
 }: SingleScreenBodyProps) {
@@ -1197,11 +1188,7 @@ function SingleScreenBody({
     | { kind: "chain"; body: GenerateChainRequest }
     | { kind: "generate"; body: GenerateRequest } => {
     if (isA2v && !a2vOnGenerate) return { kind: "chain", body: buildA2vRequest(conditioningImages) };
-    const built = toGenerateRequest();
-    // 台帳 §1-104: likewise a base model whose LoRAs have one strength only
-    // gets no `audio_strength` (each chip's audio toggle is hidden).
-    const request =
-      loraAudioHidden && built.loras ? { ...built, loras: omitLoraAudioStrength(built.loras) } : built;
+    const request = toGenerateRequest();
     const images = strengthOmitted ? omitStrength(conditioningImages) : conditioningImages;
     const withImages = images.length > 0 ? { ...request, conditioning_images: images } : request;
     // §1-107: the Reference cards (empty off H3 and on FL2VA).
@@ -1222,7 +1209,6 @@ function SingleScreenBody({
     toGenerateRequest,
     conditioningImages,
     strengthOmitted,
-    loraAudioHidden,
     referenceBody,
   ]);
   const getSubmissionFingerprint = useCallback(() => submissionFingerprint(buildSubmission()), [buildSubmission]);
@@ -1386,8 +1372,8 @@ function SingleScreenBody({
   );
   // §1-126: while the loaded engine takes A2V on `/generate`
   // (`constraints.singleSourceAudio` — MiniMax H3), the batch runs every row
-  // on that route with this screen's own rules, omissions, sampling values and
-  // A2V Strength. `undefined` on LTX: the batch as before.
+  // on that route with this screen's own rules, image-strength omission,
+  // sampling values and A2V Strength. `undefined` on LTX: the batch as before.
   const batchRules = constraints ?? LTX_GENERATION_CONSTRAINTS;
   const batchSampling = form.values.sampling;
   const batchEngine = useMemo(
@@ -1399,12 +1385,11 @@ function SingleScreenBody({
             maxNumFrames: batchRules.maxNumFrames,
             dimensionMultiple: batchRules.dimensionMultiple,
             omitImageStrength: strengthOmitted,
-            omitLoraAudioStrength: loraAudioHidden,
             sampling: batchSampling,
             sourceAudioStrength,
           }
         : undefined,
-    [batchRules, singleSourceAudio, strengthOmitted, loraAudioHidden, batchSampling, sourceAudioStrength],
+    [batchRules, singleSourceAudio, strengthOmitted, batchSampling, sourceAudioStrength],
   );
 
   return (

@@ -27,8 +27,8 @@ import type { AppMode } from "./AppShell";
  * A row lists the parts it greys in `disables` and the parts it hides in
  * `hides` (one part sits in one list or the other, never both), so "is this
  * part hidden on that engine?" is answered here rather than by a screen-side
- * condition. (The Settings rows and the LoRA chips' audio toggle are older
- * than `hides`: they are `disables` targets their screens render hidden.)
+ * condition. (The Settings rows are older than `hides`: they are `disables`
+ * targets their screen renders hidden.)
  */
 
 /** The "real UI part" a feature name closes. The ids are defined here and
@@ -50,7 +50,6 @@ export type UiTarget =
   | "createSection.referenceVideo"
   | "createSection.a2v"
   | "createSection.keyframeStrength"
-  | "promptBar.loraAudioStrength"
   | "nagAccordion.methodNag"
   | "settingsRow.vae"
   | "settingsRow.keepResidentEmbeddings"
@@ -159,11 +158,6 @@ interface FeatureUiEntry {
  *       too, and Chain / Batch i2v-long stop sending clip 0's `strength` the
  *       same way.
  *    LTX publishes none of these names, so none of this reaches it.
- *  - **lora_audio_strength** (台帳 §1-104) is scoped like `keyframe_strength`:
- *    published by MiniMax H3, whose LoRAs have one strength only. It HIDES
- *    each LoRA chip's audio toggle (and its 🎥 / audio value), and the shell
- *    stops sending `audio_strength` at the same time
- *    (`loraTags.omitLoraAudioStrength`).
  *  - **prune_vaed / keep_resident_embeddings** are Settings rows rather than
  *    generation surfaces, and both carry a `resets` because their choice is
  *    persisted in `localStorage`. Their SCOPES point in opposite directions:
@@ -221,7 +215,6 @@ export const FEATURE_UI = {
   reference_video: { hides: ["chainPanel.reference", "createSection.referenceVideo"] },
   nag: { disables: ["nagAccordion.methodNag"] },
   keyframe_strength: { hides: ["createSection.keyframeStrength", "chainPanel.startImageStrength"] },
-  lora_audio_strength: { disables: ["promptBar.loraAudioStrength"] },
   prune_vaed: { disables: ["settingsRow.vae"], resets: "vaeMode" },
   keep_resident_embeddings: {
     disables: ["settingsRow.keepResidentEmbeddings"],
@@ -254,8 +247,7 @@ export const FEATURE_UI = {
 // older than the server it talks to more often than the reverse, so an unknown
 // name is the ordinary case, not an error — and a feature with no UI target at
 // all (`two_stage_hq`, `loras`, `sage_attention`, …) is simply absent
-// from the table rather than listed with an empty `disables` / `hides`. (`loras` itself
-// has no UI target; its per-LoRA audio strength does — `lora_audio_strength`.)
+// from the table rather than listed with an empty `disables` / `hides`.
 
 /** A `Map`, not the plain object: looking `FEATURE_UI` up with an arbitrary
  * server string would also answer for `"constructor"`, `"__proto__"` and the
@@ -619,12 +611,4 @@ export function singleSectionsHiddenFor(unsupportedFeatures: readonly string[]):
  * ordinary case. */
 export function nagMethodDisabledFor(unsupportedFeatures: readonly string[]): boolean {
   return disabledUiTargets(unsupportedFeatures).has("nagAccordion.methodNag");
-}
-
-/** Whether each LoRA chip's audio toggle (🎥 / 🔊 / audio value) is hidden
- * (`lora_audio_strength`). The shell hides it AND stops sending
- * `audio_strength` on Single's request (`loraTags.omitLoraAudioStrength`).
- * `false` for the ordinary case (both LTX engines). */
-export function loraAudioStrengthHiddenFor(unsupportedFeatures: readonly string[]): boolean {
-  return disabledUiTargets(unsupportedFeatures).has("promptBar.loraAudioStrength");
 }

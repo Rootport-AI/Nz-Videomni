@@ -63,20 +63,13 @@ export interface ParseLoraOptions {
   skipDynamicVariants?: boolean | undefined;
 }
 
-export const LORA_STRENGTH_MIN = 0.05;
+/** The range of both strengths, `strength` (video) and `audio_strength`
+ * (Docs/API_REFERENCE.md §5.3 `LoraSpec`). `0` applies nothing on that side;
+ * an omitted `audio_strength` is different — the audio follows `strength`. */
+export const LORA_STRENGTH_MIN = 0;
 export const LORA_STRENGTH_MAX = 2.0;
 export const LORA_STRENGTH_STEP = 0.1;
 export const LORA_STRENGTH_DEFAULT = 1.0;
-
-/** Audio-side strength range (Docs/API_REFERENCE.md §5.3 `LoraSpec.audio_strength`).
- * Unlike {@link LORA_STRENGTH_MIN}, `0` IS a valid floor here — it means
- * "apply no audio-side weight at all" (skip the audio-side LoRA delta),
- * distinct from the field being omitted (which means "follow the video-side
- * `strength`"). `clampLoraStrength`'s 0.05 floor must never be reused for
- * this axis. */
-export const LORA_AUDIO_STRENGTH_MIN = 0.0;
-export const LORA_AUDIO_STRENGTH_MAX = 2.0;
-export const LORA_AUDIO_STRENGTH_DEFAULT = 1.0;
 
 /** Matches `<lora:name>`, `<lora:name:strength>`, or
  * `<lora:name:strength:audioStrength>`, case-insensitively. `name` stops at
@@ -97,19 +90,13 @@ export function clampLoraStrength(value: number): number {
   return Math.min(LORA_STRENGTH_MAX, Math.max(LORA_STRENGTH_MIN, value));
 }
 
-/** Clamps an audio-side strength to `[0.0, 2.0]` — NOT `clampLoraStrength`'s
- * 0.05 floor, since `0` is a valid, distinct audio-side value (mute). */
-export function clampLoraAudioStrength(value: number): number {
-  return Math.min(LORA_AUDIO_STRENGTH_MAX, Math.max(LORA_AUDIO_STRENGTH_MIN, value));
-}
-
 export function isValidLoraName(name: string): boolean {
   return name.length > 0 && !INVALID_NAME_RE.test(name);
 }
 
 /** Formats a strength value back into tag text: one decimal place for the
  * common case (default 1.0, ±0.1 chip steps), two only when that would lose
- * precision — reachable only at the 0.05 clamp floor. */
+ * precision — a hand-typed `0.85`, say. */
 export function formatLoraStrength(value: number): string {
   const rounded = Math.round(value * 100) / 100;
   const oneDecimal = Math.round(rounded * 10) / 10;
@@ -133,7 +120,7 @@ function normalizeAudioStrength(raw: string | undefined): number | undefined {
   if (raw === undefined || raw.trim() === "") return undefined;
   const parsed = Number(raw);
   if (!Number.isFinite(parsed)) return undefined;
-  return clampLoraAudioStrength(parsed);
+  return clampLoraStrength(parsed);
 }
 
 interface TextRange {
@@ -443,18 +430,16 @@ export function formatLoraTag(name: string, strength: number, audioStrength?: nu
   return `<lora:${name}:${strengthText}:${formatLoraStrength(audioStrength)}>`;
 }
 
-/** Appends `<lora:name:1.0:1.0>` to `prompt` (Library style-card click)
- * unless a valid tag for that exact name is already present. The 3-argument
- * default (owner decision: "カードクリック挿入は3引数") surfaces the
- * audio-strength slot from the very first insertion so users notice the
- * feature exists; audio `1.0` is numerically identical to the video-follow
- * default, so this doesn't change the generated output on its own. Returns
- * `prompt` unchanged (same string) when it's a no-op, so callers can test
- * `result === prompt` to decide whether to show an "added" toast. */
+/** Appends `<lora:name:1.0>` to `prompt` (Library style-card click) unless a
+ * valid tag for that exact name is already present. The tag carries no audio
+ * strength, so the audio follows the video-side strength as the chip's −/+
+ * moves it. Returns `prompt` unchanged (same string) when it's a no-op, so
+ * callers can test `result === prompt` to decide whether to show an "added"
+ * toast. */
 export function appendLoraTag(prompt: string, name: string): string {
   const { loras } = parseLoraPrompt(prompt);
   if (loras.some((l) => l.name === name)) return prompt;
-  const tag = formatLoraTag(name, LORA_STRENGTH_DEFAULT, LORA_AUDIO_STRENGTH_DEFAULT);
+  const tag = formatLoraTag(name, LORA_STRENGTH_DEFAULT);
   if (prompt.length === 0) return tag;
   const separator = /\s$/.test(prompt) ? "" : " ";
   return `${prompt}${separator}${tag}`;
@@ -475,11 +460,11 @@ export function setLoraTagStrength(prompt: string, tag: ParsedLoraTag, newStreng
  * toggle's underlying primitive (`LoraChips.tsx`). `value === undefined`
  * removes the 3rd argument entirely (audio strength reverts to following the
  * video-side `strength`); any number is clamped to
- * `[LORA_AUDIO_STRENGTH_MIN, LORA_AUDIO_STRENGTH_MAX]` and written explicitly
- * (see {@link formatLoraTag}'s "never `::`" guarantee). The video-side
- * strength is left exactly as-is. */
+ * `[LORA_STRENGTH_MIN, LORA_STRENGTH_MAX]` and written explicitly (see
+ * {@link formatLoraTag}'s "never `::`" guarantee). The video-side strength is
+ * left exactly as-is. */
 export function setLoraTagAudioStrength(prompt: string, tag: ParsedLoraTag, value: number | undefined): string {
-  const audioStrength = value === undefined ? undefined : clampLoraAudioStrength(value);
+  const audioStrength = value === undefined ? undefined : clampLoraStrength(value);
   const replacement = formatLoraTag(tag.name, tag.strength, audioStrength);
   return prompt.slice(0, tag.index) + replacement + prompt.slice(tag.index + tag.raw.length);
 }
@@ -524,12 +509,4 @@ export function stripLoraTagsByName(
   }
 
   return rangesToRemove.length > 0 ? removeRangesLocally(prompt, rangesToRemove) : prompt;
-}
-
-/** 台帳 §1-104: `specs` with every `audio_strength` dropped (the rest of each
- * spec untouched) — Single's submission on an engine whose LoRAs have one
- * strength only (`featureScope.loraAudioStrengthHiddenFor`), the same shape
- * as `keyframeUtils.omitStrength`. Pure: returns new objects, never mutates. */
-export function omitLoraAudioStrength(specs: LoraSpec[]): LoraSpec[] {
-  return specs.map(({ audio_strength: _dropped, ...rest }) => rest);
 }

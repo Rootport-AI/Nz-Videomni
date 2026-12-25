@@ -292,6 +292,34 @@ def test_attach_audio_zero_skips_audio_axis_linear():
         assert torch.equal(vid(x), F.linear(x, Wv + delta.to(Wv.dtype)))
 
 
+def test_attach_video_zero_attaches_only_the_audio_axis_linear():
+    """strength=0 → the video Linear stays byte-identical to the no-LoRA path; 0 on both axes attaches nothing."""
+    pytest.importorskip("ltx_core")
+    import tempfile
+    from pathlib import Path
+
+    from engine.gguf.ic_lora_common import attach_ic_loras
+
+    torch.manual_seed(11)
+    Wv, Wa = torch.randn(OUT_F, IN_F), torch.randn(OUT_F, IN_F)
+    x = torch.randn(5, IN_F)
+    A, B = torch.randn(RANK, IN_F), torch.randn(OUT_F, RANK)
+    root, vid, aud = _av_tree(Wv, Wa)
+
+    with tempfile.TemporaryDirectory() as td:
+        path = Path(td) / "lora.safetensors"
+        _save_av_lora(path, A, B)
+        assert attach_ic_loras(root, [(str(path), 0.0, 1.0)]) == 1
+        assert "_ic_lora_A_0" in aud._buffers
+        assert "_ic_lora_A_0" not in vid._buffers
+        assert torch.equal(vid(x), F.linear(x, Wv))  # no-LoRA byte identity
+        delta = torch.matmul(B.to(torch.bfloat16).float(), A.to(torch.bfloat16).float())
+        assert torch.equal(aud(x), F.linear(x, Wa + delta.to(Wa.dtype)))
+        for both_zero in ((str(path), 0.0), (str(path), 0.0, 0.0)):
+            assert attach_ic_loras(root, [both_zero]) == 0
+            assert torch.equal(aud(x), F.linear(x, Wa))
+
+
 def test_attach_legacy_two_tuple_hits_both_axes():
     """No audio_strength → classification is not consulted, both Linears attach."""
     pytest.importorskip("ltx_core")

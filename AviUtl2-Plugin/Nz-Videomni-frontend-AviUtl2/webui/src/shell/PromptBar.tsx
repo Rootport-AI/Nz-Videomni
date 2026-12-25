@@ -11,9 +11,6 @@ export interface PromptBarProps {
    * own doc comment. `AppShell` passes the control-LoRA name set here, only
    * while `mode === "single"`. */
   hiddenNames?: ReadonlySet<string> | undefined;
-  /** 台帳 §1-104: forwarded straight to `LoraChips` (hides each chip's audio
-   * side). */
-  audioStrengthHidden?: boolean | undefined;
   /** IC-LoRA UI redesign (第5波): IME composition boundary, forwarded to the
    * `<textarea>` so `AppShell`'s control-LoRA auto-migration effect can defer
    * while a Japanese (or other IME) composition is in progress — reading the
@@ -46,7 +43,6 @@ export function PromptBar({
   value,
   onChange,
   hiddenNames,
-  audioStrengthHidden,
   onCompositionStart,
   onCompositionEnd,
   tokenCount,
@@ -84,7 +80,6 @@ export function PromptBar({
         prompt={value}
         onChange={onChange}
         hiddenNames={hiddenNames}
-        audioStrengthHidden={audioStrengthHidden}
         skipDynamicVariants={dynamicPromptsEnabled}
       />
     </div>

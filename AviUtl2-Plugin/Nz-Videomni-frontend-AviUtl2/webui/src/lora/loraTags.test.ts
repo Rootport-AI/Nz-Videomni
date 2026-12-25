@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   formatLoraStrength,
   hasDynamicPromptSyntax,
-  omitLoraAudioStrength,
   parseLoraPrompt,
   removeLoraTag,
   setLoraTagAudioStrength,
@@ -27,9 +26,12 @@ describe("parseLoraPrompt", () => {
     expect(parsed.strippedPrompt).toBe("a cat");
   });
 
-  it("clamps strength below 0.05 up to 0.05", () => {
-    const parsed = parseLoraPrompt("<lora:Foo:0.0> x");
-    expect(parsed.loras).toEqual([{ name: "Foo", strength: 0.05 }]);
+  it("accepts strength 0 and clamps a negative one up to it", () => {
+    const parsed = parseLoraPrompt("<lora:Foo:0:1.0> <lora:Bar:-1> x");
+    expect(parsed.loras).toEqual([
+      { name: "Foo", strength: 0, audio_strength: 1.0 },
+      { name: "Bar", strength: 0 },
+    ]);
   });
 
   it("parses multiple tags and strips all valid ones, keeping plain text intact", () => {
@@ -81,7 +83,7 @@ describe("parseLoraPrompt — audio_strength (3rd tag argument)", () => {
 });
 
 describe("isValidLoraName / clampLoraStrength / formatLoraStrength", () => {
-  it("formats the 0.05 clamp floor with two decimal places", () => {
+  it("keeps two decimal places when one would lose precision", () => {
     expect(formatLoraStrength(0.05)).toBe("0.05");
   });
 });
@@ -97,16 +99,13 @@ describe("chip <-> prompt sync (setLoraTagStrength / removeLoraTag)", () => {
 });
 
 describe("setLoraTagAudioStrength (mute toggle primitive)", () => {
-  it("roundtrips: mute (0) then unmute (1.0) then remove (undefined) returns to the plain 2-argument tag", () => {
+  it("roundtrips: mute (0) then remove (undefined) returns to the plain 2-argument tag", () => {
     const original = "<lora:X:0.8> a cat";
     const muted = setLoraTagAudioStrength(original, firstTag(original), 0);
     expect(muted).toBe("<lora:X:0.8:0.0> a cat");
 
-    const unmuted = setLoraTagAudioStrength(muted, firstTag(muted), 1.0);
-    expect(unmuted).toBe("<lora:X:0.8:1.0> a cat");
-
-    const cleared = setLoraTagAudioStrength(unmuted, firstTag(unmuted), undefined);
-    expect(cleared).toBe(original);
+    const unmuted = setLoraTagAudioStrength(muted, firstTag(muted), undefined);
+    expect(unmuted).toBe(original);
   });
 });
 
@@ -115,21 +114,6 @@ describe("stripLoraTagsByName (IC-LoRA UI redesign, 第5波)", () => {
     const prompt = "<lora:canny-control:1.0> a cat <lora:Pixar_Toon:1.0> riding <lora:pose-control:0.8> a skateboard";
     const result = stripLoraTagsByName(prompt, new Set(["canny-control", "pose-control"]));
     expect(result).toBe("a cat <lora:Pixar_Toon:1.0> riding a skateboard");
-  });
-});
-
-describe("omitLoraAudioStrength (台帳 §1-104)", () => {
-  it("drops only `audio_strength`, key and all, leaving name and strength", () => {
-    const specs = [
-      { name: "A", strength: 0.8, audio_strength: 0.3 },
-      { name: "B", strength: 1.0 },
-    ];
-    const omitted = omitLoraAudioStrength(specs);
-    expect(omitted).toEqual([
-      { name: "A", strength: 0.8 },
-      { name: "B", strength: 1.0 },
-    ]);
-    for (const spec of omitted) expect(spec).not.toHaveProperty("audio_strength");
   });
 });
 

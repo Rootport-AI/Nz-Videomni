@@ -74,8 +74,8 @@ describe("InventoryScreen — LoRA browser", () => {
 
     await user.click((await screen.findByText("Pixar_Toon")).closest("button")!);
 
-    expect(onPromptChange).toHaveBeenCalledWith("a cat riding a skateboard <lora:Pixar_Toon:1.0:1.0>");
-    expect(await screen.findByText(/added <lora:pixar_toon:1\.0:1\.0>/i)).toBeInTheDocument();
+    expect(onPromptChange).toHaveBeenCalledWith("a cat riding a skateboard <lora:Pixar_Toon:1.0>");
+    expect(await screen.findByText(/added <lora:pixar_toon:1\.0> to/i)).toBeInTheDocument();
   });
 
   it("clicking a style card that's already tagged is a no-op (no onPromptChange call)", async () => {

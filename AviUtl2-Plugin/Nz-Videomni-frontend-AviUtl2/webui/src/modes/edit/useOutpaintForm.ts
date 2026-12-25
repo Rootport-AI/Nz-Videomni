@@ -10,7 +10,7 @@ import type {
 } from "../../api/types";
 import { bridge as defaultBridge } from "../../bridge";
 import type { NativeBridge } from "../../bridge";
-import { omitLoraAudioStrength, parseLoraPrompt } from "../../lora/loraTags";
+import { parseLoraPrompt } from "../../lora/loraTags";
 import { ACCELERATION_DEFAULTS, accelerationRequestFields } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
 import { dynamicPromptsRequestFields } from "../../shell/dynamicPromptsSettings";
@@ -161,11 +161,6 @@ export interface UseOutpaintFormDeps {
    * fixed fps and the sampling sliders off it. 省略時は LTX の規則
    * （`LTX_GENERATION_CONSTRAINTS`）で、LTX の画面・要求は従来と同じ。 */
   constraints?: GenerationConstraints | undefined;
-  /** §1-125: whether the engine takes no LoRA audio strength
-   * (`featureScope.loraAudioStrengthHiddenFor`, as Retake / Inpainting). `true`
-   * drops `loras[].audio_strength` from the prompt's LoRA tags on the H3 shape
-   * (LTX keeps `audio_strength` on tag-derived LoRAs). */
-  loraAudioHidden?: boolean | undefined;
 }
 
 export interface UseOutpaintFormResult {
@@ -323,7 +318,6 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
   const frameGrid = rules.frameGrid;
   const minFrames = rules.minNumFrames;
   const fixedFps = fixedFrameRateOf(rules);
-  const loraAudioHidden = deps.loraAudioHidden ?? false;
   const nag = deps.nag ?? NAG_OFF;
   const apiClient = useMemo<ApiClient>(
     () => deps.apiClient ?? (nativeBridge ? createApiClient(nativeBridge) : defaultApiClient),
@@ -653,11 +647,10 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
       // LoRA タグから取る。`blend_dilation_stage1` は**常に送る** —— 「既定なら省く」を
       // 残すと、利用者が 5 を選んでもサーバーが配信の既定を書き戻してしまう。
       // `blend_dilation_stage2` と `freeze_source_audio` は送らない（後者は明示すると 422）。
-      const h3Loras = loraAudioHidden ? omitLoraAudioStrength(loras) : loras;
       return {
         prompt: strippedPrompt,
         // タグが 1 つも無ければキーごと省く（Retake の `buildRequest` と同じ作法）。
-        ...(h3Loras.length > 0 ? { loras: h3Loras } : {}),
+        ...(loras.length > 0 ? { loras } : {}),
         width: canvas.width,
         height: canvas.height,
         num_frames: numFrames,
@@ -715,7 +708,6 @@ export function useOutpaintForm(deps: UseOutpaintFormDeps = {}): UseOutpaintForm
     };
   }, [
     h3,
-    loraAudioHidden,
     sampling,
     audioStrength,
     audioStrengthRange,

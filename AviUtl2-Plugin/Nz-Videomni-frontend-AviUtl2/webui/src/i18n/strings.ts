@@ -1627,7 +1627,7 @@ export const en = {
     unsupportedBadge: "Unsupported",
     loadError: "Could not load the LoRA list.",
     loadingLoras: "Loading LoRAs…",
-    addedToast: (name: string): string => `Added <lora:${name}:1.0:1.0> to the prompt.`,
+    addedToast: (name: string): string => `Added <lora:${name}:1.0> to the prompt.`,
     historyHeading: "History",
     historyNote: "Job history is in-memory on the server — it's cleared on restart.",
     historyEmpty: "No completed jobs yet.",
@@ -2553,7 +2553,8 @@ export const en = {
      * >0 `audio_strength`) — clicking it mutes (sets audio strength to 0). */
     muteLoraAudio: (name: string): string => `Mute ${name} audio`,
     /** The same toggle button's label while the LoRA is currently muted
-     * (`audio_strength === 0`) — clicking it restores audio strength to 1.0. */
+     * (`audio_strength === 0`) — clicking it removes the audio strength, so
+     * the audio follows the video strength again. */
     unmuteLoraAudio: (name: string): string => `Unmute ${name} audio`,
   },
   /** Contract v7: drag-and-drop file acceptance (`shell/useFileDrop.ts`),
@@ -3836,7 +3837,7 @@ export const ja: Strings = {
     unsupportedBadge: "非対応",
     loadError: "LoRA一覧を取得できませんでした。",
     loadingLoras: "LoRAを読み込み中…",
-    addedToast: (name: string): string => `プロンプトに <lora:${name}:1.0:1.0> を追加しました。`,
+    addedToast: (name: string): string => `プロンプトに <lora:${name}:1.0> を追加しました。`,
     historyHeading: "履歴",
     historyNote: "ジョブ履歴はサーバー上のメモリに保持されており、再起動で消去されます。",
     historyEmpty: "完成したジョブはまだありません。",

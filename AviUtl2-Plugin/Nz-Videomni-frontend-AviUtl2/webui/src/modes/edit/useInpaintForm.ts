@@ -9,7 +9,7 @@ import type {
 import { BridgeError, TIMELINE_MASK_PROGRESS_EVENT, bridge as defaultBridge } from "../../bridge";
 import type { NativeBridge, TimelineMaskProgressData } from "../../bridge";
 import { OUTPAINT_LORA_NAME } from "../../lora/controlLoras";
-import { omitLoraAudioStrength, parseLoraPrompt } from "../../lora/loraTags";
+import { parseLoraPrompt } from "../../lora/loraTags";
 import { ACCELERATION_DEFAULTS, accelerationRequestFields } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
 import { dynamicPromptsRequestFields } from "../../shell/dynamicPromptsSettings";
@@ -165,10 +165,6 @@ export interface UseInpaintFormDeps {
    * `inpaint` が `null` のときは LTX の形で、要求も画面も従来と同じ。
    */
   constraints?: GenerationConstraints | null | undefined;
-  /** 台帳 §1-124: エンジンが LoRA の音声強度を受け取らないか
-   * （`featureScope.loraAudioStrengthHiddenFor`）。H3 の形でだけ読む
-   * （`true` ならタグ由来 LoRA の `audio_strength` を落とす）。 */
-  loraAudioHidden?: boolean | undefined;
 }
 
 export interface UseInpaintFormResult {
@@ -324,7 +320,6 @@ export function useInpaintForm(deps: UseInpaintFormDeps = {}): UseInpaintFormRes
   // `constraints.inpaint` があること自体が「H3 の形で開く」合図。
   const inpaintRules = deps.constraints?.inpaint ?? null;
   const h3 = inpaintRules !== null;
-  const loraAudioHidden = deps.loraAudioHidden ?? false;
   const minFrames = h3 ? H3_INPAINT_FRAMES_MIN : INPAINT_FRAMES_MIN;
   const maxFrames = h3 ? H3_INPAINT_FRAMES_MAX : INPAINT_FRAMES_MAX;
   const frameGrid: FrameGrid = h3 ? H3_FRAME_GRID : LTX_FRAME_GRID;
@@ -743,10 +738,9 @@ export function useInpaintForm(deps: UseInpaintFormDeps = {}): UseInpaintFormRes
         // 固定 LoRA は送らない（H3 は IC-LoRA を使わない）。LoRA はタグ由来だけで、
         // 1 つも無ければキーごと省く。`blend_dilation_stage2` は送らない。
         // `window_start_sec` は LTX と同じく送る（アプリが元動画をそこから切り出す）。
-        const h3Loras = loraAudioHidden ? omitLoraAudioStrength(loras) : loras;
         return {
           prompt: strippedPrompt,
-          ...(h3Loras.length > 0 ? { loras: h3Loras } : {}),
+          ...(loras.length > 0 ? { loras } : {}),
           // 元の実寸を 32 の倍数へ切り上げたキャンバス。
           width: canvasWidth,
           height: canvasHeight,
@@ -811,7 +805,6 @@ export function useInpaintForm(deps: UseInpaintFormDeps = {}): UseInpaintFormRes
       acceleration,
       dynamicPrompts,
       h3,
-      loraAudioHidden,
       sampling,
       audioStrength,
       audioStrengthRange,

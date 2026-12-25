@@ -3,7 +3,7 @@ import type { GenerateChainRequest, SamplingConstraints, SamplingParamConstraint
 import type { AppConfig } from "../../api/types";
 import { bridge as defaultBridge } from "../../bridge";
 import type { NativeBridge } from "../../bridge";
-import { omitLoraAudioStrength, parseLoraPrompt } from "../../lora/loraTags";
+import { parseLoraPrompt } from "../../lora/loraTags";
 import { ACCELERATION_DEFAULTS, accelerationRequestFields } from "../../shell/accelerationSettings";
 import type { AccelerationSettings } from "../../shell/accelerationSettings";
 import { dynamicPromptsRequestFields } from "../../shell/dynamicPromptsSettings";
@@ -172,9 +172,6 @@ export interface UseRetakeFormDeps {
    * サンプリングを読み、`retake` の有無で H3 の形（Strength のスライダー・Stage-2
    * なし）に切り替える。省略時は LTX の規則（`LTX_GENERATION_CONSTRAINTS`）。 */
   constraints?: GenerationConstraints | undefined;
-  /** §1-123: LoRA の音声の強度を送らないエンジンか（`featureScope.loraAudioStrengthHiddenFor`。
-   * Chained と同じ入力）。`true` なら `loras[].audio_strength` を落として送る。 */
-  loraAudioHidden?: boolean | undefined;
 }
 
 export interface UseRetakeFormResult {
@@ -352,7 +349,6 @@ export function useRetakeForm(deps: UseRetakeFormDeps = {}): UseRetakeFormResult
   const h3 = rules.retake !== null;
   const generalMultiple = rules.dimensionMultiple;
   const fixedFps = fixedFrameRateOf(rules);
-  const loraAudioHidden = deps.loraAudioHidden ?? false;
   const sageAvailable = deps.sageAvailable ?? null;
   const engineLabel = deps.engineLabel ?? "";
   const config = deps.config ?? FALLBACK_APP_CONFIG;
@@ -770,11 +766,9 @@ export function useRetakeForm(deps: UseRetakeFormDeps = {}): UseRetakeFormResult
     // 手打ちされた場合もクライアントでは止めず、バックエンドの既存 422
     // （`LORA_REQUIRES_REFERENCE`）に委ねる —— ここにだけ別のゲートを増やすと、
     // 「どのタブで何が弾かれるか」の規則が増える。
-    const { strippedPrompt, loras: parsedLoras } = parseLoraPrompt(prompt, {
+    const { strippedPrompt, loras } = parseLoraPrompt(prompt, {
       skipDynamicVariants: Boolean(dynamicPrompts?.enabled),
     });
-    // §1-123: LoRA の強度が 1 本だけのエンジンでは音声の強度を落とす（Chained と同じ）。
-    const loras = loraAudioHidden ? omitLoraAudioStrength(parsedLoras) : parsedLoras;
     return {
       prompt: strippedPrompt,
       // タグが 1 つも無ければキーごと省く（Chain の `buildRequest` と同じ作法）。
@@ -835,7 +829,6 @@ export function useRetakeForm(deps: UseRetakeFormDeps = {}): UseRetakeFormResult
     acceleration,
     dynamicPrompts,
     h3,
-    loraAudioHidden,
     sampling,
     audioStrength,
     audioStrengthRange,

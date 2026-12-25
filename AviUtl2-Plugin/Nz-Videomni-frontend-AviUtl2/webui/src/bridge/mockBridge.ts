@@ -648,8 +648,7 @@ const MOCK_UNSUPPORTED_FEATURES: Record<string, readonly string[]> = {
   // the Outpainting sub-tab opens beside Retake.
   // §1-124: `inpaint` LEFT as well (H3 repaints the mask by fixing the
   // tokens outside it; the handler takes `inpaint.source_video_id`).
-  // 台帳 §1-104: `loras` left (H3 runs Style / Turbo LoRAs now) and
-  // `lora_audio_strength` joined at the end (one strength per LoRA).
+  // 台帳 §1-104: `loras` left (H3 runs Style / Turbo LoRAs now).
   // §1-106: `chain` LEFT (H3 chains now) and the chain material it
   // cannot take joined in its place. 台帳 §1-121: `v2v` and `chain_start_image`
   // left again (H3's chain continues a source video and takes images on
@@ -668,7 +667,6 @@ const MOCK_UNSUPPORTED_FEATURES: Record<string, readonly string[]> = {
     "a2v",
     // 台帳 §1-100: no GGUF weights, so the server IGNORES the field (no 422) — hides the Settings row only.
     "fused_gguf_dequant_kernel",
-    "lora_audio_strength",
   ],
 };
 

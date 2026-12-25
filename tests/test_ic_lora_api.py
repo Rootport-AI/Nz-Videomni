@@ -354,23 +354,26 @@ def test_non_reference_job_ignores_128_divisibility(lora_client):
 def test_lora_strength_out_of_range_422(lora_client):
     vid = _upload_video(lora_client)
     payload = _base_payload(
-        loras=[{"name": REGISTERED_LORA, "strength": 5.0}],  # > 2.0 bound
+        loras=[{"name": CONTROL_LORA, "strength": 5.0}],  # > 2.0 bound
         reference_video_id=vid,
     )
     r = lora_client.post("/api/v1/generate", json=payload)
     assert r.status_code == 422
+    assert "strength" in r.text
 
 
-def test_lora_strength_zero_still_rejected_422(lora_client):
-    """Regression: strength keeps its gt=0.0 bound (only audio_strength gains
-    a ge=0.0 allowance) -- strength: 0 must still 422."""
+def test_lora_strength_zero_accepted_and_negative_422(lora_client):
+    """strength=0.0 mutes the video-side LoRA weights (ge=0.0, like
+    audio_strength); below 0 is a 422."""
     vid = _upload_video(lora_client)
-    payload = _base_payload(
-        loras=[{"name": REGISTERED_LORA, "strength": 0.0}],
-        reference_video_id=vid,
-    )
-    r = lora_client.post("/api/v1/generate", json=payload)
-    assert r.status_code == 422
+    for strength, status in ((0.0, 202), (-0.1, 422)):
+        payload = _base_payload(
+            loras=[{"name": CONTROL_LORA, "strength": strength}],
+            reference_video_id=vid,
+        )
+        r = lora_client.post("/api/v1/generate", json=payload)
+        assert r.status_code == status, r.text
+    assert "strength" in r.text
 
 
 def test_lora_audio_strength_omitted_completes(lora_client):
@@ -387,7 +390,7 @@ def test_lora_audio_strength_omitted_completes(lora_client):
 
 def test_lora_audio_strength_zero_accepted(lora_client):
     """audio_strength=0.0 is explicitly allowed (mutes the audio-side LoRA
-    weights) -- unlike strength, ge=0.0 not gt=0.0."""
+    weights)."""
     vid = _upload_video(lora_client)
     payload = _base_payload(
         loras=[{"name": CONTROL_LORA, "strength": 1.0, "audio_strength": 0.0}],
@@ -410,21 +413,23 @@ def test_lora_audio_strength_upper_bound_accepted(lora_client):
 def test_lora_audio_strength_above_max_422(lora_client):
     vid = _upload_video(lora_client)
     payload = _base_payload(
-        loras=[{"name": REGISTERED_LORA, "strength": 1.0, "audio_strength": 2.1}],
+        loras=[{"name": CONTROL_LORA, "strength": 1.0, "audio_strength": 2.1}],
         reference_video_id=vid,
     )
     r = lora_client.post("/api/v1/generate", json=payload)
     assert r.status_code == 422
+    assert "audio_strength" in r.text
 
 
 def test_lora_audio_strength_below_min_422(lora_client):
     vid = _upload_video(lora_client)
     payload = _base_payload(
-        loras=[{"name": REGISTERED_LORA, "strength": 1.0, "audio_strength": -0.1}],
+        loras=[{"name": CONTROL_LORA, "strength": 1.0, "audio_strength": -0.1}],
         reference_video_id=vid,
     )
     r = lora_client.post("/api/v1/generate", json=payload)
     assert r.status_code == 422
+    assert "audio_strength" in r.text
 
 
 def test_generate_without_new_fields_regression(lora_client):

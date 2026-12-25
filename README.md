@@ -26,7 +26,7 @@ AviUtl2から動画生成AIを動かせるバックエンドPythonサーバー�
 > - 動画生成AIを追加したいとき：`install-〇〇.bat`を実行してください。  
 > ※例）`install-LTX25.bat`を実行すると`LTX 2.5`がインストールされます。  
 > 
-> - アップデートするとき：`git pull`を実行し、その後、`Setup.bat`を再度実行する（後述）  
+> - アップデートするとき：`git pull`を実行し、その後、`Setup.bat`を再度実行する（後述）。AviUtl2で使っている場合は、`NzVideomni.aux2`ももう一度プレビュー画面にドラッグ＆ドロップする  
  
   
 ### 1) gitをインストールする  
@@ -399,13 +399,20 @@ GGUF の要件: (1) KVメタデータに `config`（モデル設定のJSON文字
 
 **LoRA**: ここで言う LoRA は、利用者が自分で用意する**画風・キャラクター系（スタイル LoRA）**のことです。`config.yaml` の `ic_loras:` に登録済みの IC-LoRA（`pixel-spatial-upscaler-x2` / `canny-control` / `pose-control` / `depth-control` / `deblur` / `in-outpainting`、LTX 2.5 の `alpha-gen`〔`install-LTX25.bat` が取得〕）は `install_ltx.ps1` が自動取得するので、下記の手動配置の対象ではありません。**LoRA の置き場所は、LTX 2.3 と LTX 2.5 では共通です**——LTX 2.5 を選んでいるときも、`models/LTX23/StyleLoRA/` と `config.yaml` の `ic_loras:` に登録した同じファイルがそのまま使われます（効き方の違いは §7.1）。**MiniMax H3 は置き場所が別で、`models/MiniMaxH3/LoRA/` です**（下に書きます）。H3 を選ぶと、一覧にはこのフォルダの LoRA だけが並びます。H3 は IC-LoRA（参照動画による制御）には対応していません（§7.6）。
 
-`models/LTX23/StyleLoRA/` に `.safetensors` を置くと自動認識されます（`GET /loras` で一覧確認、`POST /loras/reload` で明示再スキャン）。生成時は API の `loras: [{"name": ..., "strength": ...}]`、または操作パネル・Gradio UI のプロンプト内 `<lora:名前:強度>` 記法で適用します（強度は 0.05〜2、0は不可）。**指定した値がそのまま効きます（ComfyUI と同じ数え方です）。** 音声側の適用強度だけを映像側と別に指定したい場合は `<lora:名前:映像の強度:音声の強度>` の第3引数（0〜2。音声側だけ 0＝適用しない、を指定できる。LTX 2.3／2.5 のみで、MiniMax H3 では使われません）を使います。省略時は音声側も映像側の値に追従します（詳細は [`Docs/LORA_AUDIO_STRENGTH_WORKORDER.md`](Docs/LORA_AUDIO_STRENGTH_WORKORDER.md)）。`<lora:...>` タグを本文から取り除く際は、プロンプト全体の空白・改行・インデントを崩さない局所最小除去（MiniMax H3 の構造化プロンプト保護）を行います。**なお、Chained の個別プロンプトおよびネガティブプロンプトでは LoRA（`<lora:...>`）を指定できません**（LoRA は共通プロンプト側で指定してください。個別プロンプト・ネガティブプロンプト内に書かれた `<lora:...>` は適用されず本文から除去されます）。
+`models/LTX23/StyleLoRA/` に `.safetensors` を置くと自動認識されます（`GET /loras` で一覧確認、`POST /loras/reload` で明示再スキャン）。生成時は API の `loras: [{"name": ..., "strength": ...}]`、または操作パネル・Gradio UI のプロンプト内 `<lora:名前:強度>` 記法で適用します（強度は 0〜2。0 は適用しない）。**指定した値がそのまま効きます（ComfyUI と同じ数え方です）。** 音声側の適用強度だけを映像側と別に指定したい場合は `<lora:名前:映像の強度:音声の強度>` の第3引数（0〜2。音声側だけ 0＝適用しない、を指定できる）を使います。省略時は音声側も映像側の値に追従します（詳細は [`Docs/LORA_AUDIO_STRENGTH_WORKORDER.md`](Docs/LORA_AUDIO_STRENGTH_WORKORDER.md)）。`<lora:...>` タグを本文から取り除く際は、プロンプト全体の空白・改行・インデントを崩さない局所最小除去（MiniMax H3 の構造化プロンプト保護）を行います。**なお、Chained の個別プロンプトおよびネガティブプロンプトでは LoRA（`<lora:...>`）を指定できません**（LoRA は共通プロンプト側で指定してください。個別プロンプト・ネガティブプロンプト内に書かれた `<lora:...>` は適用されず本文から除去されます）。
 
 **LTX 2.3／2.5 で読み込める書式は2つです。** ComfyUI 形式（`diffusion_model.` プレフィックス＋ `lora_A`/`lora_B`）と、**kohya 形式**（LoRA 学習ツール kohya-ss 系が出力する書式。`lora_down`/`lora_up` ＋ `alpha`）で、kohya 形式のファイルは読み込むときに自動で変換します（`alpha ÷ rank` の倍率もそこで重みへ畳み込みます）。ただし kohya 形式でも、**鍵がドットではなくアンダースコアでつながれているもの**（`lora_unet_…`）は読めません。**読めない書式のファイルを指定した生成は、422 `LORA_FORMAT_UNSUPPORTED` ではっきり断ります**——上記のアンダースコア連結の鍵に加えて、DoRA・LoHa・LoKr がこれに当たります。どちらの書式も量子化 GGUF モデルにそのまま適用できます（実行時加算方式のため、モデル側の量子化と衝突しません）。
 
 **MiniMax H3 の LoRA（Style・Motion・Turbo など）**: `models/MiniMaxH3/LoRA/` に `.safetensors` を置くと、MiniMax H3 を選んでいるときの一覧（Inventory など）に並びます（`install-MiniMaxH3.bat` が空のフォルダと案内ファイルを作ります）。使い方は LTX と同じ `<lora:名前:強度>` で、同時に何本でも使えます。ステップ数と shift は自動では変わらないので、Turbo（少ないステップで生成するための蒸留 LoRA）を使うときは自分で減らしてください。
 
-読める名前は、ComfyUI が読める形に合わせて **2 流儀**です。ドット区切り（`diffusion_model.…`。`lora_A`/`lora_B` または `lora_down`/`lora_up`）と、kohya のアンダースコア区切り（`lora_unet_blocks_0_attn_qkv_proj…`）の両方を読み、`.alpha` があればその分の倍率も掛けます。**H3 に写らない部分を含むファイル（DoRA・LoHa・LoKr、AdaLN などを狙うものなど）は、一覧に「非対応」と出ます。選んで生成することはできますが、効果が出ない可能性があります**（生成ボタンの下に黄色い注意文が出ます）。H3 では映像と音声の強度を分けられないので、第3引数は使われません。LoRA を足すと 1 ステップが少し遅くなります（実測は [`Docs/VERIFICATION_LOG.md`](Docs/VERIFICATION_LOG.md) §176）。設計は [`Docs/MINIMAX_H3_DESIGN.md`](Docs/MINIMAX_H3_DESIGN.md) §6.6 です。
+読める名前は、ComfyUI が読める形に合わせて **2 流儀**です。ドット区切り（`diffusion_model.…`。`lora_A`/`lora_B` または `lora_down`/`lora_up`）と、kohya のアンダースコア区切り（`lora_unet_blocks_0_attn_qkv_proj…`）の両方を読み、`.alpha` があればその分の倍率も掛けます。**H3 に写らない部分を含むファイル（DoRA・LoHa・LoKr、AdaLN などを狙うものなど）は、一覧に「非対応」と出ます。選んで生成することはできますが、効果が出ない可能性があります**（生成ボタンの下に黄色い注意文が出ます）。LoRA を足すと 1 ステップが少し遅くなります（実測は [`Docs/VERIFICATION_LOG.md`](Docs/VERIFICATION_LOG.md) §176）。設計は [`Docs/MINIMAX_H3_DESIGN.md`](Docs/MINIMAX_H3_DESIGN.md) §6.6 です。
+
+**MiniMax H3 でも、映像と音声に別々の強度を付けられます。** LTX と同じく、書かなければ音声も映像と同じ強度になります。
+
+- **音声だけ消す**（画風の LoRA で、声や環境音まで変えたくないとき）: 操作パネルで、プロンプト欄の下に LoRA ごとに並ぶ 🔊 を押します。もう一度押すと、映像と同じ強度に戻ります。`<lora:名前:1.0:0>` と手で書いても同じです。
+- **映像だけ消す**（声の LoRA で、絵まで変えたくないとき）: タグを `<lora:名前:0:1.0>` と手で書きます。このタグで 🔊 を消して戻すと、音声も映像の 0 に合わせて効かなくなるので、数字を手で書き直してください。
+- **限界**: H3 は映像と音声を互いに参照しながら作るので、片方を 0 にしても、間接の影響は残ります。LoRA を付けないときと同じ音や、同じ絵に戻るわけではありません（試した結果は [`Docs/VERIFICATION_LOG.md`](Docs/VERIFICATION_LOG.md) §290）。
+- **サーバーを更新したら、プラグインも一緒に入れ替えてください**（§1「更新のしかた」の 3）。古いプラグインは、LoRA のカードを押したときに `<lora:名前:1.0:1.0>` と数字を 2 つ入れます。そのまま映像の強度だけを下げると、H3 では音声だけ 1.0 で効きます。前に書いたプロンプトに数字 2 つのタグが残っているときも同じなので、要らなければ 2 つ目の数字を消してください。
 
 ### models フォルダの構成
 
@@ -1278,7 +1285,7 @@ pytest は **アプリ venv（`./.venv`, torch 無し）** で動きます。`te
 |--------------|------------------------|
 | 連結（Chained）のうち、素材（末尾）・IC-LoRA の参照動画と、連結全体に音声を 1 本付ける LTX の形の長尺 A2V。テキストからの連結・V2V・クリップごとのキーフレーム・長い音声を各クリップへ割り当てる A2V と撮り直し（Retake）は使えます（単発の A2V とバッチ A2V も使えます。上の「できること」） | `POST /generate/chain` の `end_source`・`reference_video_id`・最上位の `source_audio`（各クリップの `source_audio` は使えます） |
 | Alpha Gen（画角拡張〔Outpainting〕と Inpainting は使えます） | `alpha_gen` |
-| IC-LoRA（参照動画による制御）。スタイル LoRA は使えます（`models/MiniMaxH3/LoRA/`）が、音声だけの強度（第3引数）は使われません | `reference_video_id`（`loras` は使えます） |
+| IC-LoRA（参照動画による制御）。スタイル LoRA は使えます（`models/MiniMaxH3/LoRA/`。音声だけの強度〔第3引数〕も使えます） | `reference_video_id`（`loras` は使えます） |
 | ネガティブプロンプトの NAG 方式（VSF 方式は使えます。上の「できること」） | `neg_method: "nag"`（`nag_enabled` が true のとき。省略も `"nag"` 扱い） |
 | キーフレームの強度（MiniMax H3 には強度がありません。省略すれば通ります） | `conditioning_images` の `strength`（値を入れると、0.8 でも断られます） |
 | PrunaVAED・埋め込み処理器の常駐 | `vae_mode`・`keep_resident_embeddings` |

@@ -203,10 +203,19 @@ def block_forward(
     h2 = _rows_into(torch.empty_like(x2), element_chunks,
                     lambda r0, r1, out: _dit._modulate(block.norm2(x2[r0:r1]), shift_mlp, scale_mlp,
                                                        adaln_index[r0:r1], out=out))
+    lora_rows = block.lora_rows
+
+    def ffn(r0, r1, out):
+        if lora_rows is not None:
+            lora_rows.first = r0   # the LoRA of fc1 / fc2 sees h2[r0:r1] only
+        out.copy_(block.mlp(h2[r0:r1]))
+
     # fc1 / fc2 run once per chunk: an fp8 layer on the bf16 path keeps its dequantized
     # weight for this loop only (H3QuantLinear.dequant_cache; a no-op for the others)
     with _dequant_cache(block.mlp.fc1), _dequant_cache(block.mlp.fc2):
-        m = _rows_into(torch.empty_like(x2), chunks, lambda r0, r1, out: out.copy_(block.mlp(h2[r0:r1])))
+        m = _rows_into(torch.empty_like(x2), chunks, ffn)
+    if lora_rows is not None:
+        lora_rows.first = 0
     del h2
 
     # FFN residual, per element chunk

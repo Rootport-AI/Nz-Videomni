@@ -56,10 +56,10 @@ export interface ConditioningImage {
 /** One LoRA reference (Docs/API_REFERENCE.md §5.3 `LoraSpec`,
  * `api/models.py`). `name` must be a server-registered LoRA name (see
  * `GET /loras`) — never a filesystem path; `/`, `\`, and `..` are rejected.
- * `strength` is clamped 0.05-2.0 server-side, and identically client-side
- * before it's ever sent (`lora/loraTags.ts`, parsed from the shared
- * prompt's `<lora:name:strength>` tags — this array is never editable
- * directly by the user). */
+ * `strength` is 0.0-2.0 (the server answers 422 outside it), and is clamped
+ * to that range client-side before it's ever sent (`lora/loraTags.ts`, parsed
+ * from the shared prompt's `<lora:name:strength>` tags — this array is never
+ * editable directly by the user). `0` applies nothing to the video. */
 export interface LoraSpec {
   name: string;
   strength: number;
@@ -69,8 +69,9 @@ export interface LoraSpec {
    * `0`は区別される（`api/models.py`の`audio_strength: float | None`、
    * `ge=0.0, le=2.0`）。内部表現もsnake_caseのまま統一している（変換層を作
    * らない） — `lora/loraTags.ts`のプロンプトタグ第3位置引数
-   * `<lora:name:映像強度:音声強度>`からパースされる。音声側の重み差分を持
-   * たないLoRAでは無効（no-op）。 */
+   * `<lora:name:映像強度:音声強度>`からパースされる。LTXでは音声の層に掛か
+   * り、音声側の重み差分を持たないLoRAでは無効（no-op）。MiniMax H3では音声
+   * の行に掛かる。 */
   audio_strength?: number;
 }
 

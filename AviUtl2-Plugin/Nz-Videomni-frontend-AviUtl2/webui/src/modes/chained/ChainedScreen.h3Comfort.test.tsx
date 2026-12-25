@@ -57,7 +57,6 @@ const H3_PROPS: Partial<ChainedScreenProps> = {
   endSourceHidden: true,
   referenceHidden: true,
   startImageStrengthHidden: true,
-  loraAudioHidden: true,
 };
 
 function Providers({ children, nativeBridge }: { children: ReactNode; nativeBridge: ReturnType<typeof createMockBridge> }) {

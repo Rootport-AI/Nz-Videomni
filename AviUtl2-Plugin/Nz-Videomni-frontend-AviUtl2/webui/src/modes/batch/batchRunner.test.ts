@@ -521,16 +521,15 @@ describe("BatchRunner", () => {
   });
 
   // §1-126 (MiniMax H3): `route: "generate"` sends every a2v row to the single
-  // route with its `source_audio`, and both modes apply Create's omissions and
+  // route with its `source_audio`, and both modes apply Create's omission and
   // sampling values. Without those settings (LTX) the bodies are unchanged.
   describe("§1-126 the single-route A2V (MiniMax H3)", () => {
     const H3_SETTINGS: BatchRunnerSettings = {
       ...BASE_SETTINGS,
-      promptCommon: "a cat <lora:A:0.6>",
+      promptCommon: "a cat <lora:A:0.6:0.3>",
       route: "generate",
       sourceAudioStrength: 0.7,
       omitImageStrength: true,
-      omitLoraAudioStrength: true,
       sampling: { numInferenceSteps: 20, shiftVideo: 12, shiftAudio: 3 },
     };
     const CARD: ConditioningImage[] = [{ image_id: "kf-1", frame_idx: 0, strength: 0.55 }];
@@ -554,7 +553,7 @@ describe("BatchRunner", () => {
       return { ...submits[0]!, calls };
     }
 
-    it("an a2v row goes to /generate with source_audio, no image strength, no LoRA audio strength, the sampling values", async () => {
+    it("an a2v row goes to /generate with source_audio, no image strength, the LoRA's audio strength, the sampling values", async () => {
       const { path, body, calls } = await bodyOf("a2v", H3_SETTINGS);
       expect(path).toBe("/api/v1/generate");
       const audioUpload = calls.find(
@@ -564,7 +563,7 @@ describe("BatchRunner", () => {
       expect(body.num_frames).toBe(90);
       expect(body.source_audio).toEqual({ audio_id: expect.stringMatching(/^mock-audio-/), strength: 0.7 });
       expect(body.conditioning_images).toEqual([{ image_id: "kf-1", frame_idx: 0 }]);
-      expect(body.loras).toEqual([{ name: "A", strength: 0.6 }]);
+      expect(body.loras).toEqual([{ name: "A", strength: 0.6, audio_strength: 0.3 }]);
       expect(body).toMatchObject({ num_inference_steps: 20, shift_video: 12, shift_audio: 3 });
       for (const banned of ["clips", "stage2_window", "chunked_upsample", "pipeline", "overlap_frames"]) {
         expect(body).not.toHaveProperty(banned);

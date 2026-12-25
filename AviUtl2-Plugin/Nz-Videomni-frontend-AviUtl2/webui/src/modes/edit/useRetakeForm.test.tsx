@@ -490,16 +490,14 @@ describe("useRetakeForm — MiniMax H3（§1-123）", () => {
   function renderWith(
     intent: GenerationPrefill | undefined,
     constraints: GenerationConstraints | undefined,
-    extra: { prompt?: string; loraAudioHidden?: boolean } = {},
   ) {
     const nativeBridge = createBridge();
     const view = renderHook(() =>
       useRetakeForm({
-        prompt: extra.prompt ?? "a cat",
+        prompt: "a cat",
         nativeBridge,
         ...(intent ? { initialIntent: intent } : {}),
         ...(constraints ? { constraints } : {}),
-        ...(extra.loraAudioHidden !== undefined ? { loraAudioHidden: extra.loraAudioHidden } : {}),
       }),
     );
     return { ...view, nativeBridge };
@@ -666,17 +664,6 @@ describe("useRetakeForm — MiniMax H3（§1-123）", () => {
     expect(body.frame_rate).toBe(24);
     expect(body.retake).not.toHaveProperty("regenerate_audio");
     expect(body.retake?.audio_strength).toBe(0.5); // LTX には Strength が無いので配信の既定
-  });
-
-  it("loraAudioHidden なら loras[].audio_strength を落とす（Chained と同じ）", async () => {
-    const { result } = renderWith(makeIntent(), H3, {
-      prompt: "a cat <lora:Pixar_Toon:1.0:0.3>",
-      loraAudioHidden: true,
-    });
-    await waitReady(result);
-    const body = result.current.buildRequest();
-    expect(body.loras).toHaveLength(1);
-    expect(body.loras?.[0]).not.toHaveProperty("audio_strength");
   });
 
   it("マウント中にベースモデルが LTX から H3 へ変わると、Strength とサンプリングが配信の既定になる", async () => {

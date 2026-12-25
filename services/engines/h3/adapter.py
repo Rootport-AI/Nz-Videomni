@@ -33,7 +33,7 @@ paths, ``tokenizer_dir``, ``blocks_on_gpu``, ``attention_backend``,
 ``block_swap_prefetch`` and ``deterministic`` (no text-encoder knob: the text
 encoder is read layer by layer straight from the file). ``generate`` carries the job, the
 conditioning ``images`` (``{path, frame_idx}``; H3 has no strength), the
-``loras`` (``{path, strength}``; always sent, ``[]`` = none), and the
+``loras`` (``{path, strength, audio_strength?}``; always sent, ``[]`` = none), and the
 per-job ``attention_backend`` / ``block_swap_prefetch`` (always sent: an absent
 key would mean "the load value", not "off"), ``vram16_mode`` (always sent: the
 worker's own default is off, the app's is on), ``source_audio``
@@ -105,6 +105,7 @@ from services.engines.ltx.adapter import (
     GenerationOutcome,
     LTXRunner,
     ProgressCallback,
+    _lora_payload_entry,
     _MockBackend,
     _RealBackend,
     resolve_seed,
@@ -626,7 +627,7 @@ CHAIN_GOVERNED_FIELDS: dict[str, str] = {
 #: Everything GET /models publishes as this engine's ``unsupported_features``:
 #: the feature names of both reject tables (single, then the chain's new
 #: ones: ``a2v``, ``end_source``),
-#: plus ``fused_gguf_dequant_kernel`` and ``lora_audio_strength``. Derived, so a
+#: plus ``fused_gguf_dequant_kernel``. Derived, so a
 #: refused feature is always published. Alpha Gen closes; the Edit
 #: tab stays open with Retake (裁定 34, updated 2026-11-08), Outpainting
 #: (台帳 §1-125: its row left the reject table, so ``outpaint`` is no longer
@@ -640,16 +641,13 @@ CHAIN_GOVERNED_FIELDS: dict[str, str] = {
 #: refuse: it stays in :data:`IGNORED_FIELDS` (MiniMax H3 has no GGUF weights,
 #: so a saved OFF must keep passing rather than 422), and is published only
 #: so the UIs hide a control that can do nothing on this engine (台帳 §1-100).
-#: ``lora_audio_strength`` is not refused either: H3 has no separate audio
-#: strength for a LoRA, and ``services.engines.validate_for_family`` writes
-#: every ``LoraSpec.audio_strength`` back to ``None`` (台帳 §1-104 裁定 4).
 #: Nothing else — a name for a control that works here would close it.
 UNSUPPORTED_FEATURES: tuple[str, ...] = tuple(
     dict.fromkeys(
         [feature for _field, feature, _pred in REJECT_TABLE]
         + [feature for _field, feature, _pred in CHAIN_REJECT_TABLE]
     )
-) + ("fused_gguf_dequant_kernel", "lora_audio_strength")
+) + ("fused_gguf_dequant_kernel",)
 
 
 def _h3_lora_verdict(header: dict) -> tuple[bool, str | None]:
@@ -817,8 +815,6 @@ def validate_chain(request: GenerateChainRequest) -> None:
         if message is not None:
             raise ValueError(message)
     _validate_latent_anchor(request)
-    for spec in request.loras:
-        spec.audio_strength = None
 
 
 def _chain_layout(request: GenerateChainRequest) -> h3_chain_math.H3ChainLayout:
@@ -1383,8 +1379,8 @@ class _RealBackendH3(_RealBackend):
         same order; ``None`` for every job without references.
 
         ``lora_paths`` is ``request.loras`` resolved by the registry (same
-        order); only path and strength reach the worker (``audio_strength`` is
-        ``None`` here, written back by ``validate_for_family``).
+        order); path and strength reach the worker, and ``audio_strength`` when
+        the request gives one.
         ``outpaint_source_path`` is the app's cut of
         ``request.outpaint.source_video_id`` (24 fps, exactly ``num_frames``
         frames; ``PipelineManager.run_job``); ``None`` for every job without
@@ -1432,10 +1428,7 @@ class _RealBackendH3(_RealBackend):
                 f"MiniMax H3: {len(request.loras)} LoRA(s) requested but "
                 f"{len(lora_paths)} resolved"
             )
-        loras = [
-            {"path": str(lp.path), "strength": float(lp.strength)}
-            for lp in lora_paths
-        ]
+        loras = [_lora_payload_entry(lp) for lp in lora_paths]
 
         # crop_output: the worker writes the full-size mp4 to a temp file and
         # the app's ffmpeg helper centre-crops it into output.mp4 (as on LTX).
@@ -1707,10 +1700,7 @@ class _RealBackendH3(_RealBackend):
                 f"MiniMax H3: {len(chain.loras)} LoRA(s) requested but "
                 f"{len(lora_paths)} resolved"
             )
-        loras = [
-            {"path": str(lp.path), "strength": float(lp.strength)}
-            for lp in lora_paths
-        ]
+        loras = [_lora_payload_entry(lp) for lp in lora_paths]
         clips = [
             {"prompt": chain.clip_prompt(i), "num_frames": chain.clips[i].num_frames}
             for i in range(len(chain.clips))

@@ -12,13 +12,14 @@ Pinned here, none of it needing a GPU or a weight file:
    the VSF negative prompt runs, the NAG method does not; on the chain path
    ``clips`` and ``nag_enabled`` are, the same way);
 2. the refusals and ``UNSUPPORTED_FEATURES`` (both reject tables' names +
-   ``fused_gguf_dequant_kernel`` + ``lora_audio_strength``);
+   ``fused_gguf_dequant_kernel``);
 3. the numeric rules and the ``constraints`` block GET /models publishes, for
    H3 and for LTX (the two JSON blocks of the stage-2 plan §3.3, verbatim);
 4. the worker payloads: ``load`` (golden, no ``te_layers_on_gpu``) and
-   ``generate`` (golden, ``images`` without strength, ``loras`` always sent
-   without ``audio_strength``, per-job acceleration, ``keep_resident`` only
-   when asked) and the ``done`` -> outcome relay;
+   ``generate`` (golden, ``images`` without strength, ``loras`` always sent,
+   with ``audio_strength`` only when the request gives one, per-job
+   acceleration, ``keep_resident`` only when asked) and the ``done`` ->
+   outcome relay;
 5. HTTP on three families (``three_family_client`` in conftest.py): GET /models,
    the switch to H3 (the H3 header precheck runs on every default file), mock
    T2V and I2V, the 422s, and the precheck refusing an LTX file.
@@ -220,29 +221,23 @@ def test_unsupported_features_is_both_reject_tables_plus_fused_kernel():
         "a2v",
         "end_source",
         "fused_gguf_dequant_kernel",
-        "lora_audio_strength",
     )
     assert engines.unsupported_features("h3") == h3.UNSUPPORTED_FEATURES
 
 
-def test_loras_are_accepted_and_lora_audio_strength_is_published_not_refused():
-    # 台帳 §1-104: H3 runs LoRAs; it has no separate audio strength, which is
-    # normalised away rather than refused.
+def test_loras_are_accepted_and_keep_both_strengths():
+    # The single and the chain path: neither refuses nor rewrites a strength.
     assert "loras" in h3.HONOURED_FIELDS
     assert "loras" not in {feature for _field, feature, _pred in h3.REJECT_TABLE}
-    assert "lora_audio_strength" not in {feature for _field, feature, _pred in h3.REJECT_TABLE}
-    h3.reject_unsupported(_request(loras=[{"name": "style-a", "strength": 0.7, "audio_strength": 0.0}]))
-
-
-def test_validate_for_family_nulls_lora_audio_strength_on_h3_only():
-    req = _validated(loras=[
+    loras = [
         {"name": "a", "strength": 0.7, "audio_strength": 0.0},
-        {"name": "b", "audio_strength": 1.5},
-    ])
-    assert [(s.name, s.strength, s.audio_strength) for s in req.loras] == [("a", 0.7, None), ("b", 1.0, None)]
-    ltx = GenerateRequest(prompt=PROMPT, loras=[{"name": "a", "audio_strength": 0.0}])
-    engines.validate_for_family("ltx", ltx)
-    assert ltx.loras[0].audio_strength == 0.0  # LTX keeps it
+        {"name": "b", "strength": 0.0, "audio_strength": 1.5},
+        {"name": "c", "strength": 0.6},
+    ]
+    h3.reject_unsupported(_request(loras=loras))
+    for req in (_validated(loras=loras), _validated_chain(loras=loras)):
+        assert [(s.name, s.strength, s.audio_strength) for s in req.loras] == [
+            ("a", 0.7, 0.0), ("b", 0.0, 1.5), ("c", 0.6, None)]
 
 
 def test_lora_verdict_dispatch():
@@ -697,7 +692,7 @@ def test_generate_payload_sends_every_key_frame_with_its_position(tmp_path):
     ]
 
 
-def test_generate_payload_sends_loras_with_path_and_strength_only(tmp_path):
+def test_generate_payload_sends_a_loras_audio_strength_only_when_given(tmp_path):
     from services.lora_registry import ResolvedLora  # noqa: PLC0415
 
     captured: list[dict] = []
@@ -707,13 +702,13 @@ def test_generate_payload_sends_loras_with_path_and_strength_only(tmp_path):
         {"name": "style", "strength": 0.6},
     ])
     resolved = [
-        ResolvedLora(tmp_path / "turbo.safetensors", 1.0, "none", None),
+        ResolvedLora(tmp_path / "turbo.safetensors", 1.0, "none", 0.0),
         ResolvedLora(tmp_path / "style.safetensors", 0.6, "none", None),
     ]
     be.generate(req, tmp_path / "job", lora_paths=resolved, seed=1)
     (payload,) = captured
     assert payload["loras"] == [
-        {"path": str(tmp_path / "turbo.safetensors"), "strength": 1.0},
+        {"path": str(tmp_path / "turbo.safetensors"), "strength": 1.0, "audio_strength": 0.0},
         {"path": str(tmp_path / "style.safetensors"), "strength": 0.6},
     ]
 
@@ -1300,8 +1295,7 @@ def test_h3_accepts_loras_over_http(three_family_client):
         "/api/v1/generate",
         json={
             "prompt": PROMPT, "width": 640, "height": 384, "num_frames": 124,
-            # An unsupported-format file still runs (display only), and the
-            # audio strength is normalised away (no 422).
+            # An unsupported-format file still runs (display only).
             "loras": [
                 {"name": "style-a", "strength": 0.8, "audio_strength": 0.0},
                 {"name": "odd", "strength": 1.0},
@@ -1313,7 +1307,7 @@ def test_h3_accepts_loras_over_http(three_family_client):
     assert three_family_client.get(f"/api/v1/jobs/{job_id}").json()["status"] == "completed"
     meta = _metadata(three_family_client, job_id)
     assert [(lo["name"], lo["strength"], lo["audio_strength"]) for lo in meta["request"]["loras"]] == [
-        ("style-a", 0.8, None),
+        ("style-a", 0.8, 0.0),
         ("odd", 1.0, None),
     ]
 
@@ -1745,11 +1739,6 @@ def test_chain_explicit_values_are_kept_including_an_explicit_8():
     assert chain.vram16_mode is False
 
 
-def test_chain_lora_audio_strength_is_nulled():
-    chain = _validated_chain(loras=[{"name": "turbo", "strength": 1.0, "audio_strength": 0.0}])
-    assert chain.loras[0].audio_strength is None
-
-
 def test_chain_constraints_publish_the_geometrys_choices():
     chain = engines.request_constraints("h3")["chain"]
     assert chain["overlap_frames"] == h3_chain_math.H3_CHAIN_OVERLAP_FRAMES
@@ -1875,16 +1864,23 @@ def test_generate_chain_payload_golden(tmp_path):
 
 
 def test_generate_chain_payload_keep_resident_and_loras(tmp_path):
+    from services.lora_registry import ResolvedLora  # noqa: PLC0415
+
     captured: list[dict] = []
     be = _capturing_backend(captured, CHAIN_DONE_EVENT)
-    lora = types.SimpleNamespace(path=tmp_path / "turbo.safetensors", strength=1.0, audio_strength=None)
     be.generate_chain(
-        _validated_chain(keep_resident=True, loras=[{"name": "turbo", "strength": 1.0}]),
-        tmp_path / "job", seed=42, lora_paths=[lora],
+        _validated_chain(keep_resident=True, loras=[
+            {"name": "turbo", "strength": 0.8}, {"name": "style", "strength": 0.0, "audio_strength": 1.0}]),
+        tmp_path / "job", seed=42, lora_paths=[
+            ResolvedLora(tmp_path / "turbo.safetensors", 0.8, "none", None),
+            ResolvedLora(tmp_path / "style.safetensors", 0.0, "none", 1.0)],
     )
     payload = captured[0]
     assert list(payload) == GOLDEN_CHAIN_KEYS_H3 + ["keep_resident"]
-    assert payload["loras"] == [{"path": str(tmp_path / "turbo.safetensors"), "strength": 1.0}]
+    assert payload["loras"] == [
+        {"path": str(tmp_path / "turbo.safetensors"), "strength": 0.8},
+        {"path": str(tmp_path / "style.safetensors"), "strength": 0.0, "audio_strength": 1.0},
+    ]
 
 
 #: The V2V payload: the plain golden plus the input video's tail after ``clips``.

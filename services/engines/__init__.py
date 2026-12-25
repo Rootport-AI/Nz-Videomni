@@ -287,11 +287,6 @@ def validate_for_family(family: str, request: GenerateRequest) -> None:
     先に返る。422 の形は pydantic の検証の失敗と同じ
     (``api.errors.request_validation_failed``)。
 
-    LoRA の音声側の強度(``lora_audio_strength``)を持たない系統
-    (``unsupported_features`` に名前がある系統。MiniMax H3)では、各
-    ``LoraSpec.audio_strength`` を ``None`` に書き戻す(422 にはしない。
-    metadata.json にも無視した値が残らない)。
-
     ``fill_defaults`` の前に、アダプタが ``prefill_request`` を宣言していれば
     それを呼ぶ(MiniMax H3 の pi-H3: 省略されたステップ数と shift を選択の値で
     埋め、違う値の明示を断る)。違反は同じ形の 422 にする。
@@ -305,9 +300,6 @@ def validate_for_family(family: str, request: GenerateRequest) -> None:
 
     宣言していない系統は素通り(:func:`reject_unsupported` と同じ規約)。
     """
-    if "lora_audio_strength" in unsupported_features(family):
-        for spec in request.loras:
-            spec.audio_strength = None
     rules = request_rules(family)
     if rules is None:
         return

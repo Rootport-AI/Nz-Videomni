@@ -285,9 +285,8 @@ def generate(
 
     # ── Dynamic Prompts & <lora:...> preprocessing ──────────────────────────
     # Runs AFTER engine feature scope (so refused features still answer
-    # FEATURE_UNSUPPORTED first) and BEFORE validate_for_family (so dynamically
-    # extracted LoRAs pass through family normalization like H3 audio_strength
-    # clearing and LoRA preflight).
+    # FEATURE_UNSUPPORTED first) and BEFORE validate_for_family and the LoRA
+    # preflight (so both see the expanded prompt and the extracted LoRAs).
     resolved_seed: int | None = None
     dynamic_prompts_meta: dict[str, Any] | None = None
     if request.dynamic_prompts_enabled:

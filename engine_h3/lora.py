@@ -5,7 +5,10 @@ x ``attn.qkv_proj`` / ``attn.out_proj`` / ``mlp.fc1`` / ``mlp.fc2``)::
 
     y = bf16( f32(base(x)) + sum_k s_k * (f32(x) @ A_k^T) @ B_k^T ),   s_k = strength_k * alpha_k / rank_k
 
-(1.0 instead of ``alpha / rank`` when the file has no alpha). The int8 weights
+(1.0 instead of ``alpha / rank`` when the file has no alpha). A LoRA with its own
+audio strength takes that one as ``strength_k`` on the audio rows of the packed
+sequence (``H3SeqLayout.audio_side``) of ``blocks.{i}``; every other row, and the
+token refiner (text only), keeps ``strength_k``. The int8 weights
 are never touched; A and B stay on the module as CPU buffers in the file's
 dtype (BF16 / F16 / F32) and are lifted to float32 at each call (exact). The
 LoRA reads the RAW ``x`` (ConvRot's rotation lives inside the int8 kernel).
@@ -23,6 +26,10 @@ How it is wired (Docs/MINIMAX_H3_DESIGN.md §6.6):
   (:func:`xa_for`) instead of once per head group; ``forward_rows_q`` (the same
   rows on the input quantized once per block, 台帳 §1-105 ①) no longer has the
   input and calls :func:`apply` with ``x=None`` and that ``xa``;
+* a LoRA whose audio strength differs from its strength: ``attach`` puts ONE
+  :class:`LoraRows` on the DiT and on the modules it reaches; ``H3DiT.forward``
+  writes the audio rows into it, ``lowvram.block_forward`` the first row of each
+  FFN chunk, and :func:`_scaled` reads both. Without such a LoRA there is none;
 * ``detach`` removes all of it (``delattr``, so ``_non_persistent_buffers_set``
   is cleaned too, and ``handle.remove()``). It MUST run after the prefetch
   teardown: ``_release`` writes ``mod._buffers[name]`` back by name.
@@ -58,6 +65,15 @@ assert tuple(_TORCH_DTYPES) == h3_lora_format.H3_LORA_DTYPES   # one list of acc
 
 _SPECS = "_lora_specs"
 _HOOK = "_lora_hook"
+_ROWS = "_lora_rows"
+
+
+@dataclass
+class LoraRows:
+    """Where the rows a module sees lie in the packed sequence."""
+
+    audio: slice | None = None   # the sequence rows that take ``_Spec.audio_scale``; set by every ``H3DiT.forward``
+    first: int = 0               # the sequence row of the module's x[0]: 0, or the FFN row chunk's start
 
 
 @dataclass
@@ -83,6 +99,8 @@ class _Spec:
     rank: int
     #: per LORA_COL_CHUNK rows of B: the ranks ``[k0, k1)`` to multiply; B is zero outside them
     used: tuple[tuple[int, int], ...]
+    #: the audio rows' ``scale`` (audio strength * alpha / rank); None = ``scale`` on every row
+    audio_scale: float | None = None
 
 
 # --------------------------------------------------------------------------- #
@@ -181,14 +199,19 @@ def _used_ranks(b: torch.Tensor, col: int) -> tuple[tuple[int, int], ...]:
 
 
 def attach(dit: nn.Module, files) -> list[dict]:
-    """Attach every ``(H3LoraFile, strength)`` to ``dit``; returns one report per file.
+    """Attach every ``(H3LoraFile, strength)`` or ``(H3LoraFile, strength, audio_strength)`` to
+    ``dit``; returns one report per file.
 
+    ``audio_strength`` None (or absent) or equal to ``strength`` = one strength for every row.
+    A pair whose strength is 0 on every row of its module is not attached (as without LoRA).
     A pair whose module is not in the model, is not an ``H3QuantLinear`` (int8 / fp8 / w4a8) /
     ``nn.Linear``, or whose shapes are not ``A [r, in]`` / ``B [out, r]`` is
     skipped and recorded. Buffers keep the file's dtype and device (CPU).
     """
     reports = []
-    for lora_file, strength in files:
+    for lora_file, strength, *rest in files:
+        audio_strength = rest[0] if rest else None
+        split = audio_strength is not None and float(audio_strength) != float(strength)
         report = {
             "name": lora_file.name,
             "strength": float(strength),
@@ -197,6 +220,8 @@ def attach(dit: nn.Module, files) -> list[dict]:
             "pairs_applied": 0,
             "skipped": list(lora_file.skipped),
         }
+        if audio_strength is not None:
+            report["audio_strength"] = float(audio_strength)
         for module_name, (a, b, alpha_scale) in lora_file.modules.items():
             try:
                 module = dit.get_submodule(module_name)
@@ -218,20 +243,26 @@ def attach(dit: nn.Module, files) -> list[dict]:
                     ),
                 })
                 continue
+            in_block = module_name.startswith("blocks.")
+            audio_scale = float(audio_strength) * float(alpha_scale) if split and in_block else None
+            if float(strength) == 0.0 and not audio_scale:
+                continue
+            if audio_scale is not None:
+                module.__dict__[_ROWS] = dit.__dict__.setdefault(_ROWS, LoraRows())
             specs = getattr(module, _SPECS, None)
             if specs is None:
                 specs = []
                 setattr(module, _SPECS, specs)
                 setattr(module, _HOOK, module.register_forward_hook(_hook))
             col = int(_C.LORA_COL_CHUNK)
-            if module_name.startswith("blocks."):
+            if in_block:
                 used = _used_ranks(b, col)
             else:   # token_refiner: few rows, where fewer ranks can change the last bits of the matmul
                 used = ((0, r),) * len(range(0, b.shape[0], col))
             k = len(specs)
             spec = _Spec(k=k, a=f"_lora_A_{k}", b=f"_lora_B_{k}",
                          scale=float(strength) * float(alpha_scale), dtype_a=a.dtype, dtype_b=b.dtype, rank=r,
-                         used=used)
+                         used=used, audio_scale=audio_scale)
             module.register_buffer(spec.a, a, persistent=False)
             module.register_buffer(spec.b, b, persistent=False)
             specs.append(spec)
@@ -249,6 +280,7 @@ def detach(dit: nn.Module) -> int:
     """
     cleaned = 0
     for module in dit.modules():
+        module.__dict__.pop(_ROWS, None)
         specs = module.__dict__.get(_SPECS)
         if specs is None:
             continue
@@ -277,6 +309,19 @@ def _buffer(module, name: str, dtype: torch.dtype) -> torch.Tensor:
     return t
 
 
+def _scaled(xa: torch.Tensor, spec: _Spec, rows: LoraRows | None, r0: int) -> torch.Tensor:
+    """``xa`` (``x[r0:...] @ A^T`` of a module) times the spec's strength, in place: ``audio_scale`` on the
+    audio rows when the spec has one, ``scale`` on the others."""
+    if spec.audio_scale is None:
+        return xa.mul_(spec.scale)
+    at = rows.first + r0
+    a0, a1 = (min(max(r - at, 0), xa.shape[0]) for r in (rows.audio.start, rows.audio.stop))
+    xa[:a0].mul_(spec.scale)
+    xa[a0:a1].mul_(spec.audio_scale)
+    xa[a1:].mul_(spec.scale)
+    return xa
+
+
 def xa_for(module, x: torch.Tensor):
     """``[s_k * (f32(x) @ A_k^T)]`` per spec (``[M, r_k]`` float32), or None without LoRA.
 
@@ -291,12 +336,13 @@ def xa_for(module, x: torch.Tensor):
     x2d = x.reshape(-1, x.shape[-1])
     m = x2d.shape[0]
     chunks = row_chunks(m, _C.VRAM16_ROW_CHUNK)
+    rows = module.__dict__.get(_ROWS)
     out = []
     for spec in specs:
         a = _buffer(module, spec.a, spec.dtype_a).float()
         xa = torch.empty((m, spec.rank), dtype=torch.float32, device=x2d.device)
         for r0, r1 in chunks:
-            xa[r0:r1] = torch.mm(x2d[r0:r1].float(), a.t()).mul_(spec.scale)
+            xa[r0:r1] = _scaled(torch.mm(x2d[r0:r1].float(), a.t()), spec, rows, r0)
         out.append(xa)
     return out
 
@@ -327,13 +373,14 @@ def apply(module, x: torch.Tensor, out: torch.Tensor, n0: int = 0, n1: int | Non
     col = int(_C.LORA_COL_CHUNK)
     a_s = None if xa is not None else [_buffer(module, s.a, s.dtype_a).float() for s in specs]
     b_s = [_buffer(module, s.b, s.dtype_b)[n0:n1].float() for s in specs]
+    rows = module.__dict__.get(_ROWS)
     used = [[s.used[c0 // col] if n0 % col == 0 else (0, s.rank) for s in specs] for c0 in range(n0, n1, col)]
     for r0, r1 in row_chunks(m, _C.VRAM16_ROW_CHUNK):
         if xa is not None:
             xs = [t[r0:r1] for t in xa]
         else:
             xr = x2d[r0:r1].float()
-            xs = [torch.mm(xr, a.t()).mul_(s.scale) for a, s in zip(a_s, specs)]
+            xs = [_scaled(torch.mm(xr, a.t()), s, rows, r0) for a, s in zip(a_s, specs)]
         for c0, ks in zip(range(n0, n1, col), used):
             c1 = min(c0 + col, n1)
             terms = [(t[:, k0:k1], b[c0 - n0:c1 - n0, k0:k1].t()) for t, b, (k0, k1) in zip(xs, b_s, ks)]

@@ -140,6 +140,11 @@ class H3SeqLayout:
     ref_video: slice = slice(0, 0)
     ref_audio: slice = slice(0, 0)
 
+    @property
+    def audio_side(self) -> slice:
+        """The rows that take a LoRA's audio strength: ``ref_audio`` and ``audio``, which are adjacent."""
+        return slice(self.ref_audio.start, self.audio.stop)
+
     @classmethod
     def make(
         cls,
@@ -375,6 +380,8 @@ class H3DiTBlock(nn.Module):
 
     #: VRAM 16GB mode: a ``lowvram.Vram16Plan`` set by ``H3DiT.forward`` (None = off).
     vram16 = None
+    #: The job's ``lora.LoraRows``, set by ``H3DiT.forward`` (None = no LoRA has its own audio strength).
+    lora_rows = None
 
     def __init__(self, hidden: int, heads: int, head_dim: int, ffn: int, rank: int) -> None:
         super().__init__()
@@ -698,9 +705,13 @@ class H3DiT(nn.Module):
             raise ValueError(
                 f"H3DiT: ネガティブプロンプトの行 {vsf.rows} がテキスト区画 {layout.text} の末尾に収まりません"
             )
+        lora_rows = self.__dict__.get("_lora_rows")   # put here by lora.attach
+        if lora_rows is not None:
+            lora_rows.audio, lora_rows.first = layout.audio_side, 0
         for i, block in enumerate(self.blocks):
             block.attn.attention_backend = attention_backend
             block.vram16 = vram16  # every forward, None too: a kept DiT must not carry it over
+            block.lora_rows = lora_rows  # None too, for the same reason
             block.attn.vsf = vsf  # None too, for the same reason
             block.attn.vsf_probe = vsf_probe if i == 0 else None
             block.attn.spark = spark  # None too, for the same reason

@@ -2010,14 +2010,17 @@ def _tiny_vram16_dit(tmp_path, heads=4, layers=2, bf16_blocks=(), int8_adaln=Fal
     return dit
 
 
-def _tiny_forward_inputs(dit, text=5, t_lat=7, gh=2, gw=2, a_lat=4):
-    """tokens [S, HID] bf16 and the forward's keyword arguments; S = 5 + 8 + 28 = 41."""
+def _tiny_forward_inputs(dit, text=5, t_lat=7, gh=2, gw=2, a_lat=4, ref_a_lat=0):
+    """tokens [S, HID] bf16 and the forward's keyword arguments; S = 5 + 8 + 28 = 41, plus the
+    2 x ``ref_a_lat`` rows of an audio reference."""
     from engine_h3.dit import H3SeqLayout
     from engine_h3.pipeline_h3 import modality_rows, time_rows
-    from engine_h3.rope import build_coords, rope_tables
+    from engine_h3.rope import RefShape, build_coords, rope_tables
 
-    layout = H3SeqLayout.make(text_rows=text, cond_rows=0, audio_rows=2 * a_lat, video_rows=t_lat * gh * gw)
-    coords = build_coords(text_len=text, latent_frames=t_lat, grid_h=gh, grid_w=gw, audio_latents=a_lat)
+    layout = H3SeqLayout.make(text_rows=text, cond_rows=0, audio_rows=2 * a_lat, video_rows=t_lat * gh * gw,
+                              ref_audio_rows=2 * ref_a_lat)
+    coords = build_coords(text_len=text, latent_frames=t_lat, grid_h=gh, grid_w=gw, audio_latents=a_lat,
+                          refs=(RefShape.audio(ref_a_lat),) if ref_a_lat else ())
     rope_cos, rope_sin = rope_tables(coords, dit.rope_inv_freq)
     t_unique, time_index = time_rows(layout, 0.3, 0.6)
     modality = modality_rows(layout, torch.ones(text, dtype=torch.long))
@@ -3071,6 +3074,100 @@ def test_lora_vram16_matches_off_with_bf16_and_int8_blocks(monkeypatch, tmp_path
         assert [xa for mod, xa in rows if mod is qkv] == [True] * (3 * groups)
 
 
+def test_layout_audio_side_is_the_audio_reference_and_the_audio():
+    from engine_h3.dit import H3SeqLayout
+
+    rows = dict(text_rows=5, cond_rows=4, audio_rows=8, video_rows=28)
+    assert H3SeqLayout.make(**rows).audio_side == slice(9, 17)
+    assert H3SeqLayout.make(**rows, ref_video_rows=3).audio_side == slice(12, 20)
+    assert H3SeqLayout.make(**rows, ref_video_rows=3, ref_audio_rows=6).audio_side == slice(12, 26)
+
+
+def test_lora_audio_strength_reaches_only_the_audio_rows(monkeypatch, tmp_path):
+    """Every target through its hook, alpha 8 on rank 4: the audio reference and audio rows of the blocks
+    are those of a LoRA at the audio strength, the other rows and the whole token refiner those of a LoRA
+    at the video strength (0 = no LoRA). An equal audio strength is the plain LoRA, 0 / 0 attaches
+    nothing, and ``detach`` leaves nothing behind."""
+    from engine_h3 import lora as L
+
+    _fake_int8(monkeypatch)
+    monkeypatch.setattr(C, "VRAM16_ROW_CHUNK", 16)
+    dit = _tiny_vram16_dit(tmp_path)
+    tokens, kw = _tiny_forward_inputs(dit, ref_a_lat=3)
+    side = kw["layout"].audio_side
+    assert side == slice(5, 19)
+    lf = L.load_lora_file(_write_lora(tmp_path, "l.safetensors", _tiny_lora_tensors(dit, alpha=8.0)))
+    targets = _lora_targets(dit)
+    xs = [torch.randn(kw["layout"].total, m.in_features, generator=torch.Generator().manual_seed(i)).to(torch.bfloat16)
+          for i, (_n, m) in enumerate(targets)]
+    before = _module_state(dit)
+
+    def run(*strengths):
+        """``(report, hooked module names, the DiT's outputs + each target's output)`` with the LoRA at ``strengths``."""
+        (rep,) = L.attach(dit, [(lf, *strengths)])
+        hooked = [n for n, m in targets if m._forward_hooks]
+        with torch.no_grad():
+            outs = [*dit(tokens, **kw), *(m(x) for (_n, m), x in zip(targets, xs))]
+        L.detach(dit)
+        assert _module_state(dit) == before
+        return rep, hooked, outs
+
+    with torch.no_grad():
+        uniform = {0.0: [*dit(tokens, **kw), *(m(x) for (_n, m), x in zip(targets, xs))]}   # no LoRA
+    for s in (0.5, 0.8, 1.0):
+        rep, _hooked, uniform[s] = run(s)
+        assert "audio_strength" not in rep and rep["pairs_applied"] == len(targets)
+    for video, audio in ((0.8, 0.0), (0.0, 1.0), (0.5, 1.0)):
+        rep, hooked, outs = run(video, audio)
+        assert (rep["strength"], rep["audio_strength"]) == (video, audio)
+        assert hooked == [n for n, _m in targets if video or n.startswith("blocks.")]
+        for (name, _m), got, at_video, at_audio in zip(targets, outs[2:], uniform[video][2:], uniform[audio][2:]):
+            want = at_video.clone()
+            if name.startswith("blocks."):
+                want[side] = at_audio[side]
+                assert not torch.equal(want, at_video)
+            assert torch.equal(got, want), (video, audio, name)
+    for strengths, same in (((0.8, 0.8), 0.8), ((0.0,), 0.0), ((0.0, 0.0), 0.0)):
+        _rep, hooked, outs = run(*strengths)
+        assert all(torch.equal(a, b) for a, b in zip(outs, uniform[same]))
+        assert bool(hooked) == bool(same)
+
+
+@pytest.mark.parametrize("heads, head_group, row_chunk, ref_a_lat", [(16, None, None, 0), (4, 2, 16, 3), (4, 1, 7, 0)])
+def test_lora_audio_strength_vram16_matches_off(monkeypatch, tmp_path, heads, head_group, row_chunk, ref_a_lat):
+    """``test_lora_vram16_matches_off`` with one LoRA that has its own audio strength next to one that has
+    not: on == off bit for bit, and unlike the same LoRAs at one strength. The FFN sees one row chunk at a
+    time in VRAM 16GB mode, so the shrunk row chunks are the ones that need each chunk's place in the
+    sequence; one of them has an audio reference."""
+    from engine_h3 import lora as L
+    from engine_h3.lowvram import Vram16Plan
+
+    _fake_int8(monkeypatch)
+    if head_group is None:
+        plan = Vram16Plan()
+    else:
+        monkeypatch.setattr(C, "LORA_COL_CHUNK", head_group * HD)
+        monkeypatch.setattr(C, "VRAM16_ROW_CHUNK", row_chunk)
+        plan = Vram16Plan(head_group=head_group, row_chunk=row_chunk, element_chunk=5)
+    dit = _tiny_vram16_dit(tmp_path, heads=heads)
+    tokens, kw = _tiny_forward_inputs(dit, ref_a_lat=ref_a_lat)
+    split, plain = (
+        L.load_lora_file(_write_lora(tmp_path, f"{s}.safetensors", _tiny_lora_tensors(dit, seed=s, rank=r, alpha=8.0)))
+        for s, r in ((1, 4), (2, 6)))
+
+    def run(*strengths):
+        L.attach(dit, [(split, *strengths), (plain, 0.7)])
+        with torch.no_grad():
+            off = dit(tokens, **kw)
+            on = dit(None, tokens_box=[tokens.clone()], vram16=plan, **kw)
+        L.detach(dit)
+        assert all(torch.isfinite(w).all() and torch.equal(g, w) for g, w in zip(on, off)), strengths
+        return off
+
+    for strengths, uniform in (((0.8, 0.0), 0.8), ((0.0, 1.0), 1.0)):
+        assert not any(torch.equal(g, w) for g, w in zip(run(*strengths), run(uniform)))
+
+
 def test_lora_buffers_are_in_the_prefetch_slots(tmp_path):
     from engine.transformer.block_swap_prefetch import _enumerate_slots
     from engine_h3 import lora as L
@@ -3175,7 +3272,7 @@ def _tiny_job_pipe(monkeypatch, tmp_path):
     def job(keep, loras=(), vram16=False):
         req = P.H3GenerateRequest(prompt="p", seed=7, width=64, height=64, num_frames=22, output_path="o.mp4",
                                   num_inference_steps=2, keep_resident=keep, vram16_mode=vram16,
-                                  loras=tuple(P.H3LoraInput(str(p), s) for p, s in loras))
+                                  loras=tuple(P.H3LoraInput(str(p), *strengths) for p, *strengths in loras))
         return pipe.generate(req)
 
     return pipe, latents, job
@@ -3218,13 +3315,18 @@ def test_lora_detach_runs_after_the_prefetch_teardown(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("vram16", [False, True])
 def test_lora_job_then_plain_job_equals_the_baseline(monkeypatch, tmp_path, vram16):
-    """J0 no LoRA (from the file, released) -> J1 LoRA, kept -> J2 no LoRA on the kept
-    DiT: J2 == J0 bit for bit, J1 differs, and the kept DiT carries no LoRA
-    buffer, non-persistent entry, hook or attribute. ``h3.loras`` only in J1."""
+    """J0 no LoRA (from the file, released) -> J1 LoRA with its own audio strength, kept
+    -> J2 no LoRA on the kept DiT: J2 == J0 bit for bit, J1 differs, and the kept DiT
+    carries no LoRA buffer, non-persistent entry, hook or attribute. ``h3.loras`` (with
+    the audio strength, which is in the log too) only in J1."""
     pipe, latents, job = _tiny_job_pipe(monkeypatch, tmp_path)
+    logs = []
+    pipe._log = logs.append
     lora = _tiny_job_lora(tmp_path)
     d0 = job(False, vram16=vram16)
-    d1 = job(True, loras=[(lora, 1.0)], vram16=vram16)
+    d1 = job(True, loras=[(lora, 1.0, 0.0)], vram16=vram16)
+    assert (d1["h3"]["loras"][0]["strength"], d1["h3"]["loras"][0]["audio_strength"]) == (1.0, 0.0)
+    assert [m for m in logs if "l.safetensors x1.0（音声 x0.0） (20 pairs, 0 skipped)" in m]
     kept = pipe._resident["dit"]
     for mod in kept.modules():
         assert not any(n.startswith("_lora") for n in list(mod._buffers) + list(mod._non_persistent_buffers_set))
@@ -3266,14 +3368,18 @@ def test_request_validation_loras(monkeypatch, tmp_path):
     broken = tmp_path / "broken.safetensors"
     broken.write_bytes(b"\xff" * 64)
     base = dict(prompt="p", seed=1, width=640, height=384, num_frames=124, output_path="o.mp4")
-    validate_request(H3GenerateRequest(**base, loras=(H3LoraInput(str(good)), H3LoraInput(str(good), 2.0))))
+    validate_request(H3GenerateRequest(**base, loras=(
+        H3LoraInput(str(good)), H3LoraInput(str(good), 2.0), H3LoraInput(str(good), 0.0),
+        H3LoraInput(str(good), 0.0, 1.0), H3LoraInput(str(good), 0.8, 0.0))))
     for lora, msg in (
         (H3LoraInput(" "), "パスが空"),
-        (H3LoraInput(str(good), 0.0), "強度"),
-        (H3LoraInput(str(good), -1.0), "強度"),
-        (H3LoraInput(str(good), float("nan")), "強度"),
-        (H3LoraInput(str(good), float("inf")), "強度"),
-        (H3LoraInput(str(good), "abc"), "数値"),
+        (H3LoraInput(str(good), -1.0), "LoRA の強度は 0 以上"),
+        (H3LoraInput(str(good), float("nan")), "LoRA の強度は 0 以上"),
+        (H3LoraInput(str(good), float("inf")), "LoRA の強度は 0 以上"),
+        (H3LoraInput(str(good), "abc"), "LoRA の強度は数値"),
+        (H3LoraInput(str(good), 1.0, -1.0), "LoRA の音声の強度は 0 以上"),
+        (H3LoraInput(str(good), 1.0, float("nan")), "LoRA の音声の強度は 0 以上"),
+        (H3LoraInput(str(good), 1.0, "abc"), "LoRA の音声の強度は数値"),
         (H3LoraInput(str(tmp_path / "nope.safetensors")), "ありません"),
         (H3LoraInput(str(broken)), "読めません"),
     ):
@@ -3302,10 +3408,12 @@ def test_inspect_lora_file_reads_the_header_only(tmp_path):
 def test_worker_loras_key(monkeypatch):
     from engine_h3 import worker
 
-    loras, ignored = worker._loras({"loras": [{"path": "a.safetensors", "strength": 0.5, "audio_strength": 0.3},
-                                              {"path": "b.safetensors", "strength": None}]})
-    assert [(x.path, x.strength) for x in loras] == [("a.safetensors", 0.5), ("b.safetensors", 1.0)]
-    assert ignored == ["audio_strength"]
+    loras, ignored = worker._loras({"loras": [
+        {"path": "a.safetensors", "strength": 0.5, "audio_strength": 0, "preprocess": "none"},
+        {"path": "b.safetensors", "strength": None, "audio_strength": None}, {"path": "c.safetensors"}]})
+    assert [(x.path, x.strength, x.audio_strength) for x in loras] == [
+        ("a.safetensors", 0.5, 0.0), ("b.safetensors", 1.0, None), ("c.safetensors", 1.0, None)]
+    assert ignored == ["preprocess"]
     assert worker._loras({}) == ((), []) and worker._loras({"loras": None}) == ((), [])
     for bad in ("a.safetensors", [{"strength": 1.0}], ["a"]):
         with pytest.raises(ValueError):
@@ -3324,9 +3432,11 @@ def test_worker_loras_key(monkeypatch):
     monkeypatch.setattr(worker, "_PIPE", FakePipe())
     monkeypatch.setattr(worker, "_emit", lambda event, **f: None)
     monkeypatch.setattr(worker, "_log", logs.append)
-    worker._do_generate({**base, "op": "generate", "loras": [{"path": "d/a.safetensors", "audio_strength": 1.0}]})
-    assert seen[0].loras[0].path == "d/a.safetensors"
-    assert "loras[].audio_strength" in logs[0] and "a.safetensors" in logs[0]
+    worker._do_generate({**base, "op": "generate",
+                         "loras": [{"path": "d/a.safetensors", "audio_strength": 0.25, "preprocess": "none"}]})
+    assert (seen[0].loras[0].path, seen[0].loras[0].audio_strength) == ("d/a.safetensors", 0.25)
+    assert "loras[].preprocess" in logs[0] and "loras[].audio_strength" not in "".join(logs)
+    assert any("loras=[('a.safetensors', 1.0, 0.25)]" in m for m in logs)
 
 
 def test_worker_selftest_lora_options():

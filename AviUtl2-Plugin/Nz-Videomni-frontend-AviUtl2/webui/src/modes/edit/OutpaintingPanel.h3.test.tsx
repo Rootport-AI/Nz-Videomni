@@ -126,7 +126,6 @@ function screenTree(
             onJobSubmitted={vi.fn()}
             engineFamily={engineFamily}
             {...(constraints ? { constraints } : {})}
-            loraAudioHidden
           />
         </div>
       </ToastProvider>
@@ -203,8 +202,8 @@ describe("EditScreen — Outpainting（MiniMax H3・§1-125）", () => {
       audio_strength: 0.5,
       blend_dilation_stage1: 1,
     });
-    // LoRA はプロンプトのタグから（音声の強度は落とす）。ピン留めの in-outpainting は無い。
-    expect(body.loras).toEqual([{ name: "Pixar_Toon", strength: 0.8 }]);
+    // LoRA はプロンプトのタグから（音声の強度も載る）。ピン留めの in-outpainting は無い。
+    expect(body.loras).toEqual([{ name: "Pixar_Toon", strength: 0.8, audio_strength: 0.3 }]);
     expect(body).not.toHaveProperty("reference_video_id");
   });
 
@@ -332,7 +331,6 @@ describe("EditScreen — Outpainting（MiniMax H3）のネガティブプロン�
               onJobSubmitted={vi.fn()}
               engineFamily="h3"
               constraints={H3}
-              loraAudioHidden
               {...(nag ? { nag } : {})}
             />
           </div>
@@ -397,7 +395,6 @@ describe("EditScreen — Outpainting（MiniMax H3）の pi-H3（裁定 107）", 
               engineFamily="h3"
               constraints={H3_PI}
               acceleration={acceleration}
-              loraAudioHidden
             />
           </div>
         </ToastProvider>

@@ -50,8 +50,8 @@ cannot run is greyed out. One line per screen here — the details are in
   [`../../Docs/MINIMAX_H3_DESIGN.md`](../../Docs/MINIMAX_H3_DESIGN.md) §3.2),
   and the batch panel (a2v from an audio folder, or i2v from an image folder alone;
   [`Docs/BATCH_A2V_I2V_MODE.md`](Docs/BATCH_A2V_I2V_MODE.md)).
-- **Chained** — a long video from chained clips, including V2V continuation
-  from a start source and arriving at an end source
+- **Chained** — a long video from chained clips, including keyframes on each
+  clip, V2V continuation from a start source and arriving at an end source
   ([`Docs/API_REFERENCE.md`](Docs/API_REFERENCE.md) §5.2), its own A2V and
   IC-LoRA reference video (long A2V and long IC-LoRA across the clips), plus
   the batch i2v-long panel (LTX) or, on MiniMax H3 instead, the Batch Chained:

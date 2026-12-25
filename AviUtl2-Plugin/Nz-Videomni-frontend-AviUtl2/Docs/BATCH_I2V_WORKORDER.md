@@ -48,7 +48,7 @@
 根拠（`Nz-Videomni/api/models.py`の`GenerateChainRequest.validate_chain_constraints`を実読して確認）:
 
 1. **`source_video`・`source_audio`・`reference_video_id`のいずれも無い「素のchain」は、`clips`が2本以上あれば通る。** バリデータの該当節は「3つとも`None`**かつ**`len(self.clips) < 2`」のときだけ`chain requires at least 2 clips`を送出する条件になっている。長尺を作るバッチは当然2本以上のクリップを組むため、この制約はそもそも当たらない。
-2. **clip 0だけが`conditioning_images`を持てる。** バリデータは`i > 0 and clip.conditioning_images`で`only clip 0 may carry conditioning_images`を送出する（1クリップあたり最大5枚）。本機能は各行の画像をclip 0の`frame_idx: 0`・`strength: 1.0`の1枚として載せるので、この制約とも整合する。
+2. **clip 0は`conditioning_images`を持てる。** 本機能は各行の画像をclip 0の`frame_idx: 0`・`strength: 1.0`の1枚として載せる（欄の規則は[`API_REFERENCE.md`](API_REFERENCE.md) §5.2の**ChainClip**）。
 3. **`source_video`との排他に注意**: `source_video`があるとclip 0の`conditioning_images`は`source_video is mutually exclusive with clips[0].conditioning_images`で拒否される（V2Vでは凍結したソース末尾がclip 0の頭を占めるため）。したがってChain画面がV2Vモード（ソース動画添付済み）のあいだは、バッチを開始させてはならない（§6のガード`sourceVideoAttached`）。
 
 **初版§2の訂正**: 初版が書いていた「`clips`が1個だと422になる」という調査事実そのものは正しい。誤っていたのは**そこから「だからchainは使えない」と結論した推論**である。1クリップchainが通らないことは、2本以上のクリップを組む長尺バッチにとって何の障害でもない。したがって「1-clip chain許可の凍結例外」（初版§7-4）も不要になった。
@@ -65,7 +65,7 @@
 
 1. **`prompt`（chain全体のプロンプト）はChain画面の値のまま**（2026-07-30の再設計。プロンプトの合成は行ごとに変わるため、テンプレートでは一切触らない）。
 2. **Chained画面の素材のキーを落とす**: `source_video`・`source_audio`・`reference_video_id`（と強度2つ）・`end_source`（多重防御。ガードで既に止めているが、テンプレートに残ると全行に同じ素材が付いてしまう）。
-3. **`clips[0].conditioning_images`を空にする**（Chain画面に置かれていた冒頭キーフレームは、行ごとの画像で置き換わる）。
+3. **`clips[0].conditioning_images`を空にする**（ここには行ごとの画像が入る。Chained画面のクリップに入れた画像は、`buildRequest()`の出力に入らない）。
 4. **`clips[1..]`は完全に無改変で通す**（クリップ別プロンプト・`num_frames`とも）。
 5. **その他の全フィールドはそのまま透過**（width/height/crop/fps/seed/overlap/loras/chunked_upsample/NAG/VSF…）。
 
@@ -142,7 +142,7 @@
 「そうなりますが、意図していますか？」という助言であり、Startは止めない。
 
 - `seedFixed`: `seed >= 0`なので全行が同じseedになる。
-- `startFrameIgnored`: Chain画面のclip 0に冒頭キーフレーム画像がある（行の画像で置き換わる）。
+- `clipImagesIgnored`: Chained画面のクリップに、手動の「生成」なら送る画像がある（このバッチでは使わず、行の画像が冒頭に入る）。
 - `concurrency`（常設）: バッチは同時に1つしか走らない。実行中はChained画面の生成も使えない。
 
 ### 6.3 相互作用: ほかのバッチとの共有ロック（`shell/runLock.ts`）

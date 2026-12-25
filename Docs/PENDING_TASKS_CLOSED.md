@@ -4698,6 +4698,25 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **原因**: サーバーと MCP が、使っていない接続をどちらも 5 秒で閉じるためです。約 5 秒おきに問い合わせると、閉じる瞬間に送った要求が届かずに失敗していました。
 - **何をしたか**（2026-12-24）: MCP が接続を使い回さず、問い合わせのたびに新しくつなぐようにしました（`mcp_server/client.py`）。
 - **合格の根拠**: 模擬サーバーでの比較で、`wait_for_job` の失敗が 32 回中 26 回から 0 回になり、サーバー側の試験の全件も合格しました（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §287）。MCP に閉じた改修なので、オーナーが承認した計画のとおり、同書 §2 を経ずに閉じました。
-- **留保**: 本物の生成中では確かめていません。
+- **本物の生成中での確認**: 2026-12-25 の GPU の確認 13 本の待ちに使い、0 回でした（記録簿 §288.9）。
 - **正本・出典**: [`MCP_SERVER_DESIGN.md`](MCP_SERVER_DESIGN.md) D57、記録簿 §287。
 - **状態**: 完結（2026-12-24。この 1 件のみ）。コミットのハッシュは git の履歴を正とします。
+
+### 3-58. 中間クリップのキーフレーム（クリップ毎`conditioning_images`の解禁）（起票：2026-08-06、クローズ：2026-12-25）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-58 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-58。**同書側は欠番**。本書の旧世代 3-58（SageAttention のジョブ単位の切替）とは別の案件です。
+- **何をしたか**（2026-12-25）: LTX 2.3・LTX 2.5・MiniMax H3 の Chained で、どのクリップにもキーフレームの画像を置けるようにしました。操作パネルでは、各クリップに「キーフレーム制御」が付きます。「素材（冒頭）」は動画専用にし、名前を「冒頭動画」に改めました。MCP は説明文だけを直しました。Gradio は変えていません（同書 3-324）。
+- **あわせて直したもの**: LTX の仕上げで、2 枚目以降の区間の先頭にちょうど当たった画像の扱いを直しました（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §288.2）。
+- **合格の根拠**: 自動の試験と、GPU での確認 13 本（記録簿 §288）。
+- **派生**: 操作パネルと右クリックの、オーナーの実機での確認は、同書 §2 の 3-325 です。
+- **正本・出典**: 仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2 の凍結制約 7、設計は [`CHAIN_STAGE2_RESEARCH_NOTES.md`](CHAIN_STAGE2_RESEARCH_NOTES.md) 2 節（LTX）と [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.3（MiniMax H3）、操作パネルはフロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §208。
+- **状態**: 完結（2026-12-25。実装と、自動の試験・GPU での確認）。コミットのハッシュは git の履歴を正とします。
+
+### 3-323. オブジェクトの右クリックメニューを階層にし、画像を Chained のクリップへ送れるようにする（起票：2026-12-25、クローズ：2026-12-25）
+
+- **出自**: 3-58 と一緒に進めた案件です。[`PENDING_TASKS.md`](PENDING_TASKS.md) には載せず、済んだものとして本書に記録します。
+- **何をしたか**（2026-12-25）: 似た項目を 1 つの親にまとめ、いちばん上の行を 17 から 13 に減らしました。画像の「🖼 Chained i2v」の下に「クリップ 1に」〜「クリップ 6に」を置き、組み立て中の Chained を消さずに、選んだクリップへ画像を足せます。
+- **合格の根拠**: 操作パネルとネイティブの自動の試験の全件（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §288.4）。
+- **派生**: オーナーの実機での確認は、[`PENDING_TASKS.md`](PENDING_TASKS.md) §2 の 3-325 です。
+- **正本・出典**: フロントエンド [`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) §3-3・§3-4、同 [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §208。
+- **状態**: 完結（2026-12-25。実装と、自動の試験）。コミットのハッシュは git の履歴を正とします。

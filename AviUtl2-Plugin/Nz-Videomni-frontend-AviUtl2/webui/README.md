@@ -127,7 +127,7 @@ webui/
     lora/              # LoRA tag parsing (local-minimal removal) & selection helpers
     modes/
       single/          # Single screen: T2V/I2V, keyframes, audio attach, LoRAs
-      chained/          # Chained screen: multi-clip chains, presets, per-clip prompts/references
+      chained/          # Chained screen: multi-clip chains, presets, per-clip prompts/keyframes/references
                         #   (LoRAs apply from the shared prompt only, not Unique prompt)
       batch/            # Batch panel (Single screen): folder scan, in-memory row list
                         #   (stateless), batch runner

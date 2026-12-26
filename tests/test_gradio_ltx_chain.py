@@ -68,10 +68,10 @@ _TAIL_DEFAULTS = {
 _KNOWN_LORAS = ["style-a", "Style-B"]
 
 
-def _values(clips=None, **overrides) -> dict:
+def _values(clips=None, keyframes=(), **overrides) -> dict:
     """One set of the tab's values by name. ``clips``: one dict per enabled
-    slot from slot 1 (``prompt``, ``frames``; slot 1 also ``image``,
-    ``strength``)."""
+    slot from slot 1 (``prompt``, ``frames``); ``keyframes``: the keyframe
+    images as ``chain_keyframes.read_chain_keyframes`` reads them."""
     values = {"prompt": "Base prompt", "negative_prompt": "", "width": 1280, "height": 768,
               "crop_enabled": False, "crop_w": 0, "crop_h": 0, "frame_rate": 24.0,
               "seed": -1, "overlap_frames": 3, "overlap_strength": 0.5,
@@ -83,10 +83,9 @@ def _values(clips=None, **overrides) -> dict:
         spec = clips[i] if i < len(clips) else None
         enabled = spec is not None
         spec = spec or {}
-        slots.append((enabled, spec.get("prompt", ""), spec.get("frames", 121),
-                      spec.get("image") if i == 0 else None,
-                      spec.get("strength", 0.8) if i == 0 else None))
+        slots.append((enabled, spec.get("prompt", ""), spec.get("frames", 121)))
     values["slots"] = slots
+    values["keyframes"] = list(keyframes)
     return values
 
 
@@ -94,16 +93,15 @@ def _form(values: dict) -> dict:
     """``ltx_chain``'s ``form`` for these values (the tab's end source,
     reference video and A2V controls at their defaults)."""
     return {**CHAIN_EXTRA_DEFAULTS,
-            **{name: values[name] for name in (*_HEAD, "slots", *_TAIL_DEFAULTS)}}
+            **{name: values[name] for name in (*_HEAD, "slots", "keyframes", *_TAIL_DEFAULTS)}}
 
 
 def _handler_call(values: dict):
     """The handler's positional arguments and keywords for these values."""
     args = [values[name] for name in _HEAD]
-    for i, (enabled, prompt, frames, image, strength) in enumerate(values["slots"]):
-        args.extend([enabled, prompt, frames, image, strength] if i == 0
-                    else [enabled, prompt, frames])
-    return args, {name: values[name] for name in _TAIL_DEFAULTS}
+    for slot in values["slots"]:
+        args.extend(slot)
+    return args, {name: values[name] for name in ("keyframes", *_TAIL_DEFAULTS)}
 
 
 def _run_handler(values: dict):
@@ -141,12 +139,9 @@ def _direct_body(values: dict) -> bytes:
         prompt, loras, lora_err = parse_prompt_loras(
             prompt, _KNOWN_LORAS, skip_dynamic_variants=bool(form["dynamic_prompts_enabled"]))
         assert lora_err is None
-    conditioning = []
-    if plan["start_image"]:
-        conditioning = [{"image_id": "image-1", "frame_idx": 0,
-                         "strength": float(plan["start_image_strength"])}]
     payload = build_ltx_chain_payload(
-        form, plan, prompt=prompt, loras=loras, conditioning=conditioning,
+        form, plan, prompt=prompt, loras=loras,
+        keyframe_ids={k["path"]: "image-1" for k in values["keyframes"]},
         source_video_id="video-1" if plan["mode"] == MODE_V2V else None,
         source_audio_id="audio-1" if plan["mode"] == MODE_A2V else None)
     return httpx.Request("POST", "http://test", json=payload).content
@@ -182,9 +177,10 @@ def test_the_plain_two_clip_body_is_the_handlers_and_the_pinned_one():
 ])
 def test_the_body_is_the_handlers_for_each_kind_of_chain(tmp_path, case):
     if case == "start_image_and_clip_prompts":
-        values = _values(clips=[
-            {"prompt": "first", "image": _file(tmp_path, "start.png"), "strength": 0.5},
-            {"prompt": "  "}, {"prompt": "third", "frames": 97}])
+        values = _values(
+            clips=[{"prompt": "first"}, {"prompt": "  "}, {"prompt": "third", "frames": 97}],
+            keyframes=[{"row": 1, "clip": 1, "path": _file(tmp_path, "start.png"), "frame": 0,
+                        "strength": 0.5}])
     elif case == "v2v":
         values = _values(clips=[{"frames": 121}], mode=MODE_V2V,
                          src_video=_file(tmp_path, "src.mp4"), context_frames=73)
@@ -248,10 +244,9 @@ def test_the_plan_reads_the_values_the_body_and_the_geometry_check_use(tmp_path)
     assert err is None
     assert plan["mode"] == MODE_NONE
     assert (plan["width"], plan["height"], plan["fps"], plan["overlap_frames"]) == (1280, 768, 30.0, 2)
-    assert plan["clips"] == [{"prompt": "p", "num_frames": 121},
-                             {"prompt": "", "num_frames": 121},
-                             {"prompt": "", "num_frames": 97}]
-    assert (plan["start_image"], plan["start_image_strength"]) == (None, 0.8)
+    assert plan["clips"] == [{"prompt": "p", "num_frames": 121, "keyframes": []},
+                             {"prompt": "", "num_frames": 121, "keyframes": []},
+                             {"prompt": "", "num_frames": 97, "keyframes": []}]
     assert plan["geometry"] == {"clip_frames": [121, 121, 97], "fps": 30.0, "overlap_frames": 2,
                                 "source_context_px": None, "stage2_window": None,
                                 "end_context_px": None}

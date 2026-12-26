@@ -26,6 +26,7 @@ import h3_chain_math
 from api.models import GenerateChainRequest
 from gradio_ui import build_ui
 from gradio_ui.api_client import ApiClient
+from gradio_ui.chain_keyframes import CKF_FIELDS_H3, CKF_FIELDS_LTX, CKF_ROWS
 from gradio_ui.constraints import LTX_CONSTRAINTS, normalize_constraints
 from gradio_ui.generation_shared import (
     GENERATION_SETTINGS_FIELDS,
@@ -96,7 +97,7 @@ HEAD = {
     "prompt": "a cat", "width": 640, "height": 384, "crop_enabled": False, "crop_w": 0,
     "crop_h": 0, "seed": 42, "steps": 8, "shift_video": 12.0, "shift_audio": 3.0,
     "overlap_pixel_frames": 22,
-    "start_video": None, "start_image": None, "context_frames": 22, "long_audio": None,
+    "start_video": None, "context_frames": 22, "long_audio": None,
     "anchor_enabled": True, "anchor_strength": 1.0, "anchor_ramp_end": 0,
     "anchor_start": 0, "anchor_end": 0, "anchor_cap_contrast": 20,
     "anchor_cap_color": 100,
@@ -121,11 +122,26 @@ NAG_KEYS = ("negative_prompt", "nag_enabled", "nag_scale", "nag_tau", "nag_alpha
             "neg_method", "vsf_scale")
 
 
-def _values(*, head=None, slots=None, nag=None, settings=None, scope=H3_SCOPE,
+def _ckf_values(fields, keyframes=()) -> list:
+    """A chain tab's keyframe rows, flat. ``keyframes`` fills the rows from row
+    1 by field name; the rest is what the rows open with (row N on clip N)."""
+    rows = [{"clip": n, "image": None, "frame": 0, "strength": 0.8}
+            for n in range(1, CKF_ROWS + 1)]
+    for row, given in zip(rows, keyframes):
+        row.update(given)
+    return [row[k] for row in rows for k in fields]
+
+
+#: The LTX tab's rows as they open: chain_dispatch()'s last values.
+LTX_KEYFRAME_DEFAULTS = _ckf_values(CKF_FIELDS_LTX)
+
+
+def _values(*, head=None, slots=None, keyframes=(), nag=None, settings=None, scope=H3_SCOPE,
             weights=NO_WEIGHTS, lang="en") -> list:
     """The generate wiring's values, built from the name constants. ``slots``
     lists the used slots from slot 1 (each Use on unless it says otherwise);
-    the rest are off."""
+    the rest are off. ``keyframes`` fills the keyframe rows
+    (:func:`_ckf_values`)."""
     h = {**HEAD, **(head or {})}
     used = [{**SLOT_OFF, "enabled": True, **s} for s in (slots if slots is not None else [{}, {}])]
     every = used + [dict(SLOT_OFF) for _ in range(CHAIN_MAX_CLIPS - len(used))]
@@ -133,6 +149,7 @@ def _values(*, head=None, slots=None, nag=None, settings=None, scope=H3_SCOPE,
     s = {**SETTINGS, **(settings or {})}
     return ([h[k] for k in H3_CHAIN_HEAD_FIELDS]
             + [slot[k] for slot in every for k in H3_CHAIN_SLOT_FIELDS]
+            + _ckf_values(CKF_FIELDS_H3, keyframes)
             + [n[k] for k in NAG_FIELDS]
             + [scope, weights, lang, 0.01, 1]
             + [s[k] for k in GENERATION_SETTINGS_FIELDS])
@@ -268,7 +285,7 @@ def test_2_an_opening_video_sends_the_two_radios_values(tmp_path, context, overl
 
 
 def test_3_the_opening_image_rides_on_clip_0_without_a_strength(tmp_path):
-    captured = _send(head={"start_image": _png(tmp_path / "start.png")})
+    captured = _send(keyframes=[{"image": _png(tmp_path / "start.png")}])
     body = captured["body"]
     assert captured["uploads"] == ["image"]
     # useChainForm.h3.test.ts: frame_idx 0, no strength key.
@@ -512,8 +529,8 @@ def test_9_the_settings_and_sampling_keys_are_build_generate_payloads(settings):
 
 @pytest.mark.parametrize("case", ["empty_prompt", "nag_without_text", "unknown_lora"])
 def test_10_the_prechecks_send_and_upload_nothing(tmp_path, case):
-    kw = {"head": {"start_image": _png(tmp_path / "s.png"),
-                   "long_audio": str(tmp_path / "l.wav")},
+    kw = {"head": {"long_audio": str(tmp_path / "l.wav")},
+          "keyframes": [{"image": _png(tmp_path / "s.png")}],
           "slots": [{"pictures": [_png(tmp_path / "a.png")]}, {}]}
     if case == "empty_prompt":
         kw["head"]["prompt"] = "   "
@@ -612,7 +629,7 @@ def test_11_the_server_takes_the_anchor_frame_fields_at_0(three_family_client, t
 def test_11_the_server_takes_the_opening_image(three_family_client, tmp_path):
     _activate(three_family_client, "MiniMaxH3")
     _api, _job, meta = _accepted(three_family_client,
-                                 head={"start_image": _png(tmp_path / "start.png")},
+                                 keyframes=[{"image": _png(tmp_path / "start.png")}],
                                  slots=[{"frames": 22}, {"frames": 39}])
     (image,) = meta["request"]["clips"][0]["conditioning_images"]
     assert image["frame_idx"] == 0 and image["image_id"]
@@ -727,8 +744,9 @@ def test_13_the_generate_wiring_takes_the_values_by_the_name_constants():
     c = demo.h3_chain
     dep = _dep(demo, "h3_chain_generate")
     ins = list(dep.inputs)
-    n_own = len(H3_CHAIN_HEAD_FIELDS) - 1 + len(H3_CHAIN_SLOT_FIELDS) * CHAIN_MAX_CLIPS
-    assert len(ins) == 1 + n_own + TAIL_LENGTH == 244
+    n_own = (len(H3_CHAIN_HEAD_FIELDS) - 1 + len(H3_CHAIN_SLOT_FIELDS) * CHAIN_MAX_CLIPS
+             + len(CKF_FIELDS_H3) * CKF_ROWS)
+    assert len(ins) == 1 + n_own + TAIL_LENGTH == 315
     en = LABELS["en"]
     assert ins[0].label == en["lbl_prompt"]
     assert ins[1:1 + n_own] == c.own_inputs()
@@ -774,7 +792,7 @@ def test_13_one_summary_wiring_hidden_and_always_last():
     assert {(c.fields[k]._id, "change") for k in ("overlap_pixel_frames", "context_frames")} \
         <= set(dep.targets)
     assert all(event == "change" for _id, event in dep.targets)
-    assert len(dep.targets) == 7 + 24 * 6 + 5
+    assert len(dep.targets) == 6 + 24 * 6 + 24 * 2 + 5
 
 
 def test_13_the_settings_rows_do_not_trigger_the_summary_wiring():
@@ -845,9 +863,9 @@ def test_13_the_lines_under_the_controls(tmp_path):
         form = _form(**kw)
         return chain_summary(form, plan_h3_chain(form), cfg, kw.get("lang", "en"))
 
-    big = {"width": 1920, "height": 1088, "start_image": "s.png"}
+    big = {"head": {"width": 1920, "height": 1088}, "keyframes": [{"image": "s.png"}]}
     rule, guide, tags, notice, note = lines(
-        head=big, slots=[{"frames": 379}, {"frames": 362, "pictures": ["C:/x/cat.png"]}])
+        **big, slots=[{"frames": 379}, {"frames": 362, "pictures": ["C:/x/cat.png"]}])
     assert rule == ("Width and height: multiples of 32. Each clip: 17n+5 frames. "
                     "Clip 1: 22–481 (from 39 with a start source video); later clips: 39–481. "
                     "Overlaps the neighbouring clip by 22 frames (0.92s). "
@@ -855,9 +873,9 @@ def test_13_the_lines_under_the_controls(tmp_path):
     # The two radios' values, each in its place; a half of 0.01 s rounds up.
     rule = lines(head={"overlap_pixel_frames": 39, "context_frames": 73}, lang="ja")[0]
     assert rule == ("幅と高さは 32 の倍数。各クリップは 17n+5 フレーム。"
-                    "1 本目は 39〜481（素材（冒頭）が動画なら 90〜）、2 本目以降は 56〜481。"
+                    "1 本目は 39〜481（冒頭動画があるなら 90〜）、2 本目以降は 56〜481。"
                     "隣のクリップと 39フレーム（1.63秒）重なります。"
-                    "素材（冒頭）が動画のときは、その末尾の 73フレーム（3.04秒）を引き継ぎます。")
+                    "冒頭動画があるときは、その末尾の 73フレーム（3.04秒）を引き継ぎます。")
     # Single's marker per clip (ChainedScreen.tsx clipSequenceInputs; the
     # numbers are test_gradio_h3_single's panel markers at 1920x1088): clip 1
     # with the opening image 345, clip 2 with its sent picture 345 (362 bare).
@@ -869,7 +887,7 @@ def test_13_the_lines_under_the_controls(tmp_path):
     assert notice == "" and note == ""
     # FL2VA sends no picture: clip 2's guide is the bare 362; the tag line stays.
     _r, guide, tags, _n, _a = lines(
-        head=big, weights=FL2VA,
+        **big, weights=FL2VA,
         slots=[{"frames": 345}, {"frames": 362, "pictures": ["C:/x/cat.png"]}])
     assert guide == ("Clip 1 — comfort-limit guide: 345 frames\n\n"
                      "Clip 2 — comfort-limit guide: 362 frames")
@@ -917,7 +935,7 @@ def test_13_the_rule_line_gives_the_shortest_clips_the_server_accepts():
 _NEW_KEYS = (
     "tab_h3_chain", "h3c_rule_line", "h3c_frames_secs", "h3c_lbl_overlap", "h3c_lbl_context",
     "h3c_lbl_width", "h3c_lbl_height",
-    "h3c_lbl_start_video", "h3c_lbl_start_image", "h3c_cap_start", "h3c_lbl_long_audio",
+    "h3c_lbl_start_video", "h3c_cap_start", "h3c_lbl_long_audio",
     "h3c_cap_audio", "h3c_anchor_accordion", "h3c_anchor_enable", "h3c_anchor_info_enable",
     "h3c_anchor_note_pi_h3", "h3c_anchor_note_single", "h3c_anchor_lbl_strength",
     "h3c_anchor_info_strength", "h3c_anchor_lbl_ramp", "h3c_anchor_info_ramp",
@@ -925,6 +943,8 @@ _NEW_KEYS = (
     "h3c_anchor_info_end", "h3c_anchor_lbl_cap_contrast", "h3c_anchor_info_cap_contrast",
     "h3c_anchor_lbl_cap_color", "h3c_anchor_info_cap_color", "h3c_cap_tags",
     "h3c_lbl_frames", "h3c_lbl_clip_audio", "h3c_comfort_line", "h3c_comfort_over",
+    # The keyframe images, on both chain tabs.
+    "ckf_accordion", "ckf_lbl_clip", "ckf_note", "ckf_msg_clip_unused",
 )
 
 
@@ -1000,14 +1020,17 @@ _LTX_SHARED = [
     ("Form", None), ("Slider", "Transition frames (overlap between clips, 1-8)"),
     ("Slider", "Transition strength"), ("Markdown", None), ("Form", None),
     ("Checkbox", "Chunked upsample mode (for VRAM 16GB)"),
-    ("Dropdown", "Stage-2 (upscale pass) clip length"), ("State", None), ("State", None),
-    ("Markdown", None), ("Markdown", None),
+    ("Dropdown", "Stage-2 (upscale pass) clip length"), ("State", None),
 ]
-_LTX_SLOT_1 = [
-    ("Group", None), ("Form", None), ("Checkbox", "Clip 1"), ("Textbox", "Clip prompt"),
-    ("Row", None), ("Form", None), ("Number", "Frames (8n+1)"),
-    ("Image", "Start image (first clip only)"), ("Form", None), ("Slider", "Strength"),
-    ("Markdown", None),
+#: The keyframe images' accordion (gradio_ui/chain_keyframes.py), then the
+#: clip list's own head.
+_LTX_KEYFRAMES = [
+    ("Accordion", "Keyframe images (the start image goes here too)"),
+    *[("Row", None), ("Form", None), ("Dropdown", "Clip"), ("Image", "Keyframe image"),
+      ("Form", None), ("Number", "Frame position"), ("Slider", "Strength")] * CKF_ROWS,
+    ("State", None), ("Row", None), ("Button", None), ("Button", None), ("Markdown", None),
+    ("Markdown", None), ("Markdown", None),
+    ("State", None), ("Markdown", None), ("Markdown", None),
 ]
 _LTX_TAIL = [
     ("Row", None), ("Button", None), ("Button", None), ("Markdown", None), ("Markdown", None),
@@ -1036,16 +1059,15 @@ def test_15_the_ltx_clip_chain_tab_and_its_wiring_are_unchanged():
     (ltx_tab,) = [b for b in demo.blocks.values()
                   if isinstance(b, gr.Tab) and b.label == en["tab_concat"]]
     tree = [(type(b).__name__, getattr(b, "label", None)) for b in _components_under(ltx_tab)]
-    expected = (_LTX_HEAD + _LTX_5B + _LTX_SHARED + _LTX_SLOT_1
-                + [x for n in range(2, CHAIN_MAX_CLIPS + 1) for x in _ltx_slot(n)] + _LTX_TAIL
+    expected = (_LTX_HEAD + _LTX_5B + _LTX_SHARED + _LTX_KEYFRAMES
+                + [x for n in range(1, CHAIN_MAX_CLIPS + 1) for x in _ltx_slot(n)] + _LTX_TAIL
                 + _LTX_BATCH_I2V_LONG)
-    assert len(expected) == 223
+    assert len(expected) == 393
     assert tree == expected
-    # chain_dispatch: the same 111 inputs as before plus the three Dynamic
-    # Prompts checkboxes of stage 6 and the eight controls of 台帳 1-316 の A
-    # の段 5b, none of them on the H3 tab.
+    # chain_dispatch: the tab's controls with the keyframe rows, and the shared
+    # settings; none of them on the H3 tab.
     chain = _dep(demo, "chain_dispatch")
-    assert len(chain.inputs) == 122
+    assert len(chain.inputs) == 216
     h3_ids = {b._id for b in _components_under(demo.h3_chain.tab)}
     assert not h3_ids & {x._id for x in chain.inputs}
     # The H3 tab's wirings never write an LTX tab control.

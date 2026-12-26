@@ -582,8 +582,8 @@ def test_6_every_send_takes_the_three_after_the_last_settings_row():
         ins = list(getattr(dep, "inputs", []))
         if name == "chain_dispatch":
             # Appended after the conditioning cache, last before the tab's
-            # extras block.
-            ins = ins[:-len(CHAIN_EXTRA_DEFAULTS)]
+            # extras block and keyframe rows.
+            ins = ins[:-len(CHAIN_EXTRA_DEFAULTS) - len(h3c.LTX_KEYFRAME_DEFAULTS)]
             assert ins[-4] is cache and ins[-3:] == boxes
             seen.add(name)
         elif name in ("dispatch", *_H3_FLOWS):
@@ -673,7 +673,7 @@ def _chain_tab_body(demo, dp, ktc=False) -> bytes:
     demo.api._client = wire.api()._client
     trailing = ["sage", True, False, True, "default", False, True, "standard",
                 False, 20, 2, ktc, *[dp[k] for k in DYNAMIC_PROMPTS_FIELDS],
-                *CHAIN_EXTRA_DEFAULTS.values()]
+                *CHAIN_EXTRA_DEFAULTS.values(), *h3c.LTX_KEYFRAME_DEFAULTS]
     args = _chain_args_ui()
     args[0] = PROMPT_DYN
     list(demo.chain_dispatch(*args, *trailing))
@@ -788,7 +788,7 @@ def test_8_ltx_single_the_server_expands_and_records_it(client, tmp_path):
 def test_8_ltx_clip_chain_the_server_records_it(client, tmp_path):
     _setup_wildcards(client, tmp_path)
     api = ApiClient(_BASE, client=client)
-    slots = [True, "", 25, None, 0.8, True, "{waves|gulls}", 25] + [False, "", 25] * 22
+    slots = [True, "", 25, True, "{waves|gulls}", 25] + [False, "", 25] * 22
     out = list(make_chain_handler(api)(
         "a {red|blue} coast", "", 512, 384, False, 0, 0, 24, 42, 3, 0.5, *slots,
         {}, "en", 0.01, 1, dynamic_prompts_enabled=True))

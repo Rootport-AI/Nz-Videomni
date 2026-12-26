@@ -13,8 +13,8 @@ stays in ``handlers``, where the tests replace it), the ``<lora:...>`` tags
 ``form`` holds the handler's parameters by their names (all but ``ui_lang``,
 the two poll values and ``extras``) and the names of
 :data:`CHAIN_EXTRA_DEFAULTS`; ``"slots"`` is the 24 clip slots as
-``(enabled, prompt, frames, image, strength)``, ``image`` / ``strength`` being
-slot 1's only (``None`` on the others).
+``(enabled, prompt, frames)`` and ``"keyframes"`` the tab's keyframe images
+(``chain_keyframes.read_chain_keyframes``).
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ import chain_math
 from ltx_client_math import END_SOURCE_CONTEXT_FRAMES
 
 from .adapters import ADAPTER_NONE, _FALLBACK_MAX_VIDEO_MB, _FALLBACK_VIDEO_EXTS
+from .chain_keyframes import conditioning_images, unused_clip_error
 from .dynamic_prompts import dynamic_prompts_fields
 from .h3_requests import settings_rows_body
 from .handlers import (
@@ -94,8 +95,8 @@ def plan_ltx_chain(form: Mapping, lang: str = _DEFAULT_LANG
 
         {"mode": MODE_NONE | MODE_V2V | MODE_A2V,
          "width", "height", "fps", "overlap_frames",
-         "clips": [{"prompt", "num_frames"}],   # the slots whose Use is on
-         "start_image", "start_image_strength", # the first of those slots'
+         "clips": [{"prompt", "num_frames",     # the slots whose Use is on
+                    "keyframes"}],              # and each one's keyframe images
          "end_source": {"kind": "video" | "image", "path"} | None,
          "reference_video": path | None,        # while a control adapter is chosen
          "geometry": {"clip_frames", "fps", "overlap_frames",
@@ -155,7 +156,8 @@ def plan_ltx_chain(form: Mapping, lang: str = _DEFAULT_LANG
     if fps < 1.0 or fps > 60.0:
         return None, L("msg_fps_range", lang)
 
-    enabled = [(p, nf, img, strg) for en, p, nf, img, strg in form["slots"] if en]
+    enabled = [(number, p, nf) for number, (en, p, nf) in enumerate(form["slots"], start=1)
+               if en]
 
     # Clip-count floor: a plain chain needs 2-24. One clip is enough with a
     # source video (V2V: its frozen tail IS the prior segment), one audio
@@ -174,9 +176,13 @@ def plan_ltx_chain(form: Mapping, lang: str = _DEFAULT_LANG
     elif not (2 <= len(enabled) <= 24):
         return None, L("msg_chain_clip_count", lang)
 
+    err = unused_clip_error(form["keyframes"], [number for number, _p, _nf in enabled], lang)
+    if err is not None:
+        return None, err
+
     # Per-clip num_frames: 8n+1 within [9, 481].
     clip_frames: list[int] = []
-    for n, (_p, nf, _img, _strg) in enumerate(enabled, start=1):
+    for n, (_number, _p, nf) in enumerate(enabled, start=1):
         try:
             nf_i = int(nf)
         except (TypeError, ValueError):
@@ -218,9 +224,9 @@ def plan_ltx_chain(form: Mapping, lang: str = _DEFAULT_LANG
             size_mb = 0.0
         if size_mb > max_mb:
             return None, L("v2v_msg_too_large", lang).format(limit=max_mb)
-        # The frozen source tail occupies clip 0's head — a start image on
-        # clip 1 would conflict (server 422); reject before any upload.
-        if enabled[0][2]:
+        # The frozen source tail occupies clip 0's head — a keyframe image on
+        # it would conflict (server 422); reject before any upload.
+        if any(keyframe["clip"] == enabled[0][0] for keyframe in form["keyframes"]):
             return None, L("v2v_msg_image_conflict", lang)
 
     # --- A2V prechecks ---
@@ -288,10 +294,9 @@ def plan_ltx_chain(form: Mapping, lang: str = _DEFAULT_LANG
         "height": h,
         "fps": fps,
         "overlap_frames": kv,
-        "clips": [{"prompt": p, "num_frames": nf}
-                  for (p, _nf, _img, _strg), nf in zip(enabled, clip_frames)],
-        "start_image": enabled[0][2],
-        "start_image_strength": enabled[0][3],
+        "clips": [{"prompt": p, "num_frames": nf,
+                   "keyframes": [k for k in form["keyframes"] if k["clip"] == number]}
+                  for (number, p, _nf), nf in zip(enabled, clip_frames)],
         "end_source": end,
         "reference_video": reference_video,
         # Total-timeline geometry: same arithmetic as the API validator. For
@@ -315,12 +320,12 @@ def plan_ltx_chain(form: Mapping, lang: str = _DEFAULT_LANG
 
 
 def build_ltx_chain_payload(form: Mapping, plan: Mapping, *, prompt, loras,
-                            conditioning, source_video_id=None,
+                            keyframe_ids=None, source_video_id=None,
                             source_audio_id=None, end_source_id=None,
                             reference_video_id=None) -> dict:
     """``POST /generate/chain``'s body. ``prompt`` / ``loras`` are the shared
     prompt with its ``<lora:...>`` tags taken out and those tags;
-    ``conditioning`` is clip 0's ``conditioning_images`` (``[]`` for none);
+    ``keyframe_ids`` maps each keyframe image's file to its upload id;
     ``source_video_id`` / ``source_audio_id`` are the uploaded opening video
     (V2V) and audio (A2V); ``end_source_id`` / ``reference_video_id`` the
     uploaded end source (its ``video_id`` or ``image_id``) and reference
@@ -335,13 +340,13 @@ def build_ltx_chain_payload(form: Mapping, plan: Mapping, *, prompt, loras,
         crop_output = {"width": int(form["crop_w"]), "height": int(form["crop_h"])}
 
     clips_payload: list[dict] = []
-    for idx, clip in enumerate(plan["clips"]):
+    for clip in plan["clips"]:
         entry: dict = {"num_frames": clip["num_frames"]}
         p = clip["prompt"]
         if p and str(p).strip():
             entry["prompt"] = p
-        if idx == 0 and conditioning:
-            entry["conditioning_images"] = conditioning
+        if clip["keyframes"]:
+            entry["conditioning_images"] = conditioning_images(clip["keyframes"], keyframe_ids)
         clips_payload.append(entry)
 
     payload = {

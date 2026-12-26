@@ -5,7 +5,7 @@ The body is the operation panel's for the same choices
 (``webui/src/modes/chained/chainUtils.ts``' ``buildChainRequest`` in its
 fixed-overlap mode, plus what ``ChainedScreen.tsx``' ``buildSubmission`` adds
 per clip): the shared size, seed and sampling, the clip overlap
-(``overlap_pixel_frames``), clip 0's opening image without a strength, an
+(``overlap_pixel_frames``), each clip's keyframe images without a strength, an
 opening video with its ``context_frames``, each clip's References, each
 clip's A2V audio (a clip's own audio from its start, the long audio from the
 clip's start ``S_i`` on it), the Negative and Settings fields, and the Latent
@@ -28,6 +28,14 @@ from collections.abc import Mapping, Sequence
 import h3_client_math
 
 from .api_client import ApiClient
+from .chain_keyframes import (
+    CKF_FIELDS_H3,
+    CKF_ROWS,
+    conditioning_images,
+    keyframe_paths,
+    read_chain_keyframes,
+    unused_clip_error,
+)
 from .comfort import single_comfort_frames
 from .constraints import frame_rule, pi_h3_locked_values, scope_constraints, split_fast_vae
 from .formatting import format_api_error
@@ -63,7 +71,7 @@ H3_CHAIN_HEAD_FIELDS: tuple[str, ...] = (
     "width", "height", "crop_enabled", "crop_w", "crop_h", "seed",
     "steps", "shift_video", "shift_audio",
     "overlap_pixel_frames",
-    "start_video", "start_image", "context_frames",
+    "start_video", "context_frames",
     "long_audio",
     "anchor_enabled", "anchor_strength", "anchor_ramp_end",
     "anchor_start", "anchor_end", "anchor_cap_contrast", "anchor_cap_color")
@@ -145,17 +153,22 @@ def chain_audio_strength_spec(constraints: Mapping) -> Mapping | None:
 def read_h3_chain_form(values: Sequence) -> dict:
     """The generate wiring's values by name: the head fields
     (:data:`H3_CHAIN_HEAD_FIELDS`), ``"slots"`` (one dict per slot,
-    :data:`H3_CHAIN_SLOT_FIELDS`), the tail (``generation_shared.read_tail``) and
-    ``"constraints"`` (the loaded base model's, from the scope State)."""
+    :data:`H3_CHAIN_SLOT_FIELDS`), ``"keyframes"``
+    (``chain_keyframes.read_chain_keyframes``), the tail
+    (``generation_shared.read_tail``) and ``"constraints"`` (the loaded base
+    model's, from the scope State)."""
     values = list(values)
     n_head = len(H3_CHAIN_HEAD_FIELDS)
     n_slot = len(H3_CHAIN_SLOT_FIELDS)
+    n_keyframe = len(CKF_FIELDS_H3) * CKF_ROWS
     head = dict(zip(H3_CHAIN_HEAD_FIELDS, values[:n_head]))
     flat = values[n_head:n_head + n_slot * CHAIN_MAX_CLIPS]
     slots = [dict(zip(H3_CHAIN_SLOT_FIELDS, flat[i * n_slot:(i + 1) * n_slot]))
              for i in range(CHAIN_MAX_CLIPS)]
-    tail = read_tail(values[n_head + n_slot * CHAIN_MAX_CLIPS:])
-    return {**head, "slots": slots, **tail,
+    rest = values[n_head + n_slot * CHAIN_MAX_CLIPS:]
+    tail = read_tail(rest[n_keyframe:])
+    return {**head, "slots": slots,
+            "keyframes": read_chain_keyframes(rest[:n_keyframe], CKF_FIELDS_H3), **tail,
             "constraints": scope_constraints(tail["scope"])}
 
 
@@ -175,8 +188,9 @@ def _pi_h3(form: Mapping) -> str:
 def plan_h3_chain(form: Mapping) -> dict:
     """What the request is made of, before any upload::
 
-        {"start_video": path | None, "start_image": path | None,
+        {"start_video": path | None,
          "clips": [{"slot", "num_frames", "prompt",
+                    "keyframes": [...],                     # the clip's images
                     "files":      [(kind, number, path)],   # every attached file
                     "references": [(kind, number, path)],   # the ones sent
                     "audio": path | None, "strength", "offset_frames"}]}
@@ -205,20 +219,19 @@ def plan_h3_chain(form: Mapping) -> dict:
             "slot": number,
             "num_frames": frames[i],
             "prompt": slot.get("prompt"),
+            "keyframes": [k for k in form["keyframes"] if k["clip"] == number],
             "files": files,
             "references": sent,
             "audio": audio,
             "strength": _float_or(slot.get("strength"), _slider_default(strength_spec, 0.5)),
             "offset_frames": 0 if own else starts[i],
         })
-    return {"start_video": form.get("start_video") or None,
-            "start_image": form.get("start_image") or None,
-            "clips": clips}
+    return {"start_video": form.get("start_video") or None, "clips": clips}
 
 
 def chain_uploads(plan: Mapping) -> list[tuple[str, str]]:
     """``(kind, path)`` of every file the request names, each pair once, in
-    upload order: the opening image, the opening video, the clips' audio, the
+    upload order: the keyframe images, the opening video, the clips' audio, the
     clips' References. ``kind`` is the store (``picture`` / ``video`` /
     ``audio``)."""
     out: list[tuple[str, str]] = []
@@ -227,7 +240,8 @@ def chain_uploads(plan: Mapping) -> list[tuple[str, str]]:
         if path and (kind, str(path)) not in out:
             out.append((kind, str(path)))
 
-    add("picture", plan.get("start_image"))
+    for path in keyframe_paths(plan["clips"]):
+        add("picture", path)
     add("video", plan.get("start_video"))
     for clip in plan["clips"]:
         add("audio", clip.get("audio"))
@@ -287,15 +301,15 @@ def build_h3_chain_payload(form: Mapping, plan: Mapping, ids: Mapping, *,
     shared prompt with its ``<lora:...>`` tags taken out and those tags."""
     c = form["constraints"]
     settings = form["settings"]
+    picture_ids = {path: upload_id for (kind, path), upload_id in ids.items()
+                   if kind == "picture"}
     clips: list[dict] = []
-    for i, clip in enumerate(plan["clips"]):
+    for clip in plan["clips"]:
         entry: dict = {"num_frames": clip["num_frames"]}
         if clip["prompt"] and str(clip["prompt"]).strip():
             entry["prompt"] = clip["prompt"]
-        if i == 0 and plan["start_image"]:
-            # No strength: the base model has no keyframe strength.
-            entry["conditioning_images"] = [
-                {"image_id": ids[("picture", str(plan["start_image"]))], "frame_idx": 0}]
+        if clip["keyframes"]:
+            entry["conditioning_images"] = conditioning_images(clip["keyframes"], picture_ids)
         if clip["references"]:
             entry["references"] = build_reference_body(
                 (kind, number, ids[(kind, str(path))])
@@ -365,8 +379,9 @@ def chain_summary(form: Mapping, plan: Mapping, config, lang: str = _DEFAULT_LAN
       clips take, the chosen overlap and carried-over frames with their
       seconds;
     * ``guide``: each clip's comfort-limit guide (Single's marker at the clip's
-      length with clip 0's opening image and the clip's sent References,
-      ``ChainedScreen.tsx``' ``clipSequenceInputs``), and the clips past it;
+      length with the clip's keyframe images -- none on the first clip after
+      an opening video -- and its sent References, ``ChainedScreen.tsx``'
+      ``clipSequenceInputs``), and the clips past it;
     * ``tags``: each clip's References' tags and file names;
     * ``notice``: the Reference notices (``referenceNotices``);
     * ``anchor_note``: why the Latent anchor cannot run (pi-H3 first, then a
@@ -392,13 +407,12 @@ def chain_summary(form: Mapping, plan: Mapping, config, lang: str = _DEFAULT_LAN
     limits = (config or {}).get("limits") if isinstance(config, Mapping) else None
     family = (form.get("scope") or {}).get("engine_family") or ""
     quant = (form.get("weights") or {}).get("transformer_quant_class")
-    opening_image = bool(plan["start_image"]) and not plan["start_video"]
     lines: list[str] = []
     over: list[str] = []
     for i, clip in enumerate(plan["clips"]):
         frames = single_comfort_frames(
             limits, family, quant, form.get("width"), form.get("height"), nf,
-            keyframe_count=1 if i == 0 and opening_image else 0,
+            keyframe_count=0 if i == 0 and plan["start_video"] else len(clip["keyframes"]),
             references=sequence_references(clip["references"]))
         if frames is None:
             continue
@@ -437,11 +451,11 @@ def chain_summary(form: Mapping, plan: Mapping, config, lang: str = _DEFAULT_LAN
 
 
 def _upload_role(kind: str, path: str, plan: Mapping) -> str:
-    """What an upload is for: ``start_image``, ``start_video``, ``audio`` (a
+    """What an upload is for: ``keyframe``, ``start_video``, ``audio`` (a
     clip's A2V) or ``reference`` -- it picks the progress line's existing
     words."""
-    if kind == "picture" and path == str(plan.get("start_image") or ""):
-        return "start_image"
+    if kind == "picture" and path in keyframe_paths(plan["clips"]):
+        return "keyframe"
     if kind == "video" and path == str(plan.get("start_video") or ""):
         return "start_video"
     if kind == "audio" and path in {str(c["audio"]) for c in plan["clips"] if c["audio"]}:
@@ -455,7 +469,7 @@ def make_h3_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
     ``(progress, job_id, video_path)``. Refuses before any call only what the
     Gradio flows always refuse there: an empty prompt, Negative on with no
     negative text, a ``<lora:...>`` tag that names no LoRA (or a LoRA list
-    that cannot be read)."""
+    that cannot be read), a keyframe image on a clip that is not in use."""
     default_lang = lang
 
     def h3_chain_generate(*values):
@@ -476,16 +490,22 @@ def make_h3_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
             return
 
         plan = plan_h3_chain(form)
+        err = unused_clip_error(form["keyframes"], [clip["slot"] for clip in plan["clips"]], lang)
+        if err is not None:
+            yield _precheck_reject(err), "", None
+            return
         uploads = chain_uploads(plan)
         uploaders = {"picture": api.upload_image, "video": api.upload_video,
                      "audio": api.upload_audio}
         roles = [_upload_role(kind, path, plan) for kind, path in uploads]
         ref_total = roles.count("reference")
-        ref_index = 0
+        ref_index = keyframe_index = 0
         ids: dict = {}
         for (kind, path), role in zip(uploads, roles):
-            if role == "start_image":
-                yield L("msg_uploading_keyframe", lang).format(i=1, n=1), "", None
+            if role == "keyframe":
+                keyframe_index += 1
+                yield L("msg_uploading_keyframe", lang).format(
+                    i=keyframe_index, n=roles.count("keyframe")), "", None
             elif role == "start_video":
                 yield L("v2v_msg_uploading", lang), "", None
             elif role == "audio":

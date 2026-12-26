@@ -35,6 +35,7 @@ from gradio_ui.handlers import make_chain_handler
 from gradio_ui.i18n import LABELS
 from gradio_ui.ltx_chain import CHAIN_EXTRA_DEFAULTS
 from gradio_ui.presets import CHAIN_MAX_CLIPS, apply_chain_preset, chain_preset_warning
+from test_gradio_h3_chain import LTX_KEYFRAME_DEFAULTS
 
 _BASE = "http://127.0.0.1:8000"
 
@@ -366,11 +367,7 @@ def test_choices_for_follow_engine_weight_class_and_acceleration():
 def _chain_args(clips=2):
     args = ["Base prompt", "", 1280, 768, False, 0, 0, 24.0, -1, 3, 0.5]
     for i in range(24):
-        enabled = i < clips
-        if i == 0:
-            args.extend([enabled, "", 121, None, 0.8])
-        else:
-            args.extend([enabled, "", 121])
+        args.extend([i < clips, "", 121])
     args.extend([None, None, None, None, "none", None, 73, False,
                  False, 11.0, 2.5, 0.25, "nag", 1.5, None])
     return args
@@ -450,8 +447,8 @@ def test_chain_stage2_window_is_the_last_chain_input():
             if getattr(d.fn, "__name__", "") == "chain_dispatch"]
     assert len(deps) == 1
     # Without the tab's extras block (the end source, reference video and
-    # A2V controls, taken off the end first by name).
-    ins = list(deps[0].inputs)[:-len(CHAIN_EXTRA_DEFAULTS)]
+    # A2V controls) and its keyframe rows, taken off the end first.
+    ins = list(deps[0].inputs)[:-len(CHAIN_EXTRA_DEFAULTS) - len(LTX_KEYFRAME_DEFAULTS)]
     # The last chain-only input; only the three Spark-H3 controls, the
     # "Text encoder conditioning cache" checkbox and the three Dynamic
     # Prompts checkboxes (appended after it) follow.
@@ -479,10 +476,10 @@ def test_chain_dispatch_forwards_the_trailing_values_as_keywords():
     # the 15 keyword-forwarded trailing values in wiring order (the
     # "Text encoder conditioning cache" checkbox, off here, then the three
     # Dynamic Prompts checkboxes at the server's defaults), then the tab's
-    # extras block at its defaults.
+    # extras block and keyframe rows at their defaults.
     args = _chain_args()[:-1] + ["sdpa", False, True, False, "prune_vaed", True,
                                  False, "w61", True, 13, 1, False, False, False, True,
-                                 *CHAIN_EXTRA_DEFAULTS.values()]
+                                 *CHAIN_EXTRA_DEFAULTS.values(), *LTX_KEYFRAME_DEFAULTS]
     list(demo.chain_dispatch(*args))
     assert captured["spark_h3"] is True
     assert captured["spark_h3_topk_ratio"] == 0.13

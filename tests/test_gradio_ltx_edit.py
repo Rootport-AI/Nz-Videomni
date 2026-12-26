@@ -782,14 +782,12 @@ def test_8_the_other_tabs_are_as_they_were():
     demo = build_ui(_BASE, api_key=None)
     edit_ids = {demo.ltx_edit.tab._id} | {b._id for b in _components_under(demo.ltx_edit.tab)}
     en = LABELS["en"]
-    # The LTX Clip Chain tab: its component tree and its dispatch's 122 inputs
-    # (with the eighteen components and eight inputs of 台帳 1-316 の A の段 5b
-    # and the fifteen components of the 段 6b's Batch i2v-long accordion).
+    # The LTX Clip Chain tab: its component tree and its dispatch's inputs.
     (ltx_chain_tab,) = [b for b in demo.blocks.values()
                         if isinstance(b, gr.Tab) and b.label == en["tab_concat"]]
-    assert len(_components_under(ltx_chain_tab)) == 223
+    assert len(_components_under(ltx_chain_tab)) == 393
     chain = _dep(demo, "chain_dispatch")
-    assert len(chain.inputs) == 122
+    assert len(chain.inputs) == 216
     # MiniMax H3's Edit tab: its component tree and its three generate wirings.
     assert len(_components_under(demo.h3_edit.tab)) == 62
     h3_edit_ids = {b._id for b in _components_under(demo.h3_edit.tab)}
@@ -797,7 +795,7 @@ def test_8_the_other_tabs_are_as_they_were():
     for kind, n in (("retake", 41), ("outpaint", 45), ("inpaint", 43)):
         assert len(_dep(demo, f"h3_edit_{kind}_generate").inputs) == n
     h3_chain = _dep(demo, "h3_chain_generate")
-    assert len(h3_chain.inputs) == 244
+    assert len(h3_chain.inputs) == 315
     dispatch = next(d for d in demo.fns.values() if getattr(d.fn, "__name__", "") == "dispatch")
     for dep in (chain, h3_chain, dispatch,
                 *(_dep(demo, f"h3_edit_{k}_generate") for k in EDIT_KINDS)):

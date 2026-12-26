@@ -69,18 +69,14 @@ CLIP_OFF = {"enabled": False, "prompt": "", "frames": 121}
 ROW_IMAGE = {"image_id": "img-1", "frame_idx": 0, "strength": 1.0}
 
 
-def _values(*, prompt=PROMPT, tab=None, clips=({}, {}), start_image=None, start_strength=0.8,
-            extras=None, nag=None, settings=None, img_dir="", out_dir="", config=CONFIG,
-            lang="en") -> list:
+def _values(*, prompt=PROMPT, tab=None, clips=({}, {}), extras=None, nag=None, settings=None,
+            img_dir="", out_dir="", config=CONFIG, lang="en") -> list:
     """The Start wiring's values, built from the name constants. ``clips``
     lists the used slots from slot 1 (each Use on); the rest are off."""
     t = {**TAB, **(tab or {})}
     used = [{**CLIP_OFF, "enabled": True, **c} for c in clips]
     every = used + [dict(CLIP_OFF) for _ in range(CHAIN_MAX_CLIPS - len(used))]
-    flat = [every[0]["enabled"], every[0]["prompt"], every[0]["frames"], start_image,
-            start_strength]
-    for c in every[1:]:
-        flat += [c["enabled"], c["prompt"], c["frames"]]
+    flat = [c[k] for c in every for k in ("enabled", "prompt", "frames")]
     x = {**CHAIN_EXTRA_DEFAULTS, **(extras or {})}
     n = {**NAG_OFF, **(nag or {})}
     s = {**SETTINGS, **(settings or {})}
@@ -110,9 +106,8 @@ def _file(path, data: bytes = b"\x00" * 16) -> str:
 # --------------------------- 1. the row body against the panel and the tab ---
 
 
-_SLOT_NAMES = (["c1_enabled", "c1_prompt", "c1_frames", "c1_image", "c1_strength"]
-               + [f"c{n}_{k}" for n in range(2, CHAIN_MAX_CLIPS + 1)
-                  for k in ("enabled", "prompt", "frames")])
+_SLOT_NAMES = [f"c{n}_{k}" for n in range(1, CHAIN_MAX_CLIPS + 1)
+               for k in ("enabled", "prompt", "frames")]
 
 
 def _named(start_inputs: list) -> dict:
@@ -137,10 +132,12 @@ def _named(start_inputs: list) -> dict:
 def _ui_bodies(tmp_path, **overrides) -> tuple[dict, dict, list, list]:
     """The Clip Chain tab's body (``chain_dispatch``) and the batch's body for
     one image, both read off the same controls of the built UI, and each
-    side's uploads. ``overrides`` sets controls by :func:`_named`'s names."""
+    side's uploads. ``overrides`` sets controls by :func:`_named`'s names, and
+    the tab's first keyframe row by ``"ckf:<field>"``."""
     demo = build_ui(_BASE, api_key=None)
     start_dep, chain_dep = _dep(demo, "ltx_batch_i2v_long_start"), _dep(demo, "chain_dispatch")
-    named = _named(list(start_dep.inputs))
+    named = {**_named(list(start_dep.inputs)),
+             **{f"ckf:{k}": c for k, c in demo.ltx_chain_keyframes.rows[0].items()}}
     # Every control at the value the page opens with, then the overrides.
     values = {id(c): getattr(c, "value", None) for c in [*start_dep.inputs, *chain_dep.inputs]}
     chosen = {"prompt": PROMPT, "poll_interval": 0.01,
@@ -223,9 +220,10 @@ def test_1_the_row_body_is_the_tabs_body_with_the_panels_clip0_image(tmp_path, c
 
 def test_1_the_tabs_start_image_is_neither_uploaded_nor_sent(tmp_path):
     """useBatchI2vLongForm's note startFrameIgnored: the row's image takes
-    the place of the tab's Clip 1 start image."""
+    the place of the tab's image on Clip 1."""
     start = _file(tmp_path / "start.png")
-    tab, row, tab_uploads, uploads = _ui_bodies(tmp_path, c1_image=start, c1_strength=0.6)
+    tab, row, tab_uploads, uploads = _ui_bodies(
+        tmp_path, **{"ckf:image": start, "ckf:strength": 0.6})
     assert tab_uploads == [("image", "start.png")]
     assert tab["clips"][0]["conditioning_images"] == [
         {"image_id": "img-1", "frame_idx": 0, "strength": 0.6}]
@@ -257,17 +255,17 @@ def test_1_the_row_builder_leaves_the_template_as_it_was():
 
 def test_1_the_form_is_the_chain_handlers():
     """read_batch_i2v_long_form makes the form handlers.make_chain_handler
-    makes: the slots as five-value tuples, the extras by name, the Settings
-    values coerced as chain_dispatch coerces them."""
+    makes: the slots as three-value tuples, no keyframe image, the extras by
+    name, the Settings values coerced as chain_dispatch coerces them."""
     form = read_batch_i2v_long_form(_values(
-        clips=[{"prompt": "p1"}, {"frames": 97}], start_image="s.png",
+        clips=[{"prompt": "p1"}, {"frames": 97}],
         extras={"end_source_strength": 0.4},
         settings={"spark_h3": 1, "keep_text_conditioning": 1, "dynamic_prompts_enabled": 1}))
     chain = form["chain"]
-    assert chain["slots"][0] == (True, "p1", 121, "s.png", 0.8)
-    assert chain["slots"][1] == (True, "", 97, None, None)
-    assert chain["slots"][2] == (False, "", 121, None, None)
-    assert len(chain["slots"]) == CHAIN_MAX_CLIPS
+    assert chain["slots"][0] == (True, "p1", 121)
+    assert chain["slots"][1] == (True, "", 97)
+    assert chain["slots"][2] == (False, "", 121)
+    assert len(chain["slots"]) == CHAIN_MAX_CLIPS and chain["keyframes"] == []
     assert chain["end_source_strength"] == 0.4 and chain["ref_adapter"] == ADAPTER_NONE
     assert chain["spark_h3"] is True and chain["keep_text_conditioning"] is True
     assert chain["dynamic_prompts_enabled"] is True
@@ -511,14 +509,17 @@ def test_6_the_start_wiring_reads_the_tabs_controls_and_the_shared_tail():
     n_head = 1 + len(CHAIN_TAB_FIELDS)
     n_extra = len(CHAIN_EXTRA_DEFAULTS)
     assert len(ins) == (n_head + CHAIN_SLOT_VALUES + n_extra + TAIL_LENGTH
-                        + len(BATCH_I2V_FIELDS) + 1) == 130
+                        + len(BATCH_I2V_FIELDS) + 1) == 128
     chain = list(_dep(demo, "chain_dispatch").inputs)
     # The prompt and the tab's controls are chain_dispatch()'s; its clip slots
-    # in order; its extras block, which closes chain_dispatch()'s inputs.
+    # in order; its extras block, which only the keyframe rows follow in
+    # chain_dispatch()'s inputs. The rows are not read.
     assert all(any(c is d for d in chain) for c in ins[:n_head])
     assert ins[n_head:n_head + CHAIN_SLOT_VALUES] == chain[11:11 + CHAIN_SLOT_VALUES]
     rest = ins[n_head + CHAIN_SLOT_VALUES:]
-    assert rest[:n_extra] == chain[-n_extra:]
+    rows = demo.ltx_chain_keyframes.inputs()
+    assert rest[:n_extra] == chain[-n_extra - len(rows):-len(rows)]
+    assert not {id(c) for c in rows} & {id(c) for c in ins}
     named = _named(ins)
     labels = {"width": "lbl_width", "height": "lbl_height", "crop_enabled": "chk_crop",
               "crop_w": "lbl_crop_w", "crop_h": "lbl_crop_h", "frame_rate": "lbl_fps",
@@ -542,7 +543,7 @@ def test_6_chain_dispatch_is_left_as_it_was():
     demo = build_ui(_BASE, api_key=None)
     b = demo.ltx_batch_i2v_long
     chain = list(_dep(demo, "chain_dispatch").inputs)
-    assert len(chain) == 122
+    assert len(chain) == 216
     own = {id(c) for c in [*b.own_inputs(), b.rows_state]}
     assert not own & {id(c) for c in chain}
 

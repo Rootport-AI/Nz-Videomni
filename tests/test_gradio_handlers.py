@@ -206,18 +206,16 @@ def _generate(api, prompt="A calm river", negative="blurry", slots=(), width=512
 
 def _chain_args(prompt="A calm river", negative="blurry", width=512, height=320,
                 crop=(False, 0, 0), fps=24.0, seed=7, overlap=2, overlap_strength=0.4,
-                clips=(("Clip one override", 121), ("", 129)), start=(None, 0.8)):
+                clips=(("Clip one override", 121), ("", 129))):
     """Clip Chain's positional values: the 24 fixed slots flattened, the ones
-    past ``clips`` ((prompt, frames) each) disabled; ``start`` is slot 1's
-    image and strength."""
+    past ``clips`` ((prompt, frames) each) disabled."""
     slots = [[True, *c] for c in clips] + [[False, "", 121]] * (24 - len(clips))
-    slots[0] = [*slots[0], *start]
     return [prompt, negative, width, height, *crop, fps, seed, overlap, overlap_strength,
             *(v for slot in slots for v in slot)]
 
 
 _CHAIN_VALUES = ("prompt", "negative", "width", "height", "crop", "fps", "seed", "overlap",
-                 "overlap_strength", "clips", "start")
+                 "overlap_strength", "clips")
 
 
 def _chain(api, **kw):
@@ -438,7 +436,8 @@ def test_generate_multi_keyframe_uploads_in_slot_order(media, route, mode):
 
 
 def test_chain_clip0_conditioning_present_only_when_image_set(media):
-    outs, calls = _send("chain", start=("a.png", 0.65))
+    outs, calls = _send("chain", keyframes=[
+        {"row": 1, "clip": 1, "path": "a.png", "frame": 0, "strength": 0.65}])
     assert calls[:-1] == [("POST", "/upload/image", "a.png")]
     assert calls[-1][2] == {**_CHAIN_BODY, "clips": [
         {"num_frames": 121, "prompt": "Clip one override",

@@ -37,6 +37,7 @@ from gradio_ui.ltx_chain import (
     plan_ltx_chain,
 )
 from gradio_ui.validation import check_chain_total
+from test_gradio_h3_chain import LTX_KEYFRAME_DEFAULTS
 from test_gradio_h3_single import _chain_args_ui
 from test_gradio_ltx_chain import _form, _handler_call, _values
 from test_gradio_ltx_edit import _load, _metadata
@@ -143,9 +144,9 @@ def _raw(fn_args, **kw) -> bytes:
 
 def test_1_the_tab_at_its_defaults_sends_the_bytes_it_always_sent():
     """§9 の 2: the comparison is the handler called directly, as the tab
-    called it before; the tab's chain_dispatch with the extras block at its
-    defaults, and the handler with an empty or a defaults-only dict, send the
-    same bytes."""
+    called it before; the tab's chain_dispatch with the extras block and the
+    keyframe rows at their defaults, and the handler with an empty or a
+    defaults-only dict, send the same bytes."""
     before = _raw(_chain_args_ui(), attention_backend="sage", block_swap_prefetch=True,
                   keep_resident=False, fused_gguf_dequant_kernel=True, vae_mode="default",
                   keep_resident_embeddings=False, embed_mp4_metadata=True,
@@ -160,7 +161,7 @@ def test_1_the_tab_at_its_defaults_sends_the_bytes_it_always_sent():
 
     demo.api._client = httpx.Client(transport=httpx.MockTransport(handler))
     list(demo.chain_dispatch(*_chain_args_ui(), *_TRAILING_DEFAULTS,
-                             *CHAIN_EXTRA_DEFAULTS.values()))
+                             *CHAIN_EXTRA_DEFAULTS.values(), *LTX_KEYFRAME_DEFAULTS))
     assert captured["raw"] == before
     for extras in ({}, dict(CHAIN_EXTRA_DEFAULTS)):
         assert _raw(_chain_args_ui(), stage2_window="standard", extras=extras) == before
@@ -377,7 +378,10 @@ def test_6_the_controls_open_at_the_defaults_and_close_the_chain_inputs():
     extras = demo.ltx_chain_extras
     assert list(extras) == list(CHAIN_EXTRA_DEFAULTS)
     assert {name: c.value for name, c in extras.items()} == CHAIN_EXTRA_DEFAULTS
-    assert list(_dep(demo, "chain_dispatch").inputs)[-len(extras):] == list(extras.values())
+    # Only the keyframe rows follow the block.
+    rows = demo.ltx_chain_keyframes.inputs()
+    assert list(_dep(demo, "chain_dispatch").inputs)[-len(extras) - len(rows):] == [
+        *extras.values(), *rows]
     (tab,) = [b for b in demo.blocks.values()
               if isinstance(b, gr.Tab) and b.label == EN["tab_concat"]]
     under = {b._id for b in _components_under(tab)}
@@ -396,7 +400,8 @@ def test_6_chain_dispatch_hands_the_block_over_by_name(tmp_path):
     demo.api._client = _api(requests)._client
     block = {**CHAIN_EXTRA_DEFAULTS, "end_source": _file(tmp_path, "end.png"),
              "end_source_strength": 0.5, **_ref(tmp_path)}
-    list(demo.chain_dispatch(*_chain_args_ui(), *_TRAILING_DEFAULTS, *block.values()))
+    list(demo.chain_dispatch(*_chain_args_ui(), *_TRAILING_DEFAULTS, *block.values(),
+                             *LTX_KEYFRAME_DEFAULTS))
     body = requests[-1][2]
     assert body["end_source"] == {"image_id": "img-9", "context_frames": 8, "strength": 0.5}
     assert {k: body[k] for k in PANEL_REFERENCE} == PANEL_REFERENCE
@@ -406,10 +411,10 @@ def test_6_the_mode_radio_shows_the_a2v_panel():
     demo = build_ui(_BASE, api_key=None)
     on = demo.on_chain_mode_change
     assert [u["visible"] for u in on("a2v")[:2]] == [False, False]
-    assert on("a2v")[2]["interactive"] is True and on("a2v")[3]["visible"] is True
-    assert on("v2v")[3]["visible"] is False and on("none")[3]["visible"] is False
+    assert on("a2v")[2]["visible"] is True
+    assert on("v2v")[2]["visible"] is False and on("none")[2]["visible"] is False
     dep = _dep(demo, "on_chain_mode_change")
-    group = dep.outputs[3]
+    group = dep.outputs[2]
     assert isinstance(group, gr.Group) and group.visible is False
     assert demo.ltx_chain_extras["src_audio"]._id in {b._id for b in _components_under(group)}
 

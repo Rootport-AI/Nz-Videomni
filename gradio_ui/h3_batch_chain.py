@@ -421,17 +421,19 @@ def fl2va_blocks(rows: Sequence[ChainRow], role) -> bool:
 
 def row_plan(base_plan: Mapping, row: ChainRow, constraints: Mapping, role) -> dict:
     """The chain screen's plan (``h3_chain.plan_h3_chain``) with the screen's
-    material replaced by the row's: the row's start source, each clip's row
-    references (sent unless the weight is FL2VA), no audio."""
+    material replaced by the row's: the row's start source (an image is the
+    first clip's keyframe at frame 0), each clip's row references (sent unless
+    the weight is FL2VA), no audio."""
     clips = []
     for i, clip in enumerate(base_plan["clips"]):
         files = list(row.refs[i]) if i < len(row.refs) else []
         audio = None                                   # the batch sends no audio
         sent = files if references_sent(constraints, True, role, audio is not None) else []
-        clips.append({**clip, "files": files, "references": sent,
+        keyframes = ([{"path": row.source_path, "frame": 0}]
+                     if i == 0 and row.source_kind == "image" else [])
+        clips.append({**clip, "keyframes": keyframes, "files": files, "references": sent,
                       "audio": audio, "offset_frames": 0})
     return {"start_video": row.source_path if row.source_kind == "video" else None,
-            "start_image": row.source_path if row.source_kind == "image" else None,
             "clips": clips}
 
 

@@ -46,21 +46,23 @@ def _chain_args(prompt="Base prompt", negative="", width=1280, height=768,
     filled = clips + [None] * (24 - len(clips))
     args = [prompt, negative, width, height, crop_enabled, crop_w, crop_h, fps, seed,
             overlap, overlap_strength]
-    for i, spec in enumerate(filled[:24]):
+    for spec in filled[:24]:
         spec = spec or {}
         enabled = spec.get("enabled", False)
         p = spec.get("prompt", "")
         frames = spec.get("frames", 121)
-        if i == 0:  # slot 1 has image + strength
-            args.extend([enabled, p, frames, spec.get("image"), spec.get("strength", 0.8)])
-        else:
-            args.extend([enabled, p, frames])
+        args.extend([enabled, p, frames])
     # config, ui_lang, poll_interval, poll_timeout_min, then the mode args.
     args.extend([config, None, None, None, mode, src_video, context_frames,
                  chunked_upsample, nag_enabled, nag_scale, nag_tau, nag_alpha,
                  neg_method, vsf_scale,
                  src_audio])
     return args
+
+
+def _keyframe(path, strength=0.8):
+    """One image at the start of clip 1, as the handler's ``keyframes`` holds it."""
+    return {"row": 1, "clip": 1, "path": str(path), "frame": 0, "strength": strength}
 
 
 def _run_until_started(gen):
@@ -208,9 +210,9 @@ def test_chain_v2v_clip0_image_conflict_errors_zero_calls(tmp_path):
     api = _make_client(handler)
     chain = make_chain_handler(api)
     out = list(chain(*_chain_args(
-        clips=[{"enabled": True, "frames": 121, "image": _mp4(tmp_path, "kf.png")}],
+        clips=[{"enabled": True, "frames": 121}],
         mode=MODE_V2V, src_video=_mp4(tmp_path),
-    )))
+    ), keyframes=[_keyframe(_mp4(tmp_path, "kf.png"))]))
     assert calls["n"] == 0  # rejected BEFORE the keyframe upload
     assert len(out) == 1
 
@@ -280,9 +282,9 @@ def test_chain_a2v_start_image_allowed_and_conditioning_sent(tmp_path):
     api = _make_client(handler)
     chain = make_chain_handler(api)
     gen = chain(*_chain_args(
-        clips=[{"enabled": True, "frames": 121, "image": str(img), "strength": 0.9}],
+        clips=[{"enabled": True, "frames": 121}],
         mode=MODE_A2V, src_audio=_wav(tmp_path),
-    ))
+    ), keyframes=[_keyframe(img, strength=0.9)])
     _run_until_started(gen)
 
     assert calls[0].endswith("/upload/image")

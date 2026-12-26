@@ -29,6 +29,7 @@ import pytest
 import gradio_ui.batch as batch_module
 from gradio_ui import build_ui
 from gradio_ui.api_client import ApiClient
+from gradio_ui.chain_keyframes import CKF_FIELDS_H3, CKF_ROWS
 from gradio_ui.generation_shared import TAIL_LENGTH
 from gradio_ui.h3_batch_chain import (
     H3_BATCH_FIELDS,
@@ -606,7 +607,7 @@ def test_9_an_image_row_puts_its_image_on_clip_0_without_a_strength():
         {"kind": "picture", "id": "picture:P\\1.png", "slot": 1}]
     assert "source_video" not in body
     assert "conditioning_images" not in body["clips"][1]
-    form = _form(head={"start_image": "S\\a.png"}, slots=[{"pictures": ["P\\1.png"]}, {}])
+    form = _form(keyframes=[{"image": "S\\a.png"}], slots=[{"pictures": ["P\\1.png"]}, {}])
     plan = plan_h3_chain(form)
     ids = {pair: f"{pair[0]}:{pair[1]}" for pair in chain_uploads(plan)}
     assert body == build_h3_chain_payload(form, plan, ids, prompt="a cat", loras=[])
@@ -626,8 +627,8 @@ def test_10_the_chain_tabs_own_material_never_rides(tmp_path):
     server = _Server()
     lines, rows = _start(
         server, _batch(table=[_ref(2, "Picture", 1, pics)]),
-        head={"start_video": str(tmp_path / "screen.mp4"),
-              "start_image": str(tmp_path / "screen.png")},
+        head={"start_video": str(tmp_path / "screen.mp4")},
+        keyframes=[{"image": str(tmp_path / "screen.png")}],
         slots=[{"prompt": "first", "pictures": [str(tmp_path / "screen-ref.png")]},
                {"frames": 39}])
     assert [r.stat for r in rows] == [STAT_DONE], [r.error for r in rows]
@@ -969,16 +970,17 @@ def test_18_the_wirings_inputs_and_outputs():
     gen = _dep(demo, "h3_chain_generate")
     start = _dep(demo, "h3_batch_chain_start")
     ins = list(start.inputs)
-    n_chain = 1 + len(H3_CHAIN_HEAD_FIELDS) - 1 + len(H3_CHAIN_SLOT_FIELDS) * CHAIN_MAX_CLIPS
-    assert len(ins) == n_chain + TAIL_LENGTH + len(H3_BATCH_FIELDS) + 1 == 250
+    n_chain = (1 + len(H3_CHAIN_HEAD_FIELDS) - 1 + len(H3_CHAIN_SLOT_FIELDS) * CHAIN_MAX_CLIPS
+               + len(CKF_FIELDS_H3) * CKF_ROWS)
+    assert len(ins) == n_chain + TAIL_LENGTH + len(H3_BATCH_FIELDS) + 1 == 321
     assert ins[:n_chain + TAIL_LENGTH] == list(gen.inputs)
     assert ins[-6:-1] == b.own_inputs() == [b.fields[k] for k in H3_BATCH_FIELDS]
     assert isinstance(ins[-1], gr.State)
     assert list(start.outputs) == [b.status_md, b.summary_md, b.result_table, b.rows_state,
                                    b.timer]
-    head, batch = split_batch_values(list(range(250)))
-    assert len(head) == n_chain + TAIL_LENGTH and batch["config"] == 249
-    assert [batch[k] for k in H3_BATCH_FIELDS] == [244, 245, 246, 247, 248]
+    head, batch = split_batch_values(list(range(321)))
+    assert len(head) == n_chain + TAIL_LENGTH and batch["config"] == 320
+    assert [batch[k] for k in H3_BATCH_FIELDS] == [315, 316, 317, 318, 319]
 
     scan = _dep(demo, "h3_batch_chain_scan")
     assert list(scan.inputs) == [*b.own_inputs(), *(s["enabled"] for s in c.slots),

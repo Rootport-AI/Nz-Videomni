@@ -22,6 +22,7 @@ from .adapters import MODEL_CATEGORIES, MODEL_DEFAULT
 import h3_client_math
 
 from .api_client import ApiClient
+from .chain_keyframes import keyframe_paths
 from .constraints import PI_H3_OFF, pi_h3_locked_values, sampling_payload, single_shape_error
 from .dynamic_prompts import (
     DYNAMIC_PROMPTS_ENABLED_DEFAULT,
@@ -1555,12 +1556,11 @@ def _precheck_reject(message: str) -> str:
 # --------------------------------------------------------------------------- #
 # Clip-chain flow, factored out for unit testing (mock transport). Mirrors
 # make_generate_handler: prechecks (ltx_chain.plan_ltx_chain, then
-# check_chain_total; zero API calls on violation) -> uploads (clip-0 start
-# image, V2V/A2V source, end source, reference video) -> body
+# check_chain_total; zero API calls on violation) -> uploads (keyframe
+# images, V2V/A2V source, end source, reference video) -> body
 # (ltx_chain.build_ltx_chain_payload) -> POST /generate/chain -> shared poll
-# loop. The 24 FIXED clip slots are flattened into positional args; only
-# slot 1 carries a start image + strength. ``clips`` are emitted in slot order,
-# enabled slots only.
+# loop. The 24 FIXED clip slots are flattened into positional args. ``clips``
+# are emitted in slot order, enabled slots only.
 # --------------------------------------------------------------------------- #
 def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
     # ltx_chain imports this module, so it is imported here, not at the top.
@@ -1577,7 +1577,7 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
     def generate_chain(prompt, negative_prompt, width, height,
                        crop_enabled, crop_w, crop_h, frame_rate, seed,
                        overlap_frames, overlap_strength,
-                       c1_enabled, c1_prompt, c1_frames, c1_image, c1_strength,
+                       c1_enabled, c1_prompt, c1_frames,
                        c2_enabled, c2_prompt, c2_frames,
                        c3_enabled, c3_prompt, c3_frames,
                        c4_enabled, c4_prompt, c4_frames,
@@ -1684,7 +1684,11 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                        # always has. The tab's audio arrives as
                        # ``"src_audio"``, in place of the positional
                        # parameter of that name.
-                       extras=None):
+                       extras=None,
+                       # The tab's keyframe images (keyword), already read
+                       # (chain_keyframes.read_chain_keyframes), from
+                       # ui.py's chain_dispatch.
+                       keyframes=()):
         # Runtime language + poll cadence from Settings; optional so callers
         # that stop at ``config`` keep working (None -> the factory's language
         # and _resolve_poll's fallbacks).
@@ -1694,8 +1698,7 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
         # source_audio key.
         lang = ui_lang or default_lang
         interval, timeout_s = _resolve_poll(poll_interval, poll_timeout_min)
-        # The values by name (ltx_chain's ``form``). Slot 1 additionally
-        # carries the start image + strength.
+        # The values by name (ltx_chain's ``form``).
         form = {
             "prompt": prompt, "negative_prompt": negative_prompt,
             "width": width, "height": height,
@@ -1703,31 +1706,32 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
             "frame_rate": frame_rate, "seed": seed,
             "overlap_frames": overlap_frames, "overlap_strength": overlap_strength,
             "slots": [
-                (c1_enabled, c1_prompt, c1_frames, c1_image, c1_strength),
-                (c2_enabled, c2_prompt, c2_frames, None, None),
-                (c3_enabled, c3_prompt, c3_frames, None, None),
-                (c4_enabled, c4_prompt, c4_frames, None, None),
-                (c5_enabled, c5_prompt, c5_frames, None, None),
-                (c6_enabled, c6_prompt, c6_frames, None, None),
-                (c7_enabled, c7_prompt, c7_frames, None, None),
-                (c8_enabled, c8_prompt, c8_frames, None, None),
-                (c9_enabled, c9_prompt, c9_frames, None, None),
-                (c10_enabled, c10_prompt, c10_frames, None, None),
-                (c11_enabled, c11_prompt, c11_frames, None, None),
-                (c12_enabled, c12_prompt, c12_frames, None, None),
-                (c13_enabled, c13_prompt, c13_frames, None, None),
-                (c14_enabled, c14_prompt, c14_frames, None, None),
-                (c15_enabled, c15_prompt, c15_frames, None, None),
-                (c16_enabled, c16_prompt, c16_frames, None, None),
-                (c17_enabled, c17_prompt, c17_frames, None, None),
-                (c18_enabled, c18_prompt, c18_frames, None, None),
-                (c19_enabled, c19_prompt, c19_frames, None, None),
-                (c20_enabled, c20_prompt, c20_frames, None, None),
-                (c21_enabled, c21_prompt, c21_frames, None, None),
-                (c22_enabled, c22_prompt, c22_frames, None, None),
-                (c23_enabled, c23_prompt, c23_frames, None, None),
-                (c24_enabled, c24_prompt, c24_frames, None, None),
+                (c1_enabled, c1_prompt, c1_frames),
+                (c2_enabled, c2_prompt, c2_frames),
+                (c3_enabled, c3_prompt, c3_frames),
+                (c4_enabled, c4_prompt, c4_frames),
+                (c5_enabled, c5_prompt, c5_frames),
+                (c6_enabled, c6_prompt, c6_frames),
+                (c7_enabled, c7_prompt, c7_frames),
+                (c8_enabled, c8_prompt, c8_frames),
+                (c9_enabled, c9_prompt, c9_frames),
+                (c10_enabled, c10_prompt, c10_frames),
+                (c11_enabled, c11_prompt, c11_frames),
+                (c12_enabled, c12_prompt, c12_frames),
+                (c13_enabled, c13_prompt, c13_frames),
+                (c14_enabled, c14_prompt, c14_frames),
+                (c15_enabled, c15_prompt, c15_frames),
+                (c16_enabled, c16_prompt, c16_frames),
+                (c17_enabled, c17_prompt, c17_frames),
+                (c18_enabled, c18_prompt, c18_frames),
+                (c19_enabled, c19_prompt, c19_frames),
+                (c20_enabled, c20_prompt, c20_frames),
+                (c21_enabled, c21_prompt, c21_frames),
+                (c22_enabled, c22_prompt, c22_frames),
+                (c23_enabled, c23_prompt, c23_frames),
+                (c24_enabled, c24_prompt, c24_frames),
             ],
+            "keyframes": keyframes,
             "config": config,
             "mode": mode, "src_video": src_video, "context_frames": context_frames,
             "chunked_upsample": chunked_upsample,
@@ -1798,24 +1802,18 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
                 yield _precheck_reject(lora_err), "", None
                 return
 
-        # --- clip-0 start image (only slot 1 can carry one) -> upload ---
-        conditioning: list[dict] = []
-        clip0_image = plan["start_image"]
-        clip0_strength = plan["start_image_strength"]
-        if clip0_image:
-            yield L("msg_uploading_keyframe", lang).format(i=1, n=1), "", None
+        # --- the clips' keyframe images -> uploads, each file once ---
+        keyframe_ids: dict[str, str] = {}
+        paths = keyframe_paths(plan["clips"])
+        for i, path in enumerate(paths, start=1):
+            yield L("msg_uploading_keyframe", lang).format(i=i, n=len(paths)), "", None
             try:
-                image_id = api.upload_image(clip0_image)
+                keyframe_ids[path] = api.upload_image(path)
             except Exception as exc:
                 yield L("msg_upload_failed", lang).format(err=exc), "", None
                 return
-            conditioning.append({
-                "image_id": image_id, "frame_idx": 0,
-                "strength": float(clip0_strength if clip0_strength is not None
-                                  else KF_STRENGTH_DEFAULT),
-            })
 
-        # --- V2V/A2V source upload (after the keyframe image, mirroring the
+        # --- V2V/A2V source upload (after the keyframe images, mirroring the
         # generate flow's "reference video last" ordering) ---
         source_video_id: str | None = None
         source_audio_id: str | None = None
@@ -1862,7 +1860,7 @@ def make_chain_handler(api: ApiClient, lang: str = _DEFAULT_LANG):
         # --- build payload (ltx_chain) ---
         payload = build_ltx_chain_payload(
             form, plan, prompt=send_prompt, loras=chain_loras,
-            conditioning=conditioning, source_video_id=source_video_id,
+            keyframe_ids=keyframe_ids, source_video_id=source_video_id,
             source_audio_id=source_audio_id, end_source_id=end_source_id,
             reference_video_id=reference_video_id)
 

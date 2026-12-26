@@ -63,9 +63,9 @@ Package layout (one cohesive concern per module):
   * ``ui``         — ``build_ui()``, assembling the top common bar, the shared
                       prompt area above the tabs, and the ``gr.Tabs``.
   * ``ltx_*``      — the LTX screens (spec §12.2).
-  * the rest (``generation_shared``, ``h3_chain*``, ``h3_edit*``, ``h3_batch_chain*``,
-    ``constraints``, ``dynamic_prompts``) — the file table (部品の置き場所) of
-    ``Docs/MINIMAX_H3_DESIGN.md`` §6.14.
+  * the rest (``generation_shared``, ``chain_keyframes``, ``h3_chain*``,
+    ``h3_edit*``, ``h3_batch_chain*``, ``constraints``, ``dynamic_prompts``) —
+    the file table (部品の置き場所) of ``Docs/MINIMAX_H3_DESIGN.md`` §6.14.
 
 The dark default is wired at the mount site (main.py passes a ``js=``
 dark-default); the Theme dropdown uses a pure-frontend js handler, and the

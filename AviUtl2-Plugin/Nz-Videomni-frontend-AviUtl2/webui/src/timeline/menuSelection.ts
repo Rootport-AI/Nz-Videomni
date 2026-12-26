@@ -181,6 +181,10 @@ export interface MenuGuardOptions {
    * over — its length floor is this many frames at {@link GEN_FPS}. Omitted =
    * 73 ({@link V2V_MIN_DURATION_SEC}). */
   v2vContextFrames?: number | undefined;
+  /** Whether the base model takes reference files (`constraints.reference`,
+   * MiniMax H3): #2 `referenceVideo` then fills a Reference card instead of the
+   * IC-LoRA slot, so {@link ICLORA_MIN_DURATION_SEC} does not apply to it. */
+  takesReferences?: boolean | undefined;
 }
 
 /**
@@ -484,8 +488,8 @@ export function retakeRangeTooShort(selection: TimelineSelection): number | null
  * no length guard (only #1 `extendVideo`, the two IC-LoRA items —
  * `referenceVideo` and 台帳§1-15 W4's `referenceVideoChain` — and 素材（末尾）'s
  * `endWithThis` do). Pure. NOTE the floor is only ever applied to VIDEO
- * material; see the (d) block in `guardMenuSelection`. `opts` only moves
- * `extendVideo`'s floor (台帳 §1-121). */
+ * material; see the (d) block in `guardMenuSelection`. `opts` moves
+ * `extendVideo`'s floor and lifts `referenceVideo`'s. */
 export function lengthFloorForAction(action: string, opts: MenuGuardOptions = {}): number | null {
   switch (action) {
     case "extendVideo":
@@ -494,6 +498,7 @@ export function lengthFloorForAction(action: string, opts: MenuGuardOptions = {}
     case "endWithThis":
       return END_SOURCE_MIN_DURATION_SEC;
     case "referenceVideo":
+      return opts.takesReferences ? null : ICLORA_MIN_DURATION_SEC;
     // 台帳§1-15 W4 (2026-08-11): the Chain-targeted IC-LoRA item conditions on
     // the reference exactly the way #2 does, so it needs the same 25-frame
     // floor — the difference is only where the material lands.

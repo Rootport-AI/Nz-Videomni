@@ -442,6 +442,7 @@ AviUtl2が拡張機能に用意しているメニュー登録の仕組み（`reg
 参照動画が短すぎると、IC-LoRAはサーバー内部で異常終了することが分かっています（サーバー側は入力の長さを検査しません）。また、Chain画面のv2vにも、短い動画では`context_frames`（接続に使う末尾フレーム数）や`overlap`（重なりフレーム数）の制約に触れて422エラーになる境界があります。これらを防ぐため、`timeline.getSelection`の応答に**`mediaDurationSec`**（`get_media_info`の`total_time`由来の実尺秒数）を追加します。
 
 - #1（この動画の続きを生成）と #2（Single: 参照に追加）は、プリフィルの時点で`mediaDurationSec`を検査します。
+- MiniMax H3 の #2 には下限がありません。動画は IC-LoRA ではなく Reference のカードへ入るためです。2秒未満の動画には、カードに警告が出ます。
 - 尺が不足している場合はプリフィルで止め、Generateへ進ませず、人が読める理由を表示します。文言例: 「この参照動画は短すぎます。約◯秒以上の動画が必要です」（en: This reference video is too short. A video of about ◯ seconds or longer is required.）。しきい値の具体値は、実装時にバックエンド仕様から確定します。
 
 ### 4-6. 解像度の丸め規則（統一表）

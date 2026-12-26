@@ -766,6 +766,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     // `overlapFrames`; LTX keeps the slider's default (73).
     const guard = guardMenuSelection(route, command.selection, {
       v2vContextFrames: baseModels.activeConstraints.chain?.overlapFrames,
+      takesReferences: baseModels.activeConstraints.reference !== null,
     });
     if (!guard.ok) {
       showNote("warning", formatMenuGuardNote(guard.note, strings.notes));

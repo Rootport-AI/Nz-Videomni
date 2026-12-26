@@ -6,6 +6,7 @@ import type { ResultOf } from "../bridge";
 import { resetCreateLiveCommands } from "../timeline/createLiveCommands";
 import { resetExtractObjectAudioChain } from "../timeline/extractObjectAudio";
 import { resetInpaintSlots } from "../timeline/inpaintSlots";
+import { ICLORA_MIN_DURATION_SEC } from "../timeline/menuSelection";
 import { resetProvisionalReservation } from "../timeline/provisionalReservation";
 import { createMockBridge } from "../bridge/mockBridge";
 import type { NativeBridge } from "../bridge";
@@ -358,6 +359,35 @@ describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
         expect(screen.getByRole("tab", { name: "Single" })).toHaveAttribute("aria-selected", "true");
       },
       25_000,
+    );
+
+    it(
+      "a video under the IC-LoRA floor is refused on LTX; on H3 it fills a card, with the short-clip warning",
+      async () => {
+        const bridge = createMockBridge({ delayMs: 0 });
+        const requestSpy = vi.spyOn(bridge, "request");
+        await renderApp(bridge);
+        // 15 frames @30fps: a 0.5 s window.
+        const sel = trimmedVideoSelection("C:\\v\\short.mp4");
+        const selection = { ...sel, selected: [{ ...sel.selected[0]!, frameEnd: 44 }] };
+
+        act(() => {
+          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "referenceVideo", selection });
+        });
+        expect(await screen.findByText(en.notes.videoTooShort(ICLORA_MIN_DURATION_SEC))).toBeInTheDocument();
+        expect(requestSpy).not.toHaveBeenCalledWith("backend.uploadFile", expect.anything());
+
+        await switchTo("MiniMaxH3");
+        await waitFor(() => expect(card("ref-slot-video-1")).toBeInTheDocument());
+        act(() => {
+          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "referenceVideo", selection });
+        });
+        await waitForCardReady("ref-slot-video-1");
+        expect(card("ref-slot-video-1")).toHaveTextContent("short.mp4");
+        expect(within(card("ref-slot-video-1")).getByText("0.5s")).toBeInTheDocument();
+        expect(within(card("ref-slot-video-1")).getByText(en.single.reference.tooShortWarning(2))).toBeInTheDocument();
+      },
+      20_000,
     );
 
     function imageSelection(filePath: string): ResultOf<"timeline.getSelection"> {

@@ -492,7 +492,7 @@ describe("App / right-click routing -> prefill", () => {
       });
       // The start source came with one clip, so the second one is added for the image.
       expect(
-        await screen.findByText(en.notes.addedClipsAndImage(2, 2, "a.png"), undefined, { timeout: 5_000 }),
+        await screen.findByText(en.notes.addedToClip("image", 2, "a.png", 2), undefined, { timeout: 5_000 }),
       ).toBeInTheDocument();
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(within(panel()).getByRole("button", { name: en.chained.sourceInput.clearButton })).toBeEnabled();
@@ -648,6 +648,38 @@ describe("App / right-click routing -> prefill", () => {
       expect(promptBox().value).toBe("");
       expect(spy).not.toHaveBeenCalledWith("timeline.insertProvisional", expect.anything());
       expect(spy).not.toHaveBeenCalledWith("timeline.updateProvisionalReservation", expect.anything());
+    },
+    15_000,
+  );
+
+  it(
+    "a text for a clip goes onto the end of that clip's own prompt, on a line of its own; the missing clip is added, nothing is captured or placed",
+    async () => {
+      resetProvisionalReservation();
+      const bridge = createMockBridge({ delayMs: 0, selection: textSelection() });
+      const spy = vi.spyOn(bridge, "request");
+      render(<AppShell nativeBridge={bridge} />);
+      await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
+
+      const clipPrompts = () =>
+        Array.from(document.querySelectorAll<HTMLTextAreaElement>(".clip-prompt-input")).map((input) => input.value);
+      const sendToClip3 = () =>
+        act(() => {
+          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "textToClip3", selection: textSelection() });
+        });
+      sendToClip3();
+      expect(
+        await screen.findByText(en.notes.addedToClip("text", 3, "hello", 3), undefined, { timeout: 5_000 }),
+      ).toBeInTheDocument();
+      expect(clipPrompts()).toEqual(["", "", "hello"]);
+      expect(screen.getByRole("tab", { name: /^chained$/i })).toHaveAttribute("aria-selected", "true");
+
+      sendToClip3();
+      await waitFor(() => expect(clipPrompts()).toEqual(["", "", "hello\nhello"]), { timeout: 5_000 });
+      expect(screen.getByText(en.notes.addedToClip("text", 3, "hello", null))).toBeInTheDocument();
+      expect(promptBox().value).toBe("");
+      expect(spy).not.toHaveBeenCalledWith("timeline.captureFrame", expect.anything());
+      expect(spy).not.toHaveBeenCalledWith("timeline.insertProvisional", expect.anything());
     },
     15_000,
   );

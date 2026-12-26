@@ -32,7 +32,7 @@
  *
  * ## Why "tail alignment" still needs its own module
  *
- * The provisional object for 「これで終わる動画を作る」 has to be placed so its
+ * The provisional object for `endWithThis` has to be placed so its
  * frozen TAIL lands on the material the user right-clicked — i.e. the object
  * starts `出力長 − 8` frames BEFORE the material. Native knows no such
  * placement系統 (`bridge_core.cpp`'s `ResolveProvisionalPlacement` has A/B/C
@@ -107,7 +107,7 @@ export interface TailAlignedStartFrameOpts {
 }
 
 /**
- * Where a 「これで終わる動画を作る」 provisional object should START, in PROJECT
+ * Where an `endWithThis` provisional object should START, in PROJECT
  * frames, so that its frozen tail lands exactly on the material's head.
  *
  * ```

@@ -230,6 +230,7 @@ describe("ChainedScreen — MiniMax H3 per-clip comfort marker (§1-276)", () =>
     await waitForClips();
     act(() =>
       dispatchChainCommand({
+        type: "image",
         intent: "image-to-clip-chain",
         clipIndex: 0,
         filePath: "C:\\v\\still.png",

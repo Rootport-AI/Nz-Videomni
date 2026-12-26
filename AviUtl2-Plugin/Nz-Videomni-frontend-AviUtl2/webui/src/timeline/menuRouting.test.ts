@@ -3,6 +3,7 @@ import {
   routeMenuAction,
 } from "./menuRouting";
 import type { MenuPlacement, MenuRequiredKind, MenuTargetMode } from "./menuRouting";
+import type { ReferenceKind } from "../modes/single/referenceRules";
 
 /** The full contract from the right-click redesign spec
  * (Docs/RIGHTCLICK_REDESIGN_SPEC.md §3-4 object menu / §3-6 layer menu,
@@ -17,6 +18,7 @@ const EXPECTED: Array<{
   requiredKind: MenuRequiredKind;
   placement: MenuPlacement;
   clipIndex?: number;
+  reference?: ReferenceKind;
 }> = [
   // Object-menu commands (#1-#8 + the §1-16 long-a2v pair), in spec order. All
   // needsSelection.
@@ -44,6 +46,24 @@ const EXPECTED: Array<{
     placement: "A" as const,
     clipIndex,
   })),
+  // Into the Reference cards: Create's, and one Chained clip's. `reference` is both
+  // the kind of card and the mark that the base model must take references.
+  { action: "referenceImage", targetMode: "single", intent: "reference-image", needsSelection: true, requiredKind: "image", placement: null, reference: "picture" },
+  ...[0, 1, 2, 3, 4, 5].flatMap((clipIndex) => {
+    const row = { targetMode: "chained" as const, needsSelection: true, placement: null, clipIndex };
+    const reference = { ...row, intent: "reference-to-clip" };
+    return [
+      { ...reference, action: `videoRefToClip${clipIndex + 1}`, requiredKind: "video" as const, reference: "video" as const },
+      { ...reference, action: `imageRefToClip${clipIndex + 1}`, requiredKind: "image" as const, reference: "picture" as const },
+      {
+        ...reference,
+        action: `audioRefToClip${clipIndex + 1}`,
+        requiredKind: ["audio", "video"] as const,
+        reference: "audio" as const,
+      },
+      { ...row, action: `textToClip${clipIndex + 1}`, intent: "text-to-clip", requiredKind: "text" as const },
+    ];
+  }),
   // 素材（末尾）(2026-08-15): the mirror of #1 `extendVideo`, and the FIRST entry
   // whose requiredKind is a SET — it accepts a video or an image. The row-level
   // assertion below uses `toEqual`, so the array compares structurally.

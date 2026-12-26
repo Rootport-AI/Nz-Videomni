@@ -11,6 +11,27 @@
 
 ---
 
+## 2. 実装済み・ユーザーのテスト待ち
+
+実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。各項目は「何を操作して確認するか → どうなれば合格か」のチェックリストで書く。全項目が合格して空になったら、本節は見出しごと削除する。
+
+### 3-328. 右クリックメニューの整理と、Chained のクリップへの送り先の、実機での確認（起票：2026-12-26）
+
+- **概要**: 続けて行う 1 つの操作で、10 分ほど。生成は不要で、ベースモデルの切り替えは 1 回。使うのは、動画・画像・音声・テキストを 1 つずつ。
+- **出典**: フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §210、[`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) §3-3・§3-4、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-40。
+
+#### 右クリックメニューと送り先（MiniMax H3 → LTX 2.5。生成なし）
+
+- [ ] (3-328) AviUtl2 を起動し直し、動画・画像・音声・テキストを 1 つずつタイムラインに置いて、次の 1〜6 を続けて行う → 各行の「→」のとおりなら合格
+  1. MiniMax H3 を読み込み、動画を右クリックして、「プラグイン」→「Nz-Videomni」を端まで開く → 階層・並び・絵文字・「/」が崩れていない。ここで README 用の画面写真も撮る（`images/v2v_001.jpg` の差し替え。いまの写真は古いメニュー）。
+  2. 画像で「🖼 画像」→「🖼 Single: 参照に追加 (H3)」を選ぶ → Single の Reference の、Pictures の 1 枚目に入る。
+  3. 「Chained: 参照に追加 (H3)」で、動画を「クリップ 1に」、画像を「クリップ 2に」、音声（「🎵 音声（動画の音声も可）」の下）を「クリップ 3に」送る → クリップが 3 本に増え、それぞれのクリップのカードに入る。`References` がオンになる。
+  4. テキストで「📝 テキスト」→「📝 Chained: 個別プロンプトに追記」→「クリップ 2に」を選ぶ → クリップ 2 の「個別プロンプト」に入る。タイムラインに仮オブジェクトは増えない。
+  5. ベースモデルを LTX 2.5 に切り替え、動画で「🎬 Chained: 参照に追加 (H3)」→「クリップ 1に」を選ぶ → 「この操作は選択中のベースモデルでは実行できません。」という案内だけが出て、何も変わらない。
+  6. 動画で「🎬 この動画で終わる動画を作る (LTX)」、続けて画像で「🖼 この画像で終わる動画を作る (LTX)」を選ぶ。編集内容を破棄する確認が出たら、続ける → どちらも Chained の「素材（末尾）」に入る。最後に、タイムラインに置かれた仮オブジェクトを消す。
+
+---
+
 ## 3. 将来の研究課題
 
 調査・検討段階の大きめのテーマ。着手時期は未定。欠番の対応は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)冒頭を参照。
@@ -91,13 +112,6 @@
 **MiniMax H3 のバッチで、行ごとに違う長い参照動画を大量に流すようになったとき** → 参照動画のエンコード（5 秒の動画 1 本で約 78 秒）を、精度を落とさずに速くする案を見直す（測定の結果・見送った案・見直すときの注意は [`ACCELERATION_RESEARCH_NOTES.md`](ACCELERATION_RESEARCH_NOTES.md) (9)、経緯は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-326）。
 
 ### 研究課題（つづき）
-
-#### 3-40. チェーン投入系の導線（構築中のチェーンへ素材やテキストを送る）
-
-- **概要**: タイムラインで選んだテキストや素材を、いま組み立てているチェーン（Clip Chain）の**特定のクリップへ**送る導線。画像は、右クリックの「クリップ 1に」〜「クリップ 6に」で送れる（[`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) §3-4 の #6）。未着手なのは、テキストと、画像以外の素材。
-- **統合**: 選択オブジェクトの「素材そのもの」の自動投入（切り出し→レンダリング→アップロードして素材IDをプリフィルへ載せる）も、同じ「素材をチェーンへ流し込む」テーマなので本項へまとめる。現在はファイルピッカーでユーザーが素材を供給する前提で配線している。
-- **出典**: [`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) 第9節、[`DEVELOPMENT_PLAN.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVELOPMENT_PLAN.md)「次セッションへの引き継ぎ」2。
-- **状態**: 将来の研究課題（着手時期未定）。
 
 #### 3-41. 入力素材の自動リサイズ（レターボックス）
 

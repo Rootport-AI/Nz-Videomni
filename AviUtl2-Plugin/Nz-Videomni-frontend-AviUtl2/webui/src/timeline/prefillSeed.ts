@@ -248,7 +248,7 @@ export interface ResolvePrefillSeedArgs {
   /** 台帳 §1-114: the panel's CURRENT width/height/fps, read by the `panel`
    * policy on either axis. Only the callers with a live form pass it
    * (`SingleScreen`, `AppShell` from the published form values when the target
-   * is Single, and `useClipImageCommands`, which has already settled the size);
+   * is Single, and `useClipCommands`, which has already settled the size);
    * the remounted Chained/Edit omit it, so `panel` there falls back to the config
    * defaults their freshly remounted form starts from. */
   panel?: { width: number; height: number; frameRate: number } | undefined;

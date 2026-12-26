@@ -117,8 +117,8 @@ import {
 import { SourceInputPanel } from "./SourceInputPanel";
 import { useChainForm } from "./useChainForm";
 import type { ChainFormInitial, UseChainFormResult } from "./useChainForm";
-import { useClipImageCommands } from "./useClipImageCommands";
-import type { ChainAutoValues } from "./useClipImageCommands";
+import { useClipCommands } from "./useClipCommands";
+import type { ChainAutoValues } from "./useClipCommands";
 import "./ChainedScreen.css";
 
 /** §1-109: the Reference rules before any base model has published
@@ -145,8 +145,8 @@ export interface ChainedScreenProps {
   /** One-shot right-click prefill. Seeds the common width/height from the routed
    * selection and (I8, SPEC §3-4) auto-loads the material: #1 `extend-video` →
    * the source video slot, and so on per intent. Consumed once on the remount
-   * that carries it. An image for a clip does not come this way: it arrives
-   * live (`useClipImageCommands`). */
+   * that carries it. Material for one clip does not come this way: it arrives
+   * live (`useClipCommands`). */
   initialIntent?: GenerationPrefill | undefined;
   /** A recorded video's conditions the form starts from (Toolbox › mp4 info).
    * Consumed once on the remount that carries it, like `initialIntent`; the two
@@ -1221,7 +1221,7 @@ function ChainedScreenBody({
 
   /** What this screen last filled in by itself — the right-click seed the form
    * mounted with, the `project` overwrite below, and the first image's
-   * (`useClipImageCommands`). */
+   * (`useClipCommands`). */
   const autoValuesRef = useRef<ChainAutoValues>({
     size: seed ? { width: form.common.width, height: form.common.height } : null,
     frameRate: seed ? form.common.frameRate : null,
@@ -1396,7 +1396,7 @@ function ChainedScreenBody({
       intent !== "extend-video" &&
       intent !== "audio-to-long-a2v" &&
       intent !== "reference-video-chain" &&
-      // 素材（末尾）: 🎬🖼️「これで終わる動画を作る」. Forgetting this line is a
+      // 素材（末尾）: `endWithThis`. Forgetting this line is a
       // SILENT no-op (the branch below simply never runs), so it is listed here
       // together with its branch and its `autoLoadStatus` arm — the three always
       // change as a set.
@@ -1558,12 +1558,15 @@ function ChainedScreenBody({
   const serverBusy = jobsCtx.serverBusy;
   const disabled = submitting;
 
-  useClipImageCommands({
+  useClipCommands({
     config,
     nativeBridge: nativeBridge ?? defaultBridge,
     form,
     entries: clipKeyframes,
     liveEntries: clipKeyframesRef,
+    clipReferences,
+    followIndex,
+    turnOnReferences: () => setReferencesOn(true),
     autoValues: autoValuesRef,
     sequenceInputs: clipSequenceInputs,
     carriedOverFrames,
@@ -1770,7 +1773,7 @@ function ChainedScreenBody({
   const endSourceAccordionRef = useRef<HTMLDetailsElement>(null);
   const autoOpenAudio = initialIntent?.intent === "audio-to-long-a2v";
   const autoOpenReference = initialIntent?.intent === "reference-video-chain";
-  // 素材（末尾）: 🎬🖼️「これで終わる動画を作る」 lands material in the end
+  // 素材（末尾）: `endWithThis` lands material in the end
   // accordion, so it opens on mount rather than hiding where the material went.
   const autoOpenEndSource = initialIntent?.intent === "end-with-this";
   useLayoutEffect(() => {

@@ -13,23 +13,9 @@
  * can be exhaustively unit-tested; the `useMenuRouter` hook applies it.
  *
  * IMPORTANT — identifier source of truth: the identifiers below must match the
- * strings `plugin.cpp` emits. The shipping plugin emits the concrete
- * object/layer identifiers of the right-click redesign
- * (`extendVideo`, `referenceVideo`, `referenceVideoChain`,
- * `imageToVideo`, `addImageKeyframe`, `imageToClip1`–`imageToClip6`, `endWithThis`,
- * `audioToVideo`,
- * `audioToLongA2v`, `appendText`, `insertProvisionalResult`, `outpaintVideo`,
- * `retakeRange` for the object menu;
- * `textToVideoHere`, `imageFromCurrentFrame`, `addCurrentFrameAsKeyframe`,
- * `currentFrameToClipChain`, `insertLatestResultHere` for the layer menu),
- * plus `trackObject` (§3-54 物体追尾, 2026-09-11 — the object menu's #21) and
- * the pair `inpaintPartialFilter`/`inpaintVideo` (§3-55 Inpainting,
- * 2026-09-14 — the object menu's #22/#23) and `alphaGenVideo` (Alpha Gen
- * 第 2 弾, 2026-10-13 — the object menu's #24)
- * directly from its context-menu items (`kObjectMenuItems`/`kLayerMenuItems`),
- * so this table's job is routing exactly those. An action with no table entry
- * routes to `null` (the hook no-ops), so an unknown/new native identifier can
- * never throw.
+ * strings `plugin.cpp` emits (its `kObjectMenuItems` / `kLayerMenuItems`);
+ * `menuLabels.test.ts` compares the two. An action with no table entry routes to
+ * `null` (the hook no-ops), so an unknown/new native identifier can never throw.
  *
  * SCOPE: I2 defined `targetMode` / `intent` / `needsSelection`. I6 adds the two
  * pure metadata fields the type/mismatch/length guards and the provisional-flow
@@ -37,6 +23,8 @@
  * (§5-9 配置系統). Both are static, side-effect-free table data; the guards that
  * consume them live in `menuSelection.ts` and the AppShell wiring is I7.
  */
+
+import type { ReferenceKind } from "../modes/single/referenceRules";
 
 /** The top-level WebUI modes an action can target. `"edit"` joined on
  * 2026-08-09 (W0 共通スパイン) when the Edit tab — promoted to a real mode the
@@ -91,7 +79,7 @@ export type MenuRequiredKind = MaterialKind | readonly MaterialKind[] | null;
  *    because the位置の意図 genuinely differs — `"B"` means "頭を素材に揃える",
  *    `"D"` means "頭を選択範囲に揃える".
  *  - `"E"` 素材の**手前**に、末尾が素材に重なる位置 (素材（末尾）v2,
- *    2026-08-15). 「これで終わる動画を作る」の出力は末尾の帯が素材そのものなので、
+ *    2026-08-15). `endWithThis` の出力は末尾の帯が素材そのものなので、
  *    正しい位置は「素材開始 − (出力長 − 帯長)」——素材の手前へ伸ばす配置になる。
  *    Native has NO `"E"`: like `"D"`, its wire形式 is IDENTICAL to `"B"`
  *    (`layer = layer_max + 1`, `frame = material_frame_start`), so
@@ -103,7 +91,7 @@ export type MenuRequiredKind = MaterialKind | readonly MaterialKind[] | null;
  *    COMPILE error. It is a distinct系統 here (rather than plain `"B"`) because
  *    the位置の意図 genuinely differs — `"B"`/`"D"` align a HEAD, `"E"` aligns a
  *    TAIL — and because only `"E"` needs the caller to compute a shift at all.
- *  - `null` has three distinct meanings, all "this route places nothing by
+ *  - `null` has distinct meanings, all "this route places nothing by
  *    itself":
  *    (1) 実行時分岐 — #5 `addImageKeyframe` / #11 `addCurrentFrameAsKeyframe`:
  *        whether a provisional is placed (system A / C) or left untouched
@@ -115,7 +103,9 @@ export type MenuRequiredKind = MaterialKind | readonly MaterialKind[] | null;
  *    (3) 配置は後続ストリームが決める — W0's `outpaintVideo`: it flows through
  *        the NORMAL route path (guard → busy-guard → prefill → Step 8) but
  *        Step 8 places nothing, because Outpainting's output geometry is W2's
- *        design decision (`Docs/OUTPAINTING_DESIGN_NOTES.md`). */
+ *        design decision (`Docs/OUTPAINTING_DESIGN_NOTES.md`).
+ *    (4) 組み立て中のフォームへの追記 — a reference card or a clip's own prompt
+ *        is added to a generation being set up; it does not start a new one. */
 export type MenuPlacement = "A" | "B" | "C" | "D" | "E" | null;
 
 /** The routing decision for one action (without the action key itself). */
@@ -139,9 +129,12 @@ export interface MenuRouteInfo {
   /** Which provisional-object placement系統 the generated result uses (§5-9).
    * `null`: see `MenuPlacement`. */
   placement: MenuPlacement;
-  /** The Chained clip (0-based) the image goes into. Only the rows that add an
-   * image to a clip carry it. */
+  /** The Chained clip (0-based) the material goes into. Only the rows that add
+   * to one clip carry it. */
   clipIndex?: number;
+  /** Set on the rows that work only while the loaded base model takes references;
+   * names the kind of card the material goes into. */
+  reference?: ReferenceKind;
 }
 
 /** A resolved route: `action` plus its `MenuRouteInfo`. */
@@ -149,14 +142,17 @@ export interface MenuRoute extends MenuRouteInfo {
   action: string;
 }
 
-/** #6 long i2v: Chained画面 (live, no remount). Add the selected image to one
- * clip's keyframes. The provisional starts after the image (placement A) and is
- * placed by the Chained screen, for the first image only. */
-function imageToClip(clipIndex: number): MenuRouteInfo {
-  return {
-    targetMode: "chained", intent: "image-to-clip-chain", needsSelection: true,
-    requiredKind: "image", placement: "A", clipIndex,
-  };
+/** Six rows for the live Chained screen, one per clip: `<prefix>1`–`<prefix>6`. */
+function clipRows(
+  prefix: string,
+  info: Pick<MenuRouteInfo, "intent" | "requiredKind" | "placement" | "reference">,
+): Record<string, MenuRouteInfo> {
+  return Object.fromEntries(
+    [0, 1, 2, 3, 4, 5].map((clipIndex): [string, MenuRouteInfo] => [
+      `${prefix}${clipIndex + 1}`,
+      { targetMode: "chained", needsSelection: true, ...info, clipIndex },
+    ]),
+  );
 }
 
 /**
@@ -238,12 +234,29 @@ export const MENU_ROUTING_TABLE: Readonly<Record<string, MenuRouteInfo>> = {
     targetMode: "single", intent: "add-image-keyframe", needsSelection: true,
     requiredKind: "image", placement: null,
   },
-  imageToClip1: imageToClip(0),
-  imageToClip2: imageToClip(1),
-  imageToClip3: imageToClip(2),
-  imageToClip4: imageToClip(3),
-  imageToClip5: imageToClip(4),
-  imageToClip6: imageToClip(5),
+  /** #6 long i2v: add the selected image to one clip's keyframes. The provisional
+   * starts after the image (placement A) and is placed by the Chained screen, for
+   * the first image only. */
+  ...clipRows("imageToClip", { intent: "image-to-clip-chain", requiredKind: "image", placement: "A" }),
+  /** The selected image into Create's Reference Pictures (live, no remount). */
+  referenceImage: {
+    targetMode: "single", intent: "reference-image", needsSelection: true,
+    requiredKind: "image", placement: null, reference: "picture",
+  },
+  /** The selected material into one clip's Reference cards. The kind of card is
+   * the row's, not the object's: a video object can go in as its picture or as
+   * its sound. */
+  ...clipRows("videoRefToClip", {
+    intent: "reference-to-clip", requiredKind: "video", placement: null, reference: "video",
+  }),
+  ...clipRows("imageRefToClip", {
+    intent: "reference-to-clip", requiredKind: "image", placement: null, reference: "picture",
+  }),
+  ...clipRows("audioRefToClip", {
+    intent: "reference-to-clip", requiredKind: ["audio", "video"], placement: null, reference: "audio",
+  }),
+  /** The text object's body onto the end of one clip's own prompt. */
+  ...clipRows("textToClip", { intent: "text-to-clip", requiredKind: "text", placement: null }),
   /** 素材（末尾）(2026-08-15): Chain画面. Generate a video that ENDS with the
    * selected material — the mirror image of #1 `extendVideo`, which generates
    * what comes AFTER it. Two differences from #1, both deliberate:
@@ -457,7 +470,7 @@ const TARGET_MODE_BY_INTENT: ReadonlyMap<string, MenuTargetMode> = new Map(
  *
  * Its one caller uses this to decide whether the SINGLE screen's comfort
  * ceiling applies to a prefill's DURATION seed, so note the shape of the
- * answer: `"single"` comes back for 10 rows, but only #2/#4/#7 carry a
+ * answer: of the rows `"single"` comes back for, only #2/#4/#7 carry a
  * DURATION policy at all (`prefillSeed.DURATION_POLICY_BY_INTENT` — the rest
  * are `untouched` and never reach a ceiling). Retake routes to `"edit"` and
  * `end-with-this` to `"chained"`, so neither can collide with

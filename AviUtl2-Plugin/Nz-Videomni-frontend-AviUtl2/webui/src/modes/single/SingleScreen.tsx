@@ -79,8 +79,6 @@ import {
   referenceNotices,
   referenceSendUploading,
   sequenceReferences,
-  type ReferenceAttachOptions,
-  type ReferenceKind,
   type ReferenceRules,
 } from "./referenceRules";
 import { useReferenceA2vSync, useReferenceSlots } from "./useReferenceSlots";
@@ -1039,22 +1037,17 @@ function SingleScreenBody({
         });
         return;
       }
-      if (command.type === "addReferenceVideo" || command.type === "addReferenceAudio") {
-        // §1-107 (#2/#7 on MiniMax H3): the right-clicked video/audio goes into
-        // the first free card of its Reference row WITHOUT remounting Create.
-        // Enable is deliberately left as it is (owner ruling 14); the
-        // accordion is only opened so the user sees where the file went.
-        if (!command.filePath) {
+      if (command.type === "addReference") {
+        // MiniMax H3: the right-clicked material goes into the first free card of
+        // its Reference row WITHOUT remounting Create. Enable is deliberately left
+        // as it is; the accordion is only opened so the user sees where the file
+        // went.
+        const { kind, filePath, fileName, opts } = command;
+        if (!filePath) {
           showNoteRef.current("warning", stringsRef.current.notes.sourceFileMissing);
           return;
         }
-        const kind: ReferenceKind = command.type === "addReferenceVideo" ? "video" : "audio";
-        const opts: ReferenceAttachOptions = {};
-        if (command.type === "addReferenceVideo") {
-          if (command.trimQuery) opts.query = command.trimQuery;
-          if (command.durationSec !== undefined) opts.durationSec = command.durationSec;
-        }
-        const slot = referenceRef.current.attachToFirstEmpty(kind, command.filePath, command.fileName, opts);
+        const slot = referenceRef.current.attachToFirstEmpty(kind, filePath, fileName, opts);
         if (slot === null) {
           const kindLabel = stringsRef.current.single.reference.rowTitle[kind];
           showNoteRef.current("warning", stringsRef.current.notes.referenceSlotsFull(kindLabel));
@@ -1064,7 +1057,7 @@ function SingleScreenBody({
           "info",
           kind === "audio"
             ? stringsRef.current.notes.loadedObjectAudio
-            : stringsRef.current.notes.loadedFromRightClick(command.fileName),
+            : stringsRef.current.notes.loadedFromRightClick(fileName),
         );
         setReferenceOpenSignal((n) => n + 1);
         return;

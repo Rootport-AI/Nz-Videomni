@@ -65,7 +65,7 @@ nzvideomni::Bridge       g_bridge;
 nzvideomni::WebViewHost  g_webview_host;
 
 // Backing storage for translated menu labels passed to
-// register_object_menu[_param] / register_layer_menu[_param]. The host does
+// register_object_menu_param / register_layer_menu_param. The host does
 // NOT copy the LPCWSTR it is given (it keeps the raw pointer and reads it
 // back later when the menu is actually shown), so each translated label must
 // live for the plugin's lifetime. std::deque is used (not std::vector)
@@ -293,35 +293,28 @@ void EmitMenuInvoked(const char* action, EDIT_SECTION* edit) {
     }
 }
 
-// --- Non-capturing menu callbacks (plain function pointers for the host). ----
-// The alpha feature set exposes several timeline commands. Every menu item does
-// the SAME lightweight thing: snapshot the selection and post a
-// timeline.menuInvoked event carrying its own stable `action` id. No HTTP /
+// --- Non-capturing menu callback (a plain function pointer for the host). ----
+// Every menu item does the SAME lightweight thing: snapshot the selection and
+// post a timeline.menuInvoked event carrying its own stable `action` id. No HTTP /
 // render / encode is started here (SDK thread rules forbid heavy work in these
 // callbacks); the WebUI turns the action + selection into a flow.
 //
-// Two host registration paths exist (see plugin2.h) and we support BOTH:
-//
-//   * register_object_menu / register_layer_menu  -- the callback is handed a
-//     live EDIT_SECTION* directly. One plain (non-capturing) function per
-//     action carries the fixed action id (NZVIDEOMNI_MENU_FALLBACK_FN below).
-//
-//   * register_object_menu_param / register_layer_menu_param  -- one shared
-//     callback plus a per-item void* param, so all items register in a loop.
-//     IMPORTANT SDK DETAIL: the _param callback signature is void(void* param)
-//     and, per plugin2.h, the host invokes it WITHOUT entering an edit section
-//     (the Shift-JIS comment there states it calls back "without an edit
-//     section", passing only the param). So, unlike the non-param path which is
-//     handed a live EDIT_SECTION*, the _param callback does NOT receive one; the shared
-//     callback enters one itself via EDIT_HANDLE::call_edit_section_param -- the
-//     same cheap read-only pattern timeline.getSelection already uses.
+// The items are registered through register_object_menu_param /
+// register_layer_menu_param (see plugin2.h): one shared callback plus a per-item
+// void* param, so they all register in a loop.
+// IMPORTANT SDK DETAIL: the _param callback signature is void(void* param) and,
+// per plugin2.h, the host invokes it WITHOUT entering an edit section (the
+// Shift-JIS comment there states it calls back "without an edit section",
+// passing only the param). The shared callback therefore enters one itself via
+// EDIT_HANDLE::call_edit_section_param -- the same cheap read-only pattern
+// timeline.getSelection already uses.
 //
 // REALDEVICE-VERIFY: object/layer menu callbacks fire on the main (UI) thread
 // with a live/obtainable EDIT_SECTION, and the selection getters used in
 // SnapshotSelection are valid there.
 
-// POD context handed through call_edit_section_param on the _param path (POD so
-// it is safe even under an SEH wrapper; see C2712 note in EmitMenuInvoked).
+// POD context handed through call_edit_section_param (POD so it is safe even
+// under an SEH wrapper; see C2712 note in EmitMenuInvoked).
 struct MenuEmitContext {
     const char* action;
 };
@@ -356,94 +349,14 @@ void OnMenuInvokedParam(void* param) {
     EmitMenuInvoked(action, nullptr);
 }
 
-// One plain non-capturing function per action for the non-param registration
-// path (each simply emits its fixed action from the host-provided EDIT_SECTION).
-#define NZVIDEOMNI_MENU_FALLBACK_FN(fn, action_id) \
-    void fn(EDIT_SECTION* edit) { EmitMenuInvoked(action_id, edit); }
-
-// Object right-click menu actions (right-click redesign; the kObjectMenuItems
-// table below is the list of record, see Docs/BRIDGE_CONTRACT.md section 4.14
-// and Docs/RIGHTCLICK_REDESIGN_SPEC.md 3-4 / the 7-1 old/new mapping). The
-// insertProvisionalResult item (W2) is the down-arrow quick-insert: when the
-// right-clicked object is a Nz-Videomni provisional whose job is already complete,
-// the WebUI runs the same replace-insert the panel's film-strip button does.
-// outpaintVideo / retakeRange (2026-08-09 W0) route to the Edit tab's
-// Outpainting / Retake sub-panels; both require a video, and retakeRange
-// additionally requires a selected frame range (the WebUI enforces both in
-// menuSelection.ts - this file only registers and emits).
-// audioToLongA2v (ledger 1-16, long a2v) is the Chained tab's counterpart of
-// audioToVideo: the WebUI extracts the ribbon's audio (solo) and attaches it
-// to the whole clip chain instead of a single generation. (The video-sound
-// items videoAudioToVideo / videoAudioToLongA2v were removed from the object
-// menu in contract v18; the audio is now picked in the panels, and
-// audioToVideo / audioToLongA2v accept video objects too.)
-// referenceVideoChain (ledger 1-15 W4, 2026-08-11) is the same idea applied to
-// the IC-LoRA reference: referenceVideo sends the clip to the Single tab's
-// reference slot, referenceVideoChain sends it to the Chained tab's, so one
-// reference can condition a whole clip chain.
-// endWithThis (end source, 2026-08-15) is the mirror of extendVideo: instead of
-// generating what comes AFTER the selected material, it generates a video that
-// ENDS with it. It is the first item that accepts EITHER a video or an image
-// (the WebUI's menuSelection.ts holds that two-kind rule), which is why its
-// display key carries both emoji instead of one category word.
-// imageToClip1 .. imageToClip6 add the image to the keyframes of the Chained clip
-// with that number (the WebUI's menuRouting.ts holds the clip index per id).
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ExtendVideo,       "extendVideo")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ReferenceVideo,    "referenceVideo")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ReferenceVideoChain, "referenceVideoChain")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_AudioToLongA2v,    "audioToLongA2v")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ImageToVideo,      "imageToVideo")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_AddImageKeyframe,  "addImageKeyframe")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ImageToClip1,      "imageToClip1")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ImageToClip2,      "imageToClip2")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ImageToClip3,      "imageToClip3")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ImageToClip4,      "imageToClip4")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ImageToClip5,      "imageToClip5")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ImageToClip6,      "imageToClip6")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_EndWithThis,       "endWithThis")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_AudioToVideo,      "audioToVideo")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_AppendText,        "appendText")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_InsertProvisionalResult, "insertProvisionalResult")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_OutpaintVideo,     "outpaintVideo")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_RetakeRange,       "retakeRange")
-// Object tracking (section 3-54, SPEC #21): the first object item that targets
-// something other than a generation - it makes a partial filter's box follow a
-// subject. Enabled only when the selection IS a partial filter (the WebUI's
-// menuSelection.ts holds that rule, as for every other item here).
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_TrackObject,       "trackObject")
-// Inpainting (section 3-55, SPEC #22 / #23): the feature needs TWO right-click
-// items because it needs two different things - the partial filter that becomes
-// the mask, and the video that gets re-generated inside it (owner decision D6).
-// Either order works; the WebUI keeps both in its own store until Generate.
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_InpaintPartialFilter, "inpaintPartialFilter")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_InpaintVideo,      "inpaintVideo")
-// Alpha Gen (ledger 1-85, closed as PENDING_TASKS_CLOSED 3-227; stage 2 of
-// ALPHAGEN_DESIGN.md): makes a black-and-white
-// matte video from the selected video. An ordinary Video entry, so it sits in the
-// Video block directly under inpaintVideo; the WebUI opens the Edit tab's Alpha Gen
-// sub-tab and refuses objects that do not map 1:1 onto their source file
-// (menuSelection.ts holds that rule).
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_AlphaGenVideo,     "alphaGenVideo")
-
-// Layer right-click menu actions (5 items; see SPEC 3-6). The final item (W3,
-// insertLatestResultHere) inserts the latest completed generation result at the
-// right-click position as a plain insert (use_mouse_frame, like #9 below).
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_TextToVideoHere,             "textToVideoHere")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_ImageFromCurrentFrame,      "imageFromCurrentFrame")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_AddCurrentFrameKeyframe,    "addCurrentFrameAsKeyframe")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_CurrentFrameToClipChain,    "currentFrameToClipChain")
-NZVIDEOMNI_MENU_FALLBACK_FN(OnMenu_InsertLatestResultHere,     "insertLatestResultHere")
-
-#undef NZVIDEOMNI_MENU_FALLBACK_FN
-
 // A registerable timeline menu item: ASCII display key (run through Translate()
-// into the Language/*.NzVideomni.aul2 Japanese label), the stable ASCII action id
-// emitted to the WebUI, and the per-action plain callback for the non-param
-// path. The display key keeps this translation unit ASCII-only (see file header).
+// into the Language/*.NzVideomni.aul2 label) and the stable ASCII action id
+// emitted to the WebUI. What each action does is documented where it is routed,
+// in webui/src/timeline/menuRouting.ts. The display key keeps this translation
+// unit ASCII-only (see file header).
 struct TimelineMenuItem {
     const wchar_t* name_key;
     const char*    action;
-    void (*fallback)(EDIT_SECTION* edit);
 };
 
 // HIERARCHY: each '\' in a name opens a submenu one level deeper. Rows that share
@@ -453,65 +366,87 @@ struct TimelineMenuItem {
 // files.
 //
 // ORDER: the host lists the items in array order, so the array IS the menu order
-// (see Docs/BRIDGE_CONTRACT.md section 4.14). The object menu runs Video, Image,
-// endWithThis (which takes either), Audio, Text, the quick-insert, and last the
-// partial filter. inpaintVideo acts on a video, so it sits with the Video entries
+// (see Docs/BRIDGE_CONTRACT.md section 4.14). The object menu is grouped by the
+// kind of the selected object. endWithThis takes a video or an image, so it has a
+// row under each. inpaintVideo acts on a video, so it sits with the Video entries
 // and not beside inpaintPartialFilter.
 //
 // EMOJI: written as universal-character-name escapes, because a non-ASCII byte
-// anywhere in this file, comments included, raises MSVC C4819. The category word
-// goes on the top-level row only; the emoji goes on the second level too, but not
-// on the third ("To Clip N").
+// anywhere in this file, comments included, raises MSVC C4819. The second level
+// repeats its parent's emoji (the Inpainting mask alone has its own); the third
+// ("To Clip N") has none.
 // Codepoints (all pre-2020, safe on older Windows glyph sets): U+1F3AC clapper,
 // U+1F5BC framed picture, U+1F3B5 musical note, U+1F4DD memo, U+2B07 down arrow
 // (quick-insert), U+1F3AF direct hit (partial filter), U+1F58C paintbrush
 // (Inpainting), U+2728 sparkles, U+1F4F7 camera.
 const TimelineMenuItem kObjectMenuItems[] = {
-    { L"Nz-Videomni\\\U0001F3AC Video: continue this video (v2v)",                             "extendVideo",       &OnMenu_ExtendVideo },
-    { L"Nz-Videomni\\\U0001F3AC Video: use this video as a reference\\\U0001F3AC Reference input", "referenceVideo",    &OnMenu_ReferenceVideo },
-    { L"Nz-Videomni\\\U0001F3AC Video: use this video as a reference\\\U0001F3AC Long IC-LoRA reference (LTX)", "referenceVideoChain", &OnMenu_ReferenceVideoChain },
-    { L"Nz-Videomni\\\U0001F3AC Video: expand this video's canvas (Outpainting)",              "outpaintVideo",     &OnMenu_OutpaintVideo },
-    { L"Nz-Videomni\\\U0001F3AC Video: redo the selected range (Retake)",                      "retakeRange",       &OnMenu_RetakeRange },
-    { L"Nz-Videomni\\\U0001F3AC Video: inpaint this video",                                    "inpaintVideo",      &OnMenu_InpaintVideo },
-    { L"Nz-Videomni\\\U0001F3AC Video: make an alpha matte (Alpha Gen)",                       "alphaGenVideo",     &OnMenu_AlphaGenVideo },
-    { L"Nz-Videomni\\\U0001F5BC Image: generate a video from this image (i2v)\\\U0001F5BC Single i2v", "imageToVideo",      &OnMenu_ImageToVideo },
-    { L"Nz-Videomni\\\U0001F5BC Image: generate a video from this image (i2v)\\\U0001F5BC Chained i2v\\To Clip 1", "imageToClip1", &OnMenu_ImageToClip1 },
-    { L"Nz-Videomni\\\U0001F5BC Image: generate a video from this image (i2v)\\\U0001F5BC Chained i2v\\To Clip 2", "imageToClip2", &OnMenu_ImageToClip2 },
-    { L"Nz-Videomni\\\U0001F5BC Image: generate a video from this image (i2v)\\\U0001F5BC Chained i2v\\To Clip 3", "imageToClip3", &OnMenu_ImageToClip3 },
-    { L"Nz-Videomni\\\U0001F5BC Image: generate a video from this image (i2v)\\\U0001F5BC Chained i2v\\To Clip 4", "imageToClip4", &OnMenu_ImageToClip4 },
-    { L"Nz-Videomni\\\U0001F5BC Image: generate a video from this image (i2v)\\\U0001F5BC Chained i2v\\To Clip 5", "imageToClip5", &OnMenu_ImageToClip5 },
-    { L"Nz-Videomni\\\U0001F5BC Image: generate a video from this image (i2v)\\\U0001F5BC Chained i2v\\To Clip 6", "imageToClip6", &OnMenu_ImageToClip6 },
-    { L"Nz-Videomni\\\U0001F5BC Image: add this image as a keyframe",                          "addImageKeyframe",  &OnMenu_AddImageKeyframe },
-    { L"Nz-Videomni\\\U0001F3AC\U0001F5BC: Generate a video ending with this",                 "endWithThis",       &OnMenu_EndWithThis },
-    { L"Nz-Videomni\\\U0001F3B5 Audio: use this audio\\\U0001F3B5 Single a2v or reference input", "audioToVideo",      &OnMenu_AudioToVideo },
-    { L"Nz-Videomni\\\U0001F3B5 Audio: use this audio\\\U0001F3B5 Chained long a2v",           "audioToLongA2v",    &OnMenu_AudioToLongA2v },
-    { L"Nz-Videomni\\\U0001F4DD Text: append to the main prompt",                              "appendText",        &OnMenu_AppendText },
-    { L"Nz-Videomni\\\U00002B07 Insert this generated result now",                             "insertProvisionalResult", &OnMenu_InsertProvisionalResult },
-    { L"Nz-Videomni\\\U0001F3AF Partial filter\\\U0001F3AF Object tracking",                   "trackObject",       &OnMenu_TrackObject },
-    { L"Nz-Videomni\\\U0001F3AF Partial filter\\\U0001F58C Inpainting: use this partial filter as the mask", "inpaintPartialFilter", &OnMenu_InpaintPartialFilter },
+    { L"Nz-Videomni\\\U0001F3AC Video\\\U0001F3AC Continue this video (v2v)",                              "extendVideo" },
+    { L"Nz-Videomni\\\U0001F3AC Video\\\U0001F3AC Make a video that ends with this video (LTX)",           "endWithThis" },
+    { L"Nz-Videomni\\\U0001F3AC Video\\\U0001F3AC Single: add to references (LTX / H3)",                   "referenceVideo" },
+    { L"Nz-Videomni\\\U0001F3AC Video\\\U0001F3AC Chained: add to references (H3)\\To Clip 1",             "videoRefToClip1" },
+    { L"Nz-Videomni\\\U0001F3AC Video\\\U0001F3AC Chained: add to references (H3)\\To Clip 2",             "videoRefToClip2" },
+    { L"Nz-Videomni\\\U0001F3AC Video\\\U0001F3AC Chained: add to references (H3)\\To Clip 3",             "videoRefToClip3" },
+    { L"Nz-Videomni\\\U0001F3AC Video\\\U0001F3AC Chained: add to references (H3)\\To Clip 4",             "videoRefToClip4" },
+    { L"Nz-Videomni\\\U0001F3AC Video\\\U0001F3AC Chained: add to references (H3)\\To Clip 5",             "videoRefToClip5" },
+    { L"Nz-Videomni\\\U0001F3AC Video\\\U0001F3AC Chained: add to references (H3)\\To Clip 6",             "videoRefToClip6" },
+    { L"Nz-Videomni\\\U0001F3AC Video\\\U0001F3AC Chained: use as the long IC-LoRA reference (LTX)",       "referenceVideoChain" },
+    { L"Nz-Videomni\\\U0001F3AC Video\\\U0001F3AC Redo the selected range (Retake)",                       "retakeRange" },
+    { L"Nz-Videomni\\\U0001F3AC Video\\\U0001F3AC Expand the canvas (Outpainting)",                        "outpaintVideo" },
+    { L"Nz-Videomni\\\U0001F3AC Video\\\U0001F3AC Inpaint this video",                                     "inpaintVideo" },
+    { L"Nz-Videomni\\\U0001F3AC Video\\\U0001F3AC Make an alpha matte (Alpha Gen) (LTX 2.5)",              "alphaGenVideo" },
+    { L"Nz-Videomni\\\U0001F5BC Image\\\U0001F5BC Single: generate a video from this image (i2v)",         "imageToVideo" },
+    { L"Nz-Videomni\\\U0001F5BC Image\\\U0001F5BC Single: add as a keyframe",                              "addImageKeyframe" },
+    { L"Nz-Videomni\\\U0001F5BC Image\\\U0001F5BC Single: add to references (H3)",                         "referenceImage" },
+    { L"Nz-Videomni\\\U0001F5BC Image\\\U0001F5BC Chained: add as a keyframe\\To Clip 1",                  "imageToClip1" },
+    { L"Nz-Videomni\\\U0001F5BC Image\\\U0001F5BC Chained: add as a keyframe\\To Clip 2",                  "imageToClip2" },
+    { L"Nz-Videomni\\\U0001F5BC Image\\\U0001F5BC Chained: add as a keyframe\\To Clip 3",                  "imageToClip3" },
+    { L"Nz-Videomni\\\U0001F5BC Image\\\U0001F5BC Chained: add as a keyframe\\To Clip 4",                  "imageToClip4" },
+    { L"Nz-Videomni\\\U0001F5BC Image\\\U0001F5BC Chained: add as a keyframe\\To Clip 5",                  "imageToClip5" },
+    { L"Nz-Videomni\\\U0001F5BC Image\\\U0001F5BC Chained: add as a keyframe\\To Clip 6",                  "imageToClip6" },
+    { L"Nz-Videomni\\\U0001F5BC Image\\\U0001F5BC Chained: add to references (H3)\\To Clip 1",             "imageRefToClip1" },
+    { L"Nz-Videomni\\\U0001F5BC Image\\\U0001F5BC Chained: add to references (H3)\\To Clip 2",             "imageRefToClip2" },
+    { L"Nz-Videomni\\\U0001F5BC Image\\\U0001F5BC Chained: add to references (H3)\\To Clip 3",             "imageRefToClip3" },
+    { L"Nz-Videomni\\\U0001F5BC Image\\\U0001F5BC Chained: add to references (H3)\\To Clip 4",             "imageRefToClip4" },
+    { L"Nz-Videomni\\\U0001F5BC Image\\\U0001F5BC Chained: add to references (H3)\\To Clip 5",             "imageRefToClip5" },
+    { L"Nz-Videomni\\\U0001F5BC Image\\\U0001F5BC Chained: add to references (H3)\\To Clip 6",             "imageRefToClip6" },
+    { L"Nz-Videomni\\\U0001F5BC Image\\\U0001F5BC Make a video that ends with this image (LTX)",           "endWithThis" },
+    { L"Nz-Videomni\\\U0001F3B5 Audio (or a video's sound)\\\U0001F3B5 Single: use this audio (LTX / H3)", "audioToVideo" },
+    { L"Nz-Videomni\\\U0001F3B5 Audio (or a video's sound)\\\U0001F3B5 Chained: long a2v",                 "audioToLongA2v" },
+    { L"Nz-Videomni\\\U0001F3B5 Audio (or a video's sound)\\\U0001F3B5 Chained: add to references (H3)\\To Clip 1", "audioRefToClip1" },
+    { L"Nz-Videomni\\\U0001F3B5 Audio (or a video's sound)\\\U0001F3B5 Chained: add to references (H3)\\To Clip 2", "audioRefToClip2" },
+    { L"Nz-Videomni\\\U0001F3B5 Audio (or a video's sound)\\\U0001F3B5 Chained: add to references (H3)\\To Clip 3", "audioRefToClip3" },
+    { L"Nz-Videomni\\\U0001F3B5 Audio (or a video's sound)\\\U0001F3B5 Chained: add to references (H3)\\To Clip 4", "audioRefToClip4" },
+    { L"Nz-Videomni\\\U0001F3B5 Audio (or a video's sound)\\\U0001F3B5 Chained: add to references (H3)\\To Clip 5", "audioRefToClip5" },
+    { L"Nz-Videomni\\\U0001F3B5 Audio (or a video's sound)\\\U0001F3B5 Chained: add to references (H3)\\To Clip 6", "audioRefToClip6" },
+    { L"Nz-Videomni\\\U0001F4DD Text\\\U0001F4DD Append to the main prompt",                               "appendText" },
+    { L"Nz-Videomni\\\U0001F4DD Text\\\U0001F4DD Chained: append to the unique prompt\\To Clip 1",         "textToClip1" },
+    { L"Nz-Videomni\\\U0001F4DD Text\\\U0001F4DD Chained: append to the unique prompt\\To Clip 2",         "textToClip2" },
+    { L"Nz-Videomni\\\U0001F4DD Text\\\U0001F4DD Chained: append to the unique prompt\\To Clip 3",         "textToClip3" },
+    { L"Nz-Videomni\\\U0001F4DD Text\\\U0001F4DD Chained: append to the unique prompt\\To Clip 4",         "textToClip4" },
+    { L"Nz-Videomni\\\U0001F4DD Text\\\U0001F4DD Chained: append to the unique prompt\\To Clip 5",         "textToClip5" },
+    { L"Nz-Videomni\\\U0001F4DD Text\\\U0001F4DD Chained: append to the unique prompt\\To Clip 6",         "textToClip6" },
+    { L"Nz-Videomni\\\U0001F3AF Partial filter\\\U0001F3AF Object tracking",                               "trackObject" },
+    { L"Nz-Videomni\\\U0001F3AF Partial filter\\\U0001F58C Use as the Inpainting mask",                    "inpaintPartialFilter" },
+    { L"Nz-Videomni\\\U00002B07 Insert this generated result now",                                         "insertProvisionalResult" },
 };
 
 const TimelineMenuItem kLayerMenuItems[] = {
-    { L"Nz-Videomni\\\U00002728 Insert AI generation here (t2v)",                                    "textToVideoHere",           &OnMenu_TextToVideoHere },
-    { L"Nz-Videomni\\\U0001F4F7 Generate a video from the current frame (i2v)",                      "imageFromCurrentFrame",     &OnMenu_ImageFromCurrentFrame },
-    { L"Nz-Videomni\\\U0001F4F7 Add the current frame as a keyframe",                                "addCurrentFrameAsKeyframe", &OnMenu_AddCurrentFrameKeyframe },
-    { L"Nz-Videomni\\\U0001F4F7 Generate a long video from the current frame (Chained)",             "currentFrameToClipChain",   &OnMenu_CurrentFrameToClipChain },
-    { L"Nz-Videomni\\\U00002B07 Insert the latest generation result here",                           "insertLatestResultHere",    &OnMenu_InsertLatestResultHere },
+    { L"Nz-Videomni\\\U00002728 Insert AI generation here (t2v)",                                    "textToVideoHere" },
+    { L"Nz-Videomni\\\U0001F4F7 Generate a video from the current frame (i2v)",                      "imageFromCurrentFrame" },
+    { L"Nz-Videomni\\\U0001F4F7 Add the current frame as a keyframe",                                "addCurrentFrameAsKeyframe" },
+    { L"Nz-Videomni\\\U0001F4F7 Generate a long video from the current frame (Chained)",             "currentFrameToClipChain" },
+    { L"Nz-Videomni\\\U00002B07 Insert the latest generation result here",                           "insertLatestResultHere" },
 };
 
-// Register one menu table onto the host, preferring the _param path (single
-// shared callback, loop registration) and falling back to per-action plain
-// functions when the host does not expose the _param entry. Both paths are
-// null-checked and logged; if neither entry is populated the feature still works
-// through the WebView2 panel calling timeline.getSelection (the I4 fallback).
-// `is_object` selects the object vs layer host entry points (their signatures
+// Register one menu table onto the host: one shared callback, with the action id
+// as each item's param. If the host does not expose the entry, the feature still
+// works through the WebView2 panel calling timeline.getSelection (the I4 fallback).
+// `is_object` selects the object vs layer host entry point (their signatures
 // are identical, so this stays a single helper).
 void RegisterTimelineMenu(HOST_APP_TABLE* host, const TimelineMenuItem* items,
                           size_t count, bool is_object) {
     void (*const reg_param)(LPCWSTR, void*, void (*)(void*)) =
         is_object ? host->register_object_menu_param : host->register_layer_menu_param;
-    void (*const reg_plain)(LPCWSTR, void (*)(EDIT_SECTION*)) =
-        is_object ? host->register_object_menu : host->register_layer_menu;
     const wchar_t* const kind = is_object ? L"object" : L"layer";
 
     if (reg_param != nullptr) {
@@ -527,16 +462,8 @@ void RegisterTimelineMenu(HOST_APP_TABLE* host, const TimelineMenuItem* items,
         }
         nzvideomni::LogInfo(std::wstring(L"register_") + kind + L"_menu_param: registered " +
                        std::to_wstring(count) + L" item(s)");
-    } else if (reg_plain != nullptr) {
-        for (size_t i = 0; i < count; ++i) {
-            g_menu_label_storage.push_back(Translate(items[i].name_key));
-            reg_plain(g_menu_label_storage.back().c_str(), items[i].fallback);
-        }
-        nzvideomni::LogInfo(std::wstring(L"register_") + kind +
-                       L"_menu (non-param fallback): registered " +
-                       std::to_wstring(count) + L" item(s)");
     } else {
-        nzvideomni::LogWarn(std::wstring(L"register_") + kind + L"_menu[_param] unavailable "
+        nzvideomni::LogWarn(std::wstring(L"register_") + kind + L"_menu_param unavailable "
                        L"on this host - using WebView2 panel + timeline.getSelection fallback");
     }
 }
@@ -697,13 +624,12 @@ EXTERN_C __declspec(dllexport) void RegisterPlugin(HOST_APP_TABLE* host) {
     // ---- Contract v5: timeline context menus + project-load trigger --------
     // Registered as ADDITIONS to the window-client wiring above; the existing
     // captureFrame / insertMedia / backend paths are untouched. RegisterTimelineMenu
-    // null-checks each host entry (preferring the _param path, falling back to the
-    // per-action non-param path): if beta52 populates neither, it logs and skips,
-    // and the feature still works through the WebView2 panel calling
+    // null-checks the host entry: if the host does not populate it, it logs and
+    // skips, and the feature still works through the WebView2 panel calling
     // timeline.getSelection (the I4 "generate from selection" fallback). Menu
     // names are ASCII keys run through Translate() (Language/*.aul2); the '\' in them
     // builds the submenus (see the menu tables above).
-    // REALDEVICE-VERIFY: register_object_menu[_param] / register_layer_menu[_param] /
+    // REALDEVICE-VERIFY: register_object_menu_param / register_layer_menu_param /
     // register_project_load_handler are populated by AviUtl2 and fire as documented
     // (confirmed on beta52 in 2026-07; register_project_load_handler re-confirmed on the
     // current host on 2026-09-04: VERIFICATION_LOG section 97) (right-click menus on object /

@@ -4766,3 +4766,13 @@ End sourceの目視ゲート（本書§3-82）の結果を受けた1バッチで
 - **留保**: 🔇 をもう一度押すと映像の強度に戻ることを、実機で見たかは確かめていません（自動の試験は合格）。効き目で確かめていないことは、記録簿 §290.7 です。
 - **正本・出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.6・裁定 127、記録簿 §290、フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §209。
 - **状態**: 完結（2026-12-26）。コミットのハッシュは git の履歴を正とします。
+
+### 3-40. チェーン投入系の導線（構築中のチェーンへ素材やテキストを送る）（クローズ：2026-12-26）（[`PENDING_TASKS.md`](PENDING_TASKS.md) §3-40 からクローズ）
+
+- **出自**: [`PENDING_TASKS.md`](PENDING_TASKS.md) 元 §3-40。**同書側は欠番**。本書の旧世代 3-40（旧§4-17: `test_logging` の failing test）とは別の案件です。
+- **何をしたか**（2026-12-26）: 右クリックから、組み立て中の Chained の好きなクリップへ、参照素材（動画・画像・音声。MiniMax H3 のみ）と、個別プロンプトに足すテキストを送れるようにしました。画像を Single の参照へ送る項目も足しました。合わせて、右クリックメニューのいちばん上を、素材の種類で整理しました。
+- **一緒にまとめていた「素材そのものの自動投入」**: 右クリックで送った素材は、その場で切り出してアップロードされます（動画はリボンの範囲、音声は選んだオブジェクトの音だけ）。画面全体を範囲で切り出す方式は別の件で、同書 3-34 です。
+- **合格の根拠**: 自動の試験（フロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §210.6）。
+- **派生**: オーナーの実機での確認は、同書 §2 の 3-328 です。
+- **正本・出典**: 項目と動きは [`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) §3-3・§3-4、記録はフロントエンド [`DEVLOG.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVLOG.md) §210。
+- **状態**: 完結（2026-12-26。実装と、自動の試験）。コミットのハッシュは git の履歴を正とします。

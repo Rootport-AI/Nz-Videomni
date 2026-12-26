@@ -101,9 +101,8 @@ def build_chain_keyframes(reg, fields: tuple[str, ...]) -> ChainKeyframeControls
 def wire_chain_keyframes(controls: ChainKeyframeControls) -> None:
     """Wire the ± buttons (``presets.slot_step_state``). A hidden row loses its
     image, so only the images on the screen are sent. Only the row that changes
-    is written: the page keeps an update to a row it has not drawn yet and
-    applies it after drawing it, so a "hidden" sent early would hide the row
-    when its turn comes."""
+    is written: in a row the page has not drawn yet, even an empty image sent
+    again counts as a change."""
     c = controls
 
     def make_step(delta):

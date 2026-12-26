@@ -80,6 +80,7 @@ from test_gradio_h3_chain import (
     _dep,
     _form,
     _h3_scope,
+    _lang_state,
     _png,
     _values,
 )
@@ -985,7 +986,7 @@ def test_18_the_wirings_inputs_and_outputs():
     scan = _dep(demo, "h3_batch_chain_scan")
     assert list(scan.inputs) == [*b.own_inputs(), *(s["enabled"] for s in c.slots),
                                  ins[-1], list(scan.inputs)[-1]]
-    assert list(scan.inputs)[-1].label == EN["lbl_lang"]
+    assert list(scan.inputs)[-1] is _lang_state(demo)
     assert list(scan.outputs) == [b.status_md, b.summary_md, b.result_table, b.rows_state]
     stop = _dep(demo, "h3_batch_chain_stop")
     assert stop.targets == [(b.stop_btn._id, "click")] and list(stop.outputs) == []

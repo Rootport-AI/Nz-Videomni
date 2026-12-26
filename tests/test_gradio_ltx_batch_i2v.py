@@ -66,6 +66,7 @@ from test_gradio_h3_chain import (
     SETTINGS,
     _components_under,
     _dep,
+    _lang_state,
     _png,
 )
 
@@ -665,7 +666,7 @@ def test_8_the_other_wirings():
     start = list(_dep(demo, "ltx_batch_i2v_start").inputs)
     scan = _dep(demo, "ltx_batch_i2v_scan")
     assert list(scan.inputs)[:3] == [*b.own_inputs(), start[-1]]
-    assert list(scan.inputs)[-1].label == EN["lbl_lang"]
+    assert list(scan.inputs)[-1] is _lang_state(demo)
     assert list(scan.outputs) == [b.status_md, b.summary_md, b.result_table, b.rows_state]
     stop = _dep(demo, "ltx_batch_i2v_stop")
     assert stop.targets == [(b.stop_btn._id, "click")] and list(stop.outputs) == []

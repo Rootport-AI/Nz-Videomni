@@ -142,3 +142,42 @@ def test_reload_picks_up_new_drop_in(loras_client):
     assert r.json()["total"] == 3
     names = {e["name"] for e in loras_client.get("/api/v1/loras").json()["loras"]}
     assert "Late_Style" in names
+
+
+def test_a_registration_without_its_file_is_not_listed(tmp_path):
+    """``config.model.ic_loras`` ships names whose files an install may not have
+    (``alpha-gen`` comes with LTX 2.5); with no header their ``kind`` reads
+    ``style``, i.e. a card nobody can generate with. Neither the list nor the
+    reload's counts carry them; naming one still answers 404 with the path."""
+    lora_dir = tmp_path / "loras"
+    _write_safetensors(lora_dir / "Pixar_Toon.safetensors", metadata={"x": "1"})
+    cfg = {
+        "server": {"log_dir": (tmp_path / "logs").as_posix()},
+        "model": {
+            "backend": "mock",
+            "lora_dir": lora_dir.as_posix(),
+            "ic_loras": {
+                "alpha-gen": (tmp_path / "gone.safetensors").as_posix(),
+                "canny-control": {
+                    "path": (tmp_path / "gone2.safetensors").as_posix(),
+                    "preprocess": "canny",
+                },
+            },
+        },
+        "output": {"dir": (tmp_path / "outputs").as_posix()},
+        "upload": {"dir": (tmp_path / "uploads").as_posix()},
+        "state_file": (tmp_path / "state.json").as_posix(),
+    }
+    cfg_path = tmp_path / "config.yaml"
+    cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    with TestClient(main.build_app(_make_args(cfg_path.as_posix()))) as c:
+        rows = c.get("/api/v1/loras").json()["loras"]
+        assert [e["name"] for e in rows] == ["Pixar_Toon"]
+        r = c.post("/api/v1/loras/reload")
+        assert r.json() == {"total": 1, "styles": 1, "controls": 0}
+        r = c.post("/api/v1/generate", json={
+            "prompt": "x", "loras": [{"name": "alpha-gen", "strength": 1.0}],
+        })
+        assert r.status_code == 404, r.text
+        assert r.json()["error"]["code"] == "LORA_NOT_FOUND"
+        assert "gone.safetensors" in str(r.json()["error"]["detail"])

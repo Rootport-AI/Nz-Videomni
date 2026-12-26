@@ -35,7 +35,7 @@ from gradio_ui.handlers import make_chain_handler
 from gradio_ui.i18n import LABELS
 from gradio_ui.ltx_chain import CHAIN_EXTRA_DEFAULTS
 from gradio_ui.presets import CHAIN_MAX_CLIPS, apply_chain_preset, chain_preset_warning
-from test_gradio_h3_chain import LTX_KEYFRAME_DEFAULTS
+from test_gradio_h3_chain import LTX_KEYFRAME_DEFAULTS, _dep, _lang_state, _live
 
 _BASE = "http://127.0.0.1:8000"
 
@@ -510,8 +510,9 @@ def test_chain_estimate_and_step_take_the_window_before_the_slots():
     wired = [dep for dep in demo.fns.values()
              if getattr(dep.fn, "__name__", "") in ("on_chain_estimate", "handler")
              and len(dep.inputs) == 5 + 2 * CHAIN_MAX_CLIPS]
-    # 48 slot fields + fps + overlap + window + preset .then + language switch
-    # for the estimate, and the two ± buttons.
+    # 48 slot fields + fps + overlap + preset .then + language switch for the
+    # estimate, and the two ± buttons (the window's own wiring is
+    # test_window_change_refreshes_estimate_and_preset_warning's).
     assert len(wired) >= 2 * CHAIN_MAX_CLIPS + 2
     assert {getattr(d.fn, "__name__", "") for d in wired} == {"on_chain_estimate", "handler"}
     for dep in wired:
@@ -532,25 +533,41 @@ def test_window_preset_warning_handler_runs():
 def test_window_change_refreshes_estimate_and_preset_warning():
     demo = build_ui(_BASE, api_key=None)
     dd = _dropdown(demo)
-    names = {getattr(d.fn, "__name__", "") for d in demo.fns.values()
-             if any(t[0] == dd._id and t[1] == "change" for t in d.targets)}
-    assert {"on_chain_estimate", "on_chain_window_preset_warning"} <= names
+    estimate = next(d for d in demo.fns.values()
+                    if getattr(d.fn, "__name__", "") == "on_chain_estimate")
+    (line,) = estimate.outputs
+    warning = list(_dep(demo, "on_chain_preset_change").outputs)[-1]
+    (dep,) = [d for d in demo.fns.values() if (dd._id, "change") in d.targets]
+    live, call = _live(demo, line, warning)
+    assert dep is live
+    # Both from the values on the screen, with the window that was picked.
+    fps = estimate.inputs[2]
+    cfg = {"limits": _LIMITS}
+    preset, config, *_rest = live.inputs[len(estimate.inputs):]
+    sent = {dd: "w61", fps: 30, _lang_state(demo): "ja", config: cfg}
+    got_line, got_warning = call(sent)
+    assert got_line == demo.on_chain_estimate(
+        *(sent.get(c, c.value) for c in estimate.inputs))
+    enabled = [c.value for c in estimate.inputs[5:5 + CHAIN_MAX_CLIPS]]
+    assert got_warning == demo.on_chain_window_preset_warning(
+        preset.value, cfg, *enabled, 30, 3, "ja", "w61")
 
 
 def test_labels_are_rebuilt_on_engine_config_accel_and_language_changes():
     demo = build_ui(_BASE, api_key=None)
-    dd = _dropdown(demo)
-    relabel = [d for d in demo.fns.values()
-               if getattr(d.fn, "__name__", "") == "relabel_stage2_window"]
-    # ONE gr.on listener over config_state + chain_engine_state + the 6
-    # acceleration controls + lang_dd.
-    assert len(relabel) == 1
-    assert list(relabel[0].outputs) == [dd]
-    assert len(relabel[0].targets) == 9
-    upd = demo.relabel_stage2_window(
-        "ja", {"limits": _LIMITS},
-        {"engine_family": "ltx25", "engine_label": "LTX 2.5", "weight_class": "4bit"},
-        "sage", True, False, True, "default", False)
+    # ONE wiring, on config_state + chain_engine_state + the 6 acceleration
+    # controls + lang_state (the batch A2V scan takes the same ones).
+    dep, call = _live(demo, _dropdown(demo))
+    *_own, config, lang, _scope, engine, a1, a2, a3, a4, a5, a6 = _dep(
+        demo, "on_batch_set_audios").inputs
+    assert lang is _lang_state(demo)
+    inputs = [lang, config, engine, a1, a2, a3, a4, a5, a6]
+    assert {(c._id, "change") for c in inputs} <= set(dep.targets)
+    values = ("ja", {"limits": _LIMITS},
+              {"engine_family": "ltx25", "engine_label": "LTX 2.5", "weight_class": "4bit"},
+              "sage", True, False, True, "default", False)
+    upd = call(dict(zip(inputs, values)))
+    assert upd == demo.relabel_stage2_window(*values)
     assert dict((v, lab) for lab, v in upd["choices"])["w46"] == "46f（LTX 2.5 1344×768）"
 
 

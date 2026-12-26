@@ -87,6 +87,13 @@ GENERATION_SETTINGS_FIELDS: tuple[str, ...] = (
     "keep_reference_latents", "keep_text_conditioning", "te_combined_read",
     *DYNAMIC_PROMPTS_FIELDS)
 
+#: What a tab that comes and goes with the loaded base model is built with
+#: (``visible``); the tab's scope wiring shows it. Built with ``True`` or
+#: ``False``, its button can stay as it was built: Gradio 6.19 leaves the button
+#: of a tab it has not drawn (one not opened yet), 6.34 puts it back when the
+#: tab is hidden.
+TAB_HIDDEN = "hidden"
+
 #: The States and the two poll Numbers between the Negative controls and the
 #: Settings controls in :meth:`GenerationShared.tail_inputs`.
 _TAIL_MIDDLE: tuple[str, ...] = ("scope", "weights", "lang", "poll_interval", "poll_timeout")
@@ -110,16 +117,15 @@ class GenerationShared:
     config_state: gr.State
     gen_scope_state: gr.State
     gen_weights_state: gr.State
-    #: The handlers' language.
+    #: The language, copied from its dropdown. What follows the language is
+    #: wired to this State, never to the dropdown (:func:`wire_together`).
     lang_state: gr.State
-    #: The language of the dynamic texts: ``lang_state`` is synced by
-    #: ``lang_dd``'s own ``.change`` and may lag one event behind (the same
-    #: reason ``ui.py``'s ``relabel_stage2_window`` reads ``lang_dd``).
-    lang_dd: gr.Dropdown
     poll_interval: gr.Number
     poll_timeout: gr.Number
-    #: The Fast VAE radio (the pi-H3 lock's trigger; also in ``settings``).
+    #: The Fast VAE radio (also in ``settings``) and its copy, the pi-H3
+    #: lock's trigger (as the language's).
     fast_vae: gr.Radio
+    fast_vae_state: gr.State
     #: The Settings controls, in :data:`GENERATION_SETTINGS_FIELDS` order.
     settings: tuple
     on_generate_btn_start: Callable
@@ -295,5 +301,44 @@ def wire_sampling_row(row: SamplingRow, shared: GenerationShared) -> None:
     inputs = [shared.gen_scope_state, shared.fast_vae]
     shared.gen_scope_state.change(sampling_row_updates, inputs=inputs, outputs=outputs,
                                   show_progress="hidden")
-    shared.fast_vae.change(sampling_row_updates, inputs=inputs, outputs=outputs,
-                           show_progress="hidden")
+    shared.fast_vae_state.change(sampling_row_updates, inputs=inputs, outputs=outputs,
+                                 show_progress="hidden")
+
+
+def image_states(images: Sequence) -> list:
+    """A State per image, for the live lines to read and to follow.
+    ``gr.Image`` opens its picture for every wiring that reads it, and one it
+    cannot open fails that wiring, with every line it writes; this one copies
+    the values as the page sends them."""
+    states = [gr.State() for _image in images]
+    gr.on([image.change for image in images], lambda *values: values,
+          inputs=images, outputs=states, preprocess=False,
+          show_progress="hidden", trigger_mode="always_last")
+    return states
+
+
+def wire_together(triggers: Sequence, *parts: tuple) -> None:
+    """One wiring for several functions that follow the same controls; each
+    part is ``(function, inputs, outputs)``, as ``gr.on`` takes them.
+
+    A control's event may start ONE ``always_last`` wiring (the default of
+    ``.change``), no more: when Gradio 6.19 re-runs a wiring that had to wait,
+    it re-runs every wiring of that event, so two of them keep each other
+    running for ever (VERIFICATION_LOG §291.10). A State's change is free of
+    this, so what cannot share a wiring follows a State the control is copied
+    to (``lang_state``, ``fast_vae_state``)."""
+    parts = [(fn, *(c if isinstance(c, (list, tuple)) else [c] for c in ends))
+             for fn, *ends in parts]
+    inputs = list({c._id: c for _fn, takes_, _writes in parts for c in takes_}.values())
+
+    def together(*values):
+        value = dict(zip((c._id for c in inputs), values))
+        results = []
+        for fn, takes_, writes in parts:
+            result = fn(*(value[c._id] for c in takes_))
+            results.extend(result if len(writes) > 1 else [result])
+        return tuple(results)
+
+    gr.on(triggers=triggers, fn=together, inputs=inputs,
+          outputs=[c for _fn, _takes, writes in parts for c in writes],
+          show_progress="hidden", trigger_mode="always_last")

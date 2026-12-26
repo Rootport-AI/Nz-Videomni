@@ -49,6 +49,7 @@ model:
   # ここに登録された「名前」で解決する（生パスは受けない）。model.lora_dir に置いた
   # .safetensors もファイル名（拡張子なし）の名前で選べる。ここにも lora_dir にも
   # 1 つも無いときは loras 要求を全て拒否（fail loud）。
+  # ファイルが無い登録（パスの書き間違いも）は、LoRA の一覧に出ない。
   ic_loras:
     # 文字列値 = preprocess none（参照動画を前処理せずに渡す）
     pixel-spatial-upscaler-x2: "./models/LTX23/IC-LoRA/pixel-spatial-upscaler/ltx-2.3-22b-ic-lora-pixel-spatial-upscaler-x2-0.9.safetensors"

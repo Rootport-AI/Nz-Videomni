@@ -445,8 +445,12 @@ class LoraRegistry:
         return sorted(self._entries)
 
     def entries(self) -> list[LoraEntryInfo]:
-        """GET /loras rows (sorted by name)."""
-        return [self._entries[name] for name in self.names()]
+        """GET /loras rows (sorted by name). A config registration whose file is
+        not on disk is left out: nothing could run with it. ``info()`` still
+        knows it, and ``resolve()`` answers 404 with the missing path."""
+        self._ensure_scope()
+        entries = self._entries
+        return [entries[name] for name in sorted(entries) if entries[name].exists]
 
     def info(self, name: str) -> LoraEntryInfo:
         """Return the cached :class:`LoraEntryInfo` for ``name`` (404 if unknown).

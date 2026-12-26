@@ -5,11 +5,10 @@
 The tab and its three areas (accordions) are the reverse of MiniMax H3's Edit
 tab: each area is shown while the loaded base model does NOT publish its
 ``constraints`` key (``retake`` / ``outpaint`` / ``inpaint``; LTX publishes
-none of them), so the two tabs swap exactly. Built shown, as the scope State
-starts on the LTX rules. One seed and one fps serve the three areas, as do the
-outputs (progress, job id, video); each area has its own generate button. No
-``demo.load`` of its own: everything follows the States the model refresh
-fills.
+none of them), so the two tabs swap exactly. Built hidden, as they both are.
+One seed and one fps serve the three areas, as do the outputs (progress, job
+id, video); each area has its own generate button. No ``demo.load`` of its
+own: everything follows the States the model refresh fills.
 
 The fourth area, Alpha Gen (``gradio_ui/ltx_alpha.py``), is closed instead by
 the ``alpha_gen`` row of ``feature_scope.py`` (the server names the feature on
@@ -18,9 +17,9 @@ takes the tab's seed and writes the tab's outputs; its three exits act on the
 job in the tab's Job ID.
 
 Static labels go through ``reg`` (the language switch re-stamps them). The
-dynamic texts (Retake's Stage-2 choices, Outpainting's and Inpainting's comfort
-guides) are rebuilt by one ``gr.on`` each that also listens to the language
-dropdown.
+dynamic texts (Outpainting's and Inpainting's comfort guides) are rebuilt by
+one ``gr.on`` each that also follows the language; Retake's Stage-2 choices, by
+``ui.py`` with the chain tab's.
 """
 
 from __future__ import annotations
@@ -32,9 +31,9 @@ import gradio as gr
 
 from ltx_client_math import DEFAULT_BLEND_DILATION_STAGE1, DEFAULT_BLEND_DILATION_STAGE2
 
-from .comfort import STAGE2_WINDOW_DEFAULT, build_stage2_window_choices, stage2_window_choices_for
+from .comfort import STAGE2_WINDOW_DEFAULT, build_stage2_window_choices
 from .constraints import LTX_CONSTRAINTS, scope_constraints
-from .generation_shared import GENERATION_SETTINGS_FIELDS, GenerationShared
+from .generation_shared import TAB_HIDDEN, GenerationShared
 from .h3_edit import EDIT_KINDS, PAD_FIELDS
 from .h3_requests import takes
 from .i18n import L, _DEFAULT_LANG
@@ -72,12 +71,6 @@ BUTTON_KEYS = {"retake": "h3e_btn_retake", "outpaint": "h3e_btn_outpaint",
                "inpaint": "h3e_btn_inpaint"}
 #: Alpha Gen's generate button key.
 ALPHA_BUTTON_KEY = "lta_btn_generate"
-
-#: The Settings controls the Stage-2 choices' labels depend on, in
-#: ``comfort.stage2_window_choices_for``'s order.
-_ACCEL_FIELDS: tuple[str, ...] = ("attention_backend", "block_swap_prefetch", "keep_resident",
-                                  "fused_gguf_dequant_kernel", "vae_mode",
-                                  "keep_resident_embeddings")
 
 
 @dataclass
@@ -170,8 +163,8 @@ def _build_alpha_area(reg) -> LtxAlphaControls:
             # The panel's slider: 8n+1 values from 9 to 145.
             f["frames"] = reg(gr.Slider(ALPHA_FRAMES_MIN, ALPHA_FRAMES_MAX,
                                         value=ALPHA_FRAMES_DEFAULT, step=8,
-                                        label=L("h3c_lbl_frames"),
-                                        info=L("lta_info_frames")), "h3c_lbl_frames")
+                                        label=L("lbl_frames"),
+                                        info=L("lta_info_frames")), "lbl_frames")
             reg(f["frames"], "lta_info_frames", "info")
         f["light_mode"] = reg(gr.Checkbox(value=False, label=L("lta_chk_light_mode")),
                               "lta_chk_light_mode")
@@ -213,7 +206,7 @@ def build_ltx_edit_tab(reg) -> LtxEditControls:
     fields: dict = {kind: {} for kind in EDIT_KINDS}
     accordions: dict = {}
     buttons: dict = {}
-    with gr.Tab(L("tab_ltx_edit")) as tab:
+    with gr.Tab(L("tab_ltx_edit"), visible=TAB_HIDDEN) as tab:
         reg(tab, "tab_ltx_edit", "label")
         with gr.Row():
             # LEFT: the shared seed and fps, then the four areas.
@@ -234,7 +227,7 @@ def build_ltx_edit_tab(reg) -> LtxEditControls:
                     _note(reg, "lte_note_retake_size")
                     with gr.Row():
                         f["start_sec"] = _number(reg, "h3e_lbl_retake_start", 0, precision=None)
-                        f["frames"] = _number(reg, "h3e_lbl_retake_frames", _DEFAULT_FRAMES)
+                        f["frames"] = _number(reg, "lte_lbl_retake_frames", _DEFAULT_FRAMES, step=8)
                     f["regenerate_audio"] = reg(gr.Checkbox(
                         value=True, label=L("lte_chk_regenerate_audio"),
                         info=L("lte_info_regenerate_audio")), "lte_chk_regenerate_audio")
@@ -260,7 +253,7 @@ def build_ltx_edit_tab(reg) -> LtxEditControls:
                     with gr.Row():
                         f["source_width"] = _number(reg, "h3e_lbl_source_width", None)
                         f["source_height"] = _number(reg, "h3e_lbl_source_height", None)
-                        f["frames"] = _number(reg, "h3c_lbl_frames", _DEFAULT_FRAMES)
+                        f["frames"] = _number(reg, "lbl_frames", _DEFAULT_FRAMES, step=8)
                     reg(gr.Markdown(L("h3e_h_pads")), "h3e_h_pads", "value")
                     with gr.Row():
                         for name, key in zip(PAD_FIELDS, ("h3e_lbl_pad_left", "h3e_lbl_pad_right",
@@ -285,7 +278,7 @@ def build_ltx_edit_tab(reg) -> LtxEditControls:
                     with gr.Row():
                         f["source_width"] = _number(reg, "h3e_lbl_source_width", None)
                         f["source_height"] = _number(reg, "h3e_lbl_source_height", None)
-                        f["frames"] = _number(reg, "h3c_lbl_frames", _DEFAULT_FRAMES)
+                        f["frames"] = _number(reg, "lbl_frames", _DEFAULT_FRAMES, step=8)
                     f["start_sec"] = _number(reg, "h3e_lbl_inpaint_start", 0, precision=None)
                     with gr.Row():
                         f["blend_stage1"] = _dilation(reg, "lte_lbl_blend_stage1",
@@ -313,15 +306,10 @@ def build_ltx_edit_tab(reg) -> LtxEditControls:
         progress=progress, job=job, video=video)
 
 
-def wire_ltx_edit(controls: LtxEditControls, shared: GenerationShared,
-                  chain_engine_state: gr.State) -> None:
-    """Wire the tab. ``chain_engine_state`` is the LTX Clip Chain tab's engine
-    State (``ui.py``), which Retake's Stage-2 choices are labelled from, as the
-    chain tab's are. Every wiring a State drives hides its progress
+def wire_ltx_edit(controls: LtxEditControls, shared: GenerationShared) -> None:
+    """Wire the tab. Every wiring a State drives hides its progress
     (VERIFICATION_LOG §35)."""
     c = controls
-    accel = dict(zip(GENERATION_SETTINGS_FIELDS, shared.settings))
-    accel_inputs = [accel[name] for name in _ACCEL_FIELDS]
 
     # 1) The loaded base model: the tab and the three accordions, each shown
     #    while its constraints key is NOT served.
@@ -336,19 +324,7 @@ def wire_ltx_edit(controls: LtxEditControls, shared: GenerationShared,
         outputs=[c.tab, *(c.accordions[kind] for kind in EDIT_KINDS)],
         show_progress="hidden")
 
-    # 2) Retake's Stage-2 choices: the chain tab's labels for the loaded
-    #    engine, the served limits, the acceleration values and the language
-    #    (the values are window names, so the selection is kept).
-    def ltx_edit_relabel_stage2_window(lang, config, engine_state, *accel_values):
-        return gr.update(choices=stage2_window_choices_for(
-            lang, config, engine_state, *accel_values))
-
-    gr.on(
-        triggers=[shared.config_state.change, chain_engine_state.change,
-                  *(control.change for control in accel_inputs), shared.lang_dd.change],
-        fn=ltx_edit_relabel_stage2_window,
-        inputs=[shared.lang_dd, shared.config_state, chain_engine_state, *accel_inputs],
-        outputs=c.fields["retake"]["stage2_window"], show_progress="hidden")
+    # 2) Retake's Stage-2 choices are labelled by ui.py, with the chain tab's.
 
     # 3-4) Outpainting's and Inpainting's comfort guides, each from the same
     #      values its generate button sends.
@@ -366,19 +342,19 @@ def wire_ltx_edit(controls: LtxEditControls, shared: GenerationShared,
         return ltx_inpaint_guide(form, config_v, lang_v or _DEFAULT_LANG)
 
     shared_triggers = [shared.config_state.change, shared.gen_scope_state.change,
-                       shared.lang_dd.change]
+                       shared.lang_state.change]
     out = c.fields["outpaint"]
     gr.on(triggers=[out["source_width"].change, out["source_height"].change,
                     out["frames"].change, *(out[name].change for name in PAD_FIELDS),
                     *shared_triggers],
           fn=ltx_edit_on_outpaint_guide,
-          inputs=[*gen_inputs("outpaint"), shared.config_state, shared.lang_dd],
+          inputs=[*gen_inputs("outpaint"), shared.config_state, shared.lang_state],
           outputs=c.outpaint_guide_md, show_progress="hidden", trigger_mode="always_last")
     inp = c.fields["inpaint"]
     gr.on(triggers=[inp["source_width"].change, inp["source_height"].change,
                     inp["frames"].change, *shared_triggers],
           fn=ltx_edit_on_inpaint_guide,
-          inputs=[*gen_inputs("inpaint"), shared.config_state, shared.lang_dd],
+          inputs=[*gen_inputs("inpaint"), shared.config_state, shared.lang_state],
           outputs=c.inpaint_guide_md, show_progress="hidden", trigger_mode="always_last")
 
     # 5-7) Generate, one button per area: grey the button out, run, put it
@@ -427,6 +403,5 @@ def wire_ltx_edit(controls: LtxEditControls, shared: GenerationShared,
     c.fns.update({"generate_alpha": alpha_generate, "alpha_rgba": make_rgba,
                   "alpha_chroma": make_chroma, "alpha_matte": get_matte})
     c.fns.update({"on_scope": ltx_edit_on_scope,
-                  "relabel_stage2_window": ltx_edit_relabel_stage2_window,
                   "on_outpaint_guide": ltx_edit_on_outpaint_guide,
                   "on_inpaint_guide": ltx_edit_on_inpaint_guide})

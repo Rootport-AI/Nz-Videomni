@@ -90,7 +90,7 @@ from .h3_requests import (
     weights_from_models,
 )
 from .feature_scope import GATED_CONTROLS, RESET_VALUES, hidden_controls
-from .generation_shared import GenerationShared
+from .generation_shared import TAB_HIDDEN, GenerationShared, image_states, wire_together
 from .h3_batch_chain_ui import wire_h3_batch_chain
 from .h3_chain import context_spec, frame_choices, overlap_spec
 from .h3_chain_ui import build_h3_chain_tab, wire_h3_chain
@@ -166,33 +166,21 @@ _REF_NOTICE_KEYS = {NOTICE_FL2VA: "ref_notice_fl2va",
                     NOTICE_NONE: "ref_notice_none"}
 
 
-#: Client-side re-application of the HTML ``min`` attribute (the browser's
-#: arrow-key step-snap base) of the Generate tab's width / height / frames
-#: Numbers after the loaded base model's constraints changed. ``min`` is not a
-#: server-side prop on purpose (see the width Number's note in build_ui), so it
-#: is read back from what the label already shows: the multiple in the
-#: width / height label, ``step`` + ``offset`` (the first grid value) from the
-#: ``<step>n+<offset>`` in the frames label. Labels and grid come from one
-#: place (gradio_ui/constraints.field_labels), so they cannot disagree.
-_GEN_MIN_FROM_LABELS_JS = r"""() => {
-    const labelOf = (id) => {
-        const el = document.getElementById(id);
-        const span = el && el.querySelector('[data-testid="block-info"]');
-        return span ? span.textContent || '' : '';
-    };
-    const setMin = (id, v) => {
-        const el = document.getElementById(id);
-        const inp = el && el.querySelector('input');
-        if (inp && Number.isFinite(v)) inp.setAttribute('min', String(v));
-    };
-    try {
-        ['gen_width', 'gen_height'].forEach((id) => {
-            const m = labelOf(id).match(/(\d+)/);
-            if (m) setMin(id, parseInt(m[1], 10));
-        });
-        const g = labelOf('gen_num_frames').match(/(\d+)n\+(\d+)/);
-        if (g) setMin('gen_num_frames', parseInt(g[1], 10) + parseInt(g[2], 10));
-    } catch (e) { /* cosmetic only: the precheck and the server still guard */ }
+#: The arrow keys and the spinner of a number field step from its ``min``
+#: attribute, so a field that steps by more than 1 needs one on the grid: the
+#: step, plus the ``+1`` / ``+5`` its label names (``8n+1`` / ``17n+5``).
+#: Gradio's own ``minimum`` refuses a half-typed number, so the page sets the
+#: attribute, when the field is entered: a field on a tab that has not been
+#: opened, or behind "+", does not exist when the page opens. A slider keeps
+#: its own min.
+_NUMBER_STEP_BASE_JS = r"""() => {
+    document.addEventListener('focusin', ({ target }) => {
+        if (target.type !== 'number' || !(target.step > 1)) return;
+        const block = target.closest('.block');
+        if (!block || block.querySelector('input[type="range"]')) return;
+        const offset = block.innerText.match(/n\+(\d+)/);
+        target.min = Number(target.step) + (offset ? Number(offset[1]) : 0);
+    });
 }"""
 
 
@@ -427,6 +415,27 @@ def _batch_start_reason(msg: str, lang: str) -> str:
     return msg
 
 
+class _Page(gr.Blocks):
+    """The page, where a part told ``visible=False`` is hidden by a class (a
+    tab, whose button has none, by ``visible`` as before). With ``visible``,
+    Gradio 6.19 brings hidden parts back when it shows the tab, the accordion
+    or the row around them, and a part it has not drawn yet stays hidden the
+    first time it is told to show. ``elem_classes`` sent along with ``visible``
+    are not used. This class can go once the lowest Gradio allowed is one
+    without either fault (6.34 has neither)."""
+
+    async def postprocess_data(self, block_fn, *args, **kwargs):
+        sent = await super().postprocess_data(block_fn, *args, **kwargs)
+        for block, value in zip(block_fn.outputs, sent):
+            if (isinstance(value, dict) and value.get("__type__") == "update"
+                    and "visible" in value and not isinstance(block, gr.Tab)):
+                hidden = [] if value["visible"] else ["nz-hidden"]
+                value["elem_classes"] = [*block.elem_classes, *hidden]
+                if hidden:
+                    del value["visible"]
+        return sent
+
+
 def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
     api = ApiClient(base_url, api_key=api_key)
     generate = make_generate_handler(api)
@@ -554,7 +563,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             return gr.update(interactive=True, value=L(label_key, lang))
         return _restore
 
-    with gr.Blocks(title="Nz-Videomni") as demo:
+    with _Page(title="Nz-Videomni") as demo:
         # CUSTOM_CSS wiring. NOTE: gr.Blocks(css=...) is deprecated in Gradio 6
         # AND, because the app is mounted via gr.mount_gradio_app() (main.py)
         # rather than launched, mount_gradio_app unconditionally overwrites
@@ -587,6 +596,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # Current UI language. Fed as a runtime input to the generate/chain
         # handlers so flow messages localize, and updated by the Language switch.
         lang_state = gr.State("en")
+        fast_vae_state = gr.State(PI_H3_OFF)
         # Settings /config auto-retry: counts failed attempts since
         # the timer was armed; the timer itself starts inactive and is only
         # switched on by on_page_load / on_config_retry after a fetch failure.
@@ -687,9 +697,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                             # preprocess raises "Value N is less than minimum" for
                             # any in-progress sub-minimum digit (e.g. "8" while
                             # typing "80"), surfacing as a queue/join error. The
-                            # min is re-applied CLIENT-SIDE only, as the HTML input
-                            # ``min`` attribute (arrow-key step-snap base), by the
-                            # demo.load(js=...) hook below — keyed off elem_id.
+                            # min is set CLIENT-SIDE only, as the HTML input's
+                            # ``min`` attribute (_NUMBER_STEP_BASE_JS).
                             width = reg(gr.Number(value=512, label=L("lbl_width"), precision=0,
                                                   step=64, elem_id="gen_width"),
                                         "lbl_width")
@@ -720,7 +729,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                             with gr.Row():
                                 with gr.Column(scale=3, min_width=0):
                                     # minimum omitted server-side (see width note);
-                                    # client-side min applied via demo.load(js=_min_attr_js).
+                                    # client-side min: _NUMBER_STEP_BASE_JS.
                                     num_frames = reg(gr.Number(
                                         value=49, label=L("lbl_frames"), precision=0,
                                         step=8, elem_id="gen_num_frames"), "lbl_frames")
@@ -1055,7 +1064,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             # shared params + join (overlap) params, the keyframe images and
             # CHAIN_MAX_CLIPS FIXED clip slots on the left, and the action
             # panel / output trio on the right.
-            with gr.Tab(L("tab_concat")) as tab_concat:
+            with gr.Tab(L("tab_concat"), visible=TAB_HIDDEN) as tab_concat:
                 reg(tab_concat, "tab_concat", "label")
                 chain_clip_slots: list[tuple] = []
                 with gr.Row():
@@ -1218,7 +1227,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                             "", visible=False, elem_classes=["spill-warning"])
                         with gr.Row():
                             # minimum omitted server-side (see Generate width note);
-                            # client min=64 applied via demo.load(js=...).
+                            # client-side min: _NUMBER_STEP_BASE_JS.
                             chain_width = reg(gr.Number(value=1280, label=L("lbl_width"),
                                                         precision=0, step=64,
                                                         elem_id="chain_width"),
@@ -1309,7 +1318,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                         reg(gr.Markdown(f"### {L('h_clips')}"), "h_clips", "value")
                         # Estimated total duration for the enabled clips. NOT
                         # label-registered (dynamic Markdown, like batch_maxdur_md);
-                        # a dedicated lang_dd.change listener re-formats it.
+                        # a dedicated lang_state.change listener re-formats it.
                         chain_duration_md = gr.Markdown(
                             compute_chain_duration_label(
                                 [True, True] + [False] * (CHAIN_MAX_CLIPS - 2),
@@ -1873,31 +1882,21 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             inputs=config_state, outputs=chain_preset,
         )
 
-        # The comfort guides follow the new size through their own
-        # width / height / frames listeners.
+        # The live lines follow the new size through the Numbers' own wiring
+        # (wire_together below).
         preset.change(
             apply_preset,
             inputs=[preset, config_state],
             outputs=[width, height, num_frames, crop_enabled, crop_w, crop_h,
                      crop_row],
-        ).then(
-            format_duration_label, inputs=[num_frames, frame_rate],
-            outputs=duration_md,
         )
-
-        # Live duration readout: recompute on any frames/fps edit.
-        for _dctrl in (num_frames, frame_rate):
-            _dctrl.change(format_duration_label, inputs=[num_frames, frame_rate],
-                          outputs=duration_md)
         qmode.change(on_qmode_change, inputs=[qmode, lang_state], outputs=qmode)
         crop_enabled.change(on_crop_toggle, inputs=crop_enabled, outputs=crop_row)
 
         # The loaded base model's constraints changed (a refresh / Load picked
         # up another base model): re-shape the sampling sliders and the
-        # width / height / frames labels, then re-apply the HTML ``min``
-        # step-snap base of the three Numbers client-side from their new
-        # labels (see _min_attr_js below for why ``min`` is not a server-side
-        # prop). The comfort guides listen to gen_scope_state themselves.
+        # width / height / frames labels. The comfort guides listen to
+        # gen_scope_state themselves.
         # The Settings pi-H3 radio is an input so a reload onto another H3
         # weight keeps the sliders locked while a choice is on.
         def on_gen_scope_change(scope_v, lang_v, pi_h3_v):
@@ -1911,7 +1910,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             outputs=[steps, cfg, shift_video, shift_audio, cap_lock,
                      width, height, num_frames],
             show_progress="hidden",
-        ).then(None, js=_GEN_MIN_FROM_LABELS_JS)
+        )
 
         # pi-H3 radio: the three sampling sliders (locked at the choice's
         # served values, or back to the scope's own look / defaults), the lock
@@ -1923,7 +1922,9 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             return pi_h3_sampling_updates(scope_constraints(scope_v), pi_h3_v) + (
                 gr.update(visible=pi_h3_v not in (None, "", PI_H3_OFF)),)
 
-        accel_pi_h3.change(
+        accel_pi_h3.change(lambda v: v, inputs=accel_pi_h3, outputs=fast_vae_state,
+                           show_progress="hidden")
+        fast_vae_state.change(
             on_pi_h3_change,
             inputs=[accel_pi_h3, gen_scope_state],
             outputs=[steps, shift_video, shift_audio, cap_pi_h3_lock,
@@ -1969,16 +1970,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             return gr.update(value=reference_tag_line(
                 reference_files(pics, vids, auds)))
 
-        gr.on(
-            triggers=[ref_pictures.change, ref_videos.change, ref_audios.change],
-            fn=on_ref_tags, inputs=[ref_pictures, ref_videos, ref_audios],
-            outputs=ref_tags_md, show_progress="hidden",
-        )
-
         # The Reference notices under the Generate button (the operation
         # panel's referenceNotices), while the base model takes references.
-        # The language is read from lang_dd itself (see relabel_stage2_window
-        # below for why).
         def on_gen_ref_notices(scope_v, weights_v, enable_v, a2v_audio_v,
                                pics, vids, auds, lang):
             c = scope_constraints(scope_v)
@@ -1994,22 +1987,14 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             return gr.update(value="\n\n".join(L(_REF_NOTICE_KEYS[code], lang)
                                                for code in codes), visible=True)
 
-        gr.on(
-            triggers=[gen_scope_state.change, gen_weights_state.change,
-                      lang_dd.change, ref_enable.change, ref_pictures.change,
-                      ref_videos.change, ref_audios.change, gen_a2v_audio.change],
-            fn=on_gen_ref_notices,
-            inputs=[gen_scope_state, gen_weights_state, ref_enable, gen_a2v_audio,
-                    ref_pictures, ref_videos, ref_audios, lang_dd],
-            outputs=gen_ref_notice_md, show_progress="hidden",
-        )
-
         # The comfort guide under the Generate button on a sequence-rows family
         # (MiniMax H3): comfort.single_comfort_frames at this size, with the
         # keyframe images that ride and the Reference cards that are sent
         # (h3_requests.references_sent) -- the operation panel's Duration
         # marker, as one line. Hidden when the family has no rows line (LTX).
-        kf_pairs = [c for slot in kf_slots for c in (slot[0], slot[1])]
+        kf_pairs = [c for slot, image in zip(
+                        kf_slots, image_states([slot[1] for slot in kf_slots]))
+                    for c in (slot[0], image)]
 
         def on_gen_comfort(w, h, nf, cfg_v, scope_v, weights_v, lang,
                            enable_v, pics, vids, auds, a2v_audio_v, *kf_flat_pairs):
@@ -2029,19 +2014,6 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             if frames is None:
                 return gr.update(value="", visible=False)
             return gr.update(value=single_comfort_text(frames, nf, lang), visible=True)
-
-        gr.on(
-            triggers=[width.change, height.change, num_frames.change,
-                      config_state.change, gen_scope_state.change,
-                      gen_weights_state.change, lang_dd.change, ref_enable.change,
-                      ref_pictures.change, ref_videos.change, ref_audios.change,
-                      gen_a2v_audio.change, *(c.change for c in kf_pairs)],
-            fn=on_gen_comfort,
-            inputs=[width, height, num_frames, config_state, gen_scope_state,
-                    gen_weights_state, lang_dd, ref_enable, ref_pictures,
-                    ref_videos, ref_audios, gen_a2v_audio, *kf_pairs],
-            outputs=gen_comfort_md, show_progress="hidden",
-        )
 
         # Theme: pure-frontend toggle (no backend round-trip). Matches the mount
         # site's dark-default js.
@@ -2422,17 +2394,19 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
 
         # Attaching a .wav to the A2V audio field auto-adjusts
         # Frames to fit its measured duration (non-wav / unreadable / cleared
-        # attachments are a no-op). num_frames' OWN .change listeners (Duration
-        # readout, comfort guides) fire on this programmatic
+        # attachments are a no-op). num_frames' OWN .change listener (Duration
+        # readout, comfort guides) fires on this programmatic
         # update too (gradio's .change semantics do not distinguish a
         # user edit from a value set by another event's output), so no extra
         # wiring is needed here to keep those in sync.
         # The loaded base model's scope is the last input: on one that takes
         # A2V on POST /generate (MiniMax H3) the suggestion lands on ITS grid.
-        gen_a2v_audio.change(
+        # .upload, not .change: the field's change starts the live lines
+        # (wire_together), and only an attached file has a length to read.
+        gen_a2v_audio.upload(
             a2v_audio_change_handler,
             inputs=[gen_a2v_audio, frame_rate, lang_state, gen_scope_state],
-            outputs=[num_frames],
+            outputs=[num_frames], trigger_mode="always_last",
         )
 
         # ---- Batch A2V events ----
@@ -2473,10 +2447,9 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
 
         # Live "max duration" readout tracks resolution / fps / config /
         # loaded base model / engine state / language / acceleration settings
-        # via ONE gr.on listener (independent of the Duration / comfort
-        # listeners). Its LTX comfort ceiling is left out for a rows-line
-        # family (MiniMax H3), as on the Generate tab. The language is read
-        # from lang_dd directly so language switches take effect immediately.
+        # (a part of the live lines' one wiring, below). Its LTX comfort
+        # ceiling is left out for a rows-line family (MiniMax H3), as on the
+        # Generate tab.
         def on_batch_maxdur(width_v, height_v, fps_v, config_v, scope_v, lang,
                             engine_v=None, *accel_values):
             return gr.update(value=batch_maxdur_text(
@@ -2485,18 +2458,6 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                 accel_values=accel_values or None,
                 frames_grid=scope_constraints(scope_v)["num_frames"],
             ))
-
-        gr.on(
-            triggers=[width.change, height.change, frame_rate.change,
-                      config_state.change, gen_scope_state.change,
-                      chain_engine_state.change, lang_dd.change,
-                      *(c.change for c in _accel_inputs)],
-            fn=on_batch_maxdur,
-            inputs=[width, height, frame_rate, config_state, gen_scope_state,
-                    lang_dd, chain_engine_state, *_accel_inputs],
-            outputs=batch_maxdur_md,
-            show_progress="hidden",
-        )
 
         # "Set audios": scan the wav folder, merge over any existing manifest,
         # persist the CSV, and (re)build the table + image dropdown + summary.
@@ -2842,15 +2803,15 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # .input's default ("once"), an edit made during a run is dropped, and
         # fast typing leaves the estimate on an earlier value.
         for _event in (*(_ctrl.input for _ctrl in (*chain_enabled_boxes, *chain_frame_nums)),
-                       chain_fps.change, chain_overlap.change, chain_stage2_window.change):
+                       chain_fps.change, chain_overlap.change):
             _event(on_chain_estimate, inputs=chain_est_inputs, outputs=chain_duration_md,
                    trigger_mode="always_last")
         # A window change also re-evaluates the preset's chain-total warning
         # (the layout geometry depends on the window).
-        chain_stage2_window.change(
-            on_chain_window_preset_warning, inputs=chain_preset_inputs,
-            outputs=chain_preset_warning,
-        )
+        wire_together(
+            [chain_stage2_window.change],
+            (on_chain_estimate, chain_est_inputs, chain_duration_md),
+            (on_chain_window_preset_warning, chain_preset_inputs, chain_preset_warning))
 
         # ---- Clip Chain ± buttons (grow/shrink the visible clip count) ----
         # chain_extra_* cover slots 2..24 (slot 1 is always visible); the ±
@@ -3086,8 +3047,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                  vsf_scale),
             config_state=config_state, gen_scope_state=gen_scope_state,
             gen_weights_state=gen_weights_state, lang_state=lang_state,
-            lang_dd=lang_dd, poll_interval=poll_interval, poll_timeout=poll_timeout,
-            fast_vae=accel_pi_h3,
+            poll_interval=poll_interval, poll_timeout=poll_timeout,
+            fast_vae=accel_pi_h3, fast_vae_state=fast_vae_state,
             settings=(attention_backend, accel_prefetch, accel_keep_resident,
                       accel_fused_dequant, accel_vae, accel_keep_resident_embeddings,
                       output_embed_mp4_metadata, accel_vram16, accel_pi_h3,
@@ -3103,9 +3064,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         wire_h3_batch_chain(h3_chain_controls, generation_shared)
         # ---- Edit (MiniMax H3) ----
         wire_h3_edit(h3_edit_controls, generation_shared)
-        # ---- Edit (LTX): the same shared controls, and the Clip Chain tab's
-        # engine State for Retake's Stage-2 labels ----
-        wire_ltx_edit(ltx_edit_controls, generation_shared, chain_engine_state)
+        # ---- Edit (LTX): the same shared controls ----
+        wire_ltx_edit(ltx_edit_controls, generation_shared)
         # ---- Batch i2v (Generate tab): the same shared controls, the
         # Generate tab's values by name and its keyframe slots ----
         wire_ltx_batch_i2v(
@@ -3274,24 +3234,26 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             updates.append(gr.update(headers=spill_table_headers(lang)))
             return updates
 
-        lang_dd.change(
-            switch_language, inputs=[lang_dd, config_state, gen_scope_state],
+        # The dropdown starts one wiring, the copy into lang_state; everything
+        # the language changes follows the State (wire_together).
+        lang_dd.change(lambda v: v, inputs=lang_dd, outputs=lang_state)
+        lang_state.change(
+            switch_language, inputs=[lang_state, config_state, gen_scope_state],
             outputs=lang_switch_outputs,
         ).then(
             # Re-apply the batch overrides AFTER switch_language resets the
             # Generate button to its plain label (no-op unless batch is on).
-            on_batch_reapply_enable, inputs=[batch_enable, lang_dd],
+            on_batch_reapply_enable, inputs=[batch_enable, lang_state],
             outputs=[generate_btn, gen_a2v_audio, num_frames],
         )
-        lang_dd.change(lambda v: v, inputs=lang_dd, outputs=lang_state)
         # Batch table headers + rendered rows/summary + row note localize too.
-        lang_dd.change(on_batch_lang_switch,
-                       inputs=[lang_dd, batch_rows_state, batch_sel_state],
-                       outputs=[batch_table, batch_summary_md, batch_row_info_md])
+        lang_state.change(on_batch_lang_switch,
+                          inputs=[lang_state, batch_rows_state, batch_sel_state],
+                          outputs=[batch_table, batch_summary_md, batch_row_info_md])
         # chain_duration_md is dynamic (not label-registered), so re-format it on
         # language switch; otherwise the old-language estimate string lingers.
-        lang_dd.change(on_chain_estimate, inputs=chain_est_inputs,
-                       outputs=chain_duration_md)
+        lang_state.change(on_chain_estimate, inputs=chain_est_inputs,
+                          outputs=chain_duration_md)
 
         # show_progress="hidden": startup background config fetches must not
         # spawn per-component status trackers -- with several simultaneous
@@ -3303,33 +3265,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                            server_config_json, spill_table, config_retry_timer],
                   show_progress="hidden")
 
-        # ---- Client-side HTML ``min`` attributes (bug fix) ----
-        # The width/height/frames Numbers carry NO server-side ``minimum`` (an
-        # in-progress sub-minimum keystroke -- e.g. "8" while typing "80" -- would
-        # otherwise raise "Value 8 is less than minimum value 64" inside Gradio's
-        # Number preprocess on every live duration/comfort .change listener, which
-        # surfaced as the reported queue/join errors). The ``min`` attribute is
-        # still wanted on the rendered <input> purely as the browser's arrow-key /
-        # spinner step-snap BASE (width/height -> 64n; frames -> 8n+1, i.e. base
-        # 9), so re-apply it CLIENT-SIDE on page load, keyed off each Number's
-        # elem_id. This is a fn=None load event whose ONLY effect is the js (the
-        # same pattern as theme_dd.change's js= toggle) -- no server round-trip,
-        # no outputs, so it cannot re-introduce the preprocess bound check.
-        _frame_min_ids = "['gen_num_frames', " + ", ".join(
-            f"'chain_c{_i}_frames'" for _i in range(1, CHAIN_MAX_CLIPS + 1)) + "]"
-        _min_attr_js = """() => {
-            const setMin = (id, v) => {
-                const el = document.getElementById(id);
-                if (!el) return;
-                const inp = el.querySelector('input');
-                if (inp) inp.setAttribute('min', v);
-            };
-            ['gen_width', 'gen_height', 'chain_width', 'chain_height']
-                .forEach((id) => setMin(id, '64'));
-            __FRAME_IDS__
-                .forEach((id) => setMin(id, '9'));
-        }""".replace("__FRAME_IDS__", _frame_min_ids)
-        demo.load(None, js=_min_attr_js)
+        # The width / height / frames Numbers' step base (no server-side minimum).
+        demo.load(None, js=_NUMBER_STEP_BASE_JS)
 
         # ---- Settings: model management (INDEPENDENT listeners) ----
         # Parent ruling: the Models section does not ride on the shared
@@ -3504,18 +3441,6 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             return gr.update(choices=stage2_window_choices_for(
                 lang, config, engine_state, *accel_values))
 
-        # ONE listener for every trigger. The language is read from lang_dd
-        # itself (lang_state is only synced by lang_dd's own .change listener,
-        # which may not have run yet on a language switch; lang_dd always
-        # holds the current language).
-        gr.on(
-            triggers=[config_state.change, chain_engine_state.change,
-                      *(c.change for c in _accel_inputs), lang_dd.change],
-            fn=relabel_stage2_window,
-            inputs=[lang_dd, config_state, chain_engine_state, *_accel_inputs],
-            outputs=chain_stage2_window, show_progress="hidden",
-        )
-
         # ---- The Generate tab's comfort guide on LTX ----
         # The operation panel's Duration marker as one line under the Generate
         # button (comfort.single_ltx_comfort_frames): the row of the loaded
@@ -3523,7 +3448,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # transformer's weight class (chain_engine_state, with the sage /
         # prefetch availability), else the spill_free_frames table. Hidden on
         # a family the LTX tables do not apply to (MiniMax H3 has
-        # on_gen_comfort). The language is read from lang_dd (see above).
+        # on_gen_comfort).
         def on_gen_ltx_comfort(w, h, nf, cfg_v, scope_v, engine_v, lang, *accel_values):
             frames = _ltx_comfort_frames_for(
                 w, h, cfg_v, _family(scope_v) or "",
@@ -3537,19 +3462,38 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                                        over_key="ltx_comfort_over"),
                              visible=True)
 
-        gr.on(
-            triggers=[width.change, height.change, num_frames.change,
-                      config_state.change, gen_scope_state.change,
-                      chain_engine_state.change, lang_dd.change,
-                      *(c.change for c in _accel_inputs)],
-            fn=on_gen_ltx_comfort,
-            inputs=[width, height, num_frames, config_state, gen_scope_state,
-                    chain_engine_state, lang_dd, *_accel_inputs],
-            outputs=gen_ltx_comfort_md, show_progress="hidden",
-        )
-        # The status line, by GET /status. Keep it the LAST lang_dd.change: the
-        # page runs them one after another, so a slow answer holds back the rest.
-        lang_dd.change(refresh_status, inputs=lang_dd, outputs=status_box)
+        # ---- The live lines, in ONE wiring (see wire_together) ----
+        # The Generate tab's Duration readout, comfort guides, Reference tags
+        # and notices and Batch A2V's max duration, and the two Stage-2
+        # dropdowns' labels: pure texts of the same controls and States.
+        wire_together(
+            [c.change for c in (
+                width, height, num_frames, frame_rate, *_accel_inputs, ref_enable,
+                ref_pictures, ref_videos, ref_audios, gen_a2v_audio, *kf_pairs,
+                config_state, gen_scope_state, gen_weights_state, chain_engine_state,
+                lang_state)],
+            (format_duration_label, [num_frames, frame_rate], duration_md),
+            (on_batch_maxdur,
+             [width, height, frame_rate, config_state, gen_scope_state, lang_state,
+              chain_engine_state, *_accel_inputs], batch_maxdur_md),
+            (on_gen_comfort,
+             [width, height, num_frames, config_state, gen_scope_state, gen_weights_state,
+              lang_state, ref_enable, ref_pictures, ref_videos, ref_audios, gen_a2v_audio,
+              *kf_pairs], gen_comfort_md),
+            (on_gen_ltx_comfort,
+             [width, height, num_frames, config_state, gen_scope_state, chain_engine_state,
+              lang_state, *_accel_inputs], gen_ltx_comfort_md),
+            (on_ref_tags, [ref_pictures, ref_videos, ref_audios], ref_tags_md),
+            (on_gen_ref_notices,
+             [gen_scope_state, gen_weights_state, ref_enable, gen_a2v_audio, ref_pictures,
+              ref_videos, ref_audios, lang_state], gen_ref_notice_md),
+            *((relabel_stage2_window,
+               [lang_state, config_state, chain_engine_state, *_accel_inputs], window)
+              for window in (chain_stage2_window,
+                             ltx_edit_controls.fields["retake"]["stage2_window"])))
+
+        # The status line, by GET /status.
+        lang_state.change(refresh_status, inputs=lang_state, outputs=status_box)
 
         # show_progress="hidden": same rationale as on_page_load's show_progress.
         demo.load(refresh_model_dropdowns_quiet,

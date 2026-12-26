@@ -295,7 +295,7 @@ LABELS: dict[str, dict[str, str]] = {
                                       "too far."),
         "h3c_cap_tags": ("Each clip's references are tagged per kind, in the order of the "
                          "files: `<Picture 1>`, `<Video 1>`, `<Audio 1>`…"),
-        "h3c_lbl_frames": "Frames",
+        "h3c_lbl_frames": "Frames (17n+5)",
         "h3c_lbl_clip_audio": "Audio to video (this clip's own audio)",
         "h3c_comfort_line": "Clip {n} — comfort-limit guide: {frames} frames",
         "h3c_comfort_over": "Past the guide: clip {clips}",
@@ -309,7 +309,7 @@ LABELS: dict[str, dict[str, str]] = {
         "h3e_inpaint_accordion": "Inpainting",
         "h3e_lbl_retake_video": "Video to retake",
         "h3e_lbl_retake_start": "Start of the section to retake (seconds)",
-        "h3e_lbl_retake_frames": "Frames of the section to retake",
+        "h3e_lbl_retake_frames": "Frames of the section to retake (17n+5)",
         "h3e_lbl_outpaint_video": "Source video",
         "h3e_lbl_inpaint_video": "Video to repaint",
         "h3e_lbl_inpaint_mask": "Mask video (white: repaint, black: keep)",
@@ -339,6 +339,7 @@ LABELS: dict[str, dict[str, str]] = {
         # edit.inpainting).
         "tab_ltx_edit": "Edit (LTX)",
         "lte_lbl_fps": "Frame rate (fps)",
+        "lte_lbl_retake_frames": "Frames of the section to retake (8n+1)",
         "lte_note_retake_size": ("Keep the source video's aspect ratio: the source is scaled to "
                                  "this size and cropped at the centre."),
         "lte_chk_regenerate_audio": "Redo the sound too",
@@ -638,7 +639,7 @@ LABELS: dict[str, dict[str, str]] = {
         "clip21": "Clip 21", "clip22": "Clip 22", "clip23": "Clip 23", "clip24": "Clip 24",
         # Live chain-duration readout under the "Clip list" heading. Not
         # label-registered (dynamic Markdown, like batch_maxdur_md);
-        # re-formatted on its own lang_dd.change listener.
+        # re-formatted on its own lang_state.change listener.
         "chain_est": "**Estimated total:** ≈ {sec}s ({frames}f)",
         "chain_est_over": "**Estimated total:** ≈ {sec}s ({frames}f) — exceeds max {maxf}f",
         "chain_est_none": "—",
@@ -1184,7 +1185,7 @@ LABELS: dict[str, dict[str, str]] = {
         "h3c_anchor_info_cap_color": "明るさ・色合いの補正の効きすぎを防ぎます。",
         "h3c_cap_tags": ("各クリップの参照素材の札は、種類ごとにファイルの並び順で付きます"
                          "（`<Picture 1>`・`<Video 1>`・`<Audio 1>`…）。"),
-        "h3c_lbl_frames": "フレーム数",
+        "h3c_lbl_frames": "フレーム数 (17n+5)",
         "h3c_lbl_clip_audio": "音声から生成（このクリップ自身の音声）",
         "h3c_comfort_line": "クリップ{n} — 快適上限の目安: {frames}フレーム",
         "h3c_comfort_over": "目安を超えたクリップ: {clips}",
@@ -1194,7 +1195,7 @@ LABELS: dict[str, dict[str, str]] = {
         "h3e_inpaint_accordion": "Inpainting（マスクによる部分再生成）",
         "h3e_lbl_retake_video": "撮り直す動画",
         "h3e_lbl_retake_start": "撮り直す区間の開始（秒）",
-        "h3e_lbl_retake_frames": "撮り直す区間のフレーム数",
+        "h3e_lbl_retake_frames": "撮り直す区間のフレーム数 (17n+5)",
         "h3e_lbl_outpaint_video": "元になる動画",
         "h3e_lbl_inpaint_video": "描き替える動画",
         "h3e_lbl_inpaint_mask": "マスク動画（白＝描き替える・黒＝そのまま）",
@@ -1217,6 +1218,7 @@ LABELS: dict[str, dict[str, str]] = {
         "h3e_msg_uploading_mask": "マスクを送信しています…",
         "tab_ltx_edit": "Edit（LTX）",
         "lte_lbl_fps": "フレームレート（fps）",
+        "lte_lbl_retake_frames": "撮り直す区間のフレーム数 (8n+1)",
         "lte_note_retake_size": ("幅と高さは元動画と同じ縦横比にしてください。元動画はこの大きさに"
                                  "拡大縮小し、中央で切り抜きます。"),
         "lte_chk_regenerate_audio": "音声も撮り直す",
@@ -1472,7 +1474,7 @@ LABELS: dict[str, dict[str, str]] = {
         "clip17": "クリップ17", "clip18": "クリップ18", "clip19": "クリップ19", "clip20": "クリップ20",
         "clip21": "クリップ21", "clip22": "クリップ22", "clip23": "クリップ23", "clip24": "クリップ24",
         # 「Clip list」見出し直下の連結推計尺の表示。ラベル登録せず、
-        # 専用の lang_dd.change リスナーで再フォーマットする。
+        # 専用の lang_state.change リスナーで再フォーマットする。
         "chain_est": "**推計合計:** 約 {sec}秒 ({frames}f)",
         "chain_est_over": "**推計合計:** 約 {sec}秒 ({frames}f) — 上限 {maxf}f を超過",
         "chain_est_none": "—",

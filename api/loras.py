@@ -5,13 +5,14 @@ selectable IC-LoRA adapter names the server knows about FOR THE SELECTED BASE
 MODEL'S FAMILY (台帳 §1-104; the scope is ``services.engines.lora_scope_for``):
 a family whose descriptor declares ``lora_dir`` (MiniMax H3:
 ``models/MiniMaxH3/LoRA``) lists only the files there; the others list
-``config.model.ic_loras`` registrations plus ``*.safetensors`` files discovered
-by scanning ``config.model.lora_dir``. Each row carries the adapter's ``kind``
-(``style`` | ``control``, so a GUI can group a "Style LoRA" tab), whether it has
-a sibling ``<stem>.png`` thumbnail, its source, and the family's format verdict
-(``supported`` / ``unsupported_reason``); the response also names the scanned
-directory (``lora_dir``). Rescans on every call so a newly dropped-in file
-appears without a restart (mirrors GET /models).
+``config.model.ic_loras`` registrations whose file is on disk plus
+``*.safetensors`` files discovered by scanning ``config.model.lora_dir``. Each
+row carries the adapter's ``kind`` (``style`` | ``control``, so a GUI can group
+a "Style LoRA" tab), whether it has a sibling ``<stem>.png`` thumbnail, its
+source, and the family's format verdict (``supported`` /
+``unsupported_reason``); the response also names the scanned directory
+(``lora_dir``). Rescans on every call so a newly dropped-in file appears without
+a restart (mirrors GET /models).
 """
 
 from __future__ import annotations

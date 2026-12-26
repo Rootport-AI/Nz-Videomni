@@ -293,9 +293,9 @@ Alpha Gen のジョブにだけ現れます。
 - **登録の場所**: `config.yaml` の `model.ic_loras` に文字列形式で 1 行（`models/LTX25/IC-LoRA/alpha-gen/` の LoRA ファイル）。参照を前処理しないので文字列形式です。配布用のひな型 `config.yaml.example` にも同じ行と「操作パネルと Gradio の一覧には出ない」注記を置きます。ファイル本体は `install-LTX25.bat` が `Rootport/Nz-LTX25-weights` から置きます（記述子 `scripts/manifests/20-ltx25.json`）。
 - **操作パネルと Gradio の LoRA の一覧には出しません。** 操作パネルは画面側の隠し名簿 `UI_HIDDEN_CONTROL_LORA_NAMES`（`webui/src/lora/controlLoras.ts`。第 2 弾で 1 語足す）、Gradio は `gradio_ui/adapters.py` の `HIDDEN_ADAPTER_NAMES` で除きます。どちらの画面も、Alpha Gen は専用の区画から `POST /generate/alpha` で頼み、`alpha-gen` はサーバーが付けるので、一覧から選ぶ場面はありません（Gradio の区画は §10.5）。
 - **`alpha-gen` は control・前処理なし（`preprocess` が `none`）で登録されている必要があります。** 違えば `POST /generate/alpha` は 422 で断ります（§4.3 の c）。
-- **サーバー側に予約名の仕組みはありません。** `GET /loras` と `GET /config` の `ic_loras` には `alpha-gen` が出ます（第 2 部 §20）。
-- **MCP には出ます**（`list_loras`）。名前が見えるだけで害はありません。
-- LoRA の一覧はベースモデルに共通なので、LTX 2.3 を選んでいても名前は出ます。Alpha Gen を LTX 2.3 で頼むと §4.3 の a で断ります。
+- **サーバー側に予約名の仕組みはありません。** `GET /config` の `ic_loras` には `alpha-gen` が出ます。`GET /loras` には、LoRA のファイルがあるときだけ出ます（2026-12-26 から。仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.3。理由は第 2 部 §20）。
+- **MCP にも、ファイルがあれば出ます**（`list_loras`）。名前が見えるだけで害はありません。
+- LoRA の一覧は LTX 2.3 と LTX 2.5 で共通なので、ファイルがあれば、LTX 2.3 を選んでいても名前は出ます。Alpha Gen を LTX 2.3 で頼むと §4.3 の a で断ります。
 
 ## 8. MCP
 
@@ -470,6 +470,8 @@ Inpainting の前例と同じです。**元のファイルが寸法の正本**�
 ## 20. `alpha-gen` を画面側で隠す理由
 
 サーバーの `GET /loras` から除いても、`GET /config` の `ic_loras` には名前が残ります。操作パネルは `/loras` が読めない間 `/config` の `ic_loras` に戻るので、そこで名前が出てしまいます。前例の `in-outpainting` も画面側の隠し名簿で隠しているので、同じ仕組みにそろえました。サーバー側に予約名の仕組みを新しく作ると、前例と別の仕組みが 2 つ並ぶことになります。MCP の `list_loras` には名前が出ますが、見えるだけで害はありません。
+
+> **更新（2026-12-26）**: ファイルの無い登録は、`GET /loras` に載せなくしました。画面側の隠し名簿は、制御アダプタの選択欄にだけ効きます。ファイルが無いと種類が分からず、画風の LoRA のカードとして並んでいたためです（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §292.4）。ファイルがあるときは、これまでどおり画面側で隠します。
 
 ## 21. 自前の入力プラグインを採らなかった理由
 

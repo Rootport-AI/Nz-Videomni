@@ -62,7 +62,13 @@ from gradio_ui.ltx_chain import CHAIN_EXTRA_DEFAULTS
 from gradio_ui.presets import KF_MAX_SLOTS
 
 import h3_client_math
-from test_gradio_h3_chain import LTX_KEYFRAME_DEFAULTS
+from test_gradio_h3_chain import (
+    LTX_KEYFRAME_DEFAULTS,
+    _generate_lines,
+    _image_states,
+    _lang_state,
+    _live,
+)
 
 _BASE = "http://testserver"
 
@@ -230,7 +236,10 @@ def test_the_a2v_wiring_hands_the_scope_to_the_suggestion():
     assert isinstance(ins[-1], gr.State) and ins[-1].value == {
         "engine_family": "", "constraints": LTX_CONSTRAINTS}   # gen_scope_state
     assert isinstance(ins[0], gr.File) and ins[0].file_types == ["audio"]
-    assert [tuple(target) for target in dep.targets] == [(ins[0]._id, "change")]
+    # .upload: the field's .change starts the live lines, and may start one
+    # always_last wiring only.
+    assert [tuple(target) for target in dep.targets] == [(ins[0]._id, "upload")]
+    assert dep.trigger_mode == "always_last"
     assert [out.elem_id for out in dep.outputs] == ["gen_num_frames"]
 
 
@@ -371,6 +380,13 @@ def test_the_notices_under_generate_in_both_languages():
     assert demo.on_ref_tags(["C:/x/a.png"], None, None)["value"] == "`<Picture 1>` a.png"
 
 
+def _scope_and_weights(demo) -> list:
+    """The States the model refresh fills: the scope and the loaded weights."""
+    refresh = next(d for d in demo.fns.values()
+                   if getattr(d.fn, "__name__", "") == "refresh_model_dropdowns")
+    return list(refresh.outputs)[6:8]
+
+
 def test_the_reference_accordion_and_its_wiring():
     demo = build_ui(_BASE, api_key=None)
     en = LABELS["en"]
@@ -383,12 +399,29 @@ def test_the_reference_accordion_and_its_wiring():
     first_audio = next(c for c in demo.blocks.values()
                        if isinstance(c, gr.File) and c.file_types == ["audio"])
     assert first_audio.label == en["a2v_lbl_audio"]
-    dep = next(d for d in demo.fns.values()
-               if getattr(d.fn, "__name__", "") == "on_gen_ref_notices")
-    assert [getattr(c, "label", None) for c in dep.inputs][2:7] == [
-        en["ref_enable"], en["a2v_lbl_audio"], en["ref_lbl_pictures"],
-        en["ref_lbl_videos"], en["ref_lbl_audios"]]
-    assert dep.show_progress == "hidden"
+    # The notices read each field for what it is, and follow it.
+    *_guides, notices = _generate_lines(demo)
+    dep, call = _live(demo, notices)
+    scope, weights = _scope_and_weights(demo)
+    # Other tabs have fields of these labels too: the Generate tab's come first.
+    enable, a2v, pics, vids, auds = (
+        next(c for c in demo.blocks.values() if getattr(c, "label", None) == en[key])
+        for key in ("ref_enable", "a2v_lbl_audio", "ref_lbl_pictures", "ref_lbl_videos",
+                    "ref_lbl_audios"))
+    assert {(c._id, "change") for c in (scope, weights, _lang_state(demo), enable, a2v, pics,
+                                        vids, auds)} <= set(dep.targets)
+    ref2va = {"transformer_role": "ref2va", "transformer_quant_class": None}
+    on = {scope: H3_SCOPE, weights: ref2va, enable: True}
+    assert call(on) == {"__type__": "update", "value": en["ref_notice_none"], "visible": True}
+    assert call({**on, enable: False})["value"] == en["ref_notice_ref2va"]
+    for given in ({pics: ["a.png"]}, {vids: ["b.mp4"]}, {auds: ["c.wav"]}, {a2v: "d.wav"}):
+        assert call({**on, **given})["visible"] is False
+    # The tag line sits under the three inputs.
+    tags = auds.parent.children[auds.parent.children.index(auds) + 1]
+    tag_dep, tag_line = _live(demo, tags)
+    assert {(c._id, "change") for c in (pics, vids, auds)} <= set(tag_dep.targets)
+    assert tag_line({pics: ["p/a.png"], vids: ["b.mp4"], auds: ["c.wav"]})["value"] == (
+        "`<Picture 1>` a.png · `<Video 1>` b.mp4 · `<Audio 1>` c.wav")
 
 
 def test_dispatch_forwards_the_h3_values_to_generate(monkeypatch):
@@ -665,14 +698,32 @@ def test_the_guide_follows_size_keyframes_and_the_cards_that_are_sent():
                                                      "visible": False}
     # The wiring: shown near the Generate button, recomputed on size / frames.
     en = LABELS["en"]
-    dep = next(d for d in demo.fns.values()
-               if getattr(d.fn, "__name__", "") == "on_gen_comfort")
-    assert [getattr(c, "elem_id", None) for c in list(dep.inputs)[:3]] == [
-        "gen_width", "gen_height", "gen_num_frames"]
-    (md,) = dep.outputs
-    assert isinstance(md, gr.Markdown) and md.visible is False
-    assert len(list(dep.inputs)) == 12 + 2 * KF_MAX_SLOTS
-    assert dep.show_progress == "hidden"
+    dep, call = _live(demo, _generate_lines(demo)[0])
+    size = [next(c for c in dep.inputs if getattr(c, "elem_id", None) == name)
+            for name in ("gen_width", "gen_height", "gen_num_frames")]
+    config = next(c for c in dep.inputs if isinstance(c, gr.State) and c.value == {})
+    dispatch = next(d for d in demo.fns.values() if getattr(d.fn, "__name__", "") == "dispatch")
+    slots = list(dispatch.inputs)[-4 * KF_MAX_SLOTS:]
+    uses, images = slots[::4], _image_states(demo, slots[1::4])
+    enable, a2v, *cards = (
+        next(c for c in demo.blocks.values() if getattr(c, "label", None) == en[key])
+        for key in ("ref_enable", "a2v_lbl_audio", "ref_lbl_pictures", "ref_lbl_videos",
+                    "ref_lbl_audios"))
+    inputs = [*size, config, *_scope_and_weights(demo), _lang_state(demo), enable, *cards, a2v,
+              *(c for pair in zip(uses, images) for c in pair)]
+    assert len(set(inputs)) == 12 + 2 * KF_MAX_SLOTS
+    assert set(inputs) <= set(dep.inputs)
+    assert {(c._id, "change") for c in inputs} <= set(dep.targets)
+    # Each value arrives as the argument it is.
+    for values in ((1920, 1088, 379, cfg, H3_SCOPE, w4a8, "ja", True, ["a.png"], None, None, None,
+                    *no_kf),
+                   (1920, 1088, 345, cfg, H3_SCOPE, NO_WEIGHTS, "en", False, None, ["v.mp4"],
+                    ["a.wav"], None, *no_kf[:-2], True, "k.png"),
+                   (1280, 768, 345, cfg, H3_SCOPE, NO_WEIGHTS, "en", True, None, ["v.mp4"], None,
+                    None, *no_kf),
+                   (1280, 768, 345, cfg, H3_SCOPE, NO_WEIGHTS, "en", True, None, ["v.mp4"], None,
+                    "a.wav", *no_kf)):
+        assert call(dict(zip(inputs, values))) == demo.on_gen_comfort(*values)
     assert en["h3_comfort_line"] == "Comfort-limit guide: {frames} frames"
 
 

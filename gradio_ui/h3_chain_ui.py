@@ -11,8 +11,8 @@ slots 2-24); no ``demo.load`` of its own: everything follows the
 
 Static labels go through ``reg`` (the language switch re-stamps them). The
 dynamic lines (the rule, the comfort guide, the tags, the Reference notices,
-the Latent anchor's reason) are rebuilt by one ``gr.on`` that also listens to
-the language dropdown.
+the Latent anchor's reason) are rebuilt by one wiring that also follows the
+language.
 """
 
 from __future__ import annotations
@@ -30,10 +30,13 @@ from .chain_keyframes import (
 )
 from .constraints import scope_constraints
 from .generation_shared import (
+    TAB_HIDDEN,
     GenerationShared,
     SamplingRow,
     build_sampling_row,
+    image_states,
     wire_sampling_row,
+    wire_together,
 )
 from .h3_batch_chain_ui import H3BatchChainControls, build_h3_batch_chain
 from .h3_chain import (
@@ -112,7 +115,7 @@ def build_h3_chain_tab(reg) -> H3ChainControls:
     fields: dict = {}
     slots: list[dict] = []
     slot_groups: list = []
-    with gr.Tab(L("tab_h3_chain"), visible=False) as tab:
+    with gr.Tab(L("tab_h3_chain"), visible=TAB_HIDDEN) as tab:
         reg(tab, "tab_h3_chain", "label")
         with gr.Row():
             # LEFT: the shared values, the opening video, the long audio, the
@@ -224,7 +227,7 @@ def build_h3_chain_tab(reg) -> H3ChainControls:
                         reg(slot["prompt"], "ph_clip_prompt", "placeholder")
                         slot["frames"] = reg(gr.Number(
                             value=_DEFAULT_CLIP_FRAMES, label=L("h3c_lbl_frames"),
-                            precision=0), "h3c_lbl_frames")
+                            precision=0, step=17), "h3c_lbl_frames")
                         with gr.Row():
                             slot["pictures"] = reg(gr.File(
                                 label=L("ref_lbl_pictures"), type="filepath",
@@ -346,7 +349,7 @@ def wire_h3_chain(controls: H3ChainControls, shared: GenerationShared) -> None:
                 _slider_update(rules.get("cap_color_pct") if rules else None))
 
     shared.gen_scope_state.change(
-        h3_chain_on_scope, inputs=[shared.gen_scope_state, shared.lang_dd],
+        h3_chain_on_scope, inputs=[shared.gen_scope_state, shared.lang_state],
         outputs=[c.tab, f["width"], f["height"],
                  f["overlap_pixel_frames"], f["context_frames"], *strengths,
                  c.anchor_accordion, f["anchor_strength"],
@@ -356,8 +359,11 @@ def wire_h3_chain(controls: H3ChainControls, shared: GenerationShared) -> None:
     # 2-3) The sampling row (the scope and the Fast VAE radio).
     wire_sampling_row(c.sampling, shared)
 
-    # 4) The dynamic lines, from the same values the generate button sends.
+    # 4) The dynamic lines, from the same values the generate button sends (of
+    #    a keyframe image they only ask whether there is one: image_states).
     gen_inputs = [shared.prompt, *c.own_inputs(), *shared.tail_inputs()]
+    images = [row["image"] for row in c.keyframes.rows]
+    copies = dict(zip(images, image_states(images)))
 
     def h3_chain_on_summary(*values):
         config_v, lang_v = values[-2], values[-1]
@@ -372,14 +378,22 @@ def wire_h3_chain(controls: H3ChainControls, shared: GenerationShared) -> None:
                 *(slot[kind].change for slot in c.slots
                   for kind in ("pictures", "videos", "audios")),
                 *(slot["audio"].change for slot in c.slots),
-                *(row[name].change for row in c.keyframes.rows for name in ("clip", "image")),
+                *(row["clip"].change for row in c.keyframes.rows),
+                *(copy.change for copy in copies.values()),
                 shared.config_state.change, shared.gen_scope_state.change,
-                shared.gen_weights_state.change, shared.fast_vae.change,
-                shared.lang_dd.change]
-    gr.on(triggers=triggers, fn=h3_chain_on_summary,
-          inputs=[*gen_inputs, shared.config_state, shared.lang_dd],
-          outputs=[c.rule_md, c.guide_md, c.tags_md, c.notice_md, c.anchor_note_md],
-          show_progress="hidden", trigger_mode="always_last")
+                shared.gen_weights_state.change, shared.fast_vae_state.change,
+                shared.lang_state.change]
+
+    # The Join panel follows the opening video, whose change starts the lines.
+    def h3_chain_on_start_video(path):
+        return gr.update(visible=bool(path))
+
+    wire_together(
+        triggers,
+        (h3_chain_on_summary,
+         [*(copies.get(c_, c_) for c_ in gen_inputs), shared.config_state, shared.lang_state],
+         [c.rule_md, c.guide_md, c.tags_md, c.notice_md, c.anchor_note_md]),
+        (h3_chain_on_start_video, f["start_video"], c.join_group))
 
     # 5-6) ± buttons: the open count, slots 2-24's groups and Use boxes (a
     #      newly shown slot is used, a hidden one is not), the buttons' grey
@@ -412,14 +426,7 @@ def wire_h3_chain(controls: H3ChainControls, shared: GenerationShared) -> None:
     f["crop_enabled"].change(h3_chain_on_crop, inputs=f["crop_enabled"],
                              outputs=c.crop_row)
 
-    # 8) The Join panel follows the opening video.
-    def h3_chain_on_start_video(path):
-        return gr.update(visible=bool(path))
-
-    f["start_video"].change(h3_chain_on_start_video, inputs=f["start_video"],
-                            outputs=c.join_group, show_progress="hidden")
-
-    # 9) Generate: grey the button out, run, put it back (the LTX tab's chain).
+    # 8) Generate: grey the button out, run, put it back (the LTX tab's chain).
     generate = make_h3_chain_handler(shared.api)
     c.generate_btn.click(
         shared.on_generate_btn_start, inputs=shared.lang_state, outputs=c.generate_btn,
@@ -430,7 +437,7 @@ def wire_h3_chain(controls: H3ChainControls, shared: GenerationShared) -> None:
         inputs=shared.lang_state, outputs=c.generate_btn,
     )
 
-    # 10) Join (the LTX tab's handler).
+    # 9) Join (the LTX tab's handler).
     join = make_join_handler(shared.api)
     c.join_btn.click(join, inputs=[c.job, c.join_chk, c.join_crossfade, shared.lang_state],
                      outputs=[c.join_msg, c.joined_video])

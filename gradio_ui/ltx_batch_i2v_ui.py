@@ -16,7 +16,7 @@ its own runner's thread (``ltx_batch_i2v.get_i2v_runner()`` /
 ``demo.load`` of their own.
 
 Static labels go through ``reg``. The result table's headings and cells and
-the count line follow the language dropdown on their own wiring (the batch
+the count line follow the language on their own wiring (the batch
 A2V's ``on_batch_lang_switch`` way), so ``switch_language``'s outputs do not
 grow.
 """
@@ -151,7 +151,7 @@ def _wire(b: BatchI2vControls, shared: GenerationShared, *, prefix: str, start_i
         return _view(lines, rows, lang)
 
     b.scan_btn.click(_named(scan_rows, f"{prefix}_scan"),
-                     inputs=[*b.own_inputs(), shared.config_state, shared.lang_dd],
+                     inputs=[*b.own_inputs(), shared.config_state, shared.lang_state],
                      outputs=[b.status_md, b.summary_md, b.result_table, b.rows_state])
 
     # 2) Start: the tab's values frozen, the scan, the thread; the timer runs
@@ -184,7 +184,7 @@ def _wire(b: BatchI2vControls, shared: GenerationShared, *, prefix: str, start_i
                 gr.update(value=image_rows_to_table(rows, lang)), rows,
                 gr.update(active=runner.state != STATE_IDLE))
 
-    b.timer.tick(_named(tick, f"{prefix}_tick"), inputs=shared.lang_dd,
+    b.timer.tick(_named(tick, f"{prefix}_tick"), inputs=shared.lang_state,
                  outputs=[b.summary_md, b.result_table, b.rows_state, b.timer])
 
     # 5) The language: the table's headings and cells, the count line.
@@ -194,9 +194,9 @@ def _wire(b: BatchI2vControls, shared: GenerationShared, *, prefix: str, start_i
         return (gr.update(value=chain_summary_text(rows, lang)),
                 gr.update(headers=result_headers(lang), value=image_rows_to_table(rows, lang)))
 
-    shared.lang_dd.change(_named(on_lang, f"{prefix}_on_lang"),
-                          inputs=[shared.lang_dd, b.rows_state],
-                          outputs=[b.summary_md, b.result_table], show_progress="hidden")
+    shared.lang_state.change(_named(on_lang, f"{prefix}_on_lang"),
+                             inputs=[shared.lang_state, b.rows_state],
+                             outputs=[b.summary_md, b.result_table], show_progress="hidden")
 
     b.fns.update({"scan": scan_rows, "start": start_rows, "stop": stop_rows, "tick": tick,
                   "on_lang": on_lang})

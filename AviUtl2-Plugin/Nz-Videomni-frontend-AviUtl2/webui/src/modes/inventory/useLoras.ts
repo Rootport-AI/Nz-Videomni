@@ -19,6 +19,14 @@ export interface UseLorasDeps {
   refreshKey?: string | undefined;
 }
 
+/** The fetch of every mounted `useLoras`. `refresh` runs them all, so
+ * Inventory's Reload reaches each screen's list, not only its own. */
+const mountedLists = new Set<() => Promise<void>>();
+
+async function refreshMountedLists(): Promise<void> {
+  await Promise.all([...mountedLists].map((load) => load()));
+}
+
 /** Fetches `GET /loras` on mount (Docs/API_REFERENCE.md §3.6) for the
  * Library screen's Style/Control browser. Mirrors `useConfig`'s
  * loading/ready/error shape; unlike `useConfig` there's no built-in fallback
@@ -28,7 +36,8 @@ export interface UseLorasDeps {
  *
  * `refresh` is exposed separately from the initial fetch so the "Reload"
  * button (`POST /loras/reload` -> `refresh()`) reuses the exact same
- * request path as the mount-time load.
+ * request path as the mount-time load. It refetches every mounted list, not
+ * just this one.
  *
  * 台帳 §1-104: also refetches whenever `refreshKey` (the active base-model
  * id) changes, and keeps the response's `lora_dir` as `loraDir`. */
@@ -45,7 +54,7 @@ export function useLoras(deps: UseLorasDeps = {}): LorasState & { refresh: () =>
     };
   }, []);
 
-  const refresh = useCallback(async () => {
+  const load = useCallback(async () => {
     try {
       const { loras, lora_dir } = await client.getLoras();
       if (!mountedRef.current) return;
@@ -57,9 +66,16 @@ export function useLoras(deps: UseLorasDeps = {}): LorasState & { refresh: () =>
   }, [client]);
 
   useEffect(() => {
-    void refresh();
-    // `refreshKey` is a trigger only (see `UseLorasDeps.refreshKey`).
-  }, [refresh, refreshKey]);
+    mountedLists.add(load);
+    return () => {
+      mountedLists.delete(load);
+    };
+  }, [load]);
 
-  return { ...state, refresh };
+  useEffect(() => {
+    void load();
+    // `refreshKey` is a trigger only (see `UseLorasDeps.refreshKey`).
+  }, [load, refreshKey]);
+
+  return { ...state, refresh: refreshMountedLists };
 }

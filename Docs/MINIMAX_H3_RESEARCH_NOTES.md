@@ -13,6 +13,7 @@
 - 2026-10-17 に計画のセッションを開始し、オーナーの裁定 13〜21 を §10 に追記した。§13.7 の 1 と §13.8 に訂正と更新の引用を添えてある。
 - 設計正本は [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md)（2026-10-17 新設）。
 - 2026-10-28 に、Ref2VA（参照素材からの生成）の一次資料の調査を §15 に追記した。
+- 2026-12-26 に、Fun ControlNet（姿勢・深度の制御）の一次資料の調査を §20 に追記した。
 - 調査の内訳: WEB調査4本（公式情報・ComfyUI事例・配布地域制限・実装ベース比較）＋配布ファイルのヘッダ実測（GGUF 13本・safetensors 7本をHTTP Rangeリクエストで部分取得して解析）＋当リポジトリの受け皿の棚卸し。数値・状況はすべて2026-09-06時点のものである。
 - 本書内では「一次資料で確認済み」「実測」「二次情報」「推測」を区別して記す。
 
@@ -1181,7 +1182,7 @@ URL の書式は `https://github.com/<repo>/blob/<commit>/<path>#L<n>`。調査�
 
 **Alibaba PAI の Fun ControlNet と VideoX-Fun（コードは Apache-2.0、重みは H3 Community License）**
 
-- モデルカード（https://huggingface.co/alibaba-pai/MiniMax-H3-Fun-Controlnet-Union ・ https://huggingface.co/alibaba-pai/MiniMax-H3-Fun-Controlnet-Union-2.0 ）: 修復では制御の入力を 49 チャネル（潜在＋マスクした潜在＋マスク）に広げ、制御の枝は 50 ブロックのうち 5 か所に付く。2.0 は穴を正規化の後に 0（中間の灰色）にし、旧方式（正規化の前に 0＝ほぼ −2 の極端な暗さ）より「improves how filled regions blend with kept regions」とある。Outpainting は書かれていない。
+- モデルカード（https://huggingface.co/alibaba-pai/MiniMax-H3-Fun-Controlnet-Union ・ https://huggingface.co/alibaba-pai/MiniMax-H3-Fun-Controlnet-Union-2.0 ）: 修復では制御の入力を 49 チャネル（潜在＋マスクした潜在＋マスク）に広げ、制御の枝は、50 ブロックのうち 1.0 は 5 か所、2.0 は 10 か所に付く（§20.2）。2.0 は穴を正規化の後に 0（中間の灰色）にし、旧方式（正規化の前に 0＝ほぼ −2 の極端な暗さ）より「improves how filled regions blend with kept regions」とある。Outpainting は書かれていない。
 - **学習コードの注釈**（`scripts/minimax_h3_fun/train_control.py`。commit `e8c314fbfa494d0429bbef605c9f6112b79a7ead`。https://github.com/aigc-apps/VideoX-Fun ）: 要旨は「Wan 2.1's recipe: zero the masked pixels after the normalization … instead of the legacy pre-normalization zero that lands near -2 as an extreme dark signal and contaminates the kept regions through the VAE's receptive field」。**詰め物が VAE の受容野を通して残す領域を汚す、と作者自身が書いている。**
 - 学習のマスクの種類（`videox_fun/data/utils.py` の `get_random_mask`）は 10 種類で、画面の縁を帯状に開ける Outpainting 型のマスクは無い（長方形が端に接することはある）。
 - Issue #509（2026-08-25。https://github.com/aigc-apps/VideoX-Fun/issues/509 ）: 旧版について協力者の返信は「This version's inpainting isn't very good」。
@@ -1607,3 +1608,86 @@ URL の書式は `https://github.com/<repo>/blob/<commit>/<path>#L<n>`。調査�
 | `api/models.py:1130-1156` | 同 | `ChainClip`（クリップごとの `num_frames`） |
 | スパイクの README・`metrics/*/summary.md` | 2026-12-09 | 実測の数値・オーナーの裁定・未了 |
 | 設計正本 §3.3・§6.8、本書 §16.2・§16.7・§18.5・§18.7・§18.8 | — | 連結・Sol-H3-VAE・符号化器・音声の丸め・DWD |
+
+## §20 Fun ControlNet（姿勢・深度）の一次資料調査（2026-12-26）
+
+台帳 [`PENDING_TASKS.md`](PENDING_TASKS.md) 3-287（MiniMax H3 の ControlNet）の事前調査の記録である。上流のコードと文書を読み、配布ファイルの見出し（ファイル先頭の目録部分）を実測しただけで、生成も計測もしていない。ComfyUI 本体（GPL-3.0）は公式の文書だけを読み、コードは読んでいない。文中の [A]〜[G] は §20.7 の出典を指す。
+
+### 20.1 結論
+
+- VRAM 16GB で動く見込みがある（推測。計算だけで、測っていない）。int8 版を使い、制御の枝を本体のブロックと交互に流せば、VRAM の上乗せは約 0.8〜1.0GiB の計算になる（§20.5）。
+- 本製品の重みの形に合うのは、Comfy-Org が配る枝刈りの int8 ConvRot 版である。作者は 1.0 を旧版とし、2.0 を勧めている。
+- 難所は 2 つ。制御の枝を block swap の実行順に織り込む改修と、参照素材・キーフレームの行の扱い（読める一次資料に答えが無い）。
+- 着手するなら、文章だけの単発（FL2VA・姿勢・2.0 の int8 版・20 ステップ・強度 1.0）の試作から始めるのがよい（推測からの提案）。
+
+### 20.2 入力と制御の枝（一次資料で確認済み）
+
+- **渡す物**: 24fps の普通の RGB 動画。種類の指定欄は無く、絵の中身で決まる。画布は出力と同じ（32 の倍数）、長さは 17n+5 フレームで 15 秒以下 [A][B]。
+- **符号化**: ImageNet の平均・標準偏差で正規化し、映像 VAE で符号化して（分布の最頻値）、潜在の平均・標準偏差で正規化し、1×2×2 のパッチにする [A]。
+- **列の幅**: 49 チャネル（制御の潜在 24＋修復用 25）×4＝196。姿勢・深度だけなら、修復用の 25 チャネルを 0 で埋める。1.0 と 2.0 で同じ [A][B]。
+- **枝の計算**: 枝の列は本体の埋め込みの写しで、映像の行だけを制御の埋め込みに替える。最初の枝は `before_proj(c)+x` から始まり、各枝の `after_proj` の出力に強度を掛けて、対応する本体ブロックの後に足す。音声の行には足さない（`control_apply_audio: false`）[A][B]。
+- **1.0 と 2.0 の違い** [B]:
+
+  | | 1.0 | 2.0 |
+  |---|---|---|
+  | 枝の付く所（本体は 50 ブロック） | 5 か所（0・10・20・30・40） | 10 か所（0 から 45 まで 5 おき） |
+  | 制御の種類 | Canny・Depth・HED・MLSD・Pose | 左に加えて Scribble・Layout・Gray |
+  | 修復の穴の作り方 | 正規化の前に 0 | 正規化の後に 0 |
+
+  2.0 の重みを 1.0 の設定で読むと、エラーにならないまま枝の半分が捨てられ、残りも違う位置に付く（モデルカードの警告）。
+- **推奨の値**: Alibaba の見本は強度 1.0・40 ステップ・`guidance_scale` 1.0 [B]。ComfyUI の文書は 20 ステップ、Turbo ありは 4 ステップで、強度を 1 より上げるのは出力が制御から外れるときだけとする [D][E]。
+- **組み合わせる本体**: ComfyUI の文書は FL2VA と Ref2VA の両方で動くとし、雛形は Ref2VA [D]。DiffSynth-Studio の文書は FL2VA と使うとする [C]。Alibaba の学習は文章から動画の並びだけで、キーフレームの行は入っていない [A]。
+
+### 20.3 配布物（見出しの実測）
+
+| 配布物 | バイト数 | GiB | 精度 |
+|---|---:|---:|---|
+| Alibaba 1.0 | 6,806,843,904 | 6.34 | BF16（入口の射影だけ F32） |
+| Alibaba 2.0 | 13,551,637,688 | 12.62 | 同上 |
+| Comfy-Org 1.0 枝刈り BF16 | 4,222,169,456 | 3.93 | BF16＋F32 |
+| Comfy-Org 2.0 枝刈り BF16 | 8,382,288,792 | 7.81 | 同上 |
+| Comfy-Org 1.0 枝刈り int8 ConvRot | 2,296,635,360 | 2.14 | I8＋BF16＋F32 |
+| Comfy-Org 2.0 枝刈り int8 ConvRot | 4,531,220,608 | 4.22 | 同上 |
+| berryber09 2.0 枝刈り w4a8（個人の配布） | 2,845,336,376 | 2.65 | `asym_w4a8_int8`＋BF16＋F32 |
+
+- Comfy-Org の枝刈り版は、層の名前と、AdaLN（時刻による変調）の入力の 8 次元が、本製品の枝刈り版の本体と同じである。Alibaba の元ファイルは層の名前が違い、AdaLN の入力も 2688 次元なので、そのままでは載らない。
+- 枝の 1 ブロックは int8 で約 426MiB（最初の枝だけ約 481MiB）。`before_proj`・`after_proj` は量子化されず BF16 のまま（各約 55MiB）。
+- 重みのライセンスは H3 Community License（§17.7）。
+
+### 20.4 併用の前例
+
+- **Turbo（1.0）**: ComfyUI の文書は、Ref2VA の本体に `ref2v_turbo_4step_v0.1` を足す 4 ステップの切り替えを載せ、「slightly lower audio and motion quality」とする [D]。同じ文書の別の頁には、4 ステップでは参照素材がほとんど効かないとある [E]。
+- **Turbo（同じ構造の別の重み）**: DiffSynth-Studio の Diffutoon-2 は、FL2VA に `fl2v_turbo_4step_v1.0_768p` と ControlNet 2 本（強度は各 0.4）を重ね、4 ステップで回す [C]。
+- **Turbo（2.0）**: 一次資料は無い。w4a8 の配布者が、Ref2VA に Turbo を強度 0.6 で足した 6 ステップの姿勢で良好だったと書いているだけである（二次情報）[G]。
+- **クリップの引き継ぎ**: Diffutoon-2 の `process_long_video` は、前のクリップの潜在 2 個（重なり 5 フレーム）を固定し、重なりの区間も含む制御動画を渡す [C]。
+
+### 20.5 本製品に載せるときの見込み（推測。計算だけで、測っていない）
+
+- **VRAM**: 条件は I2V・896×1152・124 フレーム・VRAM 16GB mode。枝を本体のブロックと交互に流すと、上乗せは約 0.8〜1.0GiB（制御の流れを持ち続ける分が約 408MiB、先読みの受け皿が約 390〜660MiB、ほかに数十 MiB）で、1.0 と 2.0 でほぼ同じ。上流のように枝を先に全部計算して出力をためると、ためる分だけで 1.0 は約 2GiB、2.0 は約 4GiB になる。
+- **時間とメインメモリ**: 1 ステップの時間は、1.0 で約 1 割、2.0 で約 2 割増える。メインメモリは int8 版の大きさ（§20.3）だけ増える。
+- **差し込む場所**: `H3DiT.forward`（枝の計算と足し込み）、`pipeline_h3.py` の `_denoise`（制御の行を毎ステップ渡す）、`H3VideoEncoder.encode_clips`（制御動画の符号化。正規化は上流と同じ）。重みの読み込みは `swap_in_int8_linears`・`load_streaming` を使い回せる見込みだが、`inspect_h3_dit` は `adaln_t_table` の無いファイルを断るので、制御用の判定が別に要る。
+- **難所 1（実行順への織り込み）**: `BlockSwapService` は `dit.blocks` だけを見て、先読みはリストの順番が実行の順番と同じことを前提にする。枝を織り込んだ実行用のリストが別に要る。`dit.blocks` に枝を混ぜると、LoRA と Spark-H3 が使う層の番号がずれる。
+- **難所 2（参照素材・キーフレームの行）**: 本製品はこれらを映像とは別の行に置く。VideoX-Fun も DiffSynth-Studio も、映像の行と制御の行の数が合わないと例外にし、VideoX-Fun はキーフレームの行にも制御の行を求める。ComfyUI の文書には行の扱いが書かれていない。
+- **そのほか**: 量子化の形式は層ごとに決まるので、本体と枝で違ってもよい。LoRA は枝に触れず、Spark-H3 は既定では枝の計算を間引かない。前処理（`engine/preprocess/` の `dwpose.py`・`depth.py`）は流用できる見込みだが、H3 の仮想環境に OpenCV を足す必要がある。
+
+### 20.6 未確認
+
+1. 枝刈り版の枝の AdaLN が、本体の `adaln_t_table` をそのまま使うか。FL2VA と Ref2VA で表の値が違う。最初の検算は、最初の枝と本体の最初のブロックで AdaLN の重みを比べるのが早い。
+2. VRAM 16GB での実測（上流にも報告が見つからない）。
+3. 2.0 と Turbo の併用の一次資料と品質。
+4. ComfyUI の雛形の、強度の既定値。
+5. ネガティブプロンプト（VSF）・pi-H3 との相性。
+
+### 20.7 出典の一覧
+
+確認日はすべて 2026-12-26。
+
+| 記号 | 場所 | 版 | 内容 |
+|---|---|---|---|
+| [A] | [VideoX-Fun](https://github.com/aigc-apps/VideoX-Fun)（Apache-2.0） | `dca3c6db` | `videox_fun/models/minimax_h3_transformer3d_control.py`・`videox_fun/pipeline/pipeline_minimax_h3_control.py`・`examples/minimax_h3_fun/predict_v2v_control.py`・`scripts/minimax_h3_fun/train_control.py` |
+| [B] | モデルカード [1.0](https://huggingface.co/alibaba-pai/MiniMax-H3-Fun-Controlnet-Union)・[2.0](https://huggingface.co/alibaba-pai/MiniMax-H3-Fun-Controlnet-Union-2.0)（H3 Community License） | 2026-09-22 更新 | 枝の数・制御の種類・推奨の値・設定の警告 |
+| [C] | [DiffSynth-Studio](https://github.com/modelscope/DiffSynth-Studio)（Apache-2.0） | `7e0e5171` | `diffsynth/models/minimax_h3_controlnet.py`・`diffsynth/utils/diffutoon/video_segments.py`・`examples/minimax_h3/model_inference_low_vram/MiniMax-H3-Diffutoon-2.py`・`docs/en/Model_Details/MiniMax-H3.md` |
+| [D] | [ComfyUI の文書: Fun ControlNet](https://docs.comfy.org/tutorials/video/minimax/minimax-h3-fun-controlnet) | — | 1.0 の使い方・Turbo の切り替え |
+| [E] | [ComfyUI の文書: MiniMax H3](https://github.com/Comfy-Org/docs/blob/258c0f98af6f437a5fe30edd3c1866d008026bcc/tutorials/video/minimax/minimax-h3.mdx) | `258c0f98` | ステップ数・Turbo と参照素材 |
+| [F] | [Comfy-Org/MiniMax-H3 の `model_patches`](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/model_patches) | `7361244d` | 枝刈り版の配布（見出しを実測） |
+| [G] | [berryber09 の w4a8 版](https://huggingface.co/berryber09/MiniMax-H3-Fun-Controlnet-Union-2.0-pruned-w4a8) | `af94c705` | 個人の配布（見出しを実測） |

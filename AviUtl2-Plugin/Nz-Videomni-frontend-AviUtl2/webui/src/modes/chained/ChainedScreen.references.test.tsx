@@ -12,6 +12,8 @@ import { ToastProvider } from "../../shell/ToastContext";
 import { PrefillPolicyProvider } from "../../shell/PrefillPolicyContext";
 import { ShowNoteProvider } from "../../shell/NoteArea";
 import { resolveGenerationConstraints } from "../../shell/generationConstraints";
+import { dispatchChainCommand, resetChainLiveCommands } from "../../timeline/chainLiveCommands";
+import type { ChainClipReferenceCommand } from "../../timeline/chainLiveCommands";
 import { getChainDirty, resetProvisionalReservation } from "../../timeline/provisionalReservation";
 import { ChainedScreen } from "./ChainedScreen";
 import type { ChainedScreenProps } from "./ChainedScreen";
@@ -66,12 +68,14 @@ const NOTICE = {
 };
 const CARD_UPLOADING = en.single.generateReasons.referenceCardUploading;
 
+let notes: string[] = [];
+
 function Providers({ children, nativeBridge }: { children: ReactNode; nativeBridge: ReturnType<typeof createMockBridge> }) {
   return (
     <LanguageProvider>
       <ToastProvider>
         <PrefillPolicyProvider>
-          <ShowNoteProvider showNote={() => {}}>
+          <ShowNoteProvider showNote={(_kind, message) => notes.push(String(message))}>
             <JobsProvider nativeBridge={nativeBridge}>{children}</JobsProvider>
           </ShowNoteProvider>
         </PrefillPolicyProvider>
@@ -189,6 +193,7 @@ async function drainJobs(): Promise<void> {
 
 beforeEach(() => {
   commits = 0;
+  notes = [];
   resetProvisionalReservation();
 });
 
@@ -196,6 +201,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await drainJobs();
   resetProvisionalReservation();
+  resetChainLiveCommands();
 });
 
 describe("ChainedScreen — §1-109 per-clip References", () => {
@@ -325,6 +331,102 @@ describe("ChainedScreen — §1-109 per-clip References", () => {
     },
     20_000,
   );
+});
+
+describe("ChainedScreen — right-clicked references", () => {
+  const reference = (
+    clipNumber: number,
+    kind: ChainClipReferenceCommand["kind"],
+    fileName: string,
+  ): ChainClipReferenceCommand => ({
+    type: "reference",
+    clipIndex: clipNumber - 1,
+    kind,
+    filePath: `C:\\m\\${fileName}`,
+    fileName,
+  });
+  const added = (clipNumber: number, fileName: string, grownTo: number | null = null) =>
+    en.notes.addedToClip("reference", clipNumber, fileName, grownTo);
+  const isOpen = (index: number) => clipCard(index).querySelector<HTMLDetailsElement>(".ref-accordion")!.open;
+
+  /** Sends the commands and waits for as many notes. */
+  async function rightClick(...commands: ChainClipReferenceCommand[]) {
+    const expected = notes.length + commands.length;
+    act(() => commands.forEach(dispatchChainCommand));
+    await waitFor(() => expect(notes).toHaveLength(expected), { timeout: 5_000 });
+  }
+
+  it(
+    "turns References on, opens that clip's cards and sends the file as its reference",
+    async () => {
+      const { chainBodies } = renderChain();
+      await waitForClips();
+      expect(referencesBox()).not.toBeChecked();
+      await rightClick(reference(2, "picture", "a.png"));
+      expect(notes).toEqual([added(2, "a.png")]);
+      expect(referencesBox()).toBeChecked();
+      expect([isOpen(0), isOpen(1)]).toEqual([false, true]);
+
+      await waitForReady(1, 1);
+      await clickGenerate();
+      await waitFor(() => expect(chainBodies()).toHaveLength(1), { timeout: 5_000 });
+      const clips = chainBodies()[0]!.clips as Record<string, unknown>[];
+      expect(clips).toHaveLength(2);
+      expect(clips[0]).not.toHaveProperty("references");
+      expect(clips[1]!.references).toEqual([{ kind: "picture", id: expect.stringMatching(/^mock-image-/), slot: 1 }]);
+    },
+    20_000,
+  );
+
+  it("a clip that is not there yet is added first, as long as the last one; a closed accordion already on screen opens too", async () => {
+    renderChain();
+    await waitForClips();
+    const duration = (index: number) => clipCard(index).querySelector<HTMLInputElement>("input[type='number']")!;
+    fireEvent.change(duration(1), { target: { value: "226" } });
+    fireEvent.blur(duration(1));
+    await rightClick(reference(4, "video", "b.mp4"), reference(1, "video", "c.mp4"));
+    expect(notes).toEqual([added(4, "b.mp4", 4), added(1, "c.mp4")]);
+    expect(clipCards()).toHaveLength(4);
+    expect([1, 2, 3].map((index) => duration(index).value)).toEqual(["226", "226", "226"]);
+    expect([0, 1, 2, 3].map(isOpen)).toEqual([true, false, false, true]);
+    expect(within(clipCard(3)).getByTestId("ref-slot-video-1")).toHaveTextContent("b.mp4");
+    expect(within(clipCard(0)).getByTestId("ref-slot-video-1")).toHaveTextContent("c.mp4");
+  });
+
+  it("four videos in a row: three go in, the fourth is refused and changes nothing", async () => {
+    const { nativeBridge } = renderChain();
+    const spy = vi.spyOn(nativeBridge, "request");
+    await waitForClips();
+    await rightClick(...["1.mp4", "2.mp4", "3.mp4", "4.mp4"].map((name) => reference(1, "video", name)));
+    const full = en.notes.referenceSlotsFull(en.single.reference.rowTitle.video);
+    expect(notes).toEqual([added(1, "1.mp4"), added(1, "2.mp4"), added(1, "3.mp4"), full]);
+    expect(isOpen(0)).toBe(true);
+    for (const slot of [1, 2, 3]) {
+      expect(within(clipCard(0)).getByTestId(`ref-slot-video-${slot}`)).toHaveTextContent(`${slot}.mp4`);
+    }
+
+    setReferences(false);
+    await rightClick(reference(1, "video", "5.mp4"));
+    expect(notes.at(-1)).toBe(full);
+    expect(referencesBox()).not.toBeChecked();
+    expect(spy.mock.calls.filter(([method]) => method === "backend.uploadFile")).toHaveLength(3);
+  });
+
+  it("a clip that uses an earlier clip's references is refused, there yet or not: no clip added, nothing uploaded", async () => {
+    const { nativeBridge } = renderChain();
+    const spy = vi.spyOn(nativeBridge, "request");
+    await waitForClips();
+    setReferences(true);
+    openClipReference(clipCard(0));
+    fireEvent.click(within(clipCard(0)).getByRole("checkbox", { name: en.chained.clipReferenceFollow.label }));
+    setReferences(false);
+
+    await rightClick(reference(2, "picture", "a.png"), reference(5, "picture", "b.png"));
+    expect(notes).toEqual(["Clip 2: Clip 1's references are used.", "Clip 5: Clip 1's references are used."]);
+    expect(clipCards()).toHaveLength(2);
+    expect(referencesBox()).not.toBeChecked();
+    expect(spy.mock.calls.map(([method]) => method)).not.toContain("backend.uploadFile");
+  });
 });
 
 describe("ChainedScreen — use the same references for the following clips", () => {

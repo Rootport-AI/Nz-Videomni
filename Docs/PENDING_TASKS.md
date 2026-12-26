@@ -92,13 +92,6 @@
 
 ### 研究課題（つづき）
 
-#### 3-40. チェーン投入系の導線（構築中のチェーンへ素材やテキストを送る）
-
-- **概要**: タイムラインで選んだテキストや素材を、いま組み立てているチェーン（Clip Chain）の**特定のクリップへ**送る導線。画像は、右クリックの「クリップ 1に」〜「クリップ 6に」で送れる（[`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) §3-4 の #6）。未着手なのは、テキストと、画像以外の素材。
-- **統合**: 選択オブジェクトの「素材そのもの」の自動投入（切り出し→レンダリング→アップロードして素材IDをプリフィルへ載せる）も、同じ「素材をチェーンへ流し込む」テーマなので本項へまとめる。現在はファイルピッカーでユーザーが素材を供給する前提で配線している。
-- **出典**: [`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) 第9節、[`DEVELOPMENT_PLAN.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/DEVELOPMENT_PLAN.md)「次セッションへの引き継ぎ」2。
-- **状態**: 将来の研究課題（着手時期未定）。
-
 #### 3-41. 入力素材の自動リサイズ（レターボックス）
 
 - **概要**: 生成サイズと縦横比が違う入力素材を、いまは、縦横比を保ったまま画面を覆う大きさに拡縮し、はみ出した端を中央基準で切り落とす（ゆがみは無いが端が欠ける）。これを、全体が入るように縮めて**余白を足す**方式（レターボックス）も選べるようにする。`deriveGenerationParams`の継ぎ目に差し込む設計で、β版以降の想定。

@@ -6,6 +6,7 @@ import type { ResultOf } from "../bridge";
 import { resetCreateLiveCommands } from "../timeline/createLiveCommands";
 import { resetExtractObjectAudioChain } from "../timeline/extractObjectAudio";
 import { resetInpaintSlots } from "../timeline/inpaintSlots";
+import { ICLORA_MIN_DURATION_SEC } from "../timeline/menuSelection";
 import { resetProvisionalReservation } from "../timeline/provisionalReservation";
 import { createMockBridge } from "../bridge/mockBridge";
 import type { NativeBridge } from "../bridge";
@@ -358,6 +359,126 @@ describe("AppShell — MiniMax H3 (第 2 弾, 2c-G1)", () => {
         expect(screen.getByRole("tab", { name: "Single" })).toHaveAttribute("aria-selected", "true");
       },
       25_000,
+    );
+
+    it(
+      "a video under the IC-LoRA floor is refused on LTX; on H3 it fills a card, with the short-clip warning",
+      async () => {
+        const bridge = createMockBridge({ delayMs: 0 });
+        const requestSpy = vi.spyOn(bridge, "request");
+        await renderApp(bridge);
+        // 15 frames @30fps: a 0.5 s window.
+        const sel = trimmedVideoSelection("C:\\v\\short.mp4");
+        const selection = { ...sel, selected: [{ ...sel.selected[0]!, frameEnd: 44 }] };
+
+        act(() => {
+          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "referenceVideo", selection });
+        });
+        expect(await screen.findByText(en.notes.videoTooShort(ICLORA_MIN_DURATION_SEC))).toBeInTheDocument();
+        expect(requestSpy).not.toHaveBeenCalledWith("backend.uploadFile", expect.anything());
+
+        await switchTo("MiniMaxH3");
+        await waitFor(() => expect(card("ref-slot-video-1")).toBeInTheDocument());
+        act(() => {
+          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "referenceVideo", selection });
+        });
+        await waitForCardReady("ref-slot-video-1");
+        expect(card("ref-slot-video-1")).toHaveTextContent("short.mp4");
+        expect(within(card("ref-slot-video-1")).getByText("0.5s")).toBeInTheDocument();
+        expect(within(card("ref-slot-video-1")).getByText(en.single.reference.tooShortWarning(2))).toBeInTheDocument();
+      },
+      20_000,
+    );
+
+    function imageSelection(filePath: string): ResultOf<"timeline.getSelection"> {
+      const sel = trimmedVideoSelection(filePath);
+      return { ...sel, selected: [{ ...sel.selected[0]!, effectName: "画像ファイル" }] };
+    }
+
+    it(
+      "H3: an image goes into Create's first Pictures card, Enable left as it is and nothing placed",
+      async () => {
+        const bridge = createMockBridge({ delayMs: 0 });
+        const requestSpy = vi.spyOn(bridge, "request");
+        await renderApp(bridge);
+        await switchTo("MiniMaxH3");
+        await waitFor(() => expect(card("ref-slot-picture-1")).toBeInTheDocument());
+        act(() => {
+          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
+            action: "referenceImage",
+            selection: imageSelection("C:\\i\\still.png"),
+          });
+        });
+        await waitForCardReady("ref-slot-picture-1");
+        expect(card("ref-slot-picture-1")).toHaveTextContent("still.png");
+        expect(screen.getByText(en.notes.loadedFromRightClick("still.png"))).toBeInTheDocument();
+        expect(singlePanel().querySelector<HTMLDetailsElement>(".ref-accordion")!.open).toBe(true);
+        expect(within(singlePanel()).getByRole("checkbox", { name: "Enable" })).not.toBeChecked();
+        expect(screen.getByRole("tab", { name: "Single" })).toHaveAttribute("aria-selected", "true");
+        expect(requestSpy).not.toHaveBeenCalledWith("timeline.insertProvisional", expect.anything());
+      },
+      20_000,
+    );
+
+    it(
+      "H3: a video (cut to its ribbon) and an object's extracted sound reach the Chained clips they were sent to",
+      async () => {
+        const bridge = createMockBridge({ delayMs: 0 });
+        const requestSpy = vi.spyOn(bridge, "request");
+        await renderApp(bridge);
+        await switchTo("MiniMaxH3");
+        await waitFor(() => expect(card("ref-slot-video-1")).toBeInTheDocument());
+        const clipSlot = (index: number, id: string) =>
+          within(singlePanel().querySelectorAll<HTMLElement>(".clip-card")[index]!).getByTestId(id);
+
+        act(() => {
+          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
+            action: "videoRefToClip1",
+            selection: trimmedVideoSelection("C:\\v\\one.mp4"),
+          });
+        });
+        await waitFor(() => expect(clipSlot(0, "ref-slot-video-1")).toHaveTextContent("3.0s"), { timeout: 5_000 });
+        expect(screen.getByRole("tab", { name: "Chained" })).toHaveAttribute("aria-selected", "true");
+        expect(requestSpy).toHaveBeenCalledWith("backend.uploadFile", {
+          kind: "video",
+          filePath: "C:\\v\\one.mp4",
+          query: { trim_start_sec: "1.000", trim_duration_sec: "3.000" },
+        });
+
+        act(() => {
+          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
+            action: "audioRefToClip2",
+            selection: trimmedVideoSelection("C:\\v\\two.mp4"),
+          });
+        });
+        await waitFor(() => expect(clipSlot(1, "ref-slot-audio-1")).toHaveTextContent(/extract_1_30_\d+\.wav/), {
+          timeout: 5_000,
+        });
+        expect(clipSlot(0, "ref-slot-audio-1")).not.toHaveTextContent(/extract_/);
+        expect(requestSpy).not.toHaveBeenCalledWith("timeline.insertProvisional", expect.anything());
+      },
+      20_000,
+    );
+
+    it(
+      "LTX: a row that needs references is refused with the base-model note alone — no tab switch, no upload, nothing placed",
+      async () => {
+        const bridge = createMockBridge({ delayMs: 0 });
+        const requestSpy = vi.spyOn(bridge, "request");
+        await renderApp(bridge);
+        act(() => {
+          bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
+            action: "videoRefToClip1",
+            selection: trimmedVideoSelection("C:\\v\\one.mp4"),
+          });
+        });
+        expect(await screen.findByText(en.notes.modeUnsupportedByBaseModel)).toBeInTheDocument();
+        expect(screen.getByRole("tab", { name: "Single" })).toHaveAttribute("aria-selected", "true");
+        const methods = requestSpy.mock.calls.map(([method]) => method);
+        expect(methods).not.toContain("backend.uploadFile");
+        expect(methods).not.toContain("timeline.insertProvisional");
+      },
+      15_000,
     );
 
     /** A cursor-only selection (#9 / #10 read no object). */

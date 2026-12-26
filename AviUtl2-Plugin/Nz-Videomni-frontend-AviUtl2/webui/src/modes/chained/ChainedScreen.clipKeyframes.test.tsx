@@ -155,6 +155,7 @@ const seatCalls = (spy: ReturnType<typeof renderChain>["spy"]) =>
 function imageCommand(clipNumber: number, fileName: string, media = { width: 1280, height: 768 }): ChainClipImageCommand {
   const filePath = `C:\\i\\${fileName}`;
   return {
+    type: "image",
     intent: "image-to-clip-chain",
     clipIndex: clipNumber - 1,
     filePath,
@@ -373,7 +374,7 @@ describe("ChainedScreen — right-clicked images", () => {
     await settled();
     const [defaultFrames] = durations();
     await rightClick(imageCommand(2, "a.png"));
-    expect(notes).toEqual([en.notes.addedImageToClip(2, "a.png")]);
+    expect(notes).toEqual([en.notes.addedToClip("image", 2, "a.png", null)]);
     expect(box(2)).toBeChecked();
     expect(box(1)).not.toBeChecked();
     expect(positions(2)).toEqual([17]);
@@ -499,7 +500,7 @@ describe("ChainedScreen — right-clicked images", () => {
     await rightClick(imageCommand(1, "a.png"));
     type(durationInput(2), 97);
     await rightClick(imageCommand(4, "d.png"));
-    expect(notes.at(-1)).toBe(en.notes.addedClipsAndImage(4, 4, "d.png"));
+    expect(notes.at(-1)).toBe(en.notes.addedToClip("image", 4, "d.png", 4));
     expect(durations().slice(1)).toEqual([97, 97, 97]);
     expect(positions(4)).toEqual([17]);
   });
@@ -529,7 +530,7 @@ describe("ChainedScreen — right-clicked images", () => {
     await rightClick(imageCommand(1, "b.png"), imageCommand(2, "c.png"));
     expect(notes.slice(1)).toEqual([
       en.chained.clipKeyframes.blockedBySourceVideo,
-      en.notes.addedImageToClip(2, "c.png"),
+      en.notes.addedToClip("image", 2, "c.png", null),
     ]);
     expect(seatCalls(spy)).toEqual([]);
   });
@@ -566,7 +567,7 @@ describe("ChainedScreen — right-clicked images", () => {
     expect(notes).toEqual([]);
     expect(box(2)).not.toBeChecked();
     releaseSubmit();
-    await waitFor(() => expect(notes).toEqual([en.notes.addedImageToClip(2, "a.png")]), { timeout: 5_000 });
+    await waitFor(() => expect(notes).toEqual([en.notes.addedToClip("image", 2, "a.png", null)]), { timeout: 5_000 });
     expect(positions(2)).toEqual([17]);
   });
 

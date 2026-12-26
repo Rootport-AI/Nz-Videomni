@@ -1,16 +1,19 @@
 /**
  * The live-command channel from `AppShell.handleRoute` to the mounted Chained
- * screen: a right-clicked image (or the current frame) for one clip, added to
- * the chain being built WITHOUT remounting it. The Chained twin of
+ * screen: a right-clicked image (or the current frame), reference or text for one
+ * clip, added to the chain being built WITHOUT remounting it. The Chained twin of
  * `createLiveCommands.ts`; the other Chained right-clicks still remount.
  *
  * Side-effect-free and React-free so it can be unit-tested in isolation.
  */
 
+import type { ReferenceMaterial } from "./createLiveCommands";
 import type { TimelineSelection } from "./menuSelection";
 import type { PlacementCursor, PlacementMaterial } from "./provisionalReservation";
 
+/** An image for one clip's keyframes. */
 export interface ChainClipImageCommand {
+  type: "image";
   /** The routed intent — `resolvePrefillSeed` picks the length rule by it. */
   intent: string;
   /** 0-based. A clip that does not exist yet is added by the screen. */
@@ -26,17 +29,32 @@ export interface ChainClipImageCommand {
   seat: { placement: "A"; material: PlacementMaterial } | { placement: "C"; cursor: PlacementCursor };
 }
 
-type ChainCommandListener = (command: ChainClipImageCommand) => void;
+/** A file for one clip's Reference cards. */
+export interface ChainClipReferenceCommand extends ReferenceMaterial {
+  type: "reference";
+  clipIndex: number;
+}
+
+/** A text for the end of one clip's own prompt. */
+interface ChainClipTextCommand {
+  type: "text";
+  clipIndex: number;
+  text: string;
+}
+
+export type ChainCommand = ChainClipImageCommand | ChainClipReferenceCommand | ChainClipTextCommand;
+
+type ChainCommandListener = (command: ChainCommand) => void;
 
 const listeners = new Set<ChainCommandListener>();
 
 /** Commands sent while nothing was subscribed (Chained has no body until
- * `/config` arrives), in order. All are kept: each adds an image of its own. */
-let pendingCommands: ChainClipImageCommand[] = [];
+ * `/config` arrives), in order. All are kept: each adds something of its own. */
+let pendingCommands: ChainCommand[] = [];
 
 /** Deliver a command to every current subscriber (synchronously), or keep it
  * for the next one when nothing is subscribed. */
-export function dispatchChainCommand(command: ChainClipImageCommand): void {
+export function dispatchChainCommand(command: ChainCommand): void {
   if (listeners.size === 0) {
     pendingCommands.push(command);
     return;

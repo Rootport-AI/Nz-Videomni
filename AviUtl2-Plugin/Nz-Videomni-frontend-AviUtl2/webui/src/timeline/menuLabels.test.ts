@@ -51,11 +51,41 @@ function repeated<T>(values: T[]): T[] {
 const PLUGIN_SOURCE = readProjectFile("native/src/plugin.cpp");
 const ROWS = [...menuRows(PLUGIN_SOURCE, "kObjectMenuItems"), ...menuRows(PLUGIN_SOURCE, "kLayerMenuItems")];
 
-describe.each(["English", "Japanese"])("%s menu labels", (language) => {
+/** The rows that add to one clip: action prefix -> the parent they sit under. */
+const CLIP_PARENTS = {
+  videoRefToClip: { English: "🎬 Video\\🎬 Chained: add to references (H3)", Japanese: "🎬 動画\\🎬 Chained: 参照に追加 (H3)" },
+  imageToClip: { English: "🖼 Image\\🖼 Chained: add as a keyframe", Japanese: "🖼 画像\\🖼 Chained: キーフレームに追加" },
+  imageRefToClip: { English: "🖼 Image\\🖼 Chained: add to references (H3)", Japanese: "🖼 画像\\🖼 Chained: 参照に追加 (H3)" },
+  audioRefToClip: {
+    English: "🎵 Audio (or a video's sound)\\🎵 Chained: add to references (H3)",
+    Japanese: "🎵 音声（動画の音声も可）\\🎵 Chained: 参照に追加 (H3)",
+  },
+  textToClip: {
+    English: "📝 Text\\📝 Chained: append to the unique prompt",
+    Japanese: "📝 テキスト\\📝 Chained: 個別プロンプトに追記",
+  },
+};
+const CLIP_ENTRY = { English: (n: number) => `To Clip ${n}`, Japanese: (n: number) => `クリップ ${n}に` };
+
+describe.each(["English", "Japanese"] as const)("%s menu labels", (language) => {
   const labels = menuLabels(readProjectFile(`Language/${language}.NzVideomni.aul2`));
 
   it("has every menu name exactly once, and no other", () => {
     expect(labels.map(({ name }) => name).sort()).toEqual(ROWS.map(({ name }) => name).sort());
+  });
+
+  it("puts each clip row under the parent and the clip number its action stands for", () => {
+    const labelOf = new Map(labels.map(({ name, label }) => [name, label]));
+    const rows = ROWS.filter(({ action }) => /ToClip\d$/.test(action));
+    expect(rows.map(({ name, action }) => ({ action, name, label: labelOf.get(name) }))).toEqual(
+      Object.entries(CLIP_PARENTS).flatMap(([prefix, parent]) =>
+        [1, 2, 3, 4, 5, 6].map((n) => ({
+          action: `${prefix}${n}`,
+          name: `Nz-Videomni\\${parent.English}\\${CLIP_ENTRY.English(n)}`,
+          label: `Nz-Videomni\\${parent[language]}\\${CLIP_ENTRY[language](n)}`,
+        })),
+      ),
+    );
   });
 
   it("groups the items under the same parents as the menu names", () => {
@@ -75,5 +105,6 @@ describe.each(["English", "Japanese"])("%s menu labels", (language) => {
 });
 
 it("routes exactly the actions the menu tables emit", () => {
-  expect(ROWS.map(({ action }) => action).sort()).toEqual(Object.keys(MENU_ROUTING_TABLE).sort());
+  // `endWithThis` takes a video or an image and has a row under each.
+  expect(ROWS.map(({ action }) => action).sort()).toEqual([...Object.keys(MENU_ROUTING_TABLE), "endWithThis"].sort());
 });

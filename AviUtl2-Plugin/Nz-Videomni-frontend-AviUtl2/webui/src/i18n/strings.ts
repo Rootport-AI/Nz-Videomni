@@ -411,7 +411,7 @@ export const en = {
       summary:
         "Repaints only what is inside a 部分フィルタ (partial filter) box, leaving the rest of the picture untouched. Right-click the partial filter and the video to repaint on the timeline and send each of them to this screen. (To place a partial filter: right-click the timeline → Add media object → Screen effects → Partial filter.)",
       /** The manual-tab-switch state: nothing has been right-clicked yet. */
-      idle: "Right-click the partial filter on the timeline and choose “🎯 Partial filter → 🖌 Inpainting: use this partial filter as the mask”, then right-click the video and choose “Inpaint this video”. Either order works.",
+      idle: "Right-click the partial filter on the timeline and choose “🎯 Partial filter → 🖌 Use as the Inpainting mask”, then right-click the video and choose “🎬 Video → 🎬 Inpaint this video”. Either order works.",
       clearButton: "Clear this inpainting and reset the settings",
 
       partialFilterHeading: "Partial filter (the mask)",
@@ -2423,9 +2423,9 @@ export const en = {
      * slot), so the right-clicked image could not be appended. Mirrors the "Add
      * keyframe" button's disabled condition (atCapacity || noRoom). */
     keyframeLimitReached: "The keyframe limit has been reached.",
-    /** §1-107 (MiniMax H3 Reference): a right-clicked video / audio found no
-     * free card in its Reference row, so it was not accepted (the
-     * `keyframeLimitReached` twin). `kindLabel` is the row's title. */
+    /** MiniMax H3 Reference: a right-clicked file found no free card in its
+     * Reference row (Create's, or one Chained clip's), so it was not accepted
+     * (the `keyframeLimitReached` twin). `kindLabel` is the row's title. */
     referenceSlotsFull: (kindLabel: string): string =>
       `The Reference ${kindLabel} cards are full. Clear a card with 🔁 and try again.`,
     /** I11 §3-4 #5 receipt: the right-clicked image was appended to a keyframe.
@@ -2433,13 +2433,23 @@ export const en = {
      * feedback; this reinforces it). */
     appendedImageToKeyframe: (fileName: string): string =>
       `Appended the image to a keyframe: ${fileName}`,
-    /** A right-clicked image (or the captured current frame) was added to a
-     * Chained clip. Both numbers are 1-based. */
-    addedImageToClip: (clipNumber: number, fileName: string): string =>
-      `Added the image to Clip ${clipNumber}: ${fileName}`,
-    /** The same, when clips had to be added for it. */
-    addedClipsAndImage: (clipCount: number, clipNumber: number, fileName: string): string =>
-      `Extended to ${clipCount} clips and added the image to Clip ${clipNumber}: ${fileName}`,
+    /** A right-click reached one Chained clip. `detail` is the file name, or the
+     * head of the text; `grownTo` is the clip count when clips had to be added for
+     * it. The numbers are 1-based. */
+    addedToClip: (
+      what: "image" | "reference" | "text",
+      clipNumber: number,
+      detail: string,
+      grownTo: number | null,
+    ): string => {
+      const done = {
+        image: `added the image to Clip ${clipNumber}`,
+        reference: `added to Clip ${clipNumber}'s references`,
+        text: `appended to Clip ${clipNumber}'s unique prompt`,
+      }[what];
+      const sentence = grownTo === null ? done : `extended to ${grownTo} clips and ${done}`;
+      return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}: ${detail}`;
+    },
     /** §3-54 物体追尾: the 追尾 right-click arrived on a server that cannot run
      * tracking (`/status.tracking.available !== true`). Refused in the §4 guard
      * shape — guidance only, no tab switch — because opening a panel whose
@@ -3137,7 +3147,7 @@ export const ja: Strings = {
       heading: "Inpainting（マスクによる部分再生成）",
       summary:
         "部分フィルタの枠の内側だけを描き替えます。タイムラインで部分フィルタと対象の動画をそれぞれ右クリックして、この画面へ送ってください。（※部分フィルタの設置方法：タイムラインを右クリック→メディアオブジェクトを追加→画面効果→部分フィルタ）",
-      idle: "タイムライン上で部分フィルタを右クリックして「🎯 部分フィルタ → 🖌 Inpainting: この部分フィルタをマスクに使う」を、動画を右クリックして「この動画をInpaintingする」を選んでください。順番はどちらからでも構いません。",
+      idle: "タイムライン上で部分フィルタを右クリックして「🎯 部分フィルタ → 🖌 Inpainting のマスクに使う」を、動画を右クリックして「🎬 動画 → 🎬 Inpaintingする」を選んでください。順番はどちらからでも構いません。",
       clearButton: "Inpaintingを取りやめて設定を戻す",
 
       partialFilterHeading: "マスクに使う部分フィルタ",
@@ -4308,10 +4318,19 @@ export const ja: Strings = {
       `Reference の ${kindLabel} のカードが満杯です。🔁 でカードを空けてから、もう一度お試しください。`,
     appendedImageToKeyframe: (fileName: string): string =>
       `画像をキーフレームに追記しました: ${fileName}`,
-    addedImageToClip: (clipNumber: number, fileName: string): string =>
-      `クリップ ${clipNumber} に画像を追加しました: ${fileName}`,
-    addedClipsAndImage: (clipCount: number, clipNumber: number, fileName: string): string =>
-      `クリップを ${clipCount} 本に増やし、クリップ ${clipNumber} に画像を追加しました: ${fileName}`,
+    addedToClip: (
+      what: "image" | "reference" | "text",
+      clipNumber: number,
+      detail: string,
+      grownTo: number | null,
+    ): string => {
+      const done = {
+        image: "に画像を追加しました",
+        reference: "の参照に追加しました",
+        text: "の個別プロンプトに追記しました",
+      }[what];
+      return `${grownTo === null ? "" : `クリップを ${grownTo} 本に増やし、`}クリップ ${clipNumber} ${done}: ${detail}`;
+    },
     trackingUnavailable:
       "このサーバーでは物体追尾を使えません。バックエンドのフォルダで install-UETrack.bat を実行し、サーバーを再起動してから、もう一度お試しください。",
     trackingBusy: "追尾が進行中です。🚫停止で止めてからやり直してください。",

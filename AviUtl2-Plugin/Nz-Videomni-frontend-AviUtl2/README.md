@@ -409,7 +409,7 @@ window menu. Plugin log lines appear in AviUtl2's in-app Log view **and** in
 > and the plugin does not load (no log is written).
 
 > **Right-click menu language.** The timeline's right-click menu (Nz-Videomni's
-> "🎬 Video: …" / "🖼 Image: …" / "✨ Insert AI generation here" /
+> "🎬 Video → …" / "🖼 Image → …" / "✨ Insert AI generation here" /
 > "📷 Generate a video from the current frame (i2v)" items etc.) is
 > translated using **AviUtl2's own 設定 → 言語の設定 (Settings → Language)
 > setting**, not the Web UI panel's `LANGUAGE` toggle inside Nz-Videomni — the two

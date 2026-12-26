@@ -356,9 +356,9 @@ beta52 実機に関わる確認項目。確認リストはこの資料にだけ�
 
 α版のコードは一通り実装済みで、ビルド／リンクが通り（`NzVideomni.aux2` 生成）、SDK 非依存部は自動テストで検証済みです（native doctest・webui vitest とも緑。件数は、実行した出力が正本です）。実機でしか実行確認できない箇所には、ソース中に `// REALDEVICE-VERIFY:` コメントを残してあります。帰宅後は、下のチェック項目を、対応するコード位置で実際に動かして確認してください。
 
-なお `plugin.cpp` のメニュー登録は、`register_object_menu_param`／`register_layer_menu_param`（param 版）を優先し、無ければ非 param 版へフォールバックする二経路実装です。第0節A の判定ルールは非 param 版（追加日 2025/11/8）のみを評価しています。param 版の追加日は未確認ですが、どちらも null チェックとログ付きで安全にフォールバックするため、実機では「どちらの経路が使われるか」を追認すれば足ります。
+メニュー登録に使う API と追加日は、[`SDK_REFERENCE.md`](SDK_REFERENCE.md) §3・§10 を参照してください。
 
-- 右クリックメニュー登録とコールバック発火：`native/src/plugin.cpp`（`register_object_menu`／`register_layer_menu`／`register_project_load_handler` の null チェックとログ、`OnObjectMenu`／`OnLayerMenu`／`OnProjectLoad`）。
+- 右クリックメニュー登録とコールバック発火：`native/src/plugin.cpp`（`RegisterTimelineMenu` と `register_project_load_handler` の null チェックとログ、`OnMenuInvokedParam`／`OnProjectLoad`）。
 - 選択情報の取得とファイルパス抽出（item名 `ファイル` の実確認）：`native/src/bridge.cpp` `GetSelectionEditProc`。
 - 仮オブジェクトの置換（delete＋create のアンドゥ挙動）：`bridge.cpp` `ReplaceObjectEditProc`。
 - 失敗テキスト更新のカーソル依存書込：`bridge.cpp` `UpdateObjectTextEditProc`（カーソル移動→書込→復元）。

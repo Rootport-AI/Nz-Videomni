@@ -352,7 +352,7 @@ describe("SingleScreen — §1-107 Reference body and notices", () => {
       setEnabled(true);
       fireEvent.click(within(slot("ref-slot-audio-1")).getByRole("checkbox", { name: "Audio to video" }));
       act(() => {
-        dispatchCreateCommand({ type: "addReferenceAudio", filePath: "C:\\a\\bg.wav", fileName: "bg.wav" });
+        dispatchCreateCommand({ type: "addReference", kind: "audio", filePath: "C:\\a\\bg.wav", fileName: "bg.wav" });
       });
       await waitFor(() => expect(slot("ref-slot-audio-1").querySelector(".keyframe-spinner")).not.toBeNull());
       expect(await screen.findByText(CARD_UPLOADING)).toBeInTheDocument();
@@ -362,7 +362,7 @@ describe("SingleScreen — §1-107 Reference body and notices", () => {
       act(() => nativeBridge.releaseUploads());
       await waitForReady("ref-slot-audio-1");
       await waitFor(() => expect(screen.queryByText(CARD_UPLOADING)).not.toBeInTheDocument());
-      expect(screen.queryByText(A2V_AUDIO_MISSING)).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText(A2V_AUDIO_MISSING)).not.toBeInTheDocument());
 
       await clickGenerateOnH3Grid();
       await waitFor(() => expect(postsTo("/api/v1/generate")).toHaveLength(1));

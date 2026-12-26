@@ -172,7 +172,7 @@ describe("ChainedScreen — 素材（末尾）", () => {
     await drainDefaultBridgeJobs();
   });
 
-  describe("the right-click 「これで終わる動画を作る」 intent", () => {
+  describe("the right-click `endWithThis` intent", () => {
     it("opens the accordion and loads a VIDEO into the end slot", async () => {
       const { container, requestSpy } = renderChain({
         intent: "end-with-this",

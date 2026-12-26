@@ -27,6 +27,7 @@ import { resolvePrefillSeed, seedKeyframeCount } from "../timeline/prefillSeed";
 import { dispatchChainCommand } from "../timeline/chainLiveCommands";
 import type { ChainClipImageCommand } from "../timeline/chainLiveCommands";
 import { dispatchCreateCommand } from "../timeline/createLiveCommands";
+import type { ReferenceMaterial } from "../timeline/createLiveCommands";
 import { decideSourceTrim, trimQuery } from "../timeline/sourceTrim";
 import { fileNameFromPath } from "../modes/single/keyframeUtils";
 import { extractAudioFailureNote, extractObjectAudio } from "../timeline/extractObjectAudio";
@@ -690,7 +691,8 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
   //   (live keyframe append, conditional placement A on the append-time count,
   //   §3-4 #5)  4b. #11 addCurrentFrameAsKeyframe (W5: the capture twin of #5 —
   //   live keyframe append, conditional placement C at the cursor)  4c. an
-  //   image for one Chained clip (live; the Chained screen guards and places)  5.
+  //   image for one Chained clip (live; the Chained screen guards and places; a
+  //   reference or a text for a clip returns right after the guard)  5.
   //   reservation-seat busy-guard (§5-6)  6. prefill delivery (§3 remount for
   //   Chain/Edit material items, a live `prefillMaterial` for Create's
   //   #2/#4/#7 (台帳 §1-114), keep-state for ✨/📷/#11)  7. reservation length
@@ -730,7 +732,10 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     // is never in `disabledModes` — `shell/featureScope.ts`'s table gives it no
     // row, since Single IS the baseline every engine serves. So they pass
     // through here unchanged, exactly as they must.
-    if (disabledModes.includes(target)) {
+    //
+    // A row that needs references is refused the same way while the loaded base
+    // model takes none: its screen is live, but has no card to put the file in.
+    if (disabledModes.includes(target) || (route.reference && !baseModels.activeConstraints.reference)) {
       showNote("warning", strings.notes.modeUnsupportedByBaseModel);
       return;
     }
@@ -761,6 +766,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     // `overlapFrames`; LTX keeps the slider's default (73).
     const guard = guardMenuSelection(route, command.selection, {
       v2vContextFrames: baseModels.activeConstraints.chain?.overlapFrames,
+      takesReferences: baseModels.activeConstraints.reference !== null,
     });
     if (!guard.ok) {
       showNote("warning", formatMenuGuardNote(guard.note, strings.notes));
@@ -781,36 +787,35 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
       return;
     }
 
-    // ── §1-107: on a base model whose constraints carry `reference`
-    // (MiniMax H3), #2 and #7 put the file into the Reference accordion's first
-    // free Videos / Audios card instead of the IC-LoRA / A2V slot — a live
-    // command, so Create is NOT remounted (the prompt and the other cards
-    // survive). Like #5's 2nd-and-later keyframes: no provisional and no
-    // reservation-seat check (plan Q6). #7 renders the selected audio or video
-    // object's own sound over its ribbon range (solo, `extractObjectAudio`)
-    // and puts that wav in the card. Without `reference` (LTX) none of this
-    // runs and the routes below are unchanged.
-    if (baseModels.activeConstraints.reference) {
-      if (action === "referenceVideo") {
-        const item = command.selection.selected[0];
-        const filePath = item?.filePath ?? null;
-        const fileName = filePath ? fileNameFromPath(filePath) : "";
-        // The ribbon's own range, exactly as the IC-LoRA #2 path trims it; the
-        // card's seconds are the TRIMMED length (adversarial review M1).
-        const decision = decideSourceTrim(item, command.selection);
-        const query = trimQuery(decision);
-        dispatchCreateCommand({
-          type: "addReferenceVideo",
-          filePath,
-          fileName,
-          ...(query ? { trimQuery: query } : {}),
-          ...(decision.trim ? { durationSec: decision.durationSec } : {}),
-        });
-        setMode("single");
+    // ── A text for one Chained clip's own prompt. Live, no remount. No provisional
+    // and no reservation-seat check: like a second keyframe, it joins the chain
+    // being built instead of starting a generation. The Chained screen appends it.
+    if (intent === "text-to-clip" && route.clipIndex !== undefined) {
+      const text = command.selection.selected[0]?.textContent ?? "";
+      if (text.length === 0) {
+        showNote("warning", strings.notes.promptTextEmpty);
         return;
       }
-      if (action === "audioToVideo") {
-        const item = command.selection.selected[0];
+      dispatchChainCommand({ type: "text", clipIndex: route.clipIndex, text });
+      setMode(target);
+      return;
+    }
+
+    // ── A file for the first free Reference card of its kind (base models whose
+    // constraints carry `reference` — MiniMax H3), on Create or on one Chained
+    // clip. The `reference` rows always; #2 and #7, which on LTX fill the
+    // IC-LoRA / A2V slot below, on such a base model too. A live command, so
+    // nothing is remounted (the prompt and the other cards survive), and like a
+    // second keyframe: no provisional and no reservation-seat check.
+    const referenceKind = baseModels.activeConstraints.reference
+      ? (route.reference ?? (action === "referenceVideo" ? "video" : action === "audioToVideo" ? "audio" : undefined))
+      : undefined;
+    if (referenceKind) {
+      const item = command.selection.selected[0];
+      let material: ReferenceMaterial;
+      if (referenceKind === "audio") {
+        // The selected audio or video object's own sound over its ribbon range
+        // (solo, `extractObjectAudio`).
         if (!item) {
           showNote("warning", strings.notes.sourceFileMissing);
           return;
@@ -819,15 +824,35 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
         const loadsAtStart = recipeLoadsRef.current;
         try {
           const { filePath, fileName } = await extractObjectAudio(bridge, item);
-          if (recipeLoadsRef.current !== loadsAtStart) return;
-          dispatchCreateCommand({ type: "addReferenceAudio", filePath, fileName });
-          setMode("single");
+          material = { kind: referenceKind, filePath, fileName };
         } catch (err) {
-          if (recipeLoadsRef.current !== loadsAtStart) return;
-          showNote("warning", extractAudioFailureNote(err, strings.notes));
+          if (recipeLoadsRef.current === loadsAtStart) {
+            showNote("warning", extractAudioFailureNote(err, strings.notes));
+          }
+          return;
         }
-        return;
+        if (recipeLoadsRef.current !== loadsAtStart) return;
+      } else {
+        const filePath = item?.filePath ?? null;
+        material = { kind: referenceKind, filePath, fileName: filePath ? fileNameFromPath(filePath) : "" };
+        if (referenceKind === "video") {
+          // The ribbon's own range, exactly as the IC-LoRA #2 path trims it; the
+          // card's seconds are the TRIMMED length.
+          const decision = decideSourceTrim(item, command.selection);
+          const query = trimQuery(decision);
+          material.opts = {
+            ...(query ? { query } : {}),
+            ...(decision.trim ? { durationSec: decision.durationSec } : {}),
+          };
+        }
       }
+      if (route.clipIndex === undefined) {
+        dispatchCreateCommand({ type: "addReference", ...material });
+      } else {
+        dispatchChainCommand({ type: "reference", clipIndex: route.clipIndex, ...material });
+      }
+      setMode(target);
+      return;
     }
 
     // ── §3-54 物体追尾 (trackObject): the Toolbox tab's tracking panel. An
@@ -1256,7 +1281,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     // chain being built stays. Whether the image fits, whether it is the first
     // one (which sizes the chain and takes the seat, so only that one is refused
     // while a job holds it) and how long the result is are the screen's to know,
-    // so it guards, notes and places (`useClipImageCommands`).
+    // so it guards, notes and places (`useClipCommands`).
     if (route.clipIndex !== undefined) {
       const { selection } = command;
       const item = selection.selected[0];
@@ -1286,6 +1311,7 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
       }
       if (recipeLoadsRef.current !== loadsAtStart) return;
       dispatchChainCommand({
+        type: "image",
         intent,
         clipIndex: route.clipIndex,
         filePath,

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import type { NativeBridge } from "../../bridge";
 import { ReferenceAccordion } from "../single/ReferenceAccordion";
 import type { ReferenceAccordionA2v, ReferenceAccordionFollow } from "../single/ReferenceAccordion";
@@ -17,15 +17,16 @@ import { useReferenceSlots } from "../single/useReferenceSlots";
 export interface ClipReferenceEntry {
   summary: ReferenceSummary;
   slots: Record<ReferenceKind, ReferenceSlot[]>;
-  /** §1-120: the clip's stable slot mutations, for the screen's distribution
-   * of the long audio (inject, clear, check). Built once per clip
-   * (`useMemo` over `useCallback`s), never compared by the screen's
+  /** The clip's stable slot mutations, for the screen's distribution of the long
+   * audio (inject, clear, check) and for the right-clicked references. Built once
+   * per clip (`useMemo` over `useCallback`s), never compared by the screen's
    * no-change check — only `summary` and `slots` are. */
   ops: ClipReferenceOps;
 }
 
-/** §1-120: see {@link ClipReferenceEntry.ops}. */
-export type ClipReferenceOps = Pick<ReferenceSlotsApi, "adopt" | "clear" | "setA2vSlot">;
+/** See {@link ClipReferenceEntry.ops}. `attachToFirstEmpty` also opens the
+ * accordion when a card takes the file. */
+export type ClipReferenceOps = Pick<ReferenceSlotsApi, "adopt" | "clear" | "setA2vSlot" | "attachToFirstEmpty">;
 
 export interface ClipReferencesProps {
   clipId: string;
@@ -84,10 +85,23 @@ export function ClipReferences({
 }: ClipReferencesProps) {
   const strings = useStrings();
   const api = useReferenceSlots(rules, { nativeBridge });
-  const { setEnabled, state, summary, adopt, clear, setA2vSlot } = api;
-  // §1-120: stable (each member is a `useCallback` of the hook), so the
+  const { setEnabled, state, summary, adopt, clear, setA2vSlot, attachToFirstEmpty } = api;
+  const [openSignal, setOpenSignal] = useState(0);
+  // Stable (each member is built on `useCallback`s of the hook), so the
   // registration below never changes because of it.
-  const ops = useMemo<ClipReferenceOps>(() => ({ adopt, clear, setA2vSlot }), [adopt, clear, setA2vSlot]);
+  const ops = useMemo<ClipReferenceOps>(
+    () => ({
+      adopt,
+      clear,
+      setA2vSlot,
+      attachToFirstEmpty: (...args) => {
+        const slot = attachToFirstEmpty(...args);
+        if (slot !== null) setOpenSignal((n) => n + 1);
+        return slot;
+      },
+    }),
+    [adopt, clear, setA2vSlot, attachToFirstEmpty],
+  );
 
   useLayoutEffect(() => {
     setEnabled(true);
@@ -110,7 +124,10 @@ export function ClipReferences({
     <ReferenceAccordion
       api={api}
       embedded
-      openSignal={0}
+      openSignal={openSignal}
+      // The References checkbox may go on together with the attach: the accordion
+      // is then drawn with the signal already raised, and only a change opens it.
+      defaultOpen={openSignal > 0}
       onAppendTag={onAppendTag}
       a2v={a2v}
       follow={follow}

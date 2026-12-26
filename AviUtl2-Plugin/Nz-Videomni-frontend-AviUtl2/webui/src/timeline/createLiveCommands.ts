@@ -22,8 +22,20 @@
  * Side-effect-free and React-free so it can be unit-tested in isolation.
  */
 
+import type { ReferenceAttachOptions, ReferenceKind } from "../modes/single/referenceRules";
 import type { RecipeLoad } from "../recipe/recipe";
 import type { GenerationPrefill } from "./generationPrefill";
+
+/** A right-clicked file for the first free Reference card of its kind (also the
+ * Chained screen's, `chainLiveCommands.ts`). `filePath` is `null` when native
+ * could not resolve the object's file (→ the §6-2 missing-material note); `opts`
+ * carries a video's ribbon trim and the trimmed length. */
+export interface ReferenceMaterial {
+  kind: ReferenceKind;
+  filePath: string | null;
+  fileName: string;
+  opts?: ReferenceAttachOptions;
+}
 
 /** A command delivered to the mounted Create screen. Discriminated on `type`:
  *  - `captureFrameToKeyframe` (#10): grab the current timeline frame into a new
@@ -44,16 +56,12 @@ import type { GenerationPrefill } from "./generationPrefill";
  *    keep-panel-state write for ✨ text-to-video / 📷 image-from-frame, whose
  *    comfort-ceiling target `AppShell` resolves from the published width/height.
  *    The subscriber calls `form.setNumFrames(numFrames)` and nothing else.
- *  - `addReferenceVideo` / `addReferenceAudio` (§1-107, #2/#7 on a base model
- *    whose constraints carry `reference` — MiniMax H3): put the right-clicked
- *    video / audio into the FIRST FREE card of the Reference accordion's
- *    Videos / Audios row WITHOUT remounting Create (the prompt and the other
- *    cards survive). `filePath` is `null` when native could not resolve the
- *    object's file (→ the §6-2 missing-material note). The video variant
- *    carries the ribbon's trim window (`trimQuery`) and the trimmed length
- *    (`durationSec`), both omitted when no trim applies. Enable is untouched.
- *  - `prefillMaterial` (台帳 §1-114, #2/#4/#7 on every base model except the
- *    H3 #2/#7 above): re-seed width/height/fps/DURATION per the Settings
+ *  - `addReference` (base models whose constraints carry `reference` — MiniMax
+ *    H3): put the right-clicked material into the FIRST FREE card of its
+ *    Reference row WITHOUT remounting Create (the prompt and the other cards
+ *    survive). Enable is untouched.
+ *  - `prefillMaterial` (#2/#4/#7 on every base model, except #2/#7 on MiniMax
+ *    H3): re-seed width/height/fps/DURATION per the Settings
  *    policies and attach the selected material (#2 reference video, #4 frame-0
  *    keyframe — replacing an existing frame-0 card, #7 the object's solo-rendered
  *    sound) WITHOUT remounting Create, so the prompt and every other slot
@@ -65,14 +73,7 @@ export type CreateLiveCommand =
   | { type: "addCaptureAsKeyframe" }
   | { type: "addImageKeyframe"; filePath: string | null; fileName: string }
   | { type: "setDuration"; numFrames: number }
-  | {
-      type: "addReferenceVideo";
-      filePath: string | null;
-      fileName: string;
-      trimQuery?: Record<string, string>;
-      durationSec?: number;
-    }
-  | { type: "addReferenceAudio"; filePath: string | null; fileName: string }
+  | ({ type: "addReference" } & ReferenceMaterial)
   | {
       type: "prefillMaterial";
       intent: PrefillMaterialIntent;

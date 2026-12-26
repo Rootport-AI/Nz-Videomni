@@ -45,7 +45,7 @@ export type MenuTargetMode = "single" | "chained" | "edit" | "inventory" | "tool
 export type MaterialKind = "video" | "image" | "audio" | "text" | "partialFilter";
 
 /** The object kind an action requires to run correctly (§3-4/§3-6 "必須種別"),
- * or `null` for the two layer-menu commands (#9/#10) which generate at a
+ * or `null` for the layer-menu commands, which operate at a
  * position and are therefore exempt from the type-mismatch check (§3-6).
  *
  * 素材（末尾）(2026-08-15) widened this to accept an ARRAY: `["video","image"]`
@@ -123,7 +123,7 @@ export interface MenuRouteInfo {
    * two-stage filePath completion (see `menuSelection.ts`). */
   needsSelection: boolean;
   /** The object kind this action requires (§3-4/§3-6 "必須種別"); `null` for the
-   * layer-menu commands (#9/#10), which are exempt from the type-mismatch check.
+   * layer-menu commands, which are exempt from the type-mismatch check.
    * Consumed by `guardMenuSelection` (`menuSelection.ts`). */
   requiredKind: MenuRequiredKind;
   /** Which provisional-object placement系統 the generated result uses (§5-9).
@@ -394,7 +394,7 @@ export const MENU_ROUTING_TABLE: Readonly<Record<string, MenuRouteInfo>> = {
    *    beside it (see `MaterialKind`). The guard refuses everything else with
    *    the ordinary mismatch note, so right-clicking a video and asking for 追尾
    *    costs nothing.
-   *  - `placement: null`, meaning 3 of {@link MenuPlacement}'s three meanings
+   *  - `placement: null`, meaning 3 of {@link MenuPlacement}'s meanings
    *    but in its purest form: this route reserves NO seat and produces no
    *    generated clip at all. The result is an edit to the object the user
    *    already has, so there is nothing to place — and `AppShell.handleRoute`

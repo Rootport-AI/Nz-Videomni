@@ -324,7 +324,7 @@ export function requiredKindsOf(required: MenuRequiredKind): readonly MaterialKi
  *  destructive side effect, matching the "合わないときは破壊的な動作をしない"
  *  policy.
  *
- * Layer-menu commands (#9/#10, `requiredKind: null`) generate at a position and
+ * Layer-menu commands (`requiredKind: null`) operate at a position and
  * are exempt from every selection check (§3-6), so they always pass here.
  */
 export function guardMenuSelection(

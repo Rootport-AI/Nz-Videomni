@@ -526,15 +526,16 @@ def _dp_boxes(demo) -> list:
 #: The screens that read GenerationShared's tail by name: the H3 ones, then LTX's Edit
 #: tab (gradio_ui/ltx_edit_ui.py, with its Alpha Gen area), the Clip Chain
 #: tab's Batch i2v-long Start and the Generate tab's Batch i2v Start
-#: (gradio_ui/ltx_batch_i2v_ui.py), in sorted order.
-_H3_FLOWS = ["h3_batch_chain_start", "h3_chain_generate", "h3_chain_on_summary",
+#: (gradio_ui/ltx_batch_i2v_ui.py), in sorted order. "together" is the H3 chain
+#: tab's live lines (generation_shared.wire_together).
+_H3_FLOWS = ["h3_batch_chain_start", "h3_chain_generate",
              "h3_edit_inpaint_generate", "h3_edit_on_inpaint_guide",
              "h3_edit_on_outpaint_guide", "h3_edit_outpaint_generate",
              "h3_edit_retake_generate", "ltx_alpha_generate", "ltx_batch_i2v_long_start",
              "ltx_batch_i2v_start",
              "ltx_edit_inpaint_generate", "ltx_edit_on_inpaint_guide",
              "ltx_edit_on_outpaint_guide", "ltx_edit_outpaint_generate",
-             "ltx_edit_retake_generate"]
+             "ltx_edit_retake_generate", "together"]
 
 
 def test_6_the_settings_tab_has_the_three_checkboxes_at_the_servers_defaults():
@@ -586,7 +587,7 @@ def test_6_every_send_takes_the_three_after_the_last_settings_row():
             ins = ins[:-len(CHAIN_EXTRA_DEFAULTS) - len(h3c.LTX_KEYFRAME_DEFAULTS)]
             assert ins[-4] is cache and ins[-3:] == boxes
             seen.add(name)
-        elif name in ("dispatch", *_H3_FLOWS):
+        elif name in ("dispatch", *_H3_FLOWS) and (name != "together" or te_read in ins):
             # dispatch(): ahead of the NAG block; the shared screens: the end of
             # GenerationShared.settings (GENERATION_SETTINGS_FIELDS).
             i = ins.index(te_read)

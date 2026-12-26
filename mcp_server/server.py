@@ -168,7 +168,7 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   長尺IC-LoRAも含みます）が使えます。submit_chain のモードは、撮り直し
   （Retake）と end_source_video_id / end_source_image_id（素材（末尾））を
   含めて LTX 2.5 でもすべて使えます。submit_chain で LTX 2.5 では使えないのは
-  vae_mode（既定値以外）と、MiniMax H3 専用の pi_h3（"off" 以外）・sol_vae=true・spark_h3=true・keep_reference_latents=true・te_combined_read=true・latent_anchor=true・vram16_mode=true・clips[i].source_audio・clips[i].references（1 件以上）です（source_audio_strength は送る前にエラー。keep_resident・attention_backend・
+  vae_mode（既定値以外）と、MiniMax H3 専用の pi_h3（"off" 以外）・sol_vae=true・spark_h3=true・keep_reference_latents=true・te_combined_read=true・latent_anchor=true・overlap_pixel_frames・vram16_mode=true・clips[i].source_audio・clips[i].references（1 件以上）です（source_audio_strength は送る前にエラー。keep_resident・attention_backend・
   nag_enabled は submit_chain でも使えます）。keep_resident_embeddings は
   submit_chain でも LTX 2.5 専用で、LTX 2.5 以外（LTX 2.3・MiniMax H3）では
   422 になります。
@@ -329,7 +329,7 @@ Nz-Videomni バックエンド（LTX 2.3 / LTX 2.5 / MiniMax H3 動画生成）�
   渡します。fps は渡しません（元動画の fps のまま・変換なしで、マットも同じ
   fps で書き出します。固定フレームレートの素材に限ります）。プロンプトと
   LoRA はサーバーが固定します。
-  **alpha-gen という IC-LoRA の登録が必要**で、無ければ 404 になるので、
+  **alpha-gen という IC-LoRA の登録とファイルが必要**で、無ければ 404 になるので、
   事前に list_loras で確認してください。
   既定は 1 段原寸モードで、縮小はしません（快適上限を超えると遅くなる
   だけです）。light_mode=true は既存の 2 段の経路（軽量モード）で、単発の

@@ -111,9 +111,7 @@ export function buildChainReasonMessages(
     totalFramesExceeded: strings.chained.totalFramesExceeded(MAX_CHAIN_TOTAL_FRAMES),
     sourceUploading: strings.chained.generateReasons.uploadInFlight,
     sourceNotReady: strings.chained.sourceVideo.contextFramesError,
-    // §1-6 (source trim): both lines describe the SOURCE VIDEO's material, and
-    // both name a concrete way out (shorten the carry-over / lengthen the
-    // range; update the plugin / re-pick the file).
+    // §1-6 (source trim): both lines describe the SOURCE VIDEO's material.
     sourceVideoTooShortForContext: strings.chained.generateReasons.sourceVideoTooShortForContext,
     sourceTrimFailed: strings.chained.generateReasons.sourceTrimFailed,
     // §1-14/§3-57: also a source-video line (it only fires with one attached),
@@ -192,7 +190,7 @@ export function buildChainReasonMessages(
 /**
  * The subset of {@link buildChainReasonMessages}' codes that describe the
  * SOURCE VIDEO slot. Batch i2v-long suppresses these while it is already
- * showing its own `sourceVideoAttached` block line ("clear the source video"),
+ * showing its own `sourceVideoAttached` block line ("clear the start source"),
  * so the user is not told twice — once vaguely, once precisely — about the same
  * attachment. Exported (rather than inlined in the batch) so a future
  * source-related `ChainValidityReason` is added in one obvious place.

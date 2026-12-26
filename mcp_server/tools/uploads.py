@@ -115,8 +115,10 @@ async def upload_video(
 
     次のような用途で使う参照/継続動画のアップロードです:
     (1) ``submit_generate`` / ``submit_chain`` の ``reference_video_id``
-        （IC-LoRA制御アダプタの参照動画。画角拡張〔outpaint〕の元動画も
-        この口です）、
+        （IC-LoRA制御アダプタの参照動画。画角拡張〔outpaint〕と部分の
+        描き直し〔inpaint〕の元動画も、``submit_alpha_gen`` の元動画も
+        この口です。部分の描き直しのマスク動画は ``submit_generate`` の
+        ``inpaint_mask_video_id``）、
     (2) ``submit_chain`` の ``source_video_id``（V2V継続の元動画）、
     (3) ``submit_chain`` の ``end_source_video_id``（素材（末尾））、
     (4) ``submit_chain`` の ``retake_video_id``（撮り直しの元動画）、

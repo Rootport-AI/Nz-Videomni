@@ -8,6 +8,7 @@ MockTransport only -- no server, no GPU.
 from __future__ import annotations
 
 import json
+import re
 
 import gradio as gr
 import httpx
@@ -321,7 +322,7 @@ def test_switch_language_keeps_the_h3_frames_label():
     assert updates[frames_idx]["label"] == LABELS["ja"]["lbl_frames"]
 
 
-def test_scope_change_is_wired_to_the_sliders_and_reapplies_min_from_labels():
+def test_scope_change_is_wired_to_the_sliders_and_the_labels_name_each_grid():
     demo = build_ui("http://127.0.0.1:8000", api_key=None)
     dep = next(d for d in demo.fns.values()
                if getattr(d.fn, "__name__", "") == "on_gen_scope_change")
@@ -330,8 +331,19 @@ def test_scope_change_is_wired_to_the_sliders_and_reapplies_min_from_labels():
         assert LABELS["en"][key] in labels
     assert any(isinstance(c, gr.Number) and c.elem_id == "gen_num_frames"
                for c in dep.outputs)
-    js = [getattr(d, "js", None) or "" for d in demo.fns.values()]
-    assert any("gen_num_frames" in j and "n\\+" in j for j in js)
+    # The page takes a field's step base from its step and the "n+<offset>" its
+    # label names (ui.py _NUMBER_STEP_BASE_JS): the first value of the grid.
+    outputs = list(dep.outputs)
+    for lang in ("en", "ja"):
+        for constraints in (LTX_CONSTRAINTS, H3_CONSTRAINTS):
+            updates = dep.fn({"engine_family": "", "constraints": constraints}, lang, "off")
+            for elem_id, first in (("gen_width", constraints["dimension_multiple"]),
+                                   ("gen_height", constraints["dimension_multiple"]),
+                                   ("gen_num_frames", constraints["num_frames"]["min"])):
+                field = next(c for c in outputs if getattr(c, "elem_id", None) == elem_id)
+                update = updates[outputs.index(field)]
+                offset = re.search(r"n\+(\d+)", update["label"])
+                assert update["step"] + (int(offset[1]) if offset else 0) == first
 
 
 def test_dispatch_hands_scope_and_sliders_to_generate():

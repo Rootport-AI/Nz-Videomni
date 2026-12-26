@@ -9,7 +9,7 @@ The accordion is built hidden and shown while the loaded base model publishes
 while it runs. No ``demo.load`` of its own.
 
 Static labels go through ``reg``. The result table's headings and cells and
-the count line follow the language dropdown on their own wiring (the batch
+the count line follow the language on their own wiring (the batch
 A2V's ``on_batch_lang_switch`` way), so ``switch_language``'s outputs do not
 grow.
 """
@@ -206,7 +206,7 @@ def wire_h3_batch_chain(chain_controls: H3ChainControls, shared: GenerationShare
 
     uses = [slot["enabled"] for slot in chain_controls.slots]
     b.scan_btn.click(h3_batch_chain_scan,
-                     inputs=[*b.own_inputs(), *uses, shared.config_state, shared.lang_dd],
+                     inputs=[*b.own_inputs(), *uses, shared.config_state, shared.lang_state],
                      outputs=[b.status_md, b.summary_md, b.result_table, b.rows_state])
 
     # 3) Start: the chain tab's values frozen, the scan, the thread; the timer
@@ -242,7 +242,7 @@ def wire_h3_batch_chain(chain_controls: H3ChainControls, shared: GenerationShare
                 gr.update(value=chain_rows_to_table(rows, lang)), rows,
                 gr.update(active=runner.state != STATE_IDLE))
 
-    b.timer.tick(h3_batch_chain_tick, inputs=shared.lang_dd,
+    b.timer.tick(h3_batch_chain_tick, inputs=shared.lang_state,
                  outputs=[b.summary_md, b.result_table, b.rows_state, b.timer])
 
     # 6) The language: the table's headings and cells, the count line.
@@ -252,8 +252,8 @@ def wire_h3_batch_chain(chain_controls: H3ChainControls, shared: GenerationShare
         return (gr.update(value=chain_summary_text(rows, lang)),
                 gr.update(headers=result_headers(lang), value=chain_rows_to_table(rows, lang)))
 
-    shared.lang_dd.change(h3_batch_chain_on_lang, inputs=[shared.lang_dd, b.rows_state],
-                          outputs=[b.summary_md, b.result_table], show_progress="hidden")
+    shared.lang_state.change(h3_batch_chain_on_lang, inputs=[shared.lang_state, b.rows_state],
+                             outputs=[b.summary_md, b.result_table], show_progress="hidden")
 
     b.fns.update({"on_scope": h3_batch_chain_on_scope, "scan": h3_batch_chain_scan,
                   "start": h3_batch_chain_start, "stop": h3_batch_chain_stop,

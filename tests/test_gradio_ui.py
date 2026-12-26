@@ -8,17 +8,21 @@ one that mounts the UI. Mock backend, no GPU, no models.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import inspect
 import re
+from collections import Counter
 
 import gradio as gr
 import pytest
 import yaml
 from fastapi.testclient import TestClient
+from gradio.state_holder import SessionState
 
 import gradio_ui.ui as ui_mod
 import main
 from gradio_ui import build_ui
+from gradio_ui.generation_shared import wire_together
 from gradio_ui.i18n import LABELS
 from gradio_ui.ltx_chain import CHAIN_EXTRA_DEFAULTS
 from gradio_ui.presets import CHAIN_MAX_CLIPS, KF_MAX_SLOTS
@@ -92,6 +96,13 @@ def _name(flow) -> str:
 
 def _flows(demo, *names):
     return [f for f in demo.fns.values() if _name(f) in names]
+
+
+def _functions(flow) -> list:
+    """What a flow runs: its function, or the parts of a ``wire_together`` one."""
+    if _name(flow) != "together":
+        return [flow.fn]
+    return [part[0] for part in inspect.getclosurevars(flow.fn).nonlocals["parts"]]
 
 
 def _readers(demo, component):
@@ -252,17 +263,32 @@ def test_every_fps_number_is_integer_only_but_keeps_no_server_bounds(demo):
         assert c.minimum is None and c.maximum is None
 
 
-def test_load_js_reapplies_min_attribute_client_side(demo):
-    # Picked as the fn=None page-LOAD event: the constraints change has a
-    # min-attribute hook of its own (tests/test_gradio_constraints.py).
-    min_js = [fn.js for fn in demo.fns.values()
-              if fn.fn is None and fn.js and "setAttribute" in fn.js
-              and any(event == "load" for _block, event in fn.targets)]
-    assert min_js, "expected a demo.load js hook that sets the min attribute"
-    for elem_id in ("gen_width", "gen_height", "chain_width", "chain_height",
-                    "gen_num_frames", "chain_c1_frames", "chain_c8_frames"):
-        assert elem_id in min_js[0], f"js hook must reference {elem_id}"
-    assert "'64'" in min_js[0] and "'9'" in min_js[0]
+def test_the_page_takes_a_fields_step_base_from_its_step_and_its_label(demo):
+    # One hook for the whole page, set up on load.
+    (hook,) = [f for f in demo.fns.values() if f.js == ui_mod._NUMBER_STEP_BASE_JS]
+    assert hook.fn is None and [event for _block, event in hook.targets] == ["load"]
+    assert r"/n\+(\d+)/" in hook.js
+    by_id = {getattr(c, "elem_id", None): c for c in demo.blocks.values()}
+    for elem_id, first in (("gen_width", 64), ("gen_height", 64), ("chain_width", 64),
+                           ("chain_height", 64), ("gen_num_frames", 9),
+                           ("chain_c1_frames", 9), ("chain_c8_frames", 9)):
+        offset = re.search(r"n\+(\d+)", by_id[elem_id].label)
+        assert by_id[elem_id].step + (int(offset[1]) if offset else 0) == first, elem_id
+
+
+def test_a_number_that_steps_by_a_frame_grid_names_it_in_both_languages(demo):
+    offsets = {8: 1, 17: 5}             # LTX's 8n+1, MiniMax H3's 17n+5
+    seen = set()
+    for c, key, _attr in demo.label_registry:
+        if not isinstance(c, gr.Number) or (c.step or 1) == 1:
+            continue
+        seen.add((key, c.step))
+        for lang in ("en", "ja"):
+            grid = re.search(r"(\d+)n\+(\d+)", LABELS[lang][key])
+            named = grid and (int(grid[1]), int(grid[2]))
+            assert named == ((c.step, offsets[c.step]) if c.step in offsets else None), (key, lang)
+    assert {("lbl_frames", 8), ("lte_lbl_retake_frames", 8), ("h3c_lbl_frames", 17),
+            ("h3e_lbl_retake_frames", 17)} <= seen
 
 
 # --------------------------------------------------------------------------- #
@@ -319,7 +345,7 @@ def test_language_switch_rewrites_the_selected_batch_rows_note(demo, selected, n
 
     (switch,), (select,) = _flows(demo, "on_batch_lang_switch"), _flows(demo, "on_batch_row_select")
     row_index, _image, row_note = select.outputs
-    assert list(switch.inputs) == [_one(demo, gr.Dropdown, "lbl_lang"), select.inputs[0], row_index]
+    assert list(switch.inputs) == [_lang_state(demo), select.inputs[0], row_index]
     assert switch.outputs[2] is row_note
     rows = [BatchRow(queue=1, wav="a.wav", stat=STAT_SKIP, skip_reason="over-cap",
                      error="disk full")]
@@ -343,12 +369,13 @@ def test_batch_prompt_foolproof_reason_codes_localize(lang):
 #: them back by NAME (generation_shared.read_tail). In sorted order; each flow's
 #: own order is pinned by its tab's test file.
 _BY_NAME_FLOWS = (
-    "h3_batch_chain_start", "h3_chain_generate", "h3_chain_on_summary",
+    "h3_batch_chain_start", "h3_chain_generate",
     "h3_edit_inpaint_generate", "h3_edit_on_inpaint_guide", "h3_edit_on_outpaint_guide",
     "h3_edit_outpaint_generate", "h3_edit_retake_generate",
     "ltx_alpha_generate", "ltx_batch_i2v_long_start", "ltx_batch_i2v_start",
     "ltx_edit_inpaint_generate", "ltx_edit_on_inpaint_guide", "ltx_edit_on_outpaint_guide",
     "ltx_edit_outpaint_generate", "ltx_edit_retake_generate",
+    "together",                         # MiniMax H3's chain: its live lines
 )
 
 
@@ -483,13 +510,13 @@ def test_fast_vae_radio_six_choices_hidden_and_wired_into_generate_and_model_ref
     assert warning.visible is False and "pi-h3-warning" in (warning.elem_classes or [])
     assert caption.visible is False
     # Not LTX's Chain flow. Besides the sends: the wirings that lock the sampling
-    # sliders, and the three model refreshes, which put it back to "off" when its
-    # version is filtered out.
+    # sliders, its copy to a State (the lambda), and the three model refreshes,
+    # which put it back to "off" when its version is filtered out.
     refreshes = ("refresh_model_dropdowns", "refresh_model_dropdowns_quiet")
-    assert _readers(demo, radio) == [
-        "dispatch", *_BY_NAME_FLOWS, "on_gen_scope_change", "on_pi_h3_change",
+    assert _readers(demo, radio) == sorted([
+        "<lambda>", "dispatch", *_BY_NAME_FLOWS, "on_gen_scope_change", "on_pi_h3_change",
         "refresh_model_dropdowns", *["refresh_model_dropdowns_quiet"] * 2,
-        *["sampling_row_updates"] * 4]
+        *["sampling_row_updates"] * 4])
     refresh_flows = _flows(demo, *refreshes)
     assert len(refresh_flows) == 3
     for flow in refresh_flows:      # the handler's (lang, fast_vae) positionals
@@ -633,7 +660,8 @@ def test_the_batch_accordions_chunked_upsample_box_reaches_the_snapshot(press_ge
 def test_the_clip_list_refreshes_the_estimate_on_the_users_edits_only(demo):
     # The preset and the ± buttons write these too, and refresh it themselves.
     slots = list(_flows(demo, "chain_dispatch")[0].inputs)[11:11 + 3 * CHAIN_MAX_CLIPS]
-    wired = [(target, f.trigger_mode) for f in _flows(demo, "on_chain_estimate")
+    (estimate,) = _flows(demo, "on_chain_estimate")[0].outputs
+    wired = [(target, f.trigger_mode) for f in demo.fns.values() if estimate in f.outputs
              for target in f.targets]
     for c in (*slots[0::3], *slots[2::3]):             # the Use boxes, the frames
         # always_last: the last of several quick edits is the one that counts.
@@ -648,4 +676,79 @@ def test_wirings_a_state_change_starts_skip_the_queue(demo):
     # What an unqueued run drops: the change of a State it writes, and a toast.
     for f in started:
         assert not [c for c in f.outputs if isinstance(c, gr.State)], _name(f)
-        assert not {"Warning", "Info"} & set(f.fn.__code__.co_names), _name(f)
+        for fn in _functions(f):
+            assert not {"Warning", "Info"} & set(fn.__code__.co_names), fn.__name__
+
+
+def test_a_controls_event_starts_one_always_last_wiring_at_most(demo):
+    # Two keep each other running (generation_shared.wire_together); a State's
+    # change is free of this.
+    started = Counter(target for f in demo.fns.values() if f.trigger_mode == "always_last"
+                      for target in f.targets
+                      if not isinstance(demo.blocks.get(target[0]), gr.State))
+    assert started
+    assert [(demo.blocks[block_id].label, event)
+            for (block_id, event), n in started.items() if n > 1] == []
+
+
+def test_wire_together_hands_each_part_its_own_inputs_and_outputs():
+    with gr.Blocks() as page:
+        a, b, c = gr.Number(), gr.Number(), gr.Number()
+        x, y, z = gr.Markdown(), gr.Markdown(), gr.Markdown()
+        wire_together([a.change, b.change],
+                      (lambda first, second: first - second, [b, a], x),
+                      (lambda first, second, third: (second, first * third), [a, b, c], [y, z]))
+    (flow,) = page.fns.values()
+    assert flow.targets == [(a._id, "change"), (b._id, "change")]
+    assert flow.trigger_mode == "always_last" and list(flow.outputs) == [x, y, z]
+    values = {a: 2, b: 7, c: 5}
+    assert flow.fn(*(values[c] for c in flow.inputs)) == (5, 7, 10)
+
+
+def test_no_live_wiring_opens_a_picture(demo):
+    # One gr.Image cannot open fails every line of the wiring
+    # (generation_shared.image_states).
+    live = [f for f in demo.fns.values() if f.trigger_mode == "always_last" and f.preprocess]
+    assert live
+    assert [_name(f) for f in live if any(isinstance(c, gr.Image) for c in f.inputs)] == []
+
+
+def test_the_language_dropdown_starts_its_copy_to_the_state_only(demo):
+    lang_dd = _one(demo, gr.Dropdown, "lbl_lang")
+    (copy,) = [f for f in demo.fns.values() if (lang_dd._id, "change") in f.targets]
+    assert list(copy.outputs) == [_lang_state(demo)]
+    assert [f for f in demo.fns.values() if lang_dd in f.inputs] == [copy]
+
+
+# --------------------------------------------------------------------------- #
+# How a part is hidden and shown.
+# --------------------------------------------------------------------------- #
+def test_a_part_told_to_hide_is_sent_the_class_that_hides_it(demo):
+    assert re.search(r"\.nz-hidden \{\s*display: none !important;", ui_mod.CUSTOM_CSS)
+    silent = (gr.State, gr.Timer)       # nothing of theirs is on the page
+    left = {c for f in demo.fns.values() for c in f.outputs if not isinstance(c, silent)}
+    # Every part once: the widest flows first, the ones with nothing new left out.
+    for flow in sorted(demo.fns.values(), key=lambda f: -len(f.outputs)):
+        if left.isdisjoint(flow.outputs):
+            continue
+        left -= set(flow.outputs)
+        for shown in (True, False):
+            told = [gr.skip() if isinstance(c, silent) else gr.update(visible=shown)
+                    for c in flow.outputs]
+            sent = asyncio.run(demo.postprocess_data(
+                flow, told if len(told) > 1 else told[0], SessionState(demo)))
+            for c, update in zip(flow.outputs, sent):
+                if isinstance(c, silent):
+                    continue
+                if isinstance(c, gr.Tab):       # a tab's button has no class
+                    assert update["visible"] is shown and "elem_classes" not in update
+                    continue
+                assert update.get("visible") is (True if shown else None), _name(flow)
+                assert update["elem_classes"] == [
+                    *c.elem_classes, *([] if shown else ["nz-hidden"])], _name(flow)
+
+
+def test_the_tabs_of_a_base_model_are_built_hidden(demo):
+    tabs = {key: c.visible for c, key, _attr in demo.label_registry if isinstance(c, gr.Tab)}
+    assert {key: visible for key, visible in tabs.items() if visible is not True} == dict.fromkeys(
+        ("tab_concat", "tab_ltx_edit", "tab_h3_chain", "tab_h3_edit"), "hidden")

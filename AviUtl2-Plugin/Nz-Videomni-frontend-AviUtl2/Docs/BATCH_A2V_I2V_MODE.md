@@ -173,7 +173,7 @@ i2v行は`POST /api/v1/generate`（単発生成と同じエンドポイント）
 - **a2v の行が送るもの**: §2.9 の i2v の行と同じ並びに、次の 2 つを足したものです。
   - `source_audio {audio_id, strength}`（`conditioning_images`の後ろ）。`strength`は Create 画面の単発の A2V の「強さ」（Reference の Audios のカードで「Audio to video」をチェックすると出るスライダー）で、走行開始（`start()`）の時点で凍結します。
   - サンプリングの 3 値（`num_inference_steps`・`shift_video`・`shift_audio`。`seed`の直後）。Create 画面のスライダーの値で、i2v の行にも付きます。
-- **送らないもの（a2v・i2v の両方）**: 行画像の`strength`（H3 にはキーフレームの強度が無い。§2.5 の規則は H3 では使いません）と、LoRA の`audio_strength`（H3 の LoRA は強度が 1 つ）。どちらも Create 画面の単発の送信と中身をそろえるためです。
+- **送らないもの（a2v・i2v の両方）**: 行画像の`strength`（H3 にはキーフレームの強度が無い。§2.5 の規則は H3 では使いません）。Create 画面の単発の送信と中身をそろえるためです。
 - **短すぎる音声の行**: H3 の下限（22 フレーム＝約 0.92 秒）に届かない音声の行は、新しい Skip の理由を足さず、サーバーの 422 で`Failed`になります（`error`列の文言で分かります）。Skip の理由の語彙は 2 つの GUI の共通契約（バックエンド[`BATCH_A2V_CSV_SPEC.md`](../../../Docs/BATCH_A2V_CSV_SPEC.md)）のためで、既知の限界です。
 - 実装の判断と採らなかった案は[`DEVLOG.md`](DEVLOG.md) §167、裁定はバックエンド[`MINIMAX_H3_DESIGN.md`](../../../Docs/MINIMAX_H3_DESIGN.md) 裁定 98。
 

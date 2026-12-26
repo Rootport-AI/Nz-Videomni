@@ -759,8 +759,8 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     // ── Step 1: selection guard (§4). Runs FIRST for every command: multiple-
     // selection -> undeterminable kind -> required-kind mismatch -> #1/#2 length
     // guard. On any failure, show the guidance note and do NOTHING else — no tab switch, no remount, no reservation, no
-    // prefill (§4 "破壊的な動作をしない"). Layer-menu items (#9/#10,
-    // requiredKind null) always pass the guard.
+    // prefill (§4 "破壊的な動作をしない"). Layer-menu items
+    // (requiredKind null) always pass the guard.
     // 台帳 §1-121: #1's length floor follows the loaded base model's default
     // carried-over frame count — MiniMax H3's is the same 22 as its published
     // `overlapFrames`; LTX keeps the slider's default (73).

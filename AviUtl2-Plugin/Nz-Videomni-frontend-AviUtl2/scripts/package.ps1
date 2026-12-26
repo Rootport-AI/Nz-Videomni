@@ -119,14 +119,14 @@ $packageIni = @"
 [package]
 id=NzVideomni
 name=Nz-Videomni
-information=LTX 2.3 video generation frontend for AviUtl2 ($Version)
+information=AI video generation frontend for AviUtl2 ($Version)
 uninstallSubFolderFile=Plugin\NzVideomni\NzVideomni.aux2
 "@
 $packageTxt = @"
 Nz-Videomni $Version
-LTX 2.3 video generation frontend for AviUtl2.
+AI video generation frontend for AviUtl2.
 
-A dockable window plugin (.aux2) that hosts the LTX 2.3 generation Web UI and
+A dockable window plugin (.aux2) that hosts the Nz-Videomni Web UI and
 bridges it to the AviUtl2 timeline (frame capture, media insert, uploads).
 The Web UI is embedded in the plugin DLL; no extra files are required beyond
 the language files in this package.

@@ -95,10 +95,8 @@ npm run lint      # oxlint
 
 `npm run build` type-checks with `tsc -b` before invoking `vite build`, so a
 type error fails the build. `npm run dev` opens a normal browser-only preview
-at `http://localhost:5173/` — the connection badge will show
-"Native bridge not available" only if the mock bridge itself fails; by
-default the mock always answers `ping` successfully after a short simulated
-delay, so in `dev` you should see it flip to "Connected (0.0.0-mock)".
+at `http://localhost:5173/`. The mock bridge answers in place of the server,
+so the status badge in the header should settle on "Server online".
 
 ### Deployment target
 

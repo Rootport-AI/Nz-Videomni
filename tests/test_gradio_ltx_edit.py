@@ -52,6 +52,7 @@ from gradio_ui.ltx_edit import (
     read_ltx_edit_form,
     resolve_outpaint_comfort_budget,
 )
+from test_gradio_h3_chain import _lang_state, _live
 from test_gradio_h3_edit import H3, H3_SCOPE, NAG, NAG_KEYS, NO_WEIGHTS, SETTINGS
 from test_gradio_h3_edit import _components_under, _dep
 from test_gradio_h3_edit import _file as _stub_file
@@ -651,8 +652,8 @@ def test_7_a_typed_size_that_is_not_the_sources_is_the_servers_422(ltx_edit_clie
 def test_8_the_tab_and_its_areas_are_the_reverse_of_h3s():
     demo = build_ui(_BASE, api_key=None)
     e = demo.ltx_edit
-    # Built shown: the scope State starts on the LTX rules.
-    assert e.tab.visible is not False
+    # The tab is built hidden, as H3's is; its areas are not.
+    assert e.tab.visible == demo.h3_edit.tab.visible == "hidden"
     assert all(e.accordions[k].visible is not False for k in EDIT_KINDS)
     assert (e.fields["retake"]["width"].value, e.fields["retake"]["height"].value) == (1280, 704)
     assert [e.fields[k]["frames"].value for k in EDIT_KINDS] == [121, 121, 121]
@@ -725,7 +726,7 @@ def test_8_one_guide_wiring_per_area_hidden_and_always_last(kind, n_own_triggers
     assert dep.show_progress == "hidden" and dep.trigger_mode == "always_last"
     assert list(dep.inputs)[:-2] == list(gen.inputs)
     assert isinstance(list(dep.inputs)[-2], gr.State)
-    assert list(dep.inputs)[-1].label == LABELS["en"]["lbl_lang"]
+    assert list(dep.inputs)[-1] is _lang_state(demo)
     assert list(dep.outputs) == [getattr(e, f"{kind}_guide_md")]
     own = e.fields[kind]
     assert dep.targets[:3] == [(own[name]._id, "change")
@@ -735,25 +736,26 @@ def test_8_one_guide_wiring_per_area_hidden_and_always_last(kind, n_own_triggers
 
 
 def test_8_retakes_stage2_choices_are_the_chain_tabs():
-    """One relabel wiring on the same triggers and inputs as the Clip Chain
-    tab's, whose choices it returns for the same values."""
+    """One wiring labels both this dropdown and the Clip Chain tab's, from the
+    same values."""
     demo = build_ui(_BASE, api_key=None)
     e = demo.ltx_edit
-    dep = _dep(demo, "ltx_edit_relabel_stage2_window")
-    chain = _dep(demo, "relabel_stage2_window")
-    assert list(dep.inputs) == list(chain.inputs)
-    assert sorted(dep.targets) == sorted(chain.targets)
-    assert dep.show_progress == "hidden"
-    assert list(dep.outputs) == [e.fields["retake"]["stage2_window"]]
     dd = e.fields["retake"]["stage2_window"]
-    chain_dd = list(chain.outputs)[0]
+    chain_dd = next(c for c in demo.blocks.values() if isinstance(c, gr.Dropdown)
+                    and c.label == LABELS["en"]["lbl_stage2_window"])
     assert dd.choices == chain_dd.choices and dd is not chain_dd
+    dep, call = _live(demo, dd, chain_dd)
     engine = {"engine_family": "ltx25", "engine_label": "LTX 2.5", "weight_class": "",
               "sage_available": True, "prefetch_available": True}
     args = ("ja", {}, engine, "sage", True, True, True, "prune_vaed", True)
-    assert dep.fn(*args)["choices"] == chain.fn(*args)["choices"] == \
-        stage2_window_choices_for(*args)
-    assert e.fns["relabel_stage2_window"] is dep.fn
+    # The config, the language, the engine and the acceleration controls, as the
+    # batch A2V scan takes them.
+    *_own, config, lang, _scope, engine_state, a1, a2, a3, a4, a5, a6 = _dep(
+        demo, "on_batch_set_audios").inputs
+    inputs = [lang, config, engine_state, a1, a2, a3, a4, a5, a6]
+    assert {(c._id, "change") for c in inputs} <= set(dep.targets)
+    ours, chains = call(dict(zip(inputs, args)))
+    assert ours["choices"] == chains["choices"] == stage2_window_choices_for(*args)
 
 
 def test_8_the_tabs_wirings_write_only_the_tab_and_no_load_is_added():
@@ -765,7 +767,7 @@ def test_8_the_tabs_wirings_write_only_the_tab_and_no_load_is_added():
     assert sorted(d.fn.__name__ for d in deps) == [
         "ltx_edit_inpaint_generate", "ltx_edit_on_inpaint_guide",
         "ltx_edit_on_outpaint_guide", "ltx_edit_on_scope", "ltx_edit_outpaint_generate",
-        "ltx_edit_relabel_stage2_window", "ltx_edit_retake_generate"]
+        "ltx_edit_retake_generate"]
     for dep in deps:
         assert {x._id for x in dep.outputs} <= tab_ids, dep.fn.__name__
     # The buttons' grey-out steps write only their own button (the restore

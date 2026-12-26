@@ -49,6 +49,7 @@ model:
   # ここに登録された「名前」で解決する（生パスは受けない）。model.lora_dir に置いた
   # .safetensors もファイル名（拡張子なし）の名前で選べる。ここにも lora_dir にも
   # 1 つも無いときは loras 要求を全て拒否（fail loud）。
+  # ファイルが無い登録（パスの書き間違いも）は、LoRA の一覧に出ない。
   ic_loras:
     # 文字列値 = preprocess none（参照動画を前処理せずに渡す）
     pixel-spatial-upscaler-x2: "./models/LTX23/IC-LoRA/pixel-spatial-upscaler/ltx-2.3-22b-ic-lora-pixel-spatial-upscaler-x2-0.9.safetensors"
@@ -178,8 +179,8 @@ upload:
   allowed_audio_extensions: [".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".mp4", ".mov", ".webm", ".mkv"]
 
 limits:
-  # 生成の幅・高さ・フレーム数の上限。/config で公開し、Gradio の連結の事前検査（幅・高さ）と
-  # 操作パネルが使う。サーバの範囲検査は api/models.py の Field の固定値（幅・高さ 4096、
+  # 生成の幅・高さ・フレーム数の上限。/config で公開し、Gradio（LTX の連結の事前検査の幅・高さと、
+  # 快適上限の目安のフレーム数）と操作パネルが使う。サーバの範囲検査は api/models.py の Field の固定値（幅・高さ 4096、
   # フレーム数 481）で行い、ここの値は /config で配信されるだけ（サーバの検査には効かない）。
   max_width: 4096
   max_height: 4096

@@ -85,6 +85,12 @@ Gradio point releases.
 from __future__ import annotations
 
 CUSTOM_CSS: str = """
+/* ---- .nz-hidden ----------------------------------------------------------
+   A hidden part (``_Page`` in ui.py). */
+.nz-hidden {
+    display: none !important;
+}
+
 /* ---- .negative-greyed ---------------------------------------------------
    Negative prompt textbox is dimmed only while non-CFG Negative is off
    (interactive=False / readonly); the "non-CFG Negative" checkbox flips it

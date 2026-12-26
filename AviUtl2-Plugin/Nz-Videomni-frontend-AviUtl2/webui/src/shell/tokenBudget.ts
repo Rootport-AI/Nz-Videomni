@@ -356,7 +356,8 @@ export const CHAIN_STAGE1_COMFORT_TOKEN_BUDGET = 25000;
  *
  * `refScale` is the adapter's `reference_downscale_factor` (`undefined`/`0` =
  * no IC-LoRA reference on this segment). A reference is patchified from its
- * OWN shape (`engine/pipeline/reference_video_cond.py`) and appended to the
+ * OWN shape (the installed wheel's
+ * `ltx_core.conditioning.types.reference_video_cond`) and appended to the
  * same attention sequence, so it adds `refSpatial * vLatent` tokens on top:
  * `refScale=2` (the union-control adapters) contributes a quarter of the
  * spatial patches, `refScale=1` (deblur) contributes exactly as many as the

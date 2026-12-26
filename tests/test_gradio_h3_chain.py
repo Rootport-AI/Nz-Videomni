@@ -696,10 +696,55 @@ def _dep(demo, name):
     return dep
 
 
+def _live(demo, *outputs):
+    """The one live wiring (``always_last``, its progress hidden) that writes
+    ``outputs`` -- one wiring may write other lines too
+    (``generation_shared.wire_together``) -- and a call that takes its values by
+    component (as built when left out) and answers with the updates of
+    ``outputs`` alone."""
+    (dep,) = [d for d in demo.fns.values()
+              if d.trigger_mode == "always_last" and d.show_progress == "hidden"
+              and set(outputs) <= set(d.outputs)]
+
+    def call(values: dict):
+        assert set(values) <= set(dep.inputs)
+        sent = dep.fn(*(values.get(c, c.value) for c in dep.inputs))
+        updates = dict(zip(dep.outputs, sent))
+        return updates[outputs[0]] if len(outputs) == 1 else [updates[c] for c in outputs]
+
+    return dep, call
+
+
+def _lang_state(demo):
+    """The State the language dropdown is copied to."""
+    lang = next(c for c, key, _attr in demo.label_registry if key == "lbl_lang")
+    (copy,) = [d for d in demo.fns.values() if (lang._id, "change") in d.targets]
+    (state,) = copy.outputs
+    assert isinstance(state, gr.State)
+    return state
+
+
+def _generate_lines(demo) -> list:
+    """The three lines under the Generate button: MiniMax H3's comfort guide,
+    LTX's, and the Reference notices."""
+    button = next(c for c, key, _attr in demo.label_registry if key == "btn_generate")
+    lines = button.parent.children[1:4]
+    assert all(isinstance(c, gr.Markdown) and c.visible is False for c in lines)
+    return lines
+
+
+def _image_states(demo, images) -> list:
+    """The States ``generation_shared.image_states`` copies ``images`` to."""
+    (copy,) = [d for d in demo.fns.values() if list(d.inputs) == images]
+    assert sorted(copy.targets) == sorted((c._id, "change") for c in images)
+    assert copy.preprocess is False
+    return list(copy.outputs)
+
+
 def test_13_the_tab_is_hidden_until_the_chain_key_and_shapes_itself_from_it():
     demo = build_ui(_BASE, api_key=None)
     c = demo.h3_chain
-    assert c.tab.visible is False
+    assert c.tab.visible == "hidden"
     assert c.anchor_accordion.visible is False and c.join_group.visible is False
     assert [s["enabled"].value for s in c.slots] == [True, True] + [False] * 22
     assert [g.visible for g in c.slot_groups] == [True] + [False] * 22
@@ -722,8 +767,7 @@ def test_13_the_tab_is_hidden_until_the_chain_key_and_shapes_itself_from_it():
     assert c.fns["on_scope"](H3_SCOPE, "ja")[3]["choices"][1] == ("22フレーム（0.92秒）", 22)
     assert list(_dep(demo, "h3_chain_on_scope").outputs)[3:5] == [
         c.fields["overlap_pixel_frames"], c.fields["context_frames"]]
-    assert _dep(demo, "h3_chain_on_scope").inputs[1] is next(
-        comp for comp, key, _attr in demo.label_registry if key == "lbl_lang")
+    assert _dep(demo, "h3_chain_on_scope").inputs[1] is _lang_state(demo)
     assert tab["visible"] is True
     assert width["step"] == height["step"] == 32
     assert all(u == {"__type__": "update", "minimum": 0.0, "maximum": 1.0, "step": 0.05,
@@ -777,22 +821,43 @@ def test_13_the_generate_wiring_takes_the_values_by_the_name_constants():
     assert list(join.inputs)[:3] == [c.job, c.join_chk, c.join_crossfade]
 
 
+COMFORT_CFG = {"limits": {"max_num_frames": 481, "comfort_budgets": {"h3": {
+    "spatial_factor": 32, "temporal_factor": 8, "rows": [], "single_rows_budget": 219516}}}}
+
+
 def test_13_one_summary_wiring_hidden_and_always_last():
     demo = build_ui(_BASE, api_key=None)
     c = demo.h3_chain
     gen = _dep(demo, "h3_chain_generate")
-    dep = _dep(demo, "h3_chain_on_summary")
-    assert dep.show_progress == "hidden" and dep.trigger_mode == "always_last"
-    assert list(dep.inputs)[:-2] == list(gen.inputs)
-    assert isinstance(list(dep.inputs)[-2], gr.State)
-    assert list(dep.inputs)[-1].label == LABELS["en"]["lbl_lang"]
-    assert list(dep.outputs) == [c.rule_md, c.guide_md, c.tags_md, c.notice_md,
-                                 c.anchor_note_md]
+    lines = [c.rule_md, c.guide_md, c.tags_md, c.notice_md, c.anchor_note_md]
+    dep, call = _live(demo, *lines)
+    # The generate wiring's values (each keyframe image as its State; the
+    # language is one of them), then the config.
+    images = [row["image"] for row in c.keyframes.rows]
+    copies = dict(zip(images, _image_states(demo, images)))
+    *values, config = dep.inputs
+    assert values == [copies.get(x, x) for x in gen.inputs]
+    assert isinstance(config, gr.State) and config.value == {}
+    assert _lang_state(demo) in values
+    # The Join panel rides along (it follows the opening video).
+    assert list(dep.outputs) == [*lines, c.join_group]
     assert dep.targets[0] == (c.fields["width"]._id, "change")
-    assert {(c.fields[k]._id, "change") for k in ("overlap_pixel_frames", "context_frames")} \
+    assert {(x._id, "change") for x in (c.fields["overlap_pixel_frames"],
+                                        c.fields["context_frames"], c.fields["start_video"],
+                                        *copies.values(), config, _lang_state(demo))} \
         <= set(dep.targets)
     assert all(event == "change" for _id, event in dep.targets)
     assert len(dep.targets) == 6 + 24 * 6 + 24 * 2 + 5
+    # Each value reaches its own line.
+    kw = {"head": {"width": 1920, "height": 1088}, "keyframes": [{"image": "s.png"}],
+          "slots": [{"frames": 379}, {"frames": 362, "pictures": ["C:/x/cat.png"]}],
+          "lang": "ja"}
+    form = _form(**kw)
+    sent = {**dict(zip(values, _values(**kw))), config: COMFORT_CFG}
+    assert call(sent) == list(chain_summary(form, plan_h3_chain(form), COMFORT_CFG, "ja"))
+    _live_too, join = _live(demo, c.join_group)
+    assert join({c.fields["start_video"]: "v.mp4"})["visible"] is True
+    assert join({})["visible"] is False
 
 
 def test_13_the_settings_rows_do_not_trigger_the_summary_wiring():
@@ -803,7 +868,7 @@ def test_13_the_settings_rows_do_not_trigger_the_summary_wiring():
     comfort and relabel wirings, kept here on the chain tab's side."""
     demo = build_ui(_BASE, api_key=None)
     en = LABELS["en"]
-    dep = _dep(demo, "h3_chain_on_summary")
+    dep, _call = _live(demo, demo.h3_chain.rule_md)
     triggers = {block_id for block_id, _event in dep.targets}
     for key in ("accel_lbl_keep_reference_latents", "accel_lbl_keep_text_conditioning",
                 "accel_lbl_te_combined_read"):
@@ -817,13 +882,15 @@ def test_13_every_scope_wiring_of_the_tab_hides_its_progress_and_no_load_is_adde
     demo = build_ui(_BASE, api_key=None)
     steps = demo.h3_chain.sampling.steps
     scope_state = list(_dep(demo, "h3_chain_on_scope").inputs)[0]
-    tab_fns = {"h3_chain_on_scope", "h3_chain_on_summary", "sampling_row_updates"}
+    # together: the live lines (generation_shared.wire_together).
+    tab_fns = {"h3_chain_on_scope", "together", "sampling_row_updates"}
 
     def on_this_tab(d) -> bool:
         # sampling_row_updates also wires the H3 Edit tab's own sampling row
-        # (tests/test_gradio_h3_edit.py); keep this tab's (its steps slider).
-        return (getattr(d.fn, "__name__", "") != "sampling_row_updates"
-                or list(d.outputs)[0] is steps)
+        # (tests/test_gradio_h3_edit.py), together the Generate tab's lines;
+        # keep this tab's (its steps slider, its rule line).
+        return (getattr(d.fn, "__name__", "") == "h3_chain_on_scope"
+                or list(d.outputs)[0] in (steps, demo.h3_chain.rule_md))
 
     wired = [d for d in demo.fns.values()
              if getattr(d.fn, "__name__", "") in tab_fns
@@ -855,9 +922,7 @@ def test_13_the_plus_and_minus_buttons_and_the_small_wirings():
 
 
 def test_13_the_lines_under_the_controls(tmp_path):
-    limits = {"max_num_frames": 481, "comfort_budgets": {"h3": {
-        "spatial_factor": 32, "temporal_factor": 8, "rows": [], "single_rows_budget": 219516}}}
-    cfg = {"limits": limits}
+    cfg = COMFORT_CFG
 
     def lines(**kw):
         form = _form(**kw)
@@ -1072,8 +1137,9 @@ def test_15_the_ltx_clip_chain_tab_and_its_wiring_are_unchanged():
     assert not h3_ids & {x._id for x in chain.inputs}
     # The H3 tab's wirings never write an LTX tab control.
     ltx_ids = {b._id for b in _components_under(ltx_tab)}
-    for name in ("h3_chain_generate", "h3_chain_on_summary", "h3_chain_on_scope",
-                 "sampling_row_updates", "h3_chain_step", "h3_chain_on_crop",
-                 "h3_chain_on_start_video"):
+    live, _call = _live(demo, demo.h3_chain.rule_md, demo.h3_chain.join_group)
+    assert not ltx_ids & {x._id for x in live.outputs}
+    for name in ("h3_chain_generate", "h3_chain_on_scope",
+                 "sampling_row_updates", "h3_chain_step", "h3_chain_on_crop"):
         for dep in [d for d in demo.fns.values() if getattr(d.fn, "__name__", "") == name]:
             assert not ltx_ids & {x._id for x in dep.outputs}, name

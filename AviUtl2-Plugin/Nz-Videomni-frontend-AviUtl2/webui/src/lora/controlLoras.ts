@@ -51,14 +51,14 @@ export const ALPHA_GEN_LORA_NAME = "alpha-gen";
 /**
  * Control-LoRA names that exist server-side and are real, selectable
  * `loras[]` entries — but must NOT appear in the Create/Chain control-LoRA
- * DROPDOWNS. `in-outpainting` is the only member: it has its own dedicated
+ * DROPDOWNS. `in-outpainting` has its own dedicated
  * place, the Edit tab's Outpainting panel, which pins it automatically and
  * always sends it — picking it from Create/Chain's generic dropdown would
  * produce a request that never sets `outpaint`, which the server silently
  * accepts and turns into a normal (non-outpaint) generation with a control
  * adapter that does nothing useful there. Depth-preprocess adapters get the
  * opposite treatment (stay in the dropdown, blocked at generate time instead
- * — see `strings.ts`'s `chainReferenceControlLoraDepthBlocked` and
+ * — see `strings.ts`'s `chained.generateReasons.depthChainUnsupported` and
  * `resolveDepthLoraNames`'s own doc comment): they have no dedicated place of
  * their own, so removing them from the list would leave no way to reach them
  * at all. `in-outpainting` does, so it is excluded here instead — and so is
@@ -138,8 +138,7 @@ export function resolveDepthLoraNames(lorasState: LorasState): ReadonlySet<strin
  * parameter). Only entries with a real POSITIVE number are included — a
  * `null`/absent/non-positive factor (an older server, an unreadable header, a
  * style LoRA) simply isn't in the map, and the caller falls back to `2` (the
- * union-control adapters' own factor), matching `reference_video_cond.py`'s
- * own default.
+ * union-control adapters' own factor).
  *
  * Same "only while `/loras` actually resolved, no `/config` fallback" rule as
  * {@link resolveDepthLoraNames} — `/config` carries no downscale-factor

@@ -39,7 +39,7 @@ from gradio_ui.h3_requests import (
 )
 from gradio_ui.i18n import LABELS
 from gradio_ui.ltx_chain import CHAIN_EXTRA_DEFAULTS
-from test_gradio_h3_chain import LTX_KEYFRAME_DEFAULTS
+from test_gradio_h3_chain import LTX_KEYFRAME_DEFAULTS, _generate_lines, _live
 
 _BASE = "http://testserver"
 
@@ -272,8 +272,9 @@ def test_every_refresh_wiring_writes_the_weights_state_and_nothing_else_does():
                      if weights_state in getattr(d, "outputs", []))
     assert writers == ["refresh_model_dropdowns", "refresh_model_dropdowns_quiet",
                        "refresh_model_dropdowns_quiet"]
-    # The H3 handlers read it (dispatch, the notices, the comfort guide; the
-    # H3 chain tab's generate and summary wirings and its Batch Chained Start;
+    # The H3 handlers read it (dispatch; the two "together", the live lines: the
+    # Generate tab's notices and comfort guide, and the H3 chain tab's summary;
+    # the H3 chain tab's generate wiring and its Batch Chained Start;
     # the H3 Edit tab's three generate wirings and the Inpainting and
     # Outpainting guides; the LTX Edit tab's same five and its Alpha Gen
     # generate wiring, the Clip Chain tab's Batch i2v-long Start and the
@@ -281,7 +282,6 @@ def test_every_refresh_wiring_writes_the_weights_state_and_nothing_else_does():
     readers = sorted(getattr(d.fn, "__name__", "") for d in demo.fns.values()
                      if weights_state in getattr(d, "inputs", []))
     assert readers == ["dispatch", "h3_batch_chain_start", "h3_chain_generate",
-                       "h3_chain_on_summary",
                        "h3_edit_inpaint_generate", "h3_edit_on_inpaint_guide",
                        "h3_edit_on_outpaint_guide", "h3_edit_outpaint_generate",
                        "h3_edit_retake_generate", "ltx_alpha_generate",
@@ -289,7 +289,10 @@ def test_every_refresh_wiring_writes_the_weights_state_and_nothing_else_does():
                        "ltx_edit_inpaint_generate",
                        "ltx_edit_on_inpaint_guide",
                        "ltx_edit_on_outpaint_guide", "ltx_edit_outpaint_generate",
-                       "ltx_edit_retake_generate", "on_gen_comfort", "on_gen_ref_notices"]
+                       "ltx_edit_retake_generate", "together", "together"]
+    comfort, _ltx_comfort, notices = _generate_lines(demo)
+    for line in (comfort, notices, demo.h3_chain.guide_md, demo.h3_chain.notice_md):
+        assert weights_state in _live(demo, line)[0].inputs
 
 
 def test_a_failed_refresh_leaves_the_weights_state_as_it_is():
@@ -411,7 +414,7 @@ def test_the_rows_ride_the_generate_flows_and_the_h3_summary_and_guide_wirings()
     en = LABELS["en"]
     # The H3-only rows: the Generate flow (single, A2V, the A2V batch).
     # The conditioning cache: the Clip Chain flow too (LTX takes it).
-    # All three: the H3 chain tab's generate wiring, and its summary wiring,
+    # All three: the H3 chain tab's generate wiring, and its summary ("together"),
     # which takes the same values as the generate wiring (its comfort guide
     # does not read the rows); likewise the H3 Edit tab's three generate
     # wirings and the Inpainting and Outpainting guides, and the chain tab's
@@ -420,14 +423,14 @@ def test_the_rows_ride_the_generate_flows_and_the_h3_summary_and_guide_wirings()
     # Generate tab's Batch i2v Start, through the same GenerationShared tail. None of
     # the summaries is triggered by the rows (test_gradio_h3_chain.py /
     # test_gradio_h3_edit.py / test_gradio_ltx_edit.py).
-    h3_chain = ["h3_batch_chain_start", "h3_chain_generate", "h3_chain_on_summary",
+    h3_chain = ["h3_batch_chain_start", "h3_chain_generate",
                 "h3_edit_inpaint_generate", "h3_edit_on_inpaint_guide",
                 "h3_edit_on_outpaint_guide", "h3_edit_outpaint_generate",
                 "h3_edit_retake_generate", "ltx_alpha_generate", "ltx_batch_i2v_long_start",
                 "ltx_batch_i2v_start",
                 "ltx_edit_inpaint_generate", "ltx_edit_on_inpaint_guide",
                 "ltx_edit_on_outpaint_guide", "ltx_edit_outpaint_generate",
-                "ltx_edit_retake_generate"]
+                "ltx_edit_retake_generate", "together"]
     for key, flows in (("accel_lbl_keep_reference_latents", ["dispatch", *h3_chain]),
                        ("accel_lbl_keep_text_conditioning",
                         ["chain_dispatch", "dispatch", *h3_chain]),

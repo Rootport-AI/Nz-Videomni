@@ -53,6 +53,7 @@ from gradio_ui.h3_edit import (
 )
 from gradio_ui.i18n import LABELS
 from test_engine_h3_adapter import _activate
+from test_gradio_h3_chain import _lang_state
 from test_h3_inpaint_api import _mask as _inpaint_mask
 from test_h3_inpaint_api import _upload as _inpaint_upload
 from test_h3_outpaint_api import _upload as _outpaint_upload
@@ -611,7 +612,7 @@ def _checkbox(demo, key):
 def test_9_the_tab_and_its_areas_follow_their_keys():
     demo = build_ui(_BASE, api_key=None)
     e = demo.h3_edit
-    assert e.tab.visible is False
+    assert e.tab.visible == "hidden"
     assert [e.accordions[k].visible for k in EDIT_KINDS] == [False, False, False]
     assert (e.fields["retake"]["width"].value, e.fields["retake"]["height"].value) == (1280, 704)
     assert [e.fields[k]["frames"].value for k in EDIT_KINDS] == [124, 124, 124]
@@ -681,7 +682,7 @@ def test_9_one_guide_wiring_per_area_hidden_and_always_last_and_not_on_the_rows(
     assert dep.show_progress == "hidden" and dep.trigger_mode == "always_last"
     assert list(dep.inputs)[:-2] == list(gen.inputs)
     assert isinstance(list(dep.inputs)[-2], gr.State)
-    assert list(dep.inputs)[-1].label == LABELS["en"]["lbl_lang"]
+    assert list(dep.inputs)[-1] is _lang_state(demo)
     assert list(dep.outputs) == [getattr(e, f"{kind}_guide_md")]
     own = e.fields[kind]
     assert dep.targets[:3] == [(own[name]._id, "change")

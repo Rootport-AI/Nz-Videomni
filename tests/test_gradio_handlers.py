@@ -51,6 +51,8 @@ from gradio_ui.handlers import (
 from gradio_ui.i18n import LABELS, L
 from gradio_ui.presets import KF_MAX_SLOTS
 
+from test_gradio_h3_chain import _lang_state
+
 
 def _make_client(handler, *, api_key: str | None = "secret") -> ApiClient:
     transport = httpx.MockTransport(handler)
@@ -978,15 +980,15 @@ def test_every_writer_of_the_status_line_words_it_in_the_ui_language(demo):
     demo.serve(lambda request: httpx.Response(200, json={}))
     (page_load,) = [f for f in demo.fns.values() if f.fn is demo.on_page_load]
     status_line, lang_state = page_load.outputs[0], page_load.inputs[1]
-    lang_dd = next(c for c, key, _a in demo.label_registry if key == "lbl_lang")
     writers = [f for f in demo.fns.values() if status_line in f.outputs]
     assert sorted(f.fn.__name__ for f in writers) == [
         "on_page_load", "refresh_status", "refresh_status", "unload_model"]
-    # On a switch: last (the page runs the flows one after another), from the dropdown.
-    switch = [f for f in demo.fns.values() if (lang_dd._id, "change") in f.targets][-1]
-    assert switch in writers and list(switch.inputs) == [lang_dd]
+    # On a switch: from the State the dropdown is copied to, in a flow of its own.
+    assert lang_state is _lang_state(demo)
+    (switch,) = [f for f in writers if (lang_state._id, "change") in f.targets]
+    assert list(switch.inputs) == [lang_state] and list(switch.outputs) == [status_line]
     for flow in writers:
-        out = flow.fn(*("ja" if c in (lang_dd, lang_state) else None for c in flow.inputs))
+        out = flow.fn(*("ja" if c is lang_state else None for c in flow.inputs))
         text = out if isinstance(out, str) else out[0]
         assert "パイプライン: 未読込" in text, flow.fn.__name__
 

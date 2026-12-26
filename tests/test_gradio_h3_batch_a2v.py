@@ -42,6 +42,8 @@ from gradio_ui.manifest import (
     BatchRow,
 )
 
+from test_gradio_h3_chain import _dep, _generate_lines, _lang_state, _live
+
 _BASE = "http://testserver"
 GRID = {"step": 17, "offset": 5, "min": 22, "max": 481}
 H3 = normalize_constraints({
@@ -336,21 +338,28 @@ def test_dispatch_freezes_the_h3_settings_into_the_snapshot(tmp_path, monkeypatc
     assert generate_route(seen[0]) is False
 
 
+def _maxdur_line(demo):
+    """The "max duration" line and what it follows: width, height, fps, config,
+    scope, language, engine State and the six acceleration controls (the batch
+    scan writes the same line from the same values)."""
+    scan = _dep(demo, "on_batch_set_audios")
+    _wavs, _images, width, height, fps, _frames, config, lang, scope, *rest = scan.inputs
+    return list(scan.outputs)[3], [width, height, fps, config, scope, lang, *rest]
+
+
 def test_set_audios_is_wired_with_the_scope_last():
     import gradio as gr
 
     demo = build_ui(_BASE, api_key=None)
     en = LABELS["en"]
-    dep = next(d for d in demo.fns.values()
-               if getattr(d.fn, "__name__", "") == "on_batch_set_audios")
-    ltx_guide = next(d for d in demo.fns.values()
-                     if getattr(d.fn, "__name__", "") == "on_gen_ltx_comfort")
-    ins = list(dep.inputs)
+    ins = list(_dep(demo, "on_batch_set_audios").inputs)
+    engine_state = list(_dep(demo, "refresh_model_dropdowns").outputs)[5]
     # Tail: gen_scope_state, chain_engine_state, and the six acceleration
     # controls in effective_acceleration_fields() order.
     assert len(ins) == 16
     assert isinstance(ins[-8], gr.State) and ins[-8].value["engine_family"] == ""
-    assert ins[-7] is list(ltx_guide.inputs)[5]  # shared chain_engine_state
+    assert ins[-7] is engine_state          # shared chain_engine_state
+    assert engine_state in _live(demo, _generate_lines(demo)[1])[0].inputs
     assert [c.label for c in ins[-6:]] == [
         en["accel_lbl_attention"], en["accel_lbl_prefetch"], en["accel_lbl_keep_resident"],
         en["accel_lbl_fused_dequant"], en["accel_lbl_vae"],
@@ -469,31 +478,26 @@ def test_the_max_duration_line_follows_the_loaded_base_model():
 
     demo = build_ui(_BASE, api_key=None)
     en = LABELS["en"]
-    deps = [d for d in demo.fns.values() if getattr(d.fn, "__name__", "") == "on_batch_maxdur"]
-    # ONE gr.on listener over all 13 inputs: width, height, frame_rate,
-    # config_state, gen_scope_state, lang_dd, chain_engine_state, and the
-    # six acceleration controls.
-    assert len(deps) == 1
-    dep = deps[0]
-    ins = list(dep.inputs)
+    # ONE wiring, on all 13: width, height, frame_rate, config_state,
+    # gen_scope_state, lang_state, chain_engine_state, and the six
+    # acceleration controls.
+    line, ins = _maxdur_line(demo)
+    dep, call = _live(demo, line)
     assert len(ins) == 13
     assert [getattr(c, "elem_id", None) for c in ins[:2]] == ["gen_width", "gen_height"]
+    assert ins[2].label == en["lbl_fps"]
     assert isinstance(ins[3], gr.State) and ins[3].value == {}          # config_state
     assert isinstance(ins[4], gr.State) and ins[4].value["engine_family"] == ""
-    assert isinstance(ins[5], gr.Dropdown) and ins[5].label == en["lbl_lang"]
-    ltx_guide = next(d for d in demo.fns.values()
-                     if getattr(d.fn, "__name__", "") == "on_gen_ltx_comfort")
-    assert ins[6] is list(ltx_guide.inputs)[5]                          # chain_engine_state
+    assert ins[5] is _lang_state(demo)
+    assert ins[6] is list(_dep(demo, "refresh_model_dropdowns").outputs)[5]
     assert [c.label for c in ins[7:]] == [
         en["accel_lbl_attention"], en["accel_lbl_prefetch"], en["accel_lbl_keep_resident"],
         en["accel_lbl_fused_dequant"], en["accel_lbl_vae"],
         en["accel_lbl_keep_resident_embeddings"]]
-    assert sorted(tuple(t) for t in dep.targets) == sorted(
-        (c._id, "change") for c in ins)
-    assert dep.show_progress == "hidden"
-    # Direct 6-arg call backward compatibility.
-    assert dep.fn(512, 320, 24, SPILL_CFG, {"engine_family": "h3", "constraints": H3},
-                  "en")["value"] == LABELS["en"]["batch_maxdur"].format(
+    assert {(c._id, "change") for c in ins} <= set(dep.targets)
+    # Without an engine State.
+    values = (512, 320, 24, SPILL_CFG, {"engine_family": "h3", "constraints": H3}, "en", None)
+    assert call(dict(zip(ins, values)))["value"] == LABELS["en"]["batch_maxdur"].format(
         frames=481, secs=481 / 24)
 
 
@@ -675,8 +679,12 @@ def test_batch_maxdur_follows_language_and_config_and_stays_silent_on_h3(
     monkeypatch.setattr(gr, "Warning", lambda msg, *a, **k: shown.append(str(msg)))
 
     demo = build_ui(_BASE, api_key=None)
-    (dep,) = [d for d in demo.fns.values()
-              if getattr(d.fn, "__name__", "") == "on_batch_maxdur"]
+    line, ins = _maxdur_line(demo)
+    _wiring, call = _live(demo, line)
+
+    def maxdur(*values):
+        return call(dict(zip(ins, values)))["value"]
+
     ltx_scope = {"engine_family": "ltx", "constraints": LTX_CONSTRAINTS}
     h3_scope = {"engine_family": "h3", "constraints": H3}
     eng_4bit = {"engine_family": "ltx", "engine_label": "LTX 2.3",
@@ -687,22 +695,18 @@ def test_batch_maxdur_follows_language_and_config_and_stays_silent_on_h3(
     ja_head = LABELS["ja"]["batch_maxdur"].format(frames=481, secs=481 / 24)
 
     # Before /config arrives (config_state == {}): no threshold suffix.
-    assert dep.fn(1280, 768, 24, {}, ltx_scope, "en", eng_4bit,
-                  *_ACCEL_DEFAULTS)["value"] == en_head
-    assert dep.fn(1280, 768, 24, {}, ltx_scope, "ja", eng_4bit,
-                  *_ACCEL_DEFAULTS)["value"] == ja_head
+    assert maxdur(1280, 768, 24, {}, ltx_scope, "en", eng_4bit, *_ACCEL_DEFAULTS) == en_head
+    assert maxdur(1280, 768, 24, {}, ltx_scope, "ja", eng_4bit, *_ACCEL_DEFAULTS) == ja_head
 
-    # Once config_state updates and language toggles via lang_dd: follows both.
-    assert dep.fn(1280, 768, 24, COMFORT_CFG, ltx_scope, "en", eng_4bit,
-                  *_ACCEL_ALL_ON)["value"] == f"{en_head} — 1280x768: 345f"
-    assert dep.fn(1280, 768, 24, COMFORT_CFG, ltx_scope, "ja", eng_4bit,
-                  *_ACCEL_ALL_ON)["value"] == f"{ja_head} — 1280x768: 345f"
+    # Once config_state updates and the language is switched: follows both.
+    assert maxdur(1280, 768, 24, COMFORT_CFG, ltx_scope, "en", eng_4bit,
+                  *_ACCEL_ALL_ON) == f"{en_head} — 1280x768: 345f"
+    assert maxdur(1280, 768, 24, COMFORT_CFG, ltx_scope, "ja", eng_4bit,
+                  *_ACCEL_ALL_ON) == f"{ja_head} — 1280x768: 345f"
 
     # H3: never shows the LTX suffix or emits a spill warning in either language.
-    assert dep.fn(1280, 768, 24, COMFORT_CFG, h3_scope, "en", eng_4bit,
-                  *_ACCEL_ALL_ON)["value"] == en_head
-    assert dep.fn(1280, 768, 24, COMFORT_CFG, h3_scope, "ja", eng_4bit,
-                  *_ACCEL_ALL_ON)["value"] == ja_head
+    assert maxdur(1280, 768, 24, COMFORT_CFG, h3_scope, "en", eng_4bit, *_ACCEL_ALL_ON) == en_head
+    assert maxdur(1280, 768, 24, COMFORT_CFG, h3_scope, "ja", eng_4bit, *_ACCEL_ALL_ON) == ja_head
 
     wav_dir = tmp_path / "wavs_h3"
     wav_dir.mkdir()

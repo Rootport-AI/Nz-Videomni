@@ -34,6 +34,7 @@ from gradio_ui.comfort import (
     single_ltx_comfort_frames,
 )
 from gradio_ui.i18n import LABELS
+from test_gradio_h3_chain import _generate_lines, _lang_state, _live
 
 _BASE = "http://127.0.0.1:8000"
 
@@ -584,26 +585,30 @@ def test_handler_hides_the_line_on_h3_where_the_h3_line_shows(demo):
 
 def test_line_wiring(demo):
     en = LABELS["en"]
-    (dep,) = [d for d in demo.fns.values()
-              if getattr(d.fn, "__name__", "") == "on_gen_ltx_comfort"]
-    inputs = list(dep.inputs)
-    assert [getattr(c, "elem_id", None) for c in inputs[:3]] == [
-        "gen_width", "gen_height", "gen_num_frames"]
-    # The six acceleration controls, in effective_acceleration_fields' order.
-    assert [c.label for c in inputs[7:]] == [
-        en["accel_lbl_attention"], en["accel_lbl_prefetch"], en["accel_lbl_keep_resident"],
-        en["accel_lbl_fused_dequant"], en["accel_lbl_vae"],
-        en["accel_lbl_keep_resident_embeddings"]]
-    assert all(isinstance(c, gr.State) for c in inputs[3:6])
-    # Rerun on every input's change: size, frames, config, scope, engine,
-    # language and the six controls.
-    assert sorted(tuple(t) for t in dep.targets) == sorted(
-        (c._id, "change") for c in inputs)
-    (md,) = dep.outputs
-    assert isinstance(md, gr.Markdown) and md.visible is False
-    assert dep.show_progress == "hidden"
     # It sits right after the H3 line under the Generate button.
-    (h3_dep,) = [d for d in demo.fns.values()
-                 if getattr(d.fn, "__name__", "") == "on_gen_comfort"]
-    (h3_md,) = h3_dep.outputs
-    assert md is not h3_md
+    h3_md, md, _notices = _generate_lines(demo)
+    dep, call = _live(demo, h3_md, md)
+    size = [next(c for c in dep.inputs if getattr(c, "elem_id", None) == name)
+            for name in ("gen_width", "gen_height", "gen_num_frames")]
+    config = next(c for c in dep.inputs if isinstance(c, gr.State) and c.value == {})
+    engine, scope = next(d for d in demo.fns.values() if getattr(d.fn, "__name__", "")
+                         == "refresh_model_dropdowns").outputs[5:7]
+    # The six acceleration controls, in effective_acceleration_fields' order.
+    accel = [next(c for c in dep.inputs if getattr(c, "label", None) == en[key]) for key in (
+        "accel_lbl_attention", "accel_lbl_prefetch", "accel_lbl_keep_resident",
+        "accel_lbl_fused_dequant", "accel_lbl_vae", "accel_lbl_keep_resident_embeddings")]
+    inputs = [*size, config, scope, engine, _lang_state(demo), *accel]
+    # Rerun on every input's change: size, frames, config, scope, engine,
+    # language and the six controls, and what the wiring's other lines read.
+    assert set(inputs) <= set(dep.inputs)
+    assert set(dep.targets) == {(c._id, "change") for c in dep.inputs}
+    # Each value arrives as the argument it is; the H3 line stays hidden.
+    for lang, nf, values in (("en", 345, ALL_ON), ("ja", 353, ALL_ON), ("en", 257, DEFAULTS)):
+        h3_line, line = call(dict(zip(inputs, (1280, 768, nf, {"limits": LIMITS}, LTX_SCOPE,
+                                               ENGINE_4BIT, lang, *values))))
+        assert line == _line(demo, nf=nf, lang=lang, accel=values) and line["visible"] is True
+        assert h3_line["visible"] is False
+    # The Duration readout comes first in the same wiring.
+    fps = next(c for c in dep.inputs if getattr(c, "label", None) == en["lbl_fps"])
+    _same_dep, seconds = _live(demo, dep.outputs[0])
+    assert seconds({size[2]: 257, fps: 24}) == "10.71s"

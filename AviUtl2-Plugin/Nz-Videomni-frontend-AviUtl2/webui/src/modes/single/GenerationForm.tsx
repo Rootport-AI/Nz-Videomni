@@ -359,9 +359,8 @@ export function GenerationForm({
 
 /** The IC-LoRA (`referenceVideo`) reference-clip block. Renders inside the
  * IC-LoRA accordion (heading lives in the `<summary>`). Mirrors Chain's
- * `SourceVideoSection` (choose/change/uploading + a filename + a clear
- * button), plus the "/generate-only" note and the auto-resolution reasons
- * from `deriveGenerationParams`.
+ * `SourceInputPanel` (choose/change/uploading + a filename + a clear
+ * button), plus the auto-resolution reasons from `deriveGenerationParams`.
  *
  * A2V+IC-LoRA combined mode: the picker stays enabled even with an A2V audio
  * file attached — the two combine (a2v guided by the IC-LoRA reference video)
@@ -503,7 +502,6 @@ function ReferenceVideoSection({
         </button>
       </div>
 
-      <p className="field-hint">{t.icLoraNote}</p>
       <p className="field-hint">{t.controlAdapterAspectHint}</p>
       <p className="field-hint">{t.controlAdapterDepthHint}</p>
       <p className="field-hint">{t.controlAdapterDeblurHint}</p>

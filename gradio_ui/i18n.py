@@ -68,13 +68,12 @@ LABELS: dict[str, dict[str, str]] = {
         "lbl_prompt": "Prompt (single generation & clip-chain shared base)",
         "ph_prompt": "A bustling downtown at dusk; crowds weave through the alleys as neon signs flicker on — like a scene from a movie trailer",
         "lbl_negative": "Negative prompt",
-        "info_negative": ("Editable while non-CFG Negative is on; applied via NAG "
-                          "(the distilled model runs at CFG=1, so a plain negative "
-                          "prompt has no effect)."),
+        "info_negative": "Editable while non-CFG Negative is on.",
         # --- NAG (Normalized Attention Guidance) accordion ---
         "nag_accordion": "Negative Prompt",
-        "nag_note": ("Two non-CFG negative-prompt methods, both working even "
-                     "though the distilled model runs at CFG=1. NAG (Normalized "
+        "nag_note": ("Two non-CFG negative-prompt methods (MiniMax H3 has VSF "
+                     "only), both working even though the distilled model "
+                     "runs at CFG=1. NAG (Normalized "
                      "Attention Guidance) computes attention (the cross-attention "
                      "mechanism) twice and blends the result, so its compute "
                      "cost is roughly double. VSF (Value Sign Flip) mixes the "
@@ -131,6 +130,7 @@ LABELS: dict[str, dict[str, str]] = {
         "accel_info_keep_resident": ("64GB or more of memory recommended (it uses about "
                                      "20GB of main memory while resident; about 8GB on "
                                      "LTX 2.5, where only the text encoder is kept). "
+                                     "MiniMax H3 keeps its DiT and VAE. "
                                      "Keeps the "
                                      "model's CPU-side skeleton between jobs, greatly "
                                      "shortening the preprocessing of the second and "
@@ -295,7 +295,7 @@ LABELS: dict[str, dict[str, str]] = {
                                       "too far."),
         "h3c_cap_tags": ("Each clip's references are tagged per kind, in the order of the "
                          "files: `<Picture 1>`, `<Video 1>`, `<Audio 1>`…"),
-        "h3c_lbl_frames": "Frames",
+        "h3c_lbl_frames": "Frames (17n+5)",
         "h3c_lbl_clip_audio": "Audio to video (this clip's own audio)",
         "h3c_comfort_line": "Clip {n} — comfort-limit guide: {frames} frames",
         "h3c_comfort_over": "Past the guide: clip {clips}",
@@ -309,7 +309,7 @@ LABELS: dict[str, dict[str, str]] = {
         "h3e_inpaint_accordion": "Inpainting",
         "h3e_lbl_retake_video": "Video to retake",
         "h3e_lbl_retake_start": "Start of the section to retake (seconds)",
-        "h3e_lbl_retake_frames": "Frames of the section to retake",
+        "h3e_lbl_retake_frames": "Frames of the section to retake (17n+5)",
         "h3e_lbl_outpaint_video": "Source video",
         "h3e_lbl_inpaint_video": "Video to repaint",
         "h3e_lbl_inpaint_mask": "Mask video (white: repaint, black: keep)",
@@ -339,6 +339,7 @@ LABELS: dict[str, dict[str, str]] = {
         # edit.inpainting).
         "tab_ltx_edit": "Edit (LTX)",
         "lte_lbl_fps": "Frame rate (fps)",
+        "lte_lbl_retake_frames": "Frames of the section to retake (8n+1)",
         "lte_note_retake_size": ("Keep the source video's aspect ratio: the source is scaled to "
                                  "this size and cropped at the centre."),
         "lte_chk_regenerate_audio": "Redo the sound too",
@@ -583,12 +584,13 @@ LABELS: dict[str, dict[str, str]] = {
         "apierr_MEDIA_NOT_FOUND": "The file was not found on the server.",
         "apierr_MEDIA_UNREADABLE": "This video file could not be read.",
         "apierr_LOCAL_ONLY": "This operation is available only from the same PC as the server.",
-        "apierr_UPLOAD_INVALID_TYPE": "Unsupported file type. Use an allowed image/video format.",
+        "apierr_UPLOAD_INVALID_TYPE": "Unsupported file type. Use an allowed image/video/audio format.",
         "apierr_UPLOAD_TOO_LARGE": "The file is too large. Reduce the file size and retry.",
         "apierr_IMAGE_NOT_FOUND": "The uploaded image was not found. Re-upload the keyframe image.",
         "apierr_REFERENCE_VIDEO_NOT_FOUND": ("The reference video was not found. Re-upload the "
                                              "reference video."),
-        "apierr_LORA_NOT_FOUND": "The selected control adapter is not registered on the server.",
+        "apierr_LORA_NOT_FOUND": ("The LoRA was not found (it is not registered, or its "
+                                  "file is missing)."),
         "apierr_LORA_PREPROCESS_CONFLICT": ("The selected adapters need conflicting preprocessing. "
                                             "Use one control adapter at a time."),
         "apierr_REFERENCE_RESOLUTION_INVALID": ("Reference-video jobs require width and height "
@@ -638,7 +640,7 @@ LABELS: dict[str, dict[str, str]] = {
         "clip21": "Clip 21", "clip22": "Clip 22", "clip23": "Clip 23", "clip24": "Clip 24",
         # Live chain-duration readout under the "Clip list" heading. Not
         # label-registered (dynamic Markdown, like batch_maxdur_md);
-        # re-formatted on its own lang_dd.change listener.
+        # re-formatted on its own lang_state.change listener.
         "chain_est": "**Estimated total:** ≈ {sec}s ({frames}f)",
         "chain_est_over": "**Estimated total:** ≈ {sec}s ({frames}f) — exceeds max {maxf}f",
         "chain_est_none": "—",
@@ -711,8 +713,7 @@ LABELS: dict[str, dict[str, str]] = {
                           "The first clip cannot take keyframe images (the source occupies its "
                           "head). "
                           "The delivered video is the NEW part only, so its length is roughly "
-                          "(total frames - context frames) / 24 seconds "
-                          "(e.g. 225 total frames with 73 context frames is about 6.3s)."),
+                          "(total frames - context frames) / frame rate, in seconds."),
         "v2v_chk_join": "Also create a version joined to the source video (crossfade the audio seam)",
         # Crossfade length selector for the joined version.
         "v2v_lbl_crossfade": "Audio crossfade length at the join (ms)",
@@ -882,8 +883,8 @@ LABELS: dict[str, dict[str, str]] = {
                        "The list follows the loaded base model; "
                        "a LoRA marked (非対応) has an unsupported format and may have no effect. "
                        "Control LoRAs "
-                       "(canny / pose / upscaler) are not shown here — use them as before from "
-                       "the reference-video adapter field on the Generate tab."),
+                       "(canny / pose / upscaler) are not shown here — use them from "
+                       "\"Control adapter\" on the Generate tab."),
         "style_added": "Added to the prompt: {name}",
         "style_reload_done": ("LoRAs reloaded: {total} total ({styles} style, "
                               "{controls} control)."),
@@ -1016,12 +1017,11 @@ LABELS: dict[str, dict[str, str]] = {
         "lbl_prompt": "プロンプト(単発生成・クリップ連結の共通ベース)",
         "ph_prompt": "夕暮れの賑やかな下町、行き交う人々、ネオンが灯りはじめる路地。映画のワンシーンのように——",
         "lbl_negative": "ネガティブプロンプト",
-        "info_negative": ("non-CFG Negative がオンのあいだ編集できます。適用は NAG "
-                          "経由です（蒸留モデルは CFG=1 動作のため、通常のネガティブ"
-                          "プロンプトは効きません）。"),
+        "info_negative": "non-CFG Negative がオンのあいだ編集できます。",
         # --- NAG (Normalized Attention Guidance) アコーディオン ---
         "nag_accordion": "ネガティブプロンプト",
-        "nag_note": ("非CFGのネガティブプロンプト方式が2つあります。蒸留モデルは "
+        "nag_note": ("非CFGのネガティブプロンプト方式が2つあります"
+                     "（MiniMax H3 は VSF だけです）。蒸留モデルは "
                      "CFG=1 動作ですが、どちらも作用します。NAG（Normalized "
                      "Attention Guidance）はattention（注意機構）を2回計算して"
                      "ブレンドする方式で、計算コストが約2倍になります。VSF"
@@ -1061,7 +1061,7 @@ LABELS: dict[str, dict[str, str]] = {
         "accel_lbl_vae": "VAE（潜在表現と映像を相互変換する部品）",
         "accel_info_vae": ("枝刈り版（PrunaVAED）を選ぶと映像の復元が速くなります。"
                            "出力品質がわずかに低下する可能性があります。"),
-        "accel_lbl_prefetch": "ブロック入れ替えの先読み",
+        "accel_lbl_prefetch": "先読みblock swap",
         "accel_info_prefetch": ("重みをCPUとGPUのあいだで運ぶ時間を、計算の裏に隠します"
                                 "（ブロック入れ替えを使っているときだけ効きます）。"
                                 "生成結果はオフのときと完全に同一で、速度だけが変わります。"
@@ -1070,6 +1070,7 @@ LABELS: dict[str, dict[str, str]] = {
         "accel_info_keep_resident": ("メモリ64GB以上を推奨（メインメモリを約20GB常駐で"
                                      "使用します。LTX 2.5では常駐するのが文章を読み取る"
                                      "部分だけなので約8GBです）。"
+                                     "MiniMax H3ではDiTとVAEを保持します。"
                                      "モデルのCPU側骨格をジョブ間で保持し、"
                                      "2回目以降の生成の前処理を大幅に短縮します。"
                                      "生成結果は変わりません。"),
@@ -1184,7 +1185,7 @@ LABELS: dict[str, dict[str, str]] = {
         "h3c_anchor_info_cap_color": "明るさ・色合いの補正の効きすぎを防ぎます。",
         "h3c_cap_tags": ("各クリップの参照素材の札は、種類ごとにファイルの並び順で付きます"
                          "（`<Picture 1>`・`<Video 1>`・`<Audio 1>`…）。"),
-        "h3c_lbl_frames": "フレーム数",
+        "h3c_lbl_frames": "フレーム数 (17n+5)",
         "h3c_lbl_clip_audio": "音声から生成（このクリップ自身の音声）",
         "h3c_comfort_line": "クリップ{n} — 快適上限の目安: {frames}フレーム",
         "h3c_comfort_over": "目安を超えたクリップ: {clips}",
@@ -1194,7 +1195,7 @@ LABELS: dict[str, dict[str, str]] = {
         "h3e_inpaint_accordion": "Inpainting（マスクによる部分再生成）",
         "h3e_lbl_retake_video": "撮り直す動画",
         "h3e_lbl_retake_start": "撮り直す区間の開始（秒）",
-        "h3e_lbl_retake_frames": "撮り直す区間のフレーム数",
+        "h3e_lbl_retake_frames": "撮り直す区間のフレーム数 (17n+5)",
         "h3e_lbl_outpaint_video": "元になる動画",
         "h3e_lbl_inpaint_video": "描き替える動画",
         "h3e_lbl_inpaint_mask": "マスク動画（白＝描き替える・黒＝そのまま）",
@@ -1217,6 +1218,7 @@ LABELS: dict[str, dict[str, str]] = {
         "h3e_msg_uploading_mask": "マスクを送信しています…",
         "tab_ltx_edit": "Edit（LTX）",
         "lte_lbl_fps": "フレームレート（fps）",
+        "lte_lbl_retake_frames": "撮り直す区間のフレーム数 (8n+1)",
         "lte_note_retake_size": ("幅と高さは元動画と同じ縦横比にしてください。元動画はこの大きさに"
                                  "拡大縮小し、中央で切り抜きます。"),
         "lte_chk_regenerate_audio": "音声も撮り直す",
@@ -1415,7 +1417,7 @@ LABELS: dict[str, dict[str, str]] = {
         "msg_timeout": "タイムアウト。",
         "msg_queued": "順番待ち — ワーカーの空きを待っています…（{secs}秒）",
         "msg_queued_stuck": ("{secs}秒たっても順番待ちのままです。"
-                             "止まったままの場合は、Jobsタブからキャンセルして再試行してください。"),
+                             "止まったままの場合は、ジョブタブからキャンセルして再試行してください。"),
         # --- generate: reference-video flow messages ---
         "msg_ref_video_required": "制御アダプタ用の参照動画を選択してください。",
         "msg_ref_bad_extension": "参照動画の形式が許可されていません。許可形式: {exts}",
@@ -1429,11 +1431,11 @@ LABELS: dict[str, dict[str, str]] = {
         "apierr_MEDIA_NOT_FOUND": "サーバー上にそのファイルが見つかりませんでした",
         "apierr_MEDIA_UNREADABLE": "この動画ファイルを読めませんでした",
         "apierr_LOCAL_ONLY": "この操作はサーバーと同じ PC からだけ使えます",
-        "apierr_UPLOAD_INVALID_TYPE": "対応していないファイル形式です。許可された画像/動画形式を使ってください。",
+        "apierr_UPLOAD_INVALID_TYPE": "対応していないファイル形式です。許可された画像/動画/音声の形式を使ってください。",
         "apierr_UPLOAD_TOO_LARGE": "ファイルが大きすぎます。サイズを小さくして再試行してください。",
         "apierr_IMAGE_NOT_FOUND": "アップロードした画像が見つかりません。キーフレーム画像を再アップロードしてください。",
         "apierr_REFERENCE_VIDEO_NOT_FOUND": "参照動画が見つかりません。参照動画を再アップロードしてください。",
-        "apierr_LORA_NOT_FOUND": "選択した制御アダプタはサーバに登録されていません。",
+        "apierr_LORA_NOT_FOUND": "LoRA が見つかりません（登録が無いか、ファイルがありません）。",
         "apierr_LORA_PREPROCESS_CONFLICT": "選択したアダプタの前処理が競合しています。制御アダプタは一度に1つにしてください。",
         "apierr_REFERENCE_RESOLUTION_INVALID": "参照動画のジョブは幅と高さを128の倍数にする必要があります(例: 1280×768)。",
         "apierr_JOB_NOT_FOUND": "ジョブが見つかりません。すでに削除された可能性があります。",
@@ -1472,7 +1474,7 @@ LABELS: dict[str, dict[str, str]] = {
         "clip17": "クリップ17", "clip18": "クリップ18", "clip19": "クリップ19", "clip20": "クリップ20",
         "clip21": "クリップ21", "clip22": "クリップ22", "clip23": "クリップ23", "clip24": "クリップ24",
         # 「Clip list」見出し直下の連結推計尺の表示。ラベル登録せず、
-        # 専用の lang_dd.change リスナーで再フォーマットする。
+        # 専用の lang_state.change リスナーで再フォーマットする。
         "chain_est": "**推計合計:** 約 {sec}秒 ({frames}f)",
         "chain_est_over": "**推計合計:** 約 {sec}秒 ({frames}f) — 上限 {maxf}f を超過",
         "chain_est_none": "—",
@@ -1517,24 +1519,23 @@ LABELS: dict[str, dict[str, str]] = {
                            "参照動画が連結より短い場合、足りない分は参照なしで生成されます。"),
         # --- clip chain: V2V panel ---
         "v2v_lbl_video": "元動画 (mp4/mov/webm/mkv・最大200MB)",
-        "v2v_lbl_context": "参照フレーム数 (元動画の末尾から続きの手がかりにする長さ・8n+1)",
+        "v2v_lbl_context": "引き継ぎフレーム数 (元動画の末尾から続きの手がかりにする長さ・8n+1)",
         # V2V パネルの使いこなしガイド。
         "v2v_guide": ("**V2Vを使いこなすには**\n\n"
-                      "この機能は、アップロードした元動画の末尾（参照フレーム数で指定した長さの区間）を"
+                      "この機能は、アップロードした元動画の末尾（引き継ぎフレーム数で指定した長さの区間）を"
                       "モデルに読み取らせ、その続きの映像と音声を生成します。"
                       "プロンプトには、元動画がすでに映している場面と同じシーンの「続き」を書いてください。"
-                      "別の新しいシーンを書いてしまうと、参照区間が終わった瞬間に内容が急に飛んでしまう原因になります。"
+                      "別の新しいシーンを書いてしまうと、引き継ぎの区間が終わった瞬間に内容が急に飛んでしまう原因になります。"
                       "元動画の中ですでに話されたセリフは、プロンプトで改めて指示しないでください"
                       "（同じセリフをもう一度言い直してしまいます）。"
                       "音楽を続けたい場合は、音楽が続いていることをプロンプトにはっきり書いてください。"
-                      "また、参照フレーム数は大きいほど生成が安定するので、"
+                      "また、引き継ぎフレーム数は大きいほど生成が安定するので、"
                       "元動画の長さが許す範囲でできるだけ大きくするのがおすすめです。"),
         "v2v_cap_panel": ("V2Vではクリップ1個から生成できます（凍結された元動画の末尾が直前のセグメントの役割を果たします）。"
-                          "元動画にはこのフレーム数以上の長さが必要で、クリップ1のフレーム数は参照フレーム数より大きくしてください"
+                          "元動画にはこのフレーム数以上の長さが必要で、クリップ1のフレーム数は引き継ぎフレーム数より大きくしてください"
                           "（続きとして生成する余地を残すため）。最初のクリップには、キーフレーム画像を置けません（先頭は元動画が占有します）。"
                           "出力される動画は新しく生成した部分のみで、長さはおおむね"
-                          "（総フレーム数−参照フレーム数）÷24秒になります"
-                          "（例: 総225フレーム・参照73フレームなら約6.3秒）。"),
+                          "（総フレーム数−引き継ぎフレーム数）÷フレームレート（秒）になります。"),
         "v2v_chk_join": "元動画と結合した完成版も作る（音声の継ぎ目をクロスフェード）",
         # 結合版のクロスフェード長セレクタ。
         "v2v_lbl_crossfade": "結合部の音声クロスフェード長 (ms)",
@@ -1547,8 +1548,8 @@ LABELS: dict[str, dict[str, str]] = {
         "v2v_msg_video_required": "V2V継続に使う元動画を選択してください。",
         "v2v_msg_bad_extension": "元動画の形式が許可されていません。許可形式: {exts}",
         "v2v_msg_too_large": "元動画が上限 {limit} MB を超えています。",
-        "v2v_msg_bad_context": "参照フレーム数は8n+1かつ{mincf}〜{maxcf}にしてください。",
-        "v2v_msg_context_ge_clip": "参照フレーム数 ({cf}) はクリップ1のフレーム数 ({clip}) より小さくしてください（続きを生成する余地を残すため）。",
+        "v2v_msg_bad_context": "引き継ぎフレーム数は8n+1かつ{mincf}〜{maxcf}にしてください。",
+        "v2v_msg_context_ge_clip": "引き継ぎフレーム数 ({cf}) はクリップ1のフレーム数 ({clip}) より小さくしてください（続きを生成する余地を残すため）。",
         "v2v_msg_image_conflict": "V2Vでは、最初のクリップにキーフレーム画像を置けません（先頭は元動画が占有します）。画像を外して再試行してください。",
         "v2v_msg_clip_count": "V2Vでは有効にするクリップは1〜24個にしてください。",
         "v2v_msg_uploading": "元動画をアップロード中…",
@@ -1579,7 +1580,7 @@ LABELS: dict[str, dict[str, str]] = {
                               "長い音声を使うか、フレーム数を減らしてください。"),
         # Generateタブの音声(A2V)欄にwavを添付すると、測定した長さに合わせて
         # Framesを自動調整したときに表示。
-        "a2v_msg_frames_adjusted": "音声{dur:.2f}秒に合わせてFramesを{frames}に調整しました",
+        "a2v_msg_frames_adjusted": "音声{dur:.2f}秒に合わせてフレーム数を{frames}に調整しました",
         # --- generate: audio-to-video accordion (single generation) ---
         "gen_a2v_accordion": "音声から動画生成（リップシンクなど）",
         "gen_a2v_note": ("音声を添付した場合でも、スタイルLoRA (<lora:...> 記法)・キーフレーム画像は"
@@ -1587,7 +1588,7 @@ LABELS: dict[str, dict[str, str]] = {
                          "(IC-LoRA・上のドロップダウン) も併用できます。"),
         # --- V2V/A2V + join API error-envelope hints ---
         "apierr_SOURCE_VIDEO_NOT_FOUND": "元動画がサーバー上に見つかりません。元動画を再アップロードしてください。",
-        "apierr_SOURCE_VIDEO_TOO_SHORT": "元動画のフレーム数が参照フレーム数に足りません。参照フレーム数を減らすか、長い動画を使ってください。",
+        "apierr_SOURCE_VIDEO_TOO_SHORT": "元動画のフレーム数が引き継ぎフレーム数に足りません。引き継ぎフレーム数を減らすか、長い動画を使ってください。",
         "apierr_SOURCE_AUDIO_NOT_FOUND": "元音声がサーバー上に見つかりません。音声を再アップロードしてください。",
         "apierr_SOURCE_AUDIO_TOO_SHORT": "音声が動画の長さに足りません。長い音声を使うか、フレーム数を減らしてください。",
         "apierr_LORA_DEPTH_CHAIN_UNSUPPORTED": "深度（depth）系の制御アダプタは、2つ以上のクリップを連結するチェーンでは使えません（深度の前処理はチェーン全体分の参照を扱えません）。pose/canny/deblurを使うか、クリップを1つにしてください。",
@@ -1677,7 +1678,7 @@ LABELS: dict[str, dict[str, str]] = {
                        "一覧は読み込み中のベースモデルに合わせて切り替わります。"
                        "（非対応）と付いたLoRAは形式が非対応で、効果がない可能性があります。"
                        "canny／pose／アップスケーラなどの制御LoRAはここには表示されません。"
-                       "従来どおりGenerateタブの参照動画アダプタ欄から使ってください。"),
+                       "生成タブの「制御アダプタ」から使ってください。"),
         "style_added": "プロンプトに追加しました: {name}",
         "style_reload_done": "LoRAを再読込しました: 合計{total}件（画風{styles}件・制御{controls}件）。",
         "style_reload_failed": "LoRAの再読込に失敗しました: {err}",
@@ -1727,7 +1728,7 @@ LABELS: dict[str, dict[str, str]] = {
         "batch_stat_failed": "失敗",
         "batch_stat_skip": "除外",
         "batch_msg_no_common_image": ("共通キーフレーム画像の1枚目（スロット1・先頭フレーム）が"
-                                      "未設定のまま、\"Shared\"指定の行があります。Keyframe images"
+                                      "未設定のまま、\"Shared\"指定の行があります。「キーフレーム画像」"
                                       "の1枚目を設定するか、行ごとに画像を指定してください。"),
         "batch_msg_already_running": "バッチは既に実行中です。",
         "batch_msg_started": "バッチを開始しました: {n}件を投入します。",
@@ -1748,9 +1749,9 @@ LABELS: dict[str, dict[str, str]] = {
                                  "フレーム数を増やす（またはファイルを差し替える）うえで"
                                  "「音声を読み込む」をやり直すと復帰します。"),
         "batch_msg_prompt_empty_add": ("共通プロンプトが空です。入力するか、プロンプト合成モードを"
-                                       "Replaceに切り替えてください。"),
+                                       "「置換」に切り替えてください。"),
         "batch_msg_prompt_rows_empty": ("共通プロンプトが空のまま、プロンプト未入力の行が{n}件あります"
-                                        "（Replaceモード）。"),
+                                        "（置換モード）。"),
     },
 }
 

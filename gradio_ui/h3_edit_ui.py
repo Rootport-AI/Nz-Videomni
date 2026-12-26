@@ -11,7 +11,7 @@ everything follows the ``gen_scope_state`` the model refresh fills.
 
 Static labels go through ``reg`` (the language switch re-stamps them). The
 dynamic lines (Outpainting's and Inpainting's comfort guides) are rebuilt by
-one ``gr.on`` each that also listens to the language dropdown.
+one ``gr.on`` each that also follows the language.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ import gradio as gr
 
 from .constraints import scope_constraints
 from .generation_shared import (
+    TAB_HIDDEN,
     GenerationShared,
     SamplingRow,
     build_sampling_row,
@@ -87,10 +88,10 @@ def _video(reg, key: str):
                        file_types=["video"]), key)
 
 
-def _number(reg, key: str, value, precision=0):
+def _number(reg, key: str, value, precision=0, step=1):
     # No ``minimum``: the Generate tab's note on the width Number (a live
     # .change would trip on every keystroke); the server's 422 judges values.
-    return reg(gr.Number(value=value, label=L(key), precision=precision), key)
+    return reg(gr.Number(value=value, label=L(key), precision=precision, step=step), key)
 
 
 def _audio_strength(reg):
@@ -113,7 +114,7 @@ def build_h3_edit_tab(reg) -> H3EditControls:
     fields: dict = {kind: {} for kind in EDIT_KINDS}
     accordions: dict = {}
     buttons: dict = {}
-    with gr.Tab(L("tab_h3_edit"), visible=False) as tab:
+    with gr.Tab(L("tab_h3_edit"), visible=TAB_HIDDEN) as tab:
         reg(tab, "tab_h3_edit", "label")
         with gr.Row():
             # LEFT: the shared seed and sampling, then the three areas.
@@ -136,7 +137,7 @@ def build_h3_edit_tab(reg) -> H3EditControls:
                         f["height"] = _number(reg, "h3c_lbl_height", 704)
                     with gr.Row():
                         f["start_sec"] = _number(reg, "h3e_lbl_retake_start", 0, precision=None)
-                        f["frames"] = _number(reg, "h3e_lbl_retake_frames", _DEFAULT_FRAMES)
+                        f["frames"] = _number(reg, "h3e_lbl_retake_frames", _DEFAULT_FRAMES, step=17)
                     f["audio_strength"] = _audio_strength(reg)
                     buttons["retake"] = reg(gr.Button(L(BUTTON_KEYS["retake"]),
                                                       variant="primary"),
@@ -151,7 +152,7 @@ def build_h3_edit_tab(reg) -> H3EditControls:
                     with gr.Row():
                         f["source_width"] = _number(reg, "h3e_lbl_source_width", None)
                         f["source_height"] = _number(reg, "h3e_lbl_source_height", None)
-                        f["frames"] = _number(reg, "h3c_lbl_frames", _DEFAULT_FRAMES)
+                        f["frames"] = _number(reg, "h3c_lbl_frames", _DEFAULT_FRAMES, step=17)
                     reg(gr.Markdown(L("h3e_h_pads")), "h3e_h_pads", "value")
                     with gr.Row():
                         for name, key in zip(PAD_FIELDS, ("h3e_lbl_pad_left", "h3e_lbl_pad_right",
@@ -176,7 +177,7 @@ def build_h3_edit_tab(reg) -> H3EditControls:
                     with gr.Row():
                         f["source_width"] = _number(reg, "h3e_lbl_source_width", None)
                         f["source_height"] = _number(reg, "h3e_lbl_source_height", None)
-                        f["frames"] = _number(reg, "h3c_lbl_frames", _DEFAULT_FRAMES)
+                        f["frames"] = _number(reg, "h3c_lbl_frames", _DEFAULT_FRAMES, step=17)
                     f["start_sec"] = _number(reg, "h3e_lbl_inpaint_start", 0, precision=None)
                     f["blend"] = _blend(reg)
                     f["audio_strength"] = _audio_strength(reg)
@@ -263,19 +264,19 @@ def wire_h3_edit(controls: H3EditControls, shared: GenerationShared) -> None:
         return inpaint_guide(form, config_v, lang_v or _DEFAULT_LANG)
 
     shared_triggers = [shared.config_state.change, shared.gen_scope_state.change,
-                       shared.gen_weights_state.change, shared.lang_dd.change]
+                       shared.gen_weights_state.change, shared.lang_state.change]
     out = c.fields["outpaint"]
     gr.on(triggers=[out["source_width"].change, out["source_height"].change,
                     out["frames"].change, *(out[name].change for name in PAD_FIELDS),
                     *shared_triggers],
           fn=h3_edit_on_outpaint_guide,
-          inputs=[*gen_inputs("outpaint"), shared.config_state, shared.lang_dd],
+          inputs=[*gen_inputs("outpaint"), shared.config_state, shared.lang_state],
           outputs=c.outpaint_guide_md, show_progress="hidden", trigger_mode="always_last")
     inp = c.fields["inpaint"]
     gr.on(triggers=[inp["source_width"].change, inp["source_height"].change,
                     inp["frames"].change, *shared_triggers],
           fn=h3_edit_on_inpaint_guide,
-          inputs=[*gen_inputs("inpaint"), shared.config_state, shared.lang_dd],
+          inputs=[*gen_inputs("inpaint"), shared.config_state, shared.lang_state],
           outputs=c.inpaint_guide_md, show_progress="hidden", trigger_mode="always_last")
 
     # 6-8) Generate, one button per area: grey the button out, run, put it

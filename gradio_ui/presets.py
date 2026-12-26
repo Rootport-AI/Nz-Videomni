@@ -179,7 +179,8 @@ def slot_step_state(count, delta, min_open, max_slots,
     """Full semantic state of a ± step over a collapsible slot list (pure,
     unit-testable; the UI handlers only wrap this into ``gr.update`` calls).
     Shared by the Generate tab's keyframe grid (min ``KF_MIN_OPEN`` / max
-    ``KF_MAX_SLOTS``) and the Clip Chain tab's clip list (min
+    ``KF_MAX_SLOTS``), the chain tabs' keyframe rows (min ``KF_MIN_OPEN`` / max
+    ``CHAIN_MAX_CLIPS``) and the Clip Chain tab's clip list (min
     ``CHAIN_MIN_OPEN`` / max ``CHAIN_MAX_CLIPS``, ``enable_new=True``).
 
     Returns ``(new_count, slot_states, minus_interactive, plus_interactive,

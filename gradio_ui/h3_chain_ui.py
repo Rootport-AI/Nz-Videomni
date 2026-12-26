@@ -22,6 +22,12 @@ from dataclasses import dataclass, field
 
 import gradio as gr
 
+from .chain_keyframes import (
+    CKF_FIELDS_H3,
+    ChainKeyframeControls,
+    build_chain_keyframes,
+    wire_chain_keyframes,
+)
 from .constraints import scope_constraints
 from .generation_shared import (
     GenerationShared,
@@ -56,13 +62,15 @@ _DEFAULT_CLIP_FRAMES = 124
 class H3ChainControls:
     """What :func:`build_h3_chain_tab` placed. ``fields`` maps every
     :data:`H3_CHAIN_HEAD_FIELDS` name but ``prompt`` to its control,
-    ``slots`` holds one dict per slot (:data:`H3_CHAIN_SLOT_FIELDS`)."""
+    ``slots`` holds one dict per slot (:data:`H3_CHAIN_SLOT_FIELDS`),
+    ``keyframes`` the clips' keyframe images (chain_keyframes.py)."""
 
     tab: gr.Tab
     fields: dict
     slots: list
     #: Slots 2-24's groups (the ± buttons show and hide them).
     slot_groups: list
+    keyframes: ChainKeyframeControls
     sampling: SamplingRow
     open_count: gr.State
     plus_btn: gr.Button
@@ -92,10 +100,11 @@ class H3ChainControls:
     fns: dict[str, Callable] = field(default_factory=dict)
 
     def own_inputs(self) -> list:
-        """The screen's controls in wiring order: the head fields, then every
-        slot's fields."""
+        """The screen's controls in wiring order: the head fields, every slot's
+        fields, then the keyframe images' rows."""
         return ([self.fields[name] for name in H3_CHAIN_HEAD_FIELDS[1:]]
-                + [slot[name] for slot in self.slots for name in H3_CHAIN_SLOT_FIELDS])
+                + [slot[name] for slot in self.slots for name in H3_CHAIN_SLOT_FIELDS]
+                + self.keyframes.inputs())
 
 
 def build_h3_chain_tab(reg) -> H3ChainControls:
@@ -106,8 +115,8 @@ def build_h3_chain_tab(reg) -> H3ChainControls:
     with gr.Tab(L("tab_h3_chain"), visible=False) as tab:
         reg(tab, "tab_h3_chain", "label")
         with gr.Row():
-            # LEFT: the shared values, the opening material, the long audio,
-            # the Latent anchor and the clips.
+            # LEFT: the shared values, the opening video, the long audio, the
+            # Latent anchor, the keyframe images and the clips.
             with gr.Column(scale=3):
                 rule_md = gr.Markdown("", elem_classes=["note"])
                 with gr.Row():
@@ -140,8 +149,6 @@ def build_h3_chain_tab(reg) -> H3ChainControls:
                 fields["start_video"] = reg(gr.File(
                     label=L("h3c_lbl_start_video"), type="filepath",
                     file_count="single", file_types=["video"]), "h3c_lbl_start_video")
-                fields["start_image"] = reg(gr.Image(
-                    label=L("h3c_lbl_start_image"), type="filepath"), "h3c_lbl_start_image")
                 fields["context_frames"] = reg(gr.Radio(
                     [22, 39, 56, 73], value=22, label=L("h3c_lbl_context")),
                     "h3c_lbl_context")
@@ -195,6 +202,8 @@ def build_h3_chain_tab(reg) -> H3ChainControls:
                             info=L("h3c_anchor_info_cap_color")),
                             "h3c_anchor_lbl_cap_color")
                         reg(fields["anchor_cap_color"], "h3c_anchor_info_cap_color", "info")
+
+                keyframes = build_chain_keyframes(reg, CKF_FIELDS_H3)
 
                 # The clips: CHAIN_MAX_CLIPS fixed slots, the first
                 # CHAIN_MIN_OPEN shown and used at start.
@@ -280,8 +289,8 @@ def build_h3_chain_tab(reg) -> H3ChainControls:
         batch = build_h3_batch_chain(reg)
 
     return H3ChainControls(
-        tab=tab, fields=fields, slots=slots, slot_groups=slot_groups, sampling=sampling,
-        open_count=open_count, plus_btn=plus_btn, minus_btn=minus_btn,
+        tab=tab, fields=fields, slots=slots, slot_groups=slot_groups, keyframes=keyframes,
+        sampling=sampling, open_count=open_count, plus_btn=plus_btn, minus_btn=minus_btn,
         counter_md=counter_md, crop_row=crop_row, anchor_accordion=anchor_accordion,
         rule_md=rule_md, guide_md=guide_md, tags_md=tags_md, notice_md=notice_md,
         anchor_note_md=anchor_note_md, generate_btn=generate_btn, progress=progress,
@@ -357,13 +366,13 @@ def wire_h3_chain(controls: H3ChainControls, shared: GenerationShared) -> None:
 
     triggers = [f["width"].change, f["height"].change,
                 f["overlap_pixel_frames"].change, f["context_frames"].change,
-                f["start_video"].change, f["start_image"].change,
-                f["long_audio"].change,
+                f["start_video"].change, f["long_audio"].change,
                 *(slot["enabled"].change for slot in c.slots),
                 *(slot["frames"].change for slot in c.slots),
                 *(slot[kind].change for slot in c.slots
                   for kind in ("pictures", "videos", "audios")),
                 *(slot["audio"].change for slot in c.slots),
+                *(row[name].change for row in c.keyframes.rows for name in ("clip", "image")),
                 shared.config_state.change, shared.gen_scope_state.change,
                 shared.gen_weights_state.change, shared.fast_vae.change,
                 shared.lang_dd.change]
@@ -375,6 +384,7 @@ def wire_h3_chain(controls: H3ChainControls, shared: GenerationShared) -> None:
     # 5-6) ± buttons: the open count, slots 2-24's groups and Use boxes (a
     #      newly shown slot is used, a hidden one is not), the buttons' grey
     #      out and the counter -- the LTX tab's rule (presets.slot_step_state).
+    #      The keyframe images have their own pair.
     extra_use = [slot["enabled"] for slot in c.slots[1:]]
 
     def make_step(delta):
@@ -393,6 +403,7 @@ def wire_h3_chain(controls: H3ChainControls, shared: GenerationShared) -> None:
     step_plus, step_minus = make_step(+1), make_step(-1)
     c.plus_btn.click(step_plus, inputs=c.open_count, outputs=step_outputs)
     c.minus_btn.click(step_minus, inputs=c.open_count, outputs=step_outputs)
+    wire_chain_keyframes(c.keyframes)
 
     # 7) The crop size row follows its checkbox.
     def h3_chain_on_crop(enabled):

@@ -21,7 +21,8 @@ import main
 from gradio_ui import build_ui
 from gradio_ui.i18n import LABELS
 from gradio_ui.ltx_chain import CHAIN_EXTRA_DEFAULTS
-from gradio_ui.presets import KF_MAX_SLOTS
+from gradio_ui.presets import CHAIN_MAX_CLIPS, KF_MAX_SLOTS
+from test_gradio_h3_chain import LTX_KEYFRAME_DEFAULTS
 
 _BASE = "http://127.0.0.1:8000"
 _EN, _JA = LABELS["en"], LABELS["ja"]
@@ -357,8 +358,8 @@ def test_generate_and_chain_trailing_inputs_order_is_locked(demo):
 
     What follows them differs and is stripped first: the keyframe quads on the
     Generate flow (``dispatch(*kf_flat)``), and on the Chain flow the stage-2
-    window, Spark-H3 x3, the conditioning cache, Dynamic Prompts x3 and the tab's
-    own extras.
+    window, Spark-H3 x3, the conditioning cache, Dynamic Prompts x3, the tab's
+    own extras and its keyframe rows.
     """
     shared = [
         _one(demo, gr.Checkbox, "nag_enable"),
@@ -378,13 +379,28 @@ def test_generate_and_chain_trailing_inputs_order_is_locked(demo):
     assert _readers(demo, shared[-1]) == ["chain_dispatch", "dispatch", *_BY_NAME_FLOWS]
     (generate,), (chain,) = _flows(demo, "dispatch"), _flows(demo, "chain_dispatch")
     assert list(generate.inputs)[:-4 * KF_MAX_SLOTS][-13:] == shared
-    assert list(chain.inputs)[:-8 - len(CHAIN_EXTRA_DEFAULTS)][-13:] == shared
+    after = 8 + len(CHAIN_EXTRA_DEFAULTS) + len(LTX_KEYFRAME_DEFAULTS)
+    assert list(chain.inputs)[:-after][-13:] == shared
 
 
 def test_generate_click_trailing_inputs_are_the_keyframe_slot_quads(demo):
     # dispatch() rebundles its trailing *kf_flat into 4-tuples of these.
     tail = list(_flows(demo, "dispatch")[0].inputs)[-4 * KF_MAX_SLOTS:]
     assert [type(c) for c in tail] == [gr.Checkbox, gr.Image, gr.Number, gr.Slider] * KF_MAX_SLOTS
+
+
+def test_generate_keyframe_buttons_write_only_the_row_that_changes(demo):
+    # The outputs: the open count, rows 2-10, their Use boxes, −, ＋, the counter.
+    uses = list(_flows(demo, "dispatch")[0].inputs)[-4 * KF_MAX_SLOTS:][4::4]
+    plus, minus = [f.fn for f in demo.fns.values() if list(f.outputs)[KF_MAX_SLOTS:-3] == uses]
+
+    def written(step, count):
+        rows = step(count)[1:KF_MAX_SLOTS]
+        return {n: u["visible"] for n, u in enumerate(rows, start=2) if u != gr.update()}
+
+    for count in range(1, KF_MAX_SLOTS):
+        assert written(plus, count) == {count + 1: True}
+        assert written(minus, count + 1) == {count + 1: False}
 
 
 def test_spark_h3_controls_are_wired_into_generate_and_chain(demo):
@@ -399,7 +415,8 @@ def test_spark_h3_controls_are_wired_into_generate_and_chain(demo):
     i = ins.index(_one(demo, gr.Radio, "accel_lbl_pi_h3"))
     assert ins[i + 1:i + 4] == parts
     chain_ins = list(_flows(demo, "chain_dispatch")[0].inputs)
-    assert chain_ins[:-len(CHAIN_EXTRA_DEFAULTS)][-7:-4] == parts
+    own = len(CHAIN_EXTRA_DEFAULTS) + len(LTX_KEYFRAME_DEFAULTS)
+    assert chain_ins[:-own][-7:-4] == parts
 
 
 def test_vram16_checkbox_default_hidden_and_wired_into_generate_and_the_h3_flows(demo):
@@ -608,3 +625,27 @@ def test_the_batch_accordions_chunked_upsample_box_reaches_the_snapshot(press_ge
     for on in (True, False):
         seen = press_generate({"chk_chunked_upsample": on}, batch=True)
         assert seen["chunked_upsample"] is on
+
+
+# --------------------------------------------------------------------------- #
+# How much a page load, a preset or an edit starts.
+# --------------------------------------------------------------------------- #
+def test_the_clip_list_refreshes_the_estimate_on_the_users_edits_only(demo):
+    # The preset and the ± buttons write these too, and refresh it themselves.
+    slots = list(_flows(demo, "chain_dispatch")[0].inputs)[11:11 + 3 * CHAIN_MAX_CLIPS]
+    wired = [(target, f.trigger_mode) for f in _flows(demo, "on_chain_estimate")
+             for target in f.targets]
+    for c in (*slots[0::3], *slots[2::3]):             # the Use boxes, the frames
+        # always_last: the last of several quick edits is the one that counts.
+        assert [(event, mode) for (block_id, event), mode in wired if block_id == c._id] == [
+            ("input", "always_last")], c.label
+
+
+def test_wirings_a_state_change_starts_skip_the_queue(demo):
+    states = {c._id for c in demo.blocks.values() if isinstance(c, gr.State)}
+    started = [f for f in demo.fns.values() if any(i in states for i, _event in f.targets)]
+    assert started and all(f.queue is False for f in started)
+    # What an unqueued run drops: the change of a State it writes, and a toast.
+    for f in started:
+        assert not [c for c in f.outputs if isinstance(c, gr.State)], _name(f)
+        assert not {"Warning", "Info"} & set(f.fn.__code__.co_names), _name(f)

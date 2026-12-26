@@ -62,6 +62,7 @@ from gradio_ui.ltx_chain import CHAIN_EXTRA_DEFAULTS
 from gradio_ui.presets import KF_MAX_SLOTS
 
 import h3_client_math
+from test_gradio_h3_chain import LTX_KEYFRAME_DEFAULTS
 
 _BASE = "http://testserver"
 
@@ -477,7 +478,7 @@ def test_the_conditioning_cache_rides_every_ltx_send_and_changes_nothing_else(tm
     def chain(**kw):
         captured: dict = {}
         chain_h = make_chain_handler(_capture_api(captured))
-        slots = [True, "", 121, None, 0.8] + [True, "", 121] + [False, "", 121] * 22
+        slots = [True, "", 121] * 2 + [False, "", 121] * 22
         list(chain_h("a cat", "", 1280, 768, False, 0, 0, 24, 42, 3, 0.5, *slots,
                      {}, "en", 0.01, 1, **kw))
         return captured["body"]
@@ -493,7 +494,7 @@ def _chain_args_ui():
     parameters minus ``src_audio`` (ui.py does not wire it positionally)."""
     args = ["Base prompt", "", 1280, 768, False, 0, 0, 24.0, -1, 3, 0.5]
     for i in range(24):
-        args.extend([i < 2, "", 121, None, 0.8] if i == 0 else [i < 2, "", 121])
+        args.extend([i < 2, "", 121])
     args.extend([None, None, None, None, "none", None, 73, False,
                  False, 11.0, 2.5, 0.25, "nag", 1.5])
     return args
@@ -525,7 +526,8 @@ LTX_CHAIN_BODY = {
 def test_the_clip_chain_tab_sends_the_cache_only_when_on_and_is_otherwise_byte_identical():
     """ui.py's chain_dispatch takes 15 trailing values now (the cache, then
     the three Dynamic Prompts checkboxes of stage 6, here at their defaults),
-    then the tab's extras block (台帳 1-316 の A の段 5b, at its defaults).
+    then the tab's extras block (台帳 1-316 の A の段 5b, at its defaults) and
+    its keyframe rows (without an image).
     Off: the bytes on the wire are those of the handler called without the
     new keyword -- the call the tab made before -- and the body is the pinned
     one. On: the same body plus ``keep_text_conditioning`` last."""
@@ -538,7 +540,8 @@ def test_the_clip_chain_tab_sends_the_cache_only_when_on_and_is_otherwise_byte_i
             demo.api._client = api._client
             return demo.chain_dispatch
         return _raw_chain_body(factory, *_chain_args_ui(), *defaults, cache,
-                               False, False, True, *CHAIN_EXTRA_DEFAULTS.values())
+                               False, False, True, *CHAIN_EXTRA_DEFAULTS.values(),
+                               *LTX_KEYFRAME_DEFAULTS)
 
     before = _raw_chain_body(
         make_chain_handler, *_chain_args_ui(),

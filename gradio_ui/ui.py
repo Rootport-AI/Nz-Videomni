@@ -61,6 +61,12 @@ from .handlers import (
     suggest_frames_for_audio,
 )
 from .ltx_chain import CHAIN_EXTRA_DEFAULTS
+from .chain_keyframes import (
+    CKF_FIELDS_LTX,
+    build_chain_keyframes,
+    read_chain_keyframes,
+    wire_chain_keyframes,
+)
 from . import manifest as batch_manifest
 from .batch import (
     BatchSnapshot,
@@ -785,8 +791,9 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                 with gr.Row(visible=(_slot_i == 1)) as kf_row:
                                     kf_enabled = reg(gr.Checkbox(value=False, label=L("lbl_kf_use")),
                                                      "lbl_kf_use")
-                                    kf_image = reg(gr.Image(label=L("lbl_kf_image"), type="filepath"),
-                                                   "lbl_kf_image")
+                                    # image_mode=None: the file goes up as it is.
+                                    kf_image = reg(gr.Image(label=L("lbl_kf_image"), type="filepath",
+                                                            image_mode=None), "lbl_kf_image")
                                     kf_frame = reg(gr.Number(value=0, label=L(frame_key), precision=0,
                                                              minimum=0), frame_key)
                                     kf_strength = reg(gr.Slider(0.0, 1.0, value=KF_STRENGTH_DEFAULT,
@@ -1045,14 +1052,14 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
 
             # =========================== Clip Chain ==========================
             # One continuous masked AV-latent timeline (POST /generate/chain):
-            # shared params + join (overlap) params on the left, CHAIN_MAX_CLIPS
-            # FIXED clip slots (only slot 1 carries a start image = conditioning
-            # on clip 0), and the action panel / output trio on the right.
+            # shared params + join (overlap) params, the keyframe images and
+            # CHAIN_MAX_CLIPS FIXED clip slots on the left, and the action
+            # panel / output trio on the right.
             with gr.Tab(L("tab_concat")) as tab_concat:
                 reg(tab_concat, "tab_concat", "label")
                 chain_clip_slots: list[tuple] = []
                 with gr.Row():
-                    # LEFT: shared + join params + clip list
+                    # LEFT: shared + join params + keyframe images + clip list
                     with gr.Column(scale=3):
                         # ---- generation mode (none / V2V / A2V) ----
                         # ONE radio picks the mode, so a Clip Chain request never
@@ -1289,6 +1296,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                         #  ACTIVE base model.
                         chain_engine_state = gr.State({})
 
+                        # accordion: the clips' keyframe images
+                        # (gradio_ui/chain_keyframes.py).
+                        chain_keyframe_controls = build_chain_keyframes(reg, CKF_FIELDS_LTX)
+
                         # clip list: CHAIN_MAX_CLIPS fixed slots (the first
                         # CHAIN_MIN_OPEN shown by default; the ± buttons grow/shrink
                         # the visible count). The open count lives in a gr.State
@@ -1303,37 +1314,16 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                             compute_chain_duration_label(
                                 [True, True] + [False] * (CHAIN_MAX_CLIPS - 2),
                                 [121] * CHAIN_MAX_CLIPS, 24.0, 3, "en"))
-                        # slot 1 — the only slot with a start image (clip 0).
-                        with gr.Group():
-                            c1_enabled = reg(gr.Checkbox(value=True, label=L("clip1")), "clip1")
-                            c1_prompt = reg(gr.Textbox(label=L("lbl_clip_prompt"),
-                                                       placeholder=L("ph_clip_prompt")),
-                                            "lbl_clip_prompt")
-                            reg(c1_prompt, "ph_clip_prompt", "placeholder")
-                            with gr.Row():
-                                c1_frames = reg(gr.Number(value=121, label=L("lbl_frames"),
-                                                          precision=0, step=8,
-                                                          elem_id="chain_c1_frames"),
-                                                "lbl_frames")
-                                c1_image = reg(gr.Image(label=L("lbl_clip_start_image"),
-                                                        type="filepath"), "lbl_clip_start_image")
-                                c1_strength = reg(gr.Slider(0.0, 1.0, value=KF_STRENGTH_DEFAULT,
-                                                            step=0.05,
-                                                            label=L("lbl_kf_strength")),
-                                                  "lbl_kf_strength")
-                            reg(gr.Markdown(L("cap_first_clip")), "cap_first_clip", "value")
-                        chain_clip_slots.append((c1_enabled, c1_prompt, c1_frames,
-                                                 c1_image, c1_strength))
-                        # slots 2..CHAIN_MAX_CLIPS — no start image (later timeline
-                        # segments). Each is wrapped in a gr.Group so the ± buttons
-                        # can hide/show it non-destructively (gr.update(visible=...)
-                        # keeps the field values). Only slot 2's group is visible
-                        # at startup (chain_open_count starts at CHAIN_MIN_OPEN).
+                        # Each slot is wrapped in a gr.Group so the ± buttons
+                        # can hide/show slots 2..CHAIN_MAX_CLIPS non-destructively
+                        # (gr.update(visible=...) keeps the field values). The
+                        # first CHAIN_MIN_OPEN groups are visible at startup.
                         chain_extra_groups: list[object] = []
-                        for _slot_i in range(2, CHAIN_MAX_CLIPS + 1):
+                        for _slot_i in range(1, CHAIN_MAX_CLIPS + 1):
                             clip_key = f"clip{_slot_i}"
-                            with gr.Group(visible=(_slot_i == 2)) as chain_slot_group:
-                                cN_enabled = reg(gr.Checkbox(value=(_slot_i == 2),
+                            _slot_open = _slot_i <= CHAIN_MIN_OPEN
+                            with gr.Group(visible=_slot_open) as chain_slot_group:
+                                cN_enabled = reg(gr.Checkbox(value=_slot_open,
                                                              label=L(clip_key)), clip_key)
                                 cN_prompt = reg(gr.Textbox(label=L("lbl_clip_prompt"),
                                                            placeholder=L("ph_clip_prompt")),
@@ -1344,7 +1334,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                                           elem_id=f"chain_c{_slot_i}_frames"),
                                                 "lbl_frames")
                             chain_clip_slots.append((cN_enabled, cN_prompt, cN_frames))
-                            chain_extra_groups.append(chain_slot_group)
+                            if _slot_i > 1:
+                                chain_extra_groups.append(chain_slot_group)
                         # ± buttons (symbols only, i18n non-registered): grow /
                         # shrink the visible clip count (CHAIN_MIN_OPEN to
                         # CHAIN_MAX_CLIPS). "＋" also checks the newly-revealed
@@ -2839,17 +2830,21 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                      chain_crop_w, chain_crop_h, chain_crop_row,
                      *chain_frame_nums, chain_preset_warning],
         ).then(
-            # Preset rewrites every frame Number; refresh the estimate explicitly
-            # (do NOT rely on the frame .change cascade firing in order).
+            # Preset rewrites every frame Number; this .then is the only refresh
+            # of the estimate after it (the Numbers' wiring follows user edits).
             on_chain_estimate, inputs=chain_est_inputs, outputs=chain_duration_md,
         )
 
         # Every enabled/frames/fps/overlap/window edit refreshes the estimate
-        # live.
-        for _ctrl in (*chain_enabled_boxes, *chain_frame_nums,
-                      chain_fps, chain_overlap, chain_stage2_window):
-            _ctrl.change(on_chain_estimate, inputs=chain_est_inputs,
-                         outputs=chain_duration_md)
+        # live. The Use boxes and frames follow the user's edits only (.input):
+        # the preset and the ± buttons write them too, and refresh the estimate
+        # themselves, once instead of once per control. always_last: with
+        # .input's default ("once"), an edit made during a run is dropped, and
+        # fast typing leaves the estimate on an earlier value.
+        for _event in (*(_ctrl.input for _ctrl in (*chain_enabled_boxes, *chain_frame_nums)),
+                       chain_fps.change, chain_overlap.change, chain_stage2_window.change):
+            _event(on_chain_estimate, inputs=chain_est_inputs, outputs=chain_duration_md,
+                   trigger_mode="always_last")
         # A window change also re-evaluates the preset's chain-total warning
         # (the layout geometry depends on the window).
         chain_stage2_window.change(
@@ -2914,7 +2909,9 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             def handler(count):
                 new_count, states, minus_on, plus_on, counter = slot_step_state(
                     count, delta, KF_MIN_OPEN, KF_MAX_SLOTS)
-                row_updates = [gr.update(visible=vis) for vis, _use in states]
+                # Only the row that changes: see chain_keyframes.wire_chain_keyframes.
+                row_updates = [gr.update(visible=vis) if vis != (i <= count) else gr.update()
+                               for i, (vis, _use) in enumerate(states, start=2)]
                 use_updates = [gr.update() if use is None else gr.update(value=use)
                                for _vis, use in states]
                 return (new_count, *row_updates, *use_updates,
@@ -2928,6 +2925,9 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                           outputs=_kf_step_outputs)
         kf_minus_btn.click(_make_kf_step(-1), inputs=kf_open_count,
                            outputs=_kf_step_outputs)
+
+        # ---- Clip Chain keyframe images: the ± buttons ----
+        wire_chain_keyframes(chain_keyframe_controls)
 
         chain_clip_inputs: list[object] = []
         for _slot in chain_clip_slots:
@@ -2959,12 +2959,17 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         # mis-wiring otherwise. tests/test_gradio_ui.py locks the order.
         # AFTER that block come the tab's end source, reference video and
         # long-A2V audio controls (chain_extra_controls, in
-        # CHAIN_EXTRA_DEFAULTS' order): they are taken off the end first, by
-        # name, and handed over as ONE dict (``extras``), so the indices above
-        # keep their meaning on what remains.
+        # CHAIN_EXTRA_DEFAULTS' order), then its keyframe images' rows: both
+        # are taken off the end first -- the rows read into one list
+        # (``keyframes``), the controls by name into ONE dict (``extras``) --
+        # so the indices above keep their meaning on what remains.
         chain_extra_inputs = [chain_extra_controls[name] for name in CHAIN_EXTRA_DEFAULTS]
+        chain_keyframe_inputs = chain_keyframe_controls.inputs()
 
         def chain_dispatch(*args):
+            n_keyframe = len(chain_keyframe_inputs)
+            keyframes = read_chain_keyframes(args[-n_keyframe:], CKF_FIELDS_LTX)
+            args = args[:-n_keyframe]
             n_extra = len(CHAIN_EXTRA_DEFAULTS)
             extras = dict(zip(CHAIN_EXTRA_DEFAULTS, args[-n_extra:]))
             args = args[:-n_extra]
@@ -2984,7 +2989,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                                       dynamic_prompts_enabled=bool(args[-3]),
                                       dynamic_prompts_link_seed=bool(args[-2]),
                                       dynamic_prompts_write_template=bool(args[-1]),
-                                      extras=extras)
+                                      extras=extras, keyframes=keyframes)
 
         chain_generate_btn.click(
             on_generate_btn_start, inputs=lang_state, outputs=chain_generate_btn,
@@ -3008,7 +3013,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             # "Text encoder conditioning cache" checkbox, then the three
             # Dynamic Prompts checkboxes, are APPENDED (in that order) and
             # reach the handler as keywords via chain_dispatch above; the
-            # tab's extras block closes the list.
+            # tab's extras block and its keyframe images' rows close the list.
             inputs=[prompt, negative, chain_width, chain_height,
                     chain_crop_enabled, chain_crop_w, chain_crop_h, chain_fps, chain_seed,
                     chain_overlap, chain_overlap_strength,
@@ -3024,7 +3029,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                     accel_spark_h3_full_steps,
                     accel_keep_text_conditioning,
                     dp_enabled, dp_link_seed, dp_write_template,
-                    *chain_extra_inputs],
+                    *chain_extra_inputs, *chain_keyframe_inputs],
             outputs=[chain_progress, chain_job, chain_video],
         ).then(
             make_generate_btn_restore("btn_concat"),
@@ -3038,18 +3043,15 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         )
 
         # ---- V2V / A2V mode switching ----
-        # The V2V panel + join panel are visible in v2v mode only; clip 1's start
-        # image is unavailable in V2V (the frozen source tail occupies clip 0's
-        # head — the server rejects the combination with 422, and the handler
-        # prechecks it too). The A2V panel is visible in a2v mode only.
+        # The V2V panel + join panel are visible in v2v mode only, the A2V panel
+        # in a2v mode only.
         def on_chain_mode_change(mode):
             is_v2v = mode == "v2v"
             return (gr.update(visible=is_v2v), gr.update(visible=is_v2v),
-                    gr.update(interactive=not is_v2v),
                     gr.update(visible=mode == "a2v"))
 
         chain_mode.change(on_chain_mode_change, inputs=chain_mode,
-                          outputs=[v2v_group, v2v_join_panel, c1_image, chain_a2v_group])
+                          outputs=[v2v_group, v2v_join_panel, chain_a2v_group])
 
         # ---- Clip Chain reference video (IC-LoRA) ----
         # The Generate tab's rules: the video input is greyed out and cleared
@@ -3680,6 +3682,14 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
                   outputs=[style_gallery, style_names_state],
                   show_progress="hidden")
 
+    # Wirings a State's change starts (most of them run on a page load or a
+    # model switch) skip the queue: the page then rewrites the status of every
+    # control used so far 3 times per run, not 5. They must write no State and
+    # show no gr.Warning / gr.Info: an unqueued run drops both.
+    for wiring in demo.fns.values():
+        if any(isinstance(demo.blocks.get(block_id), gr.State) for block_id, _event in wiring.targets):
+            wiring.queue = False
+
     # Expose the registry + language-switch fn for tests.
     demo.label_registry = registry  # type: ignore[attr-defined]
     demo.switch_language = switch_language  # type: ignore[attr-defined]
@@ -3719,8 +3729,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
     demo.chain_dispatch = chain_dispatch  # type: ignore[attr-defined]
     demo.on_chain_window_preset_warning = on_chain_window_preset_warning  # type: ignore[attr-defined]
     # Clip Chain: the end source / reference video / long-A2V controls by
-    # name, the mode switch and the adapter-choice rebuild.
+    # name, the keyframe images' controls, the mode switch and the
+    # adapter-choice rebuild.
     demo.ltx_chain_extras = chain_extra_controls  # type: ignore[attr-defined]
+    demo.ltx_chain_keyframes = chain_keyframe_controls  # type: ignore[attr-defined]
     demo.on_chain_mode_change = on_chain_mode_change  # type: ignore[attr-defined]
     demo.on_chain_adapter_choices = on_chain_adapter_choices  # type: ignore[attr-defined]
     # "Set audios" closure: lets a test drive the scan/merge/write path with an

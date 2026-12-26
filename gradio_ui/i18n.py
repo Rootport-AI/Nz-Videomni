@@ -260,10 +260,10 @@ LABELS: dict[str, dict[str, str]] = {
         "h3c_lbl_context": "Context frames (source tail to continue from)",
         "h3c_lbl_width": "Width",
         "h3c_lbl_height": "Height",
-        "h3c_lbl_start_video": "Start source: video (continue it, V2V)",
-        "h3c_lbl_start_image": "Start source: image (clip 1's opening image)",
-        "h3c_cap_start": ("Generates a video that continues from the attached material "
-                          "(video or image). Attach one of the two."),
+        "h3c_lbl_start_video": "Start source (continue this video, V2V)",
+        "h3c_cap_start": ("Generates a video that continues from the attached one. To start "
+                          "from an image instead, place it on Clip 1 under \"Keyframe images\" "
+                          "below. With a start source video, the first clip cannot take images."),
         "h3c_lbl_long_audio": "Long audio (Audio to video, distributed to the clips)",
         "h3c_cap_audio": ("The long audio goes to every clip that has no audio of its own, "
                           "from that clip's start on the audio. A clip's own audio is used "
@@ -390,9 +390,9 @@ LABELS: dict[str, dict[str, str]] = {
         # panel's (strings.ts batchV2vRefLong) where it has them.
         "h3b_accordion": "Batch Chained: MiniMax H3",
         "h3b_note_material": ("This batch uses only the settings of the Clip Chain (MiniMax H3) "
-                              "form above. The material attached there (start source, "
-                              "references, audio) is not used: each row takes its own from the "
-                              "folders below."),
+                              "form above. The material attached there (start source, keyframe "
+                              "images, references, audio) is not used: each row takes its own "
+                              "from the folders below."),
         "h3b_note_table": ("Reference folders: one folder per row. **Clip** counts the checked "
                            "clips from the top — not the number on the checkbox (with Clip 2 "
                            "unchecked, Clip 3 is clip 2 here). **Kind** is Picture, Video or "
@@ -451,10 +451,10 @@ LABELS: dict[str, dict[str, str]] = {
         "bi2vl_accordion": "Batch i2v-long (one chain per image)",
         "bi2vl_note": ("One chain per image: each image directly in the image folder, in "
                        "file-name order, is sent to POST /generate/chain with this tab's values "
-                       "at the time \"Start batch\" is pressed, as Clip 1's start image at "
-                       "strength 1.0. The start image on Clip 1 is not used. Start is refused "
-                       "while the generation mode is V2V or A2V, a control adapter is chosen, "
-                       "or an end source is attached."),
+                       "at the time \"Start batch\" is pressed, placed at the start of the first "
+                       "clip at strength 1.0. This tab's keyframe images are not used. Start is "
+                       "refused while the generation mode is V2V or A2V, a control adapter is "
+                       "chosen, or an end source is attached."),
         "bi2vl_info_out_dir": ("Blank: an \"{image folder name}_i2vlong_out\" folder next to the "
                                "image folder."),
         "bi2vl_msg_v2v": ("The generation mode is V2V. This batch starts every chain from its "
@@ -620,8 +620,15 @@ LABELS: dict[str, dict[str, str]] = {
         "h_clips": "Clip list",
         "lbl_clip_prompt": "Clip prompt",
         "ph_clip_prompt": "Appended to the shared prompt (blank = shared prompt only)",
-        "lbl_clip_start_image": "Start image (first clip only)",
-        "cap_first_clip": "A start image can be set only on the first clip.",
+        # The clips' keyframe images, on both chain tabs
+        # (gradio_ui/chain_keyframes.py); the rows' other words are lbl_kf_*.
+        "ckf_accordion": "Keyframe images (the start image goes here too)",
+        "ckf_lbl_clip": "Clip",
+        "ckf_note": ("One image per row. \"Clip\" is the number in the list below; \"Frame "
+                     "position\" counts from 0 at the start of that clip. Later clips begin with "
+                     "frames carried over from the previous clip, so 0 places the image right "
+                     "after them."),
+        "ckf_msg_clip_unused": "Keyframe image row {row}: Clip {clip} is not in use.",
         "cap_clip_count": "Enable 2 to 24 clips (1 to 24 with V2V, A2V or an end source).",
         "clip1": "Clip 1", "clip2": "Clip 2", "clip3": "Clip 3", "clip4": "Clip 4",
         "clip5": "Clip 5", "clip6": "Clip 6", "clip7": "Clip 7", "clip8": "Clip 8",
@@ -701,7 +708,8 @@ LABELS: dict[str, dict[str, str]] = {
         "v2v_cap_panel": ("With V2V a single clip is enough (the frozen source tail acts as the "
                           "previous segment). The source video must have at least this many frames, "
                           "and clip 1 must be longer than the context so a new part remains. "
-                          "Clip 1's start image cannot be used (the source occupies the head). "
+                          "The first clip cannot take keyframe images (the source occupies its "
+                          "head). "
                           "The delivered video is the NEW part only, so its length is roughly "
                           "(total frames - context frames) / 24 seconds "
                           "(e.g. 225 total frames with 73 context frames is about 6.3s)."),
@@ -721,8 +729,8 @@ LABELS: dict[str, dict[str, str]] = {
         "v2v_msg_bad_context": "Context frames must be 8n+1 between {mincf} and {maxcf}.",
         "v2v_msg_context_ge_clip": ("Context frames ({cf}) must be smaller than clip 1's frames "
                                     "({clip}) so a new part remains to generate."),
-        "v2v_msg_image_conflict": ("V2V cannot use a start image on clip 1 (the source tail "
-                                   "occupies the head). Remove the image and retry."),
+        "v2v_msg_image_conflict": ("V2V cannot take keyframe images on the first clip (the "
+                                   "source tail occupies its head). Remove them and retry."),
         "v2v_msg_clip_count": "With V2V enable 1 to 24 clips.",
         "v2v_msg_uploading": "Uploading source video…",
         # --- clip chain: end source flow messages ---
@@ -1136,19 +1144,19 @@ LABELS: dict[str, dict[str, str]] = {
         "ltx_comfort_over": "これを超えても生成は可能ですが、大幅に低速化します。",
         "tab_h3_chain": "クリップ連結（MiniMax H3）",
         "h3c_rule_line": ("幅と高さは {m} の倍数。各クリップは {rule} フレーム。"
-                          "1 本目は {first}〜{max}（素材（冒頭）が動画なら {first_video}〜）、"
+                          "1 本目は {first}〜{max}（冒頭動画があるなら {first_video}〜）、"
                           "2 本目以降は {later}〜{max}。"
                           "隣のクリップと {overlap}重なります。"
-                          "素材（冒頭）が動画のときは、その末尾の {context}を引き継ぎます。"),
+                          "冒頭動画があるときは、その末尾の {context}を引き継ぎます。"),
         "h3c_frames_secs": "{frames}フレーム（{secs}秒）",
         "h3c_lbl_overlap": "クリップ間の重なり",
         "h3c_lbl_context": "引き継ぎフレーム数",
         "h3c_lbl_width": "幅",
         "h3c_lbl_height": "高さ",
-        "h3c_lbl_start_video": "素材（冒頭）: 動画（続きを生成する・V2V）",
-        "h3c_lbl_start_image": "素材（冒頭）: 画像（クリップ1の開始画像）",
-        "h3c_cap_start": ("入力された素材（動画 or 画像）に続く動画を生成します。"
-                          "動画か画像のどちらか一方を付けてください。"),
+        "h3c_lbl_start_video": "冒頭動画（続きを生成する・V2V）",
+        "h3c_cap_start": ("入力した動画の続きを生成します。画像から始めるときは、下の「キーフレーム画像」で"
+                          "クリップ1に画像を置いてください。冒頭動画があるときは、最初のクリップには"
+                          "画像を置けません。"),
         "h3c_lbl_long_audio": "長い音声（音声から生成・各クリップに割り当て）",
         "h3c_cap_audio": ("長い音声は、自分の音声を持たないクリップへ、そのクリップの開始位置から"
                           "割り当てます。クリップ自身の音声は先頭から使います。音声の強さは各クリップの"
@@ -1249,8 +1257,8 @@ LABELS: dict[str, dict[str, str]] = {
         "lta_msg_failed": "失敗しました: {err}",
         "h3b_accordion": "バッチChained: MiniMax H3",
         "h3b_note_material": ("このバッチは、上のクリップ連結（MiniMax H3）の設定だけを使います。"
-                              "そこに付けた素材（冒頭素材・参照・音声）は使わず、各行は下のフォルダの"
-                              "素材を使います。"),
+                              "そこに付けた素材（冒頭動画・キーフレーム画像・参照・音声）は使わず、"
+                              "各行は下のフォルダの素材を使います。"),
         "h3b_note_table": ("参照素材フォルダ：1 行に 1 フォルダ。**Clip** は、チェックの入ったクリップを"
                            "上から数えた順番です（チェックの横の「クリップ N」の N とは限りません。"
                            "例: クリップ2 のチェックを外すと、クリップ3 がここでの 2 になります）。"
@@ -1298,8 +1306,8 @@ LABELS: dict[str, dict[str, str]] = {
         "bi2v_msg_no_images": "画像フォルダの直下に、対応する形式（{exts}）の画像がありません。",
         "bi2vl_accordion": "バッチi2v-long（画像1枚につき連結1本）",
         "bi2vl_note": ("画像1枚につき連結1本：画像フォルダの直下の画像を、ファイル名の順に、「バッチを開始」を"
-                       "押した時点のこのタブの値で POST /generate/chain に送ります。画像はクリップ1の"
-                       "開始画像（強さ 1.0）になり、クリップ1に付けた開始画像は使いません。生成モードが"
+                       "押した時点のこのタブの値で POST /generate/chain に送ります。画像は最初のクリップの"
+                       "先頭（強さ 1.0）に置かれ、このタブのキーフレーム画像は使いません。生成モードが"
                        " V2V か A2V のとき・制御アダプタを選んでいるとき・素材（末尾）が付いているときは"
                        "開始しません。"),
         "bi2vl_info_out_dir": "空欄なら、画像フォルダの隣の「フォルダ名_i2vlong_out」。",
@@ -1450,8 +1458,12 @@ LABELS: dict[str, dict[str, str]] = {
         "h_clips": "クリップ一覧",
         "lbl_clip_prompt": "クリッププロンプト",
         "ph_clip_prompt": "共通プロンプトの後ろに追記（空欄なら共通のみ）",
-        "lbl_clip_start_image": "開始画像 (先頭クリップのみ)",
-        "cap_first_clip": "開始画像を指定できるのは先頭クリップのみです。",
+        "ckf_accordion": "キーフレーム画像（開始画像もここ）",
+        "ckf_lbl_clip": "クリップ",
+        "ckf_note": ("1行に画像1枚です。「クリップ」は下の一覧の番号、「フレーム位置」はそのクリップの先頭を0とした"
+                     "位置です。2本目以降の先頭は前のクリップから引き継ぐため、0にすると引き継ぎの直後に"
+                     "置かれます。"),
+        "ckf_msg_clip_unused": "キーフレーム画像の{row}行目: クリップ{clip}は使われていません。",
         "cap_clip_count": "有効にするクリップは2〜24個（V2V・A2V・素材（末尾）があるときは1〜24個）。",
         "clip1": "クリップ1", "clip2": "クリップ2", "clip3": "クリップ3", "clip4": "クリップ4",
         "clip5": "クリップ5", "clip6": "クリップ6", "clip7": "クリップ7", "clip8": "クリップ8",
@@ -1519,7 +1531,7 @@ LABELS: dict[str, dict[str, str]] = {
                       "元動画の長さが許す範囲でできるだけ大きくするのがおすすめです。"),
         "v2v_cap_panel": ("V2Vではクリップ1個から生成できます（凍結された元動画の末尾が直前のセグメントの役割を果たします）。"
                           "元動画にはこのフレーム数以上の長さが必要で、クリップ1のフレーム数は参照フレーム数より大きくしてください"
-                          "（続きとして生成する余地を残すため）。クリップ1の開始画像は使えません（先頭は元動画が占有します）。"
+                          "（続きとして生成する余地を残すため）。最初のクリップには、キーフレーム画像を置けません（先頭は元動画が占有します）。"
                           "出力される動画は新しく生成した部分のみで、長さはおおむね"
                           "（総フレーム数−参照フレーム数）÷24秒になります"
                           "（例: 総225フレーム・参照73フレームなら約6.3秒）。"),
@@ -1537,7 +1549,7 @@ LABELS: dict[str, dict[str, str]] = {
         "v2v_msg_too_large": "元動画が上限 {limit} MB を超えています。",
         "v2v_msg_bad_context": "参照フレーム数は8n+1かつ{mincf}〜{maxcf}にしてください。",
         "v2v_msg_context_ge_clip": "参照フレーム数 ({cf}) はクリップ1のフレーム数 ({clip}) より小さくしてください（続きを生成する余地を残すため）。",
-        "v2v_msg_image_conflict": "V2Vではクリップ1の開始画像は使えません（先頭は元動画が占有します）。画像を外して再試行してください。",
+        "v2v_msg_image_conflict": "V2Vでは、最初のクリップにキーフレーム画像を置けません（先頭は元動画が占有します）。画像を外して再試行してください。",
         "v2v_msg_clip_count": "V2Vでは有効にするクリップは1〜24個にしてください。",
         "v2v_msg_uploading": "元動画をアップロード中…",
         # --- clip chain: end source flow messages ---

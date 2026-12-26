@@ -11,6 +11,25 @@
 
 ---
 
+## 2. 実装済み・ユーザーのテスト待ち
+
+実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。各項目は「何を操作して確認するか → どうなれば合格か」のチェックリストで書く。全項目が合格して空になったら、本節は見出しごと削除する。
+
+### 3-329. Gradio の連結のキーフレーム画像の、実機での確認（起票：2026-12-26）
+
+- **概要**: 続けて行う 1 つの操作で、生成は MiniMax H3 で 1 本（約 5 分）。使うのは、見分けのつく画像を 2 枚。
+- **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §291、設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §6.14、仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-324。
+
+#### Gradio の「クリップ連結（MiniMax H3）」（生成 1 本）
+
+- [ ] (3-329) サーバーを起動し直して MiniMax H3 を読み込み、Gradio で次の 1〜3 を続けて行う。4 は、次に LTX を使うときでよい → 各行の「→」のとおりなら合格
+  1. 「クリップ連結（MiniMax H3）」で「キーフレーム画像（開始画像もここ）」を開き、1 行目に画像を入れる。「＋」で 2 行目を出して別の画像を入れ、「フレーム位置」を 60 にする → 2 行目の「クリップ」は、初めから 2 になっている。
+  2. 「＋」で 3 行目を出して画像を入れ、プロンプトを書いて生成を押す → 「キーフレーム画像の3行目: クリップ3は使われていません。」と出て、始まらない。見たら「−」で 3 行目を消す。
+  3. クリップ 2 本・124 フレームずつ・クリップ間の重なり 22（どれも初めの値）のまま生成する → 1 枚目が最初のフレームに、2 枚目が全体の 162 フレーム目（0 から数えて。24fps で 6.75 秒）に出る。クリップ連結（MiniMax H3）のタブで入力しているあいだ、画面は固まらない（Generate タブで幅を打つと重くなるのは、別の不具合の 3-330）。
+  4. LTX を読み込んだときに、「クリップ連結」（英語の画面では「Clip Chain」）の同じ欄を開く。生成は不要 → 行に「適用強度」がある。
+
+---
+
 ## 3. 将来の研究課題
 
 調査・検討段階の大きめのテーマ。着手時期は未定。欠番の対応は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)冒頭を参照。
@@ -40,11 +59,13 @@
 - **留意**: 調べるときは仮説を立てて順番に潰す（先行の設計変更へ跳ばない）。新しい件が見つかったら本項に足し、別番号を立てません。
 - **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11。
 
-#### 3-324. Gradio の連結で、クリップ 2 以降にも画像を置けるようにする（起票：2026-12-25）
+#### 3-330. Gradio の Generate タブで幅を打つと、目安の計算が止まらなくなる（起票：2026-12-26）
 
-- **概要**: Gradio の「Clip Chain」（LTX）と「クリップ連結（MiniMax H3）」で画像を置けるのは、クリップ 1 の冒頭の 1 枚だけ。操作パネルと MCP では、どのクリップにも、位置を決めて置ける。サーバーの側で足すものは無い。
-- **触る場所の見当**: LTX は `gradio_ui/ui.py` のクリップの欄と `gradio_ui/ltx_chain.py`・`gradio_ui/handlers.py`、MiniMax H3 は `gradio_ui/h3_chain_ui.py` と `gradio_ui/h3_chain.py`、文言は `gradio_ui/i18n.py`。
-- **出典**: 仕様書 [`Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §6.2 の凍結制約 7・§12.2、記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §288。
+- **概要**: Generate タブの幅の欄に「1024」と打つと、目安の 3 つの計算（`on_gen_comfort`・`on_batch_maxdur`・`on_gen_ltx_comfort`）が、同じ値で回り続ける。約 100 秒見ても止まらず、そのあいだ、ブラウザーの主スレッドがほぼ 100% 埋まる。プリセットを変えたときも、毎回ではないが起きる。3-324（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)）の前からある。操作パネルには関係ない。
+- **原因**: Gradio は、後回しにした配線をやり直すとき、同じ部品の同じイベントの配線を全部起こす。そのため、`always_last`（`.change` の既定）の配線が 1 つのイベントに 2 本以上あると、互いを起こし続けることがある。同じ形のイベントは 19 個ある（幅・高さ・フレーム数・言語と、Settings タブの「生成の高速化」の各欄など）。止まらないことを確かめたのは、幅とプリセットだけ。
+- **直し方の候補**: 同じイベントの計算を、1 本の配線にまとめる（未検証）。3 つの計算を `trigger_mode="multiple"` にすると、幅では止まった。ただし、これらの配線は列に入れていない（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §291.9 の直し B）ので、結果が届く順番の保証が無くなる。
+- **着手するとき**: 19 個のうち、どれで起きるかを先に調べる。
+- **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §291.10。
 
 ### 研究課題（上の改修項目より優先度が下）
 
@@ -154,13 +175,6 @@
 - **概要**: H3 の Inpainting は、マスクを 17 枚の塊ごとの和集合で潜在へ対応させている（塊の中で 1 度でも白になった升目は、その塊の 17 枚のあいだずっと描き直す）。動く物のマスクでは、描き直す範囲が実際の動きより広がる。改良の候補は 2 つ: (a) 17 枚の塊の中で、潜在 1 個が覆う画素フレームとの精密な対応を使う。(b) 復号器が塊の境目の前後で隣の塊の潜在とも混ぜるので、境目の前後 2 枚を隣の塊との和集合にする。
 - **前提**: 第 1 弾は、スパイクで確かめた塊の和集合で出す（設計正本の裁定 100-③）。(b) は、門では境目の飛びが基準内だった（記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §208.7 の合否 6）。動きの大きい素材で問題が出たら再訪する。
 - **出典**: 設計正本 [`MINIMAX_H3_DESIGN.md`](MINIMAX_H3_DESIGN.md) §3.7 の「既知の限界」・記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §207・§208.7。
-
-#### 3-287. MiniMax H3 の ControlNet（DWpose・Depth）（起票：2026-11-14。元は §1-108〔2026-10-19 起票〕の内容をそのまま引き継いだもの）
-
-- **概要**: 姿勢（DWpose）と深度（Depth）による制御。
-- **前提**: 配布物は Alibaba PAI の Fun ControlNet Union（2.0 まで）があり、参照行ではなく本体の 5 か所に付く別の制御の枝である（研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §17.2。重みは H3 Community License、同 §17.7）。残る事前調査は、姿勢と深度の入力の形、重みの大きさと VRAM、VRAM 16GB mode や量子化した重みとの併用。
-- **出典**: [`OWNER_memo_speedup_longvideo.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-roadmap-2026-10-19/OWNER_memo_speedup_longvideo.md)（未裏取り）。
-- **状態**: 将来の研究課題（着手時期未定）。§1-108 は [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-108 へ移植済み。
 
 ---
 
@@ -334,6 +348,14 @@
 - **概要**: 操作パネルにある LTX の機能のうち、物体追尾・繰り返し生成・プロンプトのトークン数のカウンター・推定所要時間は、Gradio UI に入れない（そのほかの LTX の機能は Gradio に入れた。仕様書 [`../Videomni_Backend_Specification.md`](../Videomni_Backend_Specification.md) §12.2）。
 - **前提（何が塞いでいるか）**: トークン数のカウンターと推定所要時間は、使い勝手のための便利機能で、動画生成という本来の機能には関係ない（オーナーの言葉。2026-12-19）。物体追尾（タイムラインのオブジェクトを起点にする操作そのものが機能で、ブラウザーの画面には持ち込めない）と繰り返し生成（操作感の機能）は、監督のおすすめをオーナーが了承した（2026-12-19）。
 - **出典**: オーナーの裁定 2026-12-19（[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 1-316 の範囲を決めたとき）。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §268。
+
+### 3-287. MiniMax H3 の ControlNet（DWPose・Depth）（起票：2026-11-14）
+
+- **概要**: 姿勢（DWPose）と深度（Depth）の制御動画で、H3 の動きと構図を導く。事前調査は済み、実装はしていない。調査の結果は研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §20。
+- **分かったこと**: 配布物は Alibaba PAI の Fun ControlNet Union で、作者は 2.0 を勧めている（本体の 10 か所に付く別の制御の枝。旧版の 1.0 は 5 か所）。本製品の重みの形に合うのは、Comfy-Org が配る枝刈りの int8 ConvRot 版。VRAM 16GB mode で動く見込みがあり、2.0 の上乗せは VRAM が約 0.8〜1.0GiB、1 ステップの時間が約 2 割（どちらも計算だけの推測で、測っていない）。4 ステップの Turbo との併用は、1.0 についての公式の記述がある。2.0 では確かめていない。重みは H3 Community License（同 §17.7）。
+- **前提（何が塞いでいるか）**: H3 は参照素材（Reference）が非常に優秀なので、ControlNet の優先順位が低い（オーナー裁定 2026-12-26）。着手するときの難所は、制御の枝を block swap の実行順に織り込む改修と、参照素材・キーフレームの行の扱い（読める一次資料に答えが無い）。
+- **再訪条件**: 利用者から要望があったとき。
+- **出典**: 研究ノート [`MINIMAX_H3_RESEARCH_NOTES.md`](MINIMAX_H3_RESEARCH_NOTES.md) §20・§17.2。元の着想は [`OWNER_memo_speedup_longvideo.md`](https://github.com/Rootport-AI/Nz-Videomni-Research/blob/main/Docs/Outputs-archive/h3-roadmap-2026-10-19/OWNER_memo_speedup_longvideo.md)。
 
 ---
 

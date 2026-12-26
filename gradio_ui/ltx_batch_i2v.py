@@ -507,17 +507,17 @@ CHAIN_TAB_FIELDS: tuple[str, ...] = (
     "overlap_frames", "overlap_strength", "mode", "src_video", "context_frames",
     "chunked_upsample", "stage2_window")
 
-#: The values of the tab's clip slots: slot 1's ``(enabled, prompt, frames,
-#: image, strength)``, then ``(enabled, prompt, frames)`` per other slot.
-CHAIN_SLOT_VALUES = 5 + 3 * (CHAIN_MAX_CLIPS - 1)
+#: The values of the tab's clip slots: ``(enabled, prompt, frames)`` each.
+CHAIN_SLOT_VALUES = 3 * CHAIN_MAX_CLIPS
 
 
 def read_batch_i2v_long_form(values: Sequence) -> dict:
     """The Start wiring's values by name. ``"chain"`` is ``ltx_chain``'s form,
     made as ``handlers.make_chain_handler`` makes it from the values ``ui.py``'s
     ``chain_dispatch`` hands over (the same Settings values, coerced the same
-    way); beside it ``"settings"`` / ``"lang"`` / ``"poll_interval"`` /
-    ``"poll_timeout"`` (the tail), :data:`BATCH_I2V_FIELDS` and ``"config"``.
+    way), without the tab's keyframe images; beside it ``"settings"`` /
+    ``"lang"`` / ``"poll_interval"`` / ``"poll_timeout"`` (the tail),
+    :data:`BATCH_I2V_FIELDS` and ``"config"``.
     Takes ``[prompt, *CHAIN_TAB_FIELDS, *the clip slots, *the tab's
     CHAIN_EXTRA_DEFAULTS controls, *GenerationShared.tail_inputs(), *BATCH_I2V_FIELDS,
     config]``."""
@@ -530,8 +530,7 @@ def read_batch_i2v_long_form(values: Sequence) -> dict:
         raise ValueError(f"expected {expected} values, got {len(values)}")
     head = dict(zip(("prompt", *CHAIN_TAB_FIELDS), values[:n_head]))
     flat = values[n_head:n_head + CHAIN_SLOT_VALUES]
-    slots = [tuple(flat[:5])] + [(*flat[i:i + 3], None, None)
-                                 for i in range(5, CHAIN_SLOT_VALUES, 3)]
+    slots = [tuple(flat[i:i + 3]) for i in range(0, CHAIN_SLOT_VALUES, 3)]
     rest = values[n_head + CHAIN_SLOT_VALUES:]
     extras = dict(zip(CHAIN_EXTRA_DEFAULTS, rest[:n_extra]))
     tail = read_tail(rest[n_extra:n_extra + TAIL_LENGTH])
@@ -541,6 +540,7 @@ def read_batch_i2v_long_form(values: Sequence) -> dict:
         **head,
         "negative_prompt": nag["negative_prompt"],
         "slots": slots,
+        "keyframes": [],
         "config": rest[-1],
         "nag_enabled": nag["nag_enabled"], "nag_scale": nag["nag_scale"],
         "nag_tau": nag["nag_tau"], "nag_alpha": nag["nag_alpha"],
@@ -600,10 +600,10 @@ def plan_i2v_long(chain: Mapping, lang: str = _DEFAULT_LANG) -> tuple[dict | Non
 
 
 def build_i2v_long_template(chain: Mapping, plan: Mapping, *, prompt, loras) -> dict:
-    """The Clip Chain tab's body without its clip 0 start image
+    """The Clip Chain tab's body without its keyframe images
     (``buildI2vLongTemplate``). With :func:`i2v_long_material_error` passed,
     the plan carries no source, end source or reference video."""
-    return build_ltx_chain_payload(chain, plan, prompt=prompt, loras=loras, conditioning=[])
+    return build_ltx_chain_payload(chain, plan, prompt=prompt, loras=loras)
 
 
 def build_i2v_long_row_payload(template: Mapping, image_id: str) -> dict:

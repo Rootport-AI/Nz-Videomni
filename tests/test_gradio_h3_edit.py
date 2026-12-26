@@ -719,14 +719,12 @@ def test_9_every_scope_wiring_of_the_tab_hides_its_progress_and_no_load_is_added
 def test_9_the_other_tabs_are_as_they_were():
     demo = build_ui(_BASE, api_key=None)
     edit_ids = {demo.h3_edit.tab._id} | {b._id for b in _components_under(demo.h3_edit.tab)}
-    # The LTX Clip Chain's dispatch and the H3 chain's generate: the same
-    # inputs as before (plus the three Dynamic Prompts checkboxes of stage 6
-    # and the eight controls of 台帳 1-316 の A の段 5b), none of them on the
-    # Edit tab.
+    # The LTX Clip Chain's dispatch and the H3 chain's generate: none of their
+    # inputs is on the Edit tab.
     chain = _dep(demo, "chain_dispatch")
-    assert len(chain.inputs) == 122
+    assert len(chain.inputs) == 216
     h3_chain = _dep(demo, "h3_chain_generate")
-    assert len(h3_chain.inputs) == 244
+    assert len(h3_chain.inputs) == 315
     dispatch = next(d for d in demo.fns.values() if getattr(d.fn, "__name__", "") == "dispatch")
     for dep in (chain, h3_chain, dispatch):
         assert not edit_ids & {x._id for x in dep.inputs}

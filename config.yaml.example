@@ -179,8 +179,8 @@ upload:
   allowed_audio_extensions: [".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".mp4", ".mov", ".webm", ".mkv"]
 
 limits:
-  # 生成の幅・高さ・フレーム数の上限。/config で公開し、Gradio の連結の事前検査（幅・高さ）と
-  # 操作パネルが使う。サーバの範囲検査は api/models.py の Field の固定値（幅・高さ 4096、
+  # 生成の幅・高さ・フレーム数の上限。/config で公開し、Gradio（LTX の連結の事前検査の幅・高さと、
+  # 快適上限の目安のフレーム数）と操作パネルが使う。サーバの範囲検査は api/models.py の Field の固定値（幅・高さ 4096、
   # フレーム数 481）で行い、ここの値は /config で配信されるだけ（サーバの検査には効かない）。
   max_width: 4096
   max_height: 4096

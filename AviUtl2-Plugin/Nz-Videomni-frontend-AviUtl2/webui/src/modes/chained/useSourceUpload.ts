@@ -29,8 +29,8 @@ export interface SourceUploadState {
    * (an older plugin that drops the query, a backend without ffmpeg, an
    * unprobeable container). But USING that id would silently generate from the
    * wrong part of the footage, so `useChainForm` turns this into a Generate
-   * block (`sourceTrimFailed`) with a "re-pick the file to use it whole"
-   * escape hatch. Always `false` when no trim was requested — which is every
+   * block (`sourceTrimFailed`); re-picking the file clears it and uses the
+   * whole file. Always `false` when no trim was requested — which is every
    * upload in production until the playback-position probe lands. */
   trimFailed: boolean;
   /** 素材（末尾）v2 (2026-08-15): the STORED video's own frame count, as the

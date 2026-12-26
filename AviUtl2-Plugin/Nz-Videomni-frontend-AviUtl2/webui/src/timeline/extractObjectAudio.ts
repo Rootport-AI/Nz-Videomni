@@ -4,11 +4,10 @@ import { fileNameFromPath } from "../modes/single/keyframeUtils";
 import type { NotesStrings, SelectionItem } from "./menuSelection";
 
 /**
- * §3-4 #7 / #18 (台帳 §1-113, 2026-10-31): render the selected audio OR video
+ * §3-4 (台帳 §1-113, 2026-10-31): render the selected audio OR video
  * object's own sound over its ribbon range to a temp wav, through native's
  * `timeline.extractAudio` in SOLO mode (only the object's layer kept audible).
- * The three receivers — Create's A2V card (LTX), the Reference Audios card
- * (MiniMax H3) and Chain's audio card — all call this one function, so the
+ * Every right-click that takes an object's sound calls this one function, so the
  * request shape and the failure classification live in exactly one place.
  *
  * The extracted wav covers exactly the ribbon range, so its length is the
@@ -36,8 +35,8 @@ export function classifyExtractAudioError(err: unknown): ExtractAudioFailure {
   return "failed";
 }
 
-/** Pure: the localized note for an extraction error (the three receivers
- * show the same note for the same failure). */
+/** Pure: the localized note for an extraction error (every receiver shows the
+ * same note for the same failure). */
 export function extractAudioFailureNote(err: unknown, notes: NotesStrings): string {
   switch (classifyExtractAudioError(err)) {
     case "silent":

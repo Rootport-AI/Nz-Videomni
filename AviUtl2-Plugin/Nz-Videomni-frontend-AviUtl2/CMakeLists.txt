@@ -1,6 +1,6 @@
 #----------------------------------------------------------------------------------
 #  Nz-Videomni - AviUtl2 general-purpose (.aux2) plugin
-#  Track A: native foundation (1.0.0 - WebView2 host + JSON-RPC bridge contract v6)
+#  Track A: native foundation (1.0.0 - WebView2 host + JSON-RPC bridge contract)
 #----------------------------------------------------------------------------------
 cmake_minimum_required(VERSION 3.20)
 
@@ -13,7 +13,7 @@ cmake_minimum_required(VERSION 3.20)
 # those two, but do not try to append a suffix here.
 project(NzVideomni
     VERSION 1.0.0
-    DESCRIPTION "LTX 2.3 video generation frontend for AviUtl2"
+    DESCRIPTION "AI video generation frontend for AviUtl2"
     LANGUAGES CXX)
 
 # This project targets 64-bit Windows / MSVC only.

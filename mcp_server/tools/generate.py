@@ -2170,8 +2170,8 @@ async def submit_alpha_gen(
     元動画と同じ寸法・同じフレーム数で返します。
 
     プロンプト・LoRA・強さはサーバーが固定します（プロンプトは空、
-    ``alpha-gen`` という IC-LoRA を強さ 1.0 で使います）。**``alpha-gen`` が
-    バックエンドに登録されていない環境では 404 LORA_NOT_FOUND になる**ので、
+    ``alpha-gen`` という IC-LoRA を強さ 1.0 で使います）。**``alpha-gen`` の
+    登録かファイルが無い環境では 404 LORA_NOT_FOUND になる**ので、
     事前に ``list_loras`` で存在を確認してください。
 
     元動画は ``upload_video`` で取得した ``reference_video_id`` で渡します。

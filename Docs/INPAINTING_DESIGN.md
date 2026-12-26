@@ -22,7 +22,7 @@
 | [`MULTI_ENGINE_DESIGN.md`](MULTI_ENGINE_DESIGN.md) §5.6 | エンジンごとの機能スコープの正本。本機能は 3 系統すべてで動くので、いまはどれもここで断らない（§6.3・§6.4） |
 | [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §105・§107 | **実測値の正本。** スパイクの数値・ffmpegの契約の実測・回帰の指紋・実機ゲートの結果はすべてここにあり、本書には書き写さない（§105＝第1弾、§107＝LTX 2.5 への対応） |
 | [`SDK_REFERENCE.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/SDK_REFERENCE.md) §16 | AviUtl2本体の実機確定知見。空きレイヤーの自動確保、エイリアスの `frame=` が両端を含むこと、中間点つきの実書式の正本 |
-| [`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) | 右クリックメニューの項目一覧と種別ガードの正本。本機能は通し番号 **#22・#23** を使い、オブジェクト右クリックは16→18項目になる |
+| [`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) | 右クリックメニューの項目一覧と種別ガードの正本。本機能は通し番号 **#22・#23** を使う |
 | [`BRIDGE_CONTRACT.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/BRIDGE_CONTRACT.md) | プラグインと操作パネルのあいだの契約の正本。応答の封筒（`{ id, ok, error: { code, message } }`）と一時ファイルの所在の表 |
 | [`REAL_BACKEND_CHECKLIST.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/REAL_BACKEND_CHECKLIST.md) §4.16・§4.17 | 実機ゲートの手順と合格条件の正本（§9）。§4.16＝第1弾、§4.17＝LTX 2.5 への対応 |
 
@@ -217,7 +217,7 @@
 
 ### 5.7 右クリックの2項目
 
-オブジェクト右クリックに2項目を足し、16項目から18項目にします。通し番号は [`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) の **#22・#23** です。
+オブジェクト右クリックに2項目を足します。通し番号は [`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) の **#22・#23** です。
 
 | # | 表示名 | 必須種別 |
 |---|---|---|

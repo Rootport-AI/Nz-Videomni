@@ -150,9 +150,8 @@ export interface UseChainFormDeps {
   controlLoraNames?: ReadonlySet<string> | undefined;
   /** §1-15: the control adapters whose frame preprocess is `"depth"`
    * (`lora/controlLoras.ts`'s `resolveDepthLoraNames`, computed by `AppShell`
-   * off `GET /loras`). A depth adapter cannot run on a MULTI-CLIP chain — the
-   * server 422s it — so {@link UseChainFormResult.validityReasons} pre-empts
-   * that with `depthChainUnsupported`. Omitted, or an older server that does
+   * off `GET /loras`). {@link UseChainFormResult.validityReasons} blocks them
+   * with `depthChainUnsupported`. Omitted, or an older server that does
    * not publish `preprocess` at all, => the empty set and NO gate: an unknown
    * preprocess is never guessed at, the server stays the arbiter. */
   depthLoraNames?: ReadonlySet<string> | undefined;
@@ -257,10 +256,10 @@ const EMPTY_CONTROL_LORA_NAMES: ReadonlySet<string> = new Set();
 /** §1-15: the width/height rounding multiple while a REFERENCE VIDEO (or a
  * control LoRA, which requires one) is active — the reference conditioning
  * needs both dimensions on the 128 grid, vs. 64 for a plain chain. Mirrors
- * Create's `IC_LORA_MULTIPLE`/`GENERAL_MULTIPLE` pair
- * (`modes/single/useGenerationForm.ts`), which is the same constraint on the
- * same server field. The general multiple itself is the loaded base model's
- * (`constraints.dimension_multiple` — 64 on LTX, 32 on MiniMax H3, §1-106). */
+ * Create's `IC_LORA_MULTIPLE` (`modes/single/useGenerationForm.ts`), which is
+ * the same constraint on the same server field. The general multiple itself is
+ * the loaded base model's (`constraints.dimension_multiple` — 64 on LTX, 32 on
+ * MiniMax H3, §1-106). */
 const REFERENCE_MULTIPLE = 128;
 
 /** §1-15: the reference upload's frame cap, sent as `POST /upload/video`'s
@@ -363,7 +362,8 @@ function resolveEndSourceContext({
  * decision (`timeline/prefillSeed.ts`): §1-15 W4's `reference-video-chain`
  * prefill — the one that does attach a reference video — seeds on §1-15's 128
  * grid so the size does not visibly jump when the upload turns ready and the
- * re-snap fires; every other prefill seeds on the general 64 grid. */
+ * re-snap fires; every other prefill seeds on the base model's own multiple
+ * (64 on LTX, 32 on MiniMax H3). */
 export interface ChainFormInitial {
   width?: number;
   height?: number;
@@ -503,11 +503,9 @@ export type ChainValidityReason =
    * left behind by a size change made before the attach. */
   | "referenceDimensionsOffGrid"
   /** §1-15 (owner decision 2026-08-11): a DEPTH-preprocess control adapter on a
-   * chain of more than one clip. The depth estimator is a whole-video
-   * sequential pass, which a chain-length reference cannot afford, so v1 ships
-   * this as an explicit server 422 — pre-empted here. Only ever raised when the
-   * server actually published the adapter's `preprocess` (see
-   * `UseChainFormDeps.depthLoraNames`). */
+   * chain, whatever its clip count (the `depthChainUnsupported` const below
+   * says why). Only ever raised when the server actually published the
+   * adapter's `preprocess` (see `UseChainFormDeps.depthLoraNames`). */
   | "depthChainUnsupported"
   // ── 素材（末尾）end source ────────────────────────────────────────────────
   /** The end-source upload is still in flight. */

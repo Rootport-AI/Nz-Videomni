@@ -515,7 +515,8 @@ function ChainedScreenBody({
   // Derive the initial common resolution from the routed selection. Computed
   // once — the body remounts via `key` on a new intent — and handed to the
   // form's lazy init. (`resolvePrefillSeed` decides the grid itself: §1-15 W4's
-  // `reference-video-chain` seeds on 128, every other Chain intent on 64.)
+  // `reference-video-chain` seeds on 128, every other Chain intent on the base
+  // model's own multiple — 64 on LTX, 32 on MiniMax H3.)
   // W7: the right-click prefill resolution/fps policy (Settings). Only affects
   // the initial-value decision below — ordinary edits/presets are unchanged.
   const { sizePolicy, fpsPolicy } = usePrefillPolicy();

@@ -1,6 +1,6 @@
 # 未着手タスク台帳
 
-- 作成: 2026-07-15／最終更新: 2026-12-26
+- 作成: 2026-07-15／最終更新: 2026-12-27
 - 位置づけ: **セッション開始時に「次に何をすべきか」を確認するための台帳であり、セッションの入口は本書ただ 1 つである**（引き継ぎ専用の文書＝`NEXT_SESSION_HANDOFF.md`・`NEXT_SESSION_WORKORDER.md`のような役割の重複する文書は、新設しない）。プロジェクト全体（バックエンド `Nz-Videomni` と、フロントエンド `AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2`）の課題をここへ一本化している。優先度の高い順に次の4つへ分ける（**運用規則の正本は末尾「本台帳の位置づけ（運用規則）」節**）。
   1. **近日中の改修項目** — 実装・修正の内容が具体的で、まだ着手していないもの。**全項目が片づいて空になったら、本節は見出しごと削除する**（次に着手すべき項目が出た時点で節ごと立て直す）。
   2. **実装済み・ユーザーのテスト待ち** — 実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。書式は**チェックリスト形式**である——各項目を「何を操作して確認するか → どうなれば合格か」の1〜2行にし、`- [ ]`の箇条書きを画面・機能ごとの小見出しでまとめる。テストではなく仕様の是非をオーナーが判断する項目は「オーナー判断待ち」の小見出しへ分ける。**全項目が合格して空になったら、本節は見出しごと削除する**（次に確認待ちの項目が出た時点で節ごと立て直す）。
@@ -45,8 +45,12 @@
 
 #### 3-280. 軽微なデバッグ（受け皿）（起票：2026-11-11）
 
-- **概要**: 実害が小さい、または窓が狭いと分かっている既知の不整合を溜め、ある程度の数が溜まったところでまとめて直す受け皿です（オーナー指示 2026-11-11）。いまは空です。
-- **留意**: 新しい件が見つかったら本項に足し（次の記号は (ay) から）、別番号を立てません。
+- **概要**: 実害が小さい、または窓が狭いと分かっている既知の不整合を溜め、ある程度の数が溜まったところでまとめて直す受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
+  - (ay) 英語の画面に、日本語が出る所がある。どれも、画面の言語を見ずに日本語を直書きしているためで、直すにはコードの変更が要る（①と②は、日本語を直書きした試験も）。
+    - ① 操作パネルで、右クリックで Single に素材を送ったときの、解像度の説明（`webui/src/timeline/deriveGenerationParams.ts`）。英文の案: "Set from the selected material's resolution, W×H"／"No material resolution, so set from the project settings, W×H"／"Rounded to a multiple of 128 for IC-LoRA"／"Rounded to a multiple of N"／"Limited to the maximum, W×H"／"Raised to the minimum, W×H"。
+    - ② Gradio の画風LoRA タブで、非対応の LoRA の名前に付く「(非対応)」（`gradio_ui/adapters.py`）。案: "(unsupported)"。英語の `style_note`（`gradio_ui/i18n.py`）の中の「(非対応)」も、一緒に直す。
+    - ③ Gradio のバッチA2V で、音声を読み込み直したときの注意の 2 文（`gradio_ui/manifest.py`）。案: "{wav}: the rescan marked this row as Skip, but it is already Done, so it stays in the list."／"{wav}: the audio file was not found, but the row is Done, so it stays in the list."。
+- **留意**: 新しい件が見つかったら本項に足し（次の記号は (az) から）、別番号を立てません。
 - **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11。
 
 #### 3-281. 軽い症状の原因究明（受け皿）（起票：2026-11-11）
@@ -217,14 +221,14 @@
 
 ### 4-20. オブジェクトメニューの種別フィルタ
 
-- **概要**: 右クリックのオブジェクトメニューは、png・wavなど生成に使えない種別のオブジェクトでも同じ項目が全部出る。
+- **概要**: 右クリックのオブジェクトメニューは、オブジェクトの種類に関係なく、同じ項目が全部出る。
 - **何が塞いでいるか**: **SDKの`register_object_menu`にオブジェクト種別を絞る引数が存在しない**ため（`plugin2.h`で確認済み）、仕様どおりの挙動である。AviUtl2本体側にフィルタ引数が追加されたときに再訪する。
 - **出典**: [`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-20、`AviUtl_ExEdit2 SDK`の`plugin2.h`。
 
 ### 4-21. solo録り（そのオブジェクトのレイヤーだけを鳴らす抽出）での他レイヤー音の混入
 
 - **再訪条件**: ユーザーから「solo録りでも他のレイヤーの音が混ざる」という具体的な不満・要望が出たとき。
-- **概要**: 右クリックの音声抽出（#7・#18）のsolo録りでも、構成によっては他のレイヤーの音が混ざりうる。
+- **概要**: 右クリックの音声抽出のsolo録りでも、構成によっては他のレイヤーの音が混ざりうる。
 - **何が塞いでいるか**: レイヤーをまたぐ音声効果などの構成による理屈のうえの余地で、オーナー裁定で許容している（正本は[`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) §3-4 #18）。
 - **出典**: [`RIGHTCLICK_REDESIGN_SPEC.md`](../AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/Docs/RIGHTCLICK_REDESIGN_SPEC.md) §3-4 #18、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) §3-267。
 

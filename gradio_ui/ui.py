@@ -1415,7 +1415,7 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             # selecting one appends a <lora:name:1.0> token to the shared
             # prompt above the tabs. Control LoRAs (the IC-LoRA adapters, e.g.
             # canny/pose/upscaler) are NOT shown here — they stay in the
-            # Generate tab's reference-video adapter field.
+            # Generate tab's "Control adapter" field.
             with gr.Tab(L("tab_style_lora")) as tab_style_lora:
                 reg(tab_style_lora, "tab_style_lora", "label")
                 # Style-LoRA names parallel to the gallery order, so a gallery

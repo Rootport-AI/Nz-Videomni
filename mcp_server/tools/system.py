@@ -298,12 +298,13 @@ async def unload_pipeline() -> dict[str, Any]:
 
 
 async def list_loras() -> dict[str, Any]:
-    """選択可能な IC-LoRA アダプタを一覧します（GET /loras）。
+    """選択可能な LoRA を一覧します（GET /loras）。
 
     一覧は**選択中のベースモデルの系統ごと**です。MiniMax H3 では
     ``models/MiniMaxH3/LoRA`` のファイルだけ（制御系の IC-LoRA は出ません）、
-    LTX 2.3 / LTX 2.5 では従来どおり ``models/LTX23/StyleLoRA`` と
-    config.yaml の登録です。ベースモデルを切り替えたら呼び直してください。
+    LTX 2.3 / LTX 2.5 では ``models/LTX23/StyleLoRA`` のファイルと、
+    config.yaml の登録のうちファイルがあるものです。ベースモデルを
+    切り替えたら呼び直してください。
     スタイル系（style）と制御系（control、参照動画が必須）の両方を含みます。
     呼ぶたびにサーバー側でフォルダを再スキャンするので、追加した直後の
     アダプタも再起動なしで見えます。

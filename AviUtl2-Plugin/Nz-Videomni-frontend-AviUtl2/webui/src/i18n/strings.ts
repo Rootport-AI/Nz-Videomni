@@ -63,28 +63,6 @@ export const en = {
     /** Anything else (unknown id, transport failure, unexpected status). */
     switchFailed: (message: string): string => `Could not switch the base model: ${message}`,
   },
-  connection: {
-    checking: "Connecting…",
-    connected: (pluginVersion: string): string => `Connected (${pluginVersion})`,
-    disconnected: "Native bridge not available",
-  },
-  editInfo: {
-    button: "Get edit info",
-    buttonBusy: "Fetching…",
-    heading: "Edit info",
-    empty: "No edit info fetched yet.",
-    fields: {
-      width: "Width",
-      height: "Height",
-      rate: "Frame rate",
-      scale: "Scale",
-      sampleRate: "Sample rate",
-      frame: "Frame",
-    },
-  },
-  error: {
-    heading: "Error",
-  },
   serverStatus: {
     checking: "Connecting…",
     bridgeUnavailable: "Native bridge not available",
@@ -194,14 +172,14 @@ export const en = {
       /** F5: the panel proper. `idle` is the manual-tab-switch state — Retake
        * has no material picker of its own, so without a right-click there is
        * nothing to show. */
-      idle: "Right-click the object on the timeline, select the range you want to redo, and choose “Redo the selected range”.",
+      idle: "On the timeline, select the range you want to redo, then right-click the video and choose “🎬 Video” → “🎬 Redo the selected range (Retake)”.",
       /** 🔁 (owner feedback batch 2, 2026-08-10): the material and the range
        * were dropped, but every setting below is still on screen and waiting
        * for the next right-click. Width/height are called out because they are
        * the ONE pair that does NOT carry over — they follow the new material's
        * own size (owner decision ①). */
       awaitingSource:
-        "The material was cleared. Right-click the object on the timeline, select the range you want to redo, and choose “Redo the selected range”. The settings below are kept as they are (width and height will follow the new material).",
+        "The material was cleared. On the timeline, select the range you want to redo, then right-click the video and choose “🎬 Video” → “🎬 Redo the selected range (Retake)”. The settings below are kept as they are (width and height will follow the new material).",
       /** ❌ / 🔁, the two icon buttons on the material card. ❌ throws the whole
        * retake away (settings included); 🔁 keeps the settings and waits for the
        * next right-click. */
@@ -233,7 +211,7 @@ export const en = {
        * way to swap it here, because the window was measured against THAT
        * object's place on the timeline. */
       sourceFixedNote: "The material comes from the object you right-clicked and cannot be swapped here.",
-      loadFailed: "The material could not be loaded. Please close this tab and try the right-click again.",
+      loadFailed: "The material could not be loaded. Please try the right-click again.",
       /** The upload came back without the trim actually applied — the window
        * would be measured against the wrong part of the file, so Generate is
        * blocked rather than silently redoing the wrong section. */
@@ -376,7 +354,7 @@ export const en = {
         sourceUploading: "Wait for the source video upload to finish.",
         sourceUploadFailed: "The source video could not be uploaded. Choose the file again.",
         sourceTrimFailed:
-          "The source video's range could not be cut out. The plugin may be out of date — update it, or pick the file again to run with the whole video.",
+          "The source video's range could not be cut out.",
         mediaInfoUnknown:
           "The source video's size and length could not be read. Choose the file again, or use a video in a different format.",
         padsZero: "Add at least some amount on one of the four sides.",
@@ -396,7 +374,7 @@ export const en = {
         innerTooSmall: (minSide: number): string =>
           `The original video must be at least ${minSide} pixels on both sides. Use a larger video.`,
         loraMissing: (loraName: string): string =>
-          `The "${loraName}" control adapter is not installed on the server. Install it, then reload the list on the Inventory screen.`,
+          `The "${loraName}" control LoRA was not found. Put it in the right folder, then press "🔁Reload" on the Inventory tab.`,
       },
     },
     /** 台帳 §3-55 Inpainting (2026-09-14): the sub-tab's own copy. It is the
@@ -603,8 +581,6 @@ export const en = {
         uploading: "Waiting for the video upload to finish.",
       },
     },
-    /** Shared by every placeholder panel under Edit. */
-    comingSoon: "Under construction. This panel is only the frame of the screen — there is nothing to operate here yet.",
   },
   promptBar: {
     label: "Prompt",
@@ -634,7 +610,6 @@ export const en = {
     resetTooltip: "Reset the sliders to their defaults.",
   },
   chained: {
-    heading: "Chained",
     /** Auto-detected mode badge shown at the top of the Chain tab — reflects
      * whether a V2V source video is attached vs. a from-scratch chain (no
      * source video, `chain.sourceInput.none`). Read-only status, not a
@@ -670,7 +645,6 @@ export const en = {
      * mirroring Create's `strings.single.presets` naming. */
     presets: {
       label: "Presets",
-      placeholder: "Choose a preset…",
     },
     /** 台帳 §1-308: the Latent anchor accordion (MiniMax H3 only,
      * `modes/chained/LatentAnchorAccordion.tsx`). The Japanese labels and
@@ -751,7 +725,7 @@ export const en = {
       a2vBlocked: "A clip has Audio to video on.",
       followedNote: (index: number): string => `Clip ${index + 1}'s references are used.`,
     },
-    minClipsError: (min: number): string => `At least ${min} clips are required (no source video attached).`,
+    minClipsError: (min: number): string => `At least ${min} clips are required (no start source attached).`,
     maxClipsReached: (max: number): string => `Maximum ${max} clips reached.`,
     totalFramesLabel: (total: number, max: number): string => `Total input: ${total} / ${max} frames`,
     totalFramesExceeded: (max: number): string => `Total frames across all clips must not exceed ${max}.`,
@@ -801,7 +775,7 @@ export const en = {
        * (that element doesn't set `white-space`, so a literal `\n` alone would
        * collapse). */
       hint:
-        "A longer clip length means fewer seams, but each segment is heavier to process. Going above the resolution shown in the option's label may slow generation down because of VRAM overflow.\n\n[How it works] LTX 2.3 generation goes through three stages: Stage-1 (generate a low-resolution draft), Stage-2 (upscale the draft), then VAE decode. In chained-clip generation, Stage-1 joins your specified clip lengths into one long draft video. That draft is too long to upscale all at once in Stage-2, so it is split into fixed-length segments from the start, each upscaled separately, then rejoined. This dropdown is where you set the length used for that split — measured in latent-representation frames, not real time.",
+        "A longer clip length means fewer seams, but each segment is heavier to process. Going above the resolution shown in the option's label may slow generation down because of VRAM overflow.\n\n[How it works] LTX generation goes through three stages: Stage-1 (generate a low-resolution draft), Stage-2 (upscale the draft), then VAE decode. In chained-clip generation, Stage-1 joins your specified clip lengths into one long draft video. That draft is too long to upscale all at once in Stage-2, so it is split into fixed-length segments from the start, each upscaled separately, then rejoined. This dropdown is where you set the length used for that split — measured in latent-representation frames, not real time.",
       /** Shown when the current resolution exceeds the comfortable budget on
        * the currently-selected step. Advisory — Generate stays enabled.
        * Rewritten (修正3, 2026-08-09) to drop the seconds-based phrasing (the
@@ -824,7 +798,7 @@ export const en = {
       /** Detaches the video, returning the screen to from-scratch mode. */
       clearButton: "Clear",
       none: "No source selected.",
-      videoPlaceholderAlt: "Source video",
+      videoPlaceholderAlt: "Start source video",
       /** The attached file's name line, with the material's pixel size appended
        * (owner request 2026-08-10: it is what the width/height sliders below
        * are being matched against). Same shape as Retake's `sourceReadout`: the
@@ -836,7 +810,7 @@ export const en = {
     },
     sourceVideo: {
       contextFramesLabel: "Context frames",
-      contextFramesHint: (frames: number): string => `${frames} frames carried over from the source video.`,
+      contextFramesHint: (frames: number): string => `${frames} frames carried over from the start source.`,
       contextFramesError: "Context frames must be less than the first clip's duration.",
     },
     /** 素材（末尾）: the mirror image of `sourceInput` above — ONE image or video
@@ -959,7 +933,7 @@ export const en = {
        * doubled) — matches `single.sourceAudio.heading`'s own wording
        * verbatim rather than the previous chain-specific "(long A2V)" gloss. */
       heading: "Audio to video (A2V)",
-      note: "Attach one audio file and each clip is automatically assigned its own part of it. Can't be combined with a source video (V2V).",
+      note: "Attach one audio file and each clip is automatically assigned its own part of it. Can't be combined with a start source (V2V).",
       audioPlaceholderAlt: "Audio file",
       chooseButton: "Choose audio file…",
       changeButton: "Change audio file…",
@@ -1143,20 +1117,20 @@ export const en = {
       /** §1-6 ゲートB: the range of the source video that will actually be used
        * is shorter than `context_frames` (the server would 422). */
       sourceVideoTooShortForContext:
-        "The range used from the source video is too short for the number of carried-over frames. Use a longer range, or lower the carried-over frame count.",
+        "The range used from the start source is too short for the number of carried-over frames. Use a longer range, or lower the carried-over frame count.",
       /** §1-6: the trim was requested but not applied — the stored upload is the
        * whole file, so generating would continue from the wrong footage. */
       sourceTrimFailed:
-        "The source video's range could not be cut out. The plugin may be out of date — update it, or pick the file again to run with the whole video.",
+        "The start source's range could not be cut out.",
       /** §1-14/§3-57: the selected finishing-pass step cannot hold this many
        * carried-over frames (the server would 422). */
       contextFramesTooLongForWindow: (maxFrames: number): string =>
-        `With the current Stage-2 clip length, at most ${maxFrames} frames can be carried over from the source video. Lower the carried-over frame count, or choose a longer clip length.`,
+        `With the current Stage-2 clip length, at most ${maxFrames} frames can be carried over from the start source. Lower the carried-over frame count, or choose a longer clip length.`,
       /** §1-16 長尺A2V. `audioUploading` is deliberately absent — that code reuses
        * `create.generateReasons.audioUploading` verbatim, since it is the exact
        * same sentence about the exact same upload. */
       audioConflictsWithSourceVideo:
-        "V2V and A2V can't be combined. Remove either the source video or the audio.",
+        "V2V and A2V can't be combined. Remove either the start source or the audio.",
       audioNotReady: "Attach the audio file again (the upload failed).",
       audioTooShort: "The audio is too short. Shorten the video, or press ↔️Adjust the duration.",
       audioTooShortForChain: "Use Single for short audio — Chained needs at least 2 clips.",
@@ -1188,8 +1162,7 @@ export const en = {
       /** §1-15 W4 (2026-08-11): the reference-slot twin of `sourceTrimFailed`
        * above — the right-click route asked for the object's ribbon range but
        * the response did not confirm the cut, so the stored upload is the whole
-       * file. Worded as `referenceNotReady`'s sibling (same slot, same remedy)
-       * rather than reusing Create's longer sentence. */
+       * file. Worded as `referenceNotReady`'s sibling (same slot, same remedy). */
       referenceTrimFailed: "Attach the reference video again (its range could not be cut out).",
       referenceConflictsWithSourceVideo:
         "v2v (video extension) and IC-LoRA can't be combined. Remove either one.",
@@ -1200,7 +1173,7 @@ export const en = {
        * the server, which still accepts depth on a single-clip chain. The
        * dropdown still lists depth adapters; this is a generate-time block,
        * not a removed option. */
-      depthChainUnsupported: "An unimplemented IC-LoRA adapter is selected.",
+      depthChainUnsupported: "An unsupported IC-LoRA is selected.",
       /** 素材（末尾）: one line per end-source code. Every one of them names a
        * concrete way out, like the audio/reference blocks above. */
       endSourceUploading: "Wait for the end source upload to finish.",
@@ -1255,7 +1228,7 @@ export const en = {
     /** Required on-screen notice (owner decision 2026-07-19): summarizes what
      * the batch actually does and where its output lands. */
     notice:
-      "Creates one video for each audio file in the selected folder, all in a single run. (output folder will be automatically created next to the audio data folder)",
+      "Creates one video for each audio file (.wav) in the selected folder, all in a single run. (output folder will be automatically created next to the audio data folder)",
     wavDir: {
       label: "Audio folder",
       button: "Choose audio folder…",
@@ -1444,7 +1417,7 @@ export const en = {
       noRows: "Scan the image folder first.",
       noRunnableRows: "Every row has finished. Press 🔁 on a row to run it again.",
       sourceVideoAttached:
-        "A source video is attached to the Chained form. Clear it — each image has to start its own chain, so the video would replace every image.",
+        "A start source is attached to the Chained form. Clear it — each image has to start its own chain, so the start source would replace every image.",
       /** §1-16 長尺A2V: the audio counterpart of `sourceVideoAttached`. The batch
        * strips `source_audio` from every row it sends, so an attached track would
        * silently do nothing — better to say so than to run the whole batch
@@ -1462,7 +1435,7 @@ export const en = {
        * than the Chained form's predicted output claimed. */
       endSourceAttached:
         "Remove the end source — this batch generates from images only, and does not send the end material.",
-      clipsTooFew: "Chained needs at least 2 clips when no source video is attached. Add a clip.",
+      clipsTooFew: "Chained needs at least 2 clips when no start source is attached. Add a clip.",
       promptEmpty: "Fill the main prompt, or a row's own Additional prompt column.",
       unknownLoraTag: "The prompt has a LoRA name that does not exist. Fix or remove the tag.",
       jobActive: "The server is busy: another job is running, or a model is being loaded. Wait for it to finish.",
@@ -1688,7 +1661,6 @@ export const en = {
      * the generated video (`videoFps`), recommending they be kept aligned. */
     joinProjectFpsAdvice: (projectFps: string, videoFps: string): string =>
       `Keeping the project and generated-video frame rates aligned is recommended (project ${projectFps} / video ${videoFps}).`,
-    insertJoined: "Insert joined video",
     genericFailure: "Generation failed.",
     /** Alpha Gen 第 3 弾（出口）: the ✂🪣色💾🔁 row and the threshold slider on
      * an Alpha Gen job's card (`jobs/AlphaControls.tsx`,
@@ -1741,7 +1713,6 @@ export const en = {
     noCursor: "Could not determine the insert position.",
   },
   single: {
-    heading: "Single",
     configFallbackWarning:
       "Could not reach the server to load presets/limits — using built-in defaults. Values may not match the running server.",
     loadingConfig: "Loading configuration…",
@@ -1774,7 +1745,6 @@ export const en = {
      * backend's `Docs/COMFORT_LIMIT_TABLE.md` §17 / §18. */
     comfortWarningOutOfMemory: "Beyond this point generation is expected to fail (out of VRAM).",
     size: {
-      label: "Size",
       width: "Width",
       height: "Height",
       getFromAviUtl2: "Get size from AviUtl2",
@@ -1944,12 +1914,11 @@ export const en = {
      * both mirror Chain's `chain.referenceVideo` copy of the same shape. */
     referenceVideo: {
       heading: "Reference video (IC-LoRA)",
-      icLoraNote: "IC-LoRA is /generate-only. Please choose a reference video.",
       /** depth-control/deblur adapters (§4-8): static hints — no adapter-
        * conditional show/hide mechanism exists here (only the enabled state
        * of the reference-video/control-LoRA fields tracks the selection), so
-       * these stay always-visible notes next to `icLoraNote` above rather
-       * than adding a new UI mechanism. */
+       * these stay always-visible notes rather than adding a new UI
+       * mechanism. */
       controlAdapterAspectHint:
         "The reference video is simply resized to the output resolution, so a mismatched aspect ratio will distort it (most noticeable with Depth control).",
       controlAdapterDepthHint:
@@ -2100,10 +2069,10 @@ export const en = {
       nagNegativeEmpty: "Fill the negative prompt, or turn off \"non-CFG Negative\".",
       /** §1-6 拡張 (2026-08-01): the reference video's ribbon range was requested
        * but not applied — the stored upload is the whole file, so generating
-       * would condition on the wrong footage. Same remedy as Chain's
+       * would condition on the wrong footage. The twin of Chain's
        * `chain.generateReasons.sourceTrimFailed`. */
       referenceTrimFailed:
-        "The reference video's range could not be cut out. The plugin may be out of date — update it, or pick the file again to run with the whole video.",
+        "The reference video's range could not be cut out.",
     },
     generateButton: "Generate",
     generatingButton: "Generating…",
@@ -2949,28 +2918,6 @@ export const ja: Strings = {
     switchFailedRejected: (reason: string): string => `ベースモデルを切り替えられませんでした: ${reason}`,
     switchFailed: (message: string): string => `ベースモデルを切り替えられませんでした: ${message}`,
   },
-  connection: {
-    checking: "接続中…",
-    connected: (pluginVersion: string): string => `接続済み (${pluginVersion})`,
-    disconnected: "ネイティブブリッジに接続できません",
-  },
-  editInfo: {
-    button: "編集情報を取得",
-    buttonBusy: "取得中…",
-    heading: "編集情報",
-    empty: "まだ編集情報を取得していません。",
-    fields: {
-      width: "幅",
-      height: "高さ",
-      rate: "フレームレート",
-      scale: "スケール",
-      sampleRate: "サンプルレート",
-      frame: "フレーム",
-    },
-  },
-  error: {
-    heading: "エラー",
-  },
   serverStatus: {
     checking: "接続中…",
     bridgeUnavailable: "ネイティブブリッジに接続できません",
@@ -3024,9 +2971,9 @@ export const ja: Strings = {
         glueNote:
           "区間の両端にある縞模様は、前後の映像となめらかにつなぐための「のりしろ」です。ここには元の映像がそのまま残り、撮り直されるのはその内側だけです。のりしろだけを動かすことはできません。",
       },
-      idle: "タイムライン上で動画を右クリックし、撮り直したい範囲を選んでから「選択範囲を撮り直す」を選んでください。",
+      idle: "タイムライン上で撮り直したい範囲を選んでから動画を右クリックし、「🎬 動画」→「🎬 選択範囲を撮り直す (Retake)」を選んでください。",
       awaitingSource:
-        "素材を外しました。タイムライン上で動画を右クリックし、撮り直したい範囲を選んでから「選択範囲を撮り直す」を選んでください。下の設定はこのまま残ります（幅と高さは新しい素材に合わせ直されます）。",
+        "素材を外しました。タイムライン上で撮り直したい範囲を選んでから動画を右クリックし、「🎬 動画」→「🎬 選択範囲を撮り直す (Retake)」を選んでください。下の設定はこのまま残ります（幅と高さは新しい素材に合わせ直されます）。",
       clearButton: "撮り直しを取りやめて設定を戻す",
       resetSourceButton: "別の場所を撮り直す（この設定のまま）",
       sourceHeading: "素材",
@@ -3044,7 +2991,7 @@ export const ja: Strings = {
         return `${fileName} ${seconds}秒 ${frames}フレーム（${fps}fps換算）${size}`;
       },
       sourceFixedNote: "素材は右クリックした動画で固定されています。ここでは差し替えられません。",
-      loadFailed: "素材を読み込めませんでした。いったんこのタブを離れて、右クリックからやり直してください。",
+      loadFailed: "素材を読み込めませんでした。もう一度右クリックからやり直してください。",
       trimFailed:
         "この動画はタイムライン上で一部だけを使っていますが、その部分を切り出せませんでした。このまま進むと違う場所を撮り直してしまうため、続行できません。",
       audioHeading: "撮り直す対象",
@@ -3129,7 +3076,7 @@ export const ja: Strings = {
         sourceUploading: "元になる動画のアップロード完了を待ってください。",
         sourceUploadFailed: "元になる動画をアップロードできませんでした。ファイルを選び直してください。",
         sourceTrimFailed:
-          "元動画の範囲切り出しが適用されませんでした。プラグインが古い可能性があります。プラグインを更新するか、ファイルを選び直すと全体を使って実行できます。",
+          "元になる動画の範囲を切り出せませんでした。",
         mediaInfoUnknown:
           "元になる動画の大きさと長さを読み取れませんでした。ファイルを選び直すか、別の形式の動画を使ってください。",
         padsZero: "上下左右のどれかに、描き足す量を設定してください。",
@@ -3140,7 +3087,7 @@ export const ja: Strings = {
         innerTooSmall: (minSide: number): string =>
           `元の動画は縦横とも${minSide}ピクセル以上が必要です。もっと大きい動画を使ってください。`,
         loraMissing: (loraName: string): string =>
-          `制御用の追加学習データ「${loraName}」がサーバーに入っていません。導入したうえで、Inventory（在庫）の画面で一覧を読み込み直してください。`,
+          `制御LoRA「${loraName}」が見つかりません。適切なフォルダに配置してから、Inventoryの「🔁リロード」を押してください。`,
       },
     },
     inpainting: {
@@ -3267,7 +3214,6 @@ export const ja: Strings = {
         uploading: "動画のアップロードが終わるのを待っています。",
       },
     },
-    comingSoon: "この機能はまだ準備中です。ここは画面の枠だけを先に用意したもので、操作できる項目はまだありません。",
   },
   promptBar: {
     label: "プロンプト",
@@ -3291,7 +3237,6 @@ export const ja: Strings = {
     resetTooltip: "スライダーを既定値に戻します。",
   },
   chained: {
-    heading: "Chained",
     modeBadge: {
       v2v: "V2V継続（続きを生成）",
       scratch: "ゼロから連結",
@@ -3312,7 +3257,6 @@ export const ja: Strings = {
     },
     presets: {
       label: "プリセット",
-      placeholder: "プリセットを選択…",
     },
     latentAnchor: {
       heading: "Latent anchor",
@@ -3368,7 +3312,7 @@ export const ja: Strings = {
       a2vBlocked: "Audio to video が on のクリップがあります。",
       followedNote: (index: number): string => `クリップ ${index + 1} の参照素材が使われます。`,
     },
-    minClipsError: (min: number): string => `最低 ${min} 本のクリップが必要です（元動画が未指定のため）。`,
+    minClipsError: (min: number): string => `最低 ${min} 本のクリップが必要です（冒頭動画が未指定のため）。`,
     maxClipsReached: (max: number): string => `クリップは最大 ${max} 本までです。`,
     totalFramesLabel: (total: number, max: number): string => `合計入力: ${total} / ${max} フレーム`,
     totalFramesExceeded: (max: number): string => `全クリップの合計フレーム数は ${max} を超えられません。`,
@@ -3388,7 +3332,7 @@ export const ja: Strings = {
       label: "Stage-2（アップスケール工程）のクリップ長",
       optionTemplate: "{frames}f（{engine} {width}×{height}）",
       hint:
-        "クリップ長が長いほど継ぎ目が減りますが、1回あたりの負荷が増えます。ラベルの目安解像度を超えるとVRAM溢れで遅くなることがあります。\n\n【解説】LTX 2.3の動画生成は、Stage-1（低解像度で仮動画を生成） → Stage-2（仮動画をアップスケール） → VAEデコードという工程を経ます。連結クリップ生成では、Stage-1ではユーザー指定のクリップ長を繋げて、長い仮動画を生成します。この仮動画は長すぎるため、Stage-2で丸ごとアップスケールできません。そこで、動画冒頭から一定の長さで区切ってアップスケールを行い、後から再連結します。この再連結時の長さを指定するためのドロップダウンリストです。（実時間ではなく、潜在表現でのフレーム数を指定します）",
+        "クリップ長が長いほど継ぎ目が減りますが、1回あたりの負荷が増えます。ラベルの目安解像度を超えるとVRAM溢れで遅くなることがあります。\n\n【解説】LTXの動画生成は、Stage-1（低解像度で仮動画を生成） → Stage-2（仮動画をアップスケール） → VAEデコードという工程を経ます。連結クリップ生成では、Stage-1ではユーザー指定のクリップ長を繋げて、長い仮動画を生成します。この仮動画は長すぎるため、Stage-2で丸ごとアップスケールできません。そこで、動画冒頭から一定の長さで区切ってアップスケールを行い、後から再連結します。この区切りの長さを指定するためのドロップダウンリストです。（実時間ではなく、潜在表現でのフレーム数を指定します）",
       overBudgetWarning: "VRAM溢れにより生成が遅くなる可能性があります。",
     },
     sourceInput: {
@@ -3399,13 +3343,13 @@ export const ja: Strings = {
       uploadingButton: "アップロード中…",
       clearButton: "クリア",
       none: "素材が選択されていません。",
-      videoPlaceholderAlt: "元動画",
+      videoPlaceholderAlt: "冒頭動画",
       sourceReadout: (fileName: string, width: number, height: number): string =>
         width > 0 && height > 0 ? `${fileName}／${width}×${height}` : fileName,
     },
     sourceVideo: {
       contextFramesLabel: "引き継ぎフレーム数",
-      contextFramesHint: (frames: number): string => `元動画から ${frames} フレームを引き継ぎます。`,
+      contextFramesHint: (frames: number): string => `冒頭動画から ${frames} フレームを引き継ぎます。`,
       contextFramesError: "引き継ぎフレーム数は、先頭クリップの尺より少なくしてください。",
     },
     endSource: {
@@ -3519,19 +3463,19 @@ export const ja: Strings = {
       clipTooShortForOverlap: (n: number): string =>
         `現在のつなぎ目ブレンド設定では、各クリップは${n}フレーム以上が必要です`,
       sourceVideoTooShortForContext:
-        "元動画の使用範囲が、引き継ぎフレーム数に対して短すぎます。範囲を長くするか、引き継ぎフレーム数を下げてください。",
+        "冒頭動画の使用範囲が、引き継ぎフレーム数に対して短すぎます。範囲を長くするか、引き継ぎフレーム数を下げてください。",
       sourceTrimFailed:
-        "元動画の範囲切り出しが適用されませんでした。プラグインが古い可能性があります。プラグインを更新するか、ファイルを選び直すと全体を使って実行できます。",
+        "冒頭動画の範囲を切り出せませんでした。",
       contextFramesTooLongForWindow: (maxFrames: number): string =>
-        `現在のStage-2のクリップ長では、元動画から引き継げるのは最大${maxFrames}フレームです。引き継ぎフレーム数を下げるか、より長いクリップ長を選んでください。`,
-      audioConflictsWithSourceVideo: "v2vとa2vは併用できません。元動画か音声のどちらかを外してください。",
+        `現在のStage-2のクリップ長では、冒頭動画から引き継げるのは最大${maxFrames}フレームです。引き継ぎフレーム数を下げるか、より長いクリップ長を選んでください。`,
+      audioConflictsWithSourceVideo: "v2vとa2vは併用できません。冒頭動画か音声のどちらかを外してください。",
       audioNotReady: "音声を添付し直してください（アップロードに失敗しました）。",
       audioTooShort: "音声が短すぎます。動画を短くするか、↔️再生時間の自動調整を押してください。",
       audioTooShortForChain: "短い音声はSingleで生成してください。Chainedには2クリップ以上が必要です。",
       audioTooLong: "音声が長すぎます。短い音声を使ってください。",
       chainLayoutInvalid:
         "このフレームレートではクリップ構成が音声タイムラインと整合しません。↔️再生時間の自動調整を押すか、クリップの長さを変えてください。",
-      chainA2vReferencesOff: "音声ファイルが入力済みです。Reference をオンにしてください。",
+      chainA2vReferencesOff: "音声ファイルが入力済みです。References をオンにしてください。",
       chainA2vNotDistributed:
         "音声がクリップに割り当てられていません。『各クリップに割り当て』を押すか、🔁 で音声を外してください。",
       chainA2vAudioTooShort: "音声が短すぎます。『各クリップに割り当て』を押してください。",
@@ -3547,7 +3491,7 @@ export const ja: Strings = {
         "v2v（動画延長）とIC-LoRAは併用できません。どちらかを外してください。",
       referenceDimensionsOffGrid:
         "参照動画を使う場合、幅と高さはどちらも128の倍数にしてください。",
-      depthChainUnsupported: "未実装のIC-LoRAアダプタが選択されています。",
+      depthChainUnsupported: "未対応のIC-LoRAが選択されています。",
       endSourceUploading: "素材（末尾）のアップロード完了を待ってください。",
       endSourceNotReady: "素材（末尾）を添付し直してください（アップロードに失敗しました）。",
       endSourceTrimFailed: "素材（末尾）を添付し直してください（範囲の切り出しに失敗しました）。",
@@ -3571,7 +3515,7 @@ export const ja: Strings = {
   batch: {
     heading: "バッチA2V（一括生成）",
     notice:
-      "選んだフォルダ内のすべての音声から、1ファイルにつき1本の動画をまとめて生成します。（出力フォルダは音声フォルダの隣に自動作成されます）",
+      "選んだフォルダ内のすべての音声（.wav）から、1ファイルにつき1本の動画をまとめて生成します。（出力フォルダは音声フォルダの隣に自動作成されます）",
     wavDir: {
       label: "音声フォルダ",
       button: "音声フォルダを選択…",
@@ -3595,11 +3539,11 @@ export const ja: Strings = {
     },
     sharedKeyframes: {
       /** バッチA2VのShared仕様変更（2026-07-18）：画像列が「Shared」の行は、
-       * Single画面のKEYFRAMES欄にある1枚目の画像を常に冒頭フレーム（frame 0）
+       * Single画面の「キーフレーム（I2V）」欄にある1枚目の画像を常に冒頭フレーム（frame 0）
        * として使うようになった。2枚目以降の画像は使われない。 */
-      note: "画像列が「Shared」の行には、Single画面のKEYFRAMES欄にある1枚目の画像が冒頭フレーム（フレーム0）として使われます。2枚目以降の画像は使われません。",
+      note: "画像列が「Shared」の行には、Single画面の「キーフレーム（I2V）」欄にある1枚目の画像が冒頭フレーム（フレーム0）として使われます。2枚目以降の画像は使われません。",
       missingWarning:
-        "画像列が「Shared」の行がありますが、Single画面のKEYFRAMES欄に画像がまだ設定されていません。Sharedを使うには、そちらに画像を1枚以上追加してください。",
+        "画像列が「Shared」の行がありますが、Single画面の「キーフレーム（I2V）」欄に画像がまだ設定されていません。Sharedを使うには、そちらに画像を1枚以上追加してください。",
     },
     scanButton: "フォルダをスキャン",
     scanningButton: "スキャン中…",
@@ -3634,7 +3578,7 @@ export const ja: Strings = {
     stopButton: "停止",
     resolutionOffGrid: (multiple: number): string =>
       `幅と高さは${multiple}の倍数にしてください。開始する前に、上の「Single」フォームでサイズを修正してください。`,
-    fpsMismatch: "FPSまたはDURATIONがスキャン時と異なります。フレーム数はバッチ開始時に現在の値で自動的に再計算されます。",
+    fpsMismatch: "フレームレートまたは尺がスキャン時と異なります。フレーム数はバッチ開始時に現在の値で自動的に再計算されます。",
     icLoraActiveWarning: "「Single」フォームで参照動画（IC-LoRA）が有効なため、バッチはその128グリッドの解像度を使用します。",
     lockedByOther: BATCH_LOCKED_BY_OTHER_JA,
     jobActive: "サーバーが処理中です（ほかの生成が実行中か、モデルを読み込み中です）。同時に1つしか動かせないため、終わるまで待ってから開始してください。",
@@ -3644,7 +3588,7 @@ export const ja: Strings = {
     skipReasons: {
       "wav-only-alpha": "wav形式でないか、長さを読み取れませんでした",
       "over-cap":
-        "音声が現在のDURATION上限を超えています。DURATIONを上げる（またはFPSを下げる）→🔁で待機に戻す→開始、の順で再実行できます",
+        "音声が現在の尺の上限を超えています。尺を上げる（またはフレームレートを下げる）→🔁で待機に戻す→開始、の順で再実行できます",
     },
   },
   batchI2vLong: {
@@ -3699,14 +3643,14 @@ export const ja: Strings = {
       noRows: "先に画像フォルダをスキャンしてください。",
       noRunnableRows: "すべての行が完了しています。もう一度実行するには、行の🔁を押してください。",
       sourceVideoAttached:
-        "Chained画面に元動画が設定されています。解除してください — 各画像がそれぞれ連結の先頭になるため、元動画があるとすべての画像が無視されます。",
+        "Chained画面に冒頭動画が設定されています。解除してください — 各画像がそれぞれ連結の先頭になるため、冒頭動画があるとすべての画像が無視されます。",
       sourceAudioAttached:
         "Chained画面に音声が設定されています。外してください — このバッチは画像だけから生成し、音声は送信しません。",
       referenceVideoAttached:
         "IC-LoRAの参照動画を外してください。このバッチは画像だけから生成します。",
       endSourceAttached:
         "素材（末尾）を外してください。このバッチは画像だけから生成し、末尾の素材は送信しません。",
-      clipsTooFew: "元動画を使わない場合、Chainedには2クリップ以上が必要です。クリップを追加してください。",
+      clipsTooFew: "冒頭動画を使わない場合、Chainedには2クリップ以上が必要です。クリップを追加してください。",
       promptEmpty: "プロンプトを入力してください（メインプロンプトか、行ごとの追加プロンプト欄のどちらかで）。",
       unknownLoraTag: "プロンプトに存在しないLoRA名が含まれています。タグを修正するか削除してください。",
       jobActive: "サーバーが処理中です（他のジョブが実行中か、モデルを読み込み中です）。終わるまで待ってください。",
@@ -3891,7 +3835,6 @@ export const ja: Strings = {
     joinNormalizedNote: "生成動画の形式に合わせて元動画を再変換しました。",
     joinProjectFpsAdvice: (projectFps: string, videoFps: string): string =>
       `プロジェクトと生成動画のfpsは揃えることを推奨します（project ${projectFps} / video ${videoFps}）。`,
-    insertJoined: "結合済み動画を挿入",
     genericFailure: "生成に失敗しました。",
     alpha: {
       cut: "背景透過動画（ProRes 4444）を作る",
@@ -3921,7 +3864,6 @@ export const ja: Strings = {
     noCursor: "挿入位置を特定できませんでした。",
   },
   single: {
-    heading: "Single",
     configFallbackWarning:
       "サーバーからプリセット・上限値を取得できませんでした — 内蔵の既定値を使用しています。実際のサーバーと値が異なる場合があります。",
     loadingConfig: "設定を読み込み中…",
@@ -3944,7 +3886,6 @@ export const ja: Strings = {
     // （VRAM 不足）であるため（バックエンドの `Docs/COMFORT_LIMIT_TABLE.md` §17・§18）。
     comfortWarningOutOfMemory: "VRAM不足で生成に失敗する可能性があります。",
     size: {
-      label: "サイズ",
       width: "幅",
       height: "高さ",
       getFromAviUtl2: "AviUtl2からサイズを取得",
@@ -4037,7 +3978,6 @@ export const ja: Strings = {
     },
     referenceVideo: {
       heading: "参照動画（IC-LoRA）",
-      icLoraNote: "IC-LoRAは /generate 専用です。参照動画を選択してください。",
       controlAdapterAspectHint:
         "参照動画は出力解像度へ単純にリサイズされるため、アスペクト比が異なると映像が歪みます（特にDepth controlで目立ちます）。",
       controlAdapterDepthHint:
@@ -4051,7 +3991,7 @@ export const ja: Strings = {
       clearButton: "クリア",
       removeIcLoraButton: "IC-LoRAを解除（参照動画と制御LoRAをクリア）",
       none: "参照動画が選択されていません。",
-      lorasRequiredWarning: "CONTROL LORAを選択してください",
+      lorasRequiredWarning: "制御LoRAを選択してください",
       conditioningAttentionStrengthLabel: "制御強度（conditioning attention strength）",
       referenceVideoStrengthLabel: "参照強度（reference video strength）",
       controlLoraLabel: "制御LoRA",
@@ -4129,7 +4069,7 @@ export const ja: Strings = {
       referenceA2vAudioMissing: "Audio to video に使う音声を入力してください。",
       nagNegativeEmpty: "ネガティブプロンプトを入力するか、「non-CFG Negative」をオフにしてください。",
       referenceTrimFailed:
-        "参照動画の範囲切り出しが適用されませんでした。プラグインが古い可能性があります。プラグインを更新するか、ファイルを選び直すと全体を使って実行できます。",
+        "参照動画の範囲を切り出せませんでした。",
     },
     generateButton: "生成",
     generatingButton: "生成中…",
@@ -4415,7 +4355,7 @@ export const ja: Strings = {
     prefillPolicyMaterial: "素材",
     prefillPolicyPanelTooltip: "操作パネルに今設定されている値を保つ",
     accelerationHeading: "生成の高速化:",
-    accelFusedGgufKernelLabel: "GGUF脱量子化カーネルの1本化",
+    accelFusedGgufKernelLabel: "GGUF逆量子化の1カーネル化",
     accelFusedGgufKernelOn: "On",
     accelFusedGgufKernelOff: "Off",
     accelFusedGgufKernelNote:
@@ -4434,7 +4374,7 @@ export const ja: Strings = {
     accelSparkH3FullStepsLabel: "フル演算するステップ数",
     accelSparkH3FullStepsNote: "フル演算するステップ数は、総ステップ数の 2 割が目安です（デノイズ4 stepsなら 1、8 stepsなら 2、20 stepsなら 4）",
     accelSageNote: "sage attentionでは、同じシードでも生成結果の細部が変わります（数値精度が異なるため）。速度は約1.2〜1.6倍",
-    accelPrefetchLabel: "Block swapの先読み",
+    accelPrefetchLabel: "先読みblock swap",
     accelPrefetchOn: "On",
     accelPrefetchOff: "Off",
     accelPrefetchUnavailableTooltip: "サーバーがブロック入れ替えを使わない設定のため、効果がありません",

@@ -1427,7 +1427,8 @@ function AppShellBody({ nativeBridge }: AppShellProps) {
     //    default), so its ribbon matches the form the instant it appears. Both
     //    call `resolvePrefillSeed` with the identical right-click inputs, so they
     //    cannot diverge here. 台帳 §1-114: for Create that includes the panel's
-    //    current width/height/fps (the `panel` policy's input), read from the
+    //    current width/height/fps (the input of the `panel` policy, and the size
+    //    kept for a material whose resolution is unknown), read from the
     //    published form values — never for Chain/Edit, whose remounted form
     //    starts from the defaults (R-4).
     //

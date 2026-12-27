@@ -9,6 +9,7 @@
  * any call site needing to change.
  */
 
+import type { ResolutionNote } from "../timeline/deriveGenerationParams";
 import type { MaterialKind } from "../timeline/menuRouting";
 
 /** The one run-lock sentence the three batch panels share (Batch A2V, Batch
@@ -1972,6 +1973,24 @@ export const en = {
        * IC-LoRA guidance. Seconds arrive pre-formatted (one decimal). */
       icLoraSpillWarning: (genSec: string, refSec: string): string =>
         `The generated duration (${genSec}s) is longer than the reference video (${refSec}s), so the latter part of the video will be generated without IC-LoRA control.`,
+      /** Why a right-click chose this resolution: one sentence per entry of
+       * `deriveGenerationParams`'s `notes`. */
+      resolutionNote: (note: ResolutionNote): string => {
+        switch (note.kind) {
+          case "fromMaterial":
+            return `Set from the selected material's resolution, ${note.width}×${note.height}`;
+          case "fromProject":
+            return `Set from the project settings, ${note.width}×${note.height}`;
+          case "roundedForICLora":
+            return `Rounded to a multiple of ${note.multiple} for IC-LoRA`;
+          case "rounded":
+            return `Rounded to a multiple of ${note.multiple}`;
+          case "limitedToMax":
+            return `Limited to the maximum, ${note.width}×${note.height}`;
+          case "raisedToMin":
+            return `Raised to the minimum, ${note.width}×${note.height}`;
+        }
+      },
     },
     /** A2V (audio-to-video), moved here from Chain — group 3 item 11. Attach an
      * audio file to drive a single distilled clip's generation; width/height
@@ -4005,6 +4024,22 @@ export const ja: Strings = {
       blockedByAudioNote: "参照動画と音声の両方が入力されています。IC-LoRAで制御されたa2vが生成されます。",
       icLoraSpillWarning: (genSec: string, refSec: string): string =>
         `生成する尺（${genSec}秒）が参照動画（${refSec}秒）よりも長いため、動画後半はIC-LoRA制御なしで生成されます。`,
+      resolutionNote: (note: ResolutionNote): string => {
+        switch (note.kind) {
+          case "fromMaterial":
+            return `選択素材の解像度 ${note.width}×${note.height} に合わせて決定`;
+          case "fromProject":
+            return `プロジェクト設定 ${note.width}×${note.height} に合わせて決定`;
+          case "roundedForICLora":
+            return `IC-LoRAのため${note.multiple}の倍数に丸め`;
+          case "rounded":
+            return `${note.multiple}の倍数に丸め`;
+          case "limitedToMax":
+            return `上限 ${note.width}×${note.height} にクランプ`;
+          case "raisedToMin":
+            return `下限 ${note.width}×${note.height} にクランプ`;
+        }
+      },
     },
     sourceAudio: {
       heading: "音声から動画（A2V）",

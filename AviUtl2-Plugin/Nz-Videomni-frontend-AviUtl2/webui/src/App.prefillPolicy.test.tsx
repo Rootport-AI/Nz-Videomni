@@ -166,6 +166,51 @@ describe("App / right-click prefill size & fps policies (W1)", () => {
   );
 
   it(
+    "③ material with a material whose resolution is unknown (audio): the panel's width/height stay, with no reason shown",
+    async () => {
+      const bridge = await renderReady({ delayMs: 0 });
+      const slider = (name: RegExp) => within(panel()).getByRole("slider", { name }) as HTMLInputElement;
+      fireEvent.change(slider(/width/i), { target: { value: "1152" } });
+      fireEvent.change(slider(/height/i), { target: { value: "896" } });
+
+      act(() => {
+        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, {
+          action: "audioToVideo",
+          selection: selectionWith(0, 0, 30, 1, "音声ファイル", "C:\\a\\voice.wav"),
+        });
+      });
+      // The fps axis's default (`project`, 30) shows that the seed has landed.
+      await waitFor(() => expect(fpsInput().value).toBe("30"), { timeout: 5_000 });
+
+      expect(slider(/width/i).value).toBe("1152");
+      expect(slider(/height/i).value).toBe("896");
+      expect(within(panel()).queryByText(/^set from the/i)).not.toBeInTheDocument();
+    },
+    15_000,
+  );
+
+  it(
+    "② project: the reasons shown for the resolution become the project's once its size lands",
+    async () => {
+      setSizePolicy("project");
+      const bridge = await renderReady({ delayMs: 0, editInfo: { width: 1000, height: 512, rate: 30, scale: 1 } });
+
+      act(() => {
+        bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToVideo", selection: imageSel(800, 600, 30, 1) });
+      });
+
+      expect(
+        await screen.findByText(
+          "Set from the project settings, 1000×512 / Rounded to a multiple of 64",
+          undefined,
+          { timeout: 5_000 },
+        ),
+      ).toBeInTheDocument();
+    },
+    15_000,
+  );
+
+  it(
     "② project runs once per right-click: a later hand edit is overwritten again only by the next right-click (台帳 §1-114)",
     async () => {
       setSizePolicy("project");

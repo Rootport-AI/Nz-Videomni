@@ -1418,9 +1418,10 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             # Generate tab's "Control adapter" field.
             with gr.Tab(L("tab_style_lora")) as tab_style_lora:
                 reg(tab_style_lora, "tab_style_lora", "label")
-                # Style-LoRA names parallel to the gallery order, so a gallery
-                # select index resolves 1:1 to a name (mirrors jobs_ids_state).
-                style_names_state = gr.State([])
+                # The GET /loras list the gallery shows: a gallery select index
+                # resolves to a name through it (style_lora_names), and a
+                # language switch rewrites the captions from it.
+                style_loras_state = gr.State([])
                 reg(gr.Markdown(L("style_note"), elem_classes=["note"]),
                     "style_note", "value")
                 style_reload_btn = reg(gr.Button(L("style_reload_btn")),
@@ -2505,8 +2506,8 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             res = batch_manifest.write_manifest_atomic(wav_dir, rows)
             if res.locked:
                 gr.Warning(L("batch_msg_csv_locked", lang))
-            for w in warnings:
-                gr.Warning(w)
+            for key, values in warnings:
+                gr.Warning(L(key, lang).format(**values))
             # spill (comfortable-limit) advisory — count of over-threshold rows.
             # Same comfort calculation as the Generate tab's LTX guide
             # (_ltx_comfort_frames_for / single_ltx_comfort_frames): matched
@@ -3559,53 +3560,54 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
         ).then(
             # GET /loras follows the selected base model's family (台帳
             # §1-104), so a switch must not leave the old family's gallery.
-            lambda lang, names: load_style_gallery(lang, names, warn=False),
-            inputs=[lang_state, style_names_state],
-            outputs=[style_gallery, style_names_state],
+            lambda lang, loras: load_style_gallery(lang, loras, warn=False),
+            inputs=[lang_state, style_loras_state],
+            outputs=[style_gallery, style_loras_state],
         )
 
         # ---- Style LoRA tab events (INDEPENDENT listeners) ----
         # Same shape as the Models section: its own page-load hook + Refresh
         # button, no shared closure/outputs with the other tabs.
-        def load_style_gallery(lang, current_names, warn: bool = True):
+        def load_style_gallery(lang, current_loras, warn: bool = True):
             try:
                 loras = api.list_loras()
             except Exception as exc:
                 if warn:
                     gr.Warning(L("style_list_failed", lang).format(err=exc))
-                return gr.update(), current_names
-            return (gr.update(value=build_style_gallery(loras, base_url)),
-                    style_lora_names(loras))
+                return gr.update(), current_loras
+            return (gr.update(value=build_style_gallery(loras, base_url, lang)),
+                    loras)
 
-        def on_style_reload(lang, current_names):
+        def on_style_reload(lang, current_loras):
             # POST /loras/reload (explicit rescan) -> re-list -> rebuild gallery +
-            # count toast. On failure the gallery/names are left as-is.
+            # count toast. On failure the gallery and its list are left as-is.
             try:
                 counts = api.reload_loras()
             except Exception as exc:
                 gr.Warning(L("style_reload_failed", lang).format(err=exc))
-                return gr.update(), current_names
+                return gr.update(), current_loras
             try:
                 loras = api.list_loras()
             except Exception as exc:
                 gr.Warning(L("style_list_failed", lang).format(err=exc))
-                return gr.update(), current_names
+                return gr.update(), current_loras
             gr.Info(L("style_reload_done", lang).format(
                 total=counts.get("total", 0), styles=counts.get("styles", 0),
                 controls=counts.get("controls", 0)))
-            return (gr.update(value=build_style_gallery(loras, base_url)),
-                    style_lora_names(loras))
+            return (gr.update(value=build_style_gallery(loras, base_url, lang)),
+                    loras)
 
-        def on_style_select(prompt_val, names, lang, evt: gr.SelectData):
+        def on_style_select(prompt_val, loras, lang, evt: gr.SelectData):
             # Gallery.select gives evt.index (the selected tile index); resolve
-            # it to a name via style_names_state and APPEND a <lora:name:1.0>
+            # it to a name via style_loras_state and APPEND a <lora:name:1.0>
             # token to the shared prompt above the tabs (existing value
             # preserved). No audio number: the audio side follows the weight the
             # user edits.
             idx = evt.index
             if isinstance(idx, (list, tuple)):
                 idx = idx[0] if idx else None
-            if idx is None or not names or idx >= len(names):
+            names = style_lora_names(loras)
+            if idx is None or idx >= len(names):
                 return gr.update()
             name = names[idx]
             token = f"<lora:{name}:1.0>"
@@ -3615,15 +3617,18 @@ def build_ui(base_url: str, api_key: str | None = None) -> gr.Blocks:
             return gr.update(value=new_prompt)
 
         style_reload_btn.click(on_style_reload,
-                               inputs=[lang_state, style_names_state],
-                               outputs=[style_gallery, style_names_state])
+                               inputs=[lang_state, style_loras_state],
+                               outputs=[style_gallery, style_loras_state])
+        lang_state.change(
+            lambda lang, loras: gr.update(value=build_style_gallery(loras, base_url, lang)),
+            inputs=[lang_state, style_loras_state], outputs=style_gallery)
         style_gallery.select(on_style_select,
-                             inputs=[prompt, style_names_state, lang_state],
+                             inputs=[prompt, style_loras_state, lang_state],
                              outputs=prompt)
         # show_progress="hidden": same rationale as on_page_load's show_progress.
-        demo.load(lambda lang, names: load_style_gallery(lang, names, warn=False),
-                  inputs=[lang_state, style_names_state],
-                  outputs=[style_gallery, style_names_state],
+        demo.load(lambda lang, loras: load_style_gallery(lang, loras, warn=False),
+                  inputs=[lang_state, style_loras_state],
+                  outputs=[style_gallery, style_loras_state],
                   show_progress="hidden")
 
     # Wirings a State's change starts (most of them run on a page load or a

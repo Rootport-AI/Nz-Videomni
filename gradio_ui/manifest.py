@@ -418,7 +418,7 @@ def compute_spill_warnings(
 # --------------------------------------------------------------------------- #
 def merge_rows(
     existing: list[BatchRow] | None, scanned: list[BatchRow]
-) -> tuple[list[BatchRow], list[str]]:
+) -> tuple[list[BatchRow], list[tuple[str, dict]]]:
     """Merge a fresh :func:`scan_wav_folder` result into a previously-saved
     manifest, per the 4 merge rules of ``Docs/BATCH_A2V_CSV_SPEC.md`` §6:
 
@@ -442,13 +442,14 @@ def merge_rows(
     4. The result is ordered by the rescan's order (mtime), any Done leftovers
        appended at the end, then ``queue`` is renumbered from 1.
 
-    Returns ``(merged_rows, warnings)``.
+    Returns ``(merged_rows, warnings)``; a warning is its ``gradio_ui.i18n``
+    label key and the values that label takes.
     """
     existing = existing or []
     existing_by_wav = {r.wav: r for r in existing}
     scanned_wavs = {r.wav for r in scanned}
 
-    warnings: list[str] = []
+    warnings: list[tuple[str, dict]] = []
     merged: list[BatchRow] = []
 
     for srow in scanned:
@@ -468,10 +469,8 @@ def merge_rows(
         stat = erow.stat
         if srow.stat == STAT_SKIP:
             if erow.stat == STAT_DONE:
-                warnings.append(
-                    f"{srow.wav}: 再スキャンでSkip判定 (理由={srow.skip_reason}) "
-                    "になりましたが、既にDoneのため一覧に保持します。"
-                )
+                warnings.append(("batch_warn_done_skip",
+                                 {"wav": srow.wav, "reason": srow.skip_reason}))
                 stat = STAT_DONE
             else:
                 stat = STAT_SKIP
@@ -492,9 +491,7 @@ def merge_rows(
         if erow.wav in scanned_wavs:
             continue
         if erow.stat == STAT_DONE:
-            warnings.append(
-                f"{erow.wav}: 音声ファイルが見つかりませんが、Done実績があるため一覧に残します。"
-            )
+            warnings.append(("batch_warn_done_missing", {"wav": erow.wav}))
             tail.append(erow)
         # else: silently dropped (no generation result to protect).
 

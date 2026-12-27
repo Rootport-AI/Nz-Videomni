@@ -6,9 +6,9 @@ import type { ReactNode } from "react";
  * generation width/height and, separately, the fps. The two axes are chosen
  * independently now — a `sizePolicy` for width/height and an `fpsPolicy` for the
  * frame rate — each taking one of the same three values:
- *  - `"material"`: the selected material's real resolution (falling back to the
- *    project defaults) / the selected object's own probed framerate (falling back
- *    to the project's rate/scale).
+ *  - `"material"`: the selected material's real resolution (keeping the panel's
+ *    values when it is unknown) / the selected object's own probed framerate
+ *    (falling back to the project's rate/scale).
  *  - `"project"`: the AviUtl2 project's own resolution/fps, read via
  *    `timeline.getEditInfo` once per right-click.
  *  - `"panel"` (label "panel" / 「操作パネル」, 台帳 §1-114, 2026-10-31): keep

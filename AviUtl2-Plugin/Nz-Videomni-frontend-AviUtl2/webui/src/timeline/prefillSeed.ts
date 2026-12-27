@@ -25,7 +25,9 @@
  * provisional off the same call. The Settings policy that ignores the material
  * is now `"panel"` (keep the panel's current width/height/fps, handed in as
  * {@link ResolvePrefillSeedArgs.panel}); it replaced `"defaults"`, which always
- * took `config.generation_defaults`. A remounted Chained passes no
+ * took `config.generation_defaults`. A material with no known resolution (an
+ * audio object) keeps the panel's width/height too, whatever the policy. A
+ * remounted Chained passes no
  * `panel`, so there "the panel's values" are the rebuilt form's defaults; an
  * image added to a Chained clip is live and passes the form's own.
  */
@@ -242,14 +244,16 @@ export interface ResolvePrefillSeedArgs {
    * width/height only. `panel` ignores the material's real size and keeps
    * {@link panel}'s width/height (the config defaults when absent), still run
    * through the intent's grid — #2 IC-LoRA rounds it to 128;
-   * `material`/`project` seed width/height from the material (`project` is
-   * later overwritten off `getEditInfo` by the caller). */
+   * `material`/`project` seed width/height from the material, or as `panel`
+   * does when its resolution is unknown (`project` is later overwritten off
+   * `getEditInfo` by the caller). */
   sizePolicy: PrefillResolutionPolicy;
   /** 台帳 §1-114: the panel's CURRENT width/height/fps, read by the `panel`
-   * policy on either axis. Only the callers with a live form pass it
+   * policy on either axis, and for the size of a material whose resolution is
+   * unknown. Only the callers with a live form pass it
    * (`SingleScreen`, `AppShell` from the published form values when the target
    * is Single, and `useClipCommands`, which has already settled the size);
-   * the remounted Chained/Edit omit it, so `panel` there falls back to the config
+   * the remounted Chained/Edit omit it, so both fall back there to the config
    * defaults their freshly remounted form starts from. */
   panel?: { width: number; height: number; frameRate: number } | undefined;
   /** W1: the Settings FPS policy (`usePrefillPolicy().fpsPolicy`), driving the
@@ -390,16 +394,14 @@ export function resolvePrefillSeed(args: ResolvePrefillSeedArgs): PrefillSeed {
   // seed further down.
   const useMaterialSize = sizePolicy !== "panel";
   const primarySel = selection.selected[0];
-  // The `panel` policy's size goes in as `deriveGenerationParams`'s "project"
-  // input — the same slot the config defaults take — so it is rounded onto the
-  // intent's grid (128 for IC-LoRA) and clamped exactly like that fallback.
-  const sizeFromPanel = sizePolicy === "panel" ? panel : undefined;
-
+  // The panel's size goes in as `deriveGenerationParams`'s "project" input,
+  // which it reads when the material's size is ignored or unknown, so it is
+  // rounded onto the intent's grid (128 for IC-LoRA) and clamped like any other.
   const derivedRaw = deriveGenerationParams({
     mediaWidth: useMaterialSize ? (primarySel?.mediaWidth ?? null) : null,
     mediaHeight: useMaterialSize ? (primarySel?.mediaHeight ?? null) : null,
-    projectWidth: sizeFromPanel?.width ?? config.generation_defaults.width,
-    projectHeight: sizeFromPanel?.height ?? config.generation_defaults.height,
+    projectWidth: panel?.width ?? config.generation_defaults.width,
+    projectHeight: panel?.height ?? config.generation_defaults.height,
     isICLora,
     generalMultiple: rules.dimensionMultiple,
     limits: {
@@ -409,11 +411,11 @@ export function resolvePrefillSeed(args: ResolvePrefillSeedArgs): PrefillSeed {
       maxHeight: config.limits.max_height,
     },
   });
-  // Under `panel` the size is the panel's own, so the source note ("no material
-  // resolution, so the project's W×H") would be wrong — it is always
-  // `notes[0]`, and only it is dropped; the rounding/clamp notes stay.
+  // A size that is not the material's is the panel's own, so the source note
+  // ("the project settings, W×H") would be wrong — it is always `notes[0]`, and
+  // only it is dropped; the rounding/clamp notes stay.
   const derived: DerivedGenerationParams =
-    sizePolicy === "panel" ? { ...derivedRaw, notes: derivedRaw.notes.slice(1) } : derivedRaw;
+    derivedRaw.source === "project" ? { ...derivedRaw, notes: derivedRaw.notes.slice(1) } : derivedRaw;
 
   // fps seed (§3-13, contract v11) — three tiers, tried in order:
   //  1. `material`: the selected object's OWN framerate. Native probes it off the

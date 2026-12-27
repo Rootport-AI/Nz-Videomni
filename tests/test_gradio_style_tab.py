@@ -9,10 +9,12 @@ from types import SimpleNamespace
 
 import httpx
 import numpy as np
+import pytest
 
 from gradio_ui import build_style_gallery, build_ui, style_lora_names
 from gradio_ui.api_client import ApiClient
 from gradio_ui.i18n import LABELS
+from test_gradio_h3_chain import _lang_state
 
 BASE = "http://127.0.0.1:8000"
 
@@ -70,8 +72,8 @@ def test_load_style_gallery_builds_from_list():
         return httpx.Response(200, json={"loras": _LORAS})
 
     demo = _mock_demo(handler)
-    gallery_update, names = demo.load_style_gallery("en", [])
-    assert names == ["neon-city", "portrait"]
+    gallery_update, loras = demo.load_style_gallery("en", [])
+    assert loras == _LORAS
     value = gallery_update["value"]
     assert [cap for _img, cap in value] == ["neon-city", "portrait"]
 
@@ -86,10 +88,10 @@ def test_on_style_reload_calls_reload_then_list():
         return httpx.Response(200, json={"loras": _LORAS})
 
     demo = _mock_demo(handler)
-    gallery_update, names = demo.on_style_reload("en", [])
+    gallery_update, loras = demo.on_style_reload("en", [])
     assert ("POST", "/api/v1/loras/reload") in seen
     assert ("GET", "/api/v1/loras") in seen
-    assert names == ["neon-city", "portrait"]
+    assert loras == _LORAS
     assert [cap for _img, cap in gallery_update["value"]] == ["neon-city", "portrait"]
 
 
@@ -98,28 +100,28 @@ def test_on_style_reload_keeps_state_on_failure():
         return httpx.Response(500, json={"error": {"code": "BOOM"}})
 
     demo = _mock_demo(handler)
-    _gallery_update, names = demo.on_style_reload("en", ["prev"])
-    assert names == ["prev"]  # unchanged on failure
+    _gallery_update, loras = demo.on_style_reload("en", _LORAS)
+    assert loras is _LORAS  # unchanged on failure
 
 
 def test_on_style_select_appends_token_to_prompt():
     demo = build_ui(BASE, api_key=None)
     evt = SimpleNamespace(index=1)
-    upd = demo.on_style_select("a scene", ["neon-city", "portrait"], "en", evt)
+    upd = demo.on_style_select("a scene", _LORAS, "en", evt)
     assert upd["value"] == "a scene <lora:portrait:1.0>"
 
 
 def test_on_style_select_from_empty_prompt():
     demo = build_ui(BASE, api_key=None)
     evt = SimpleNamespace(index=0)
-    upd = demo.on_style_select("", ["neon-city"], "en", evt)
+    upd = demo.on_style_select("", _LORAS, "en", evt)
     assert upd["value"] == "<lora:neon-city:1.0>"
 
 
 def test_on_style_select_out_of_range_is_noop():
     demo = build_ui(BASE, api_key=None)
     evt = SimpleNamespace(index=5)
-    upd = demo.on_style_select("keep", ["neon-city"], "en", evt)
+    upd = demo.on_style_select("keep", _LORAS, "en", evt)
     # gr.update() with no value change -> no "value" key set.
     assert upd.get("value") is None
 
@@ -147,18 +149,42 @@ def test_style_note_is_registered_for_language_switch():
 # --------------------------------------------------------------------------- #
 # 台帳 §1-104: the family-scoped list (unsupported caption, refresh on Load).
 # --------------------------------------------------------------------------- #
-def test_build_style_gallery_marks_unsupported_entries():
-    loras = [
-        {"name": "turbo", "kind": "style", "has_thumbnail": False, "supported": True},
-        {"name": "odd", "kind": "style", "has_thumbnail": False, "supported": False,
-         "unsupported_reason": "x"},
-        # An older server sends no "supported": not marked.
-        {"name": "legacy", "kind": "style", "has_thumbnail": False},
-    ]
-    assert [cap for _img, cap in build_style_gallery(loras, BASE)] == [
-        "turbo", "odd (非対応)", "legacy"]
+_WITH_UNSUPPORTED = [
+    {"name": "turbo", "kind": "style", "has_thumbnail": False, "supported": True},
+    {"name": "odd", "kind": "style", "has_thumbnail": False, "supported": False,
+     "unsupported_reason": "x"},
+    # An older server sends no "supported": not marked.
+    {"name": "legacy", "kind": "style", "has_thumbnail": False},
+]
+
+
+@pytest.mark.parametrize("lang, mark", [("en", "(unsupported)"), ("ja", "(非対応)")])
+def test_unsupported_entries_are_marked_in_the_language_of_the_page(lang, mark):
+    demo = _mock_demo(lambda request: httpx.Response(
+        200, json={"loras": _WITH_UNSUPPORTED, "total": 3, "styles": 3, "controls": 0}))
+    marked = ["turbo", f"odd {mark}", "legacy"]
+    for build in (demo.load_style_gallery, demo.on_style_reload):
+        gallery_update, loras = build(lang, [])
+        assert [cap for _img, cap in gallery_update["value"]] == marked
     # The names stay bare (they are what the prompt token carries).
     assert style_lora_names(loras) == ["turbo", "odd", "legacy"]
+
+
+def test_a_language_switch_rewrites_the_captions_without_a_request():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"unexpected request: {request.url.path}")
+
+    demo = _mock_demo(handler)
+    gallery = next(c for c, key, _attr in demo.label_registry if key == "style_gallery_label")
+    lang_state = _lang_state(demo)
+    (switch,) = [f for f in demo.fns.values() if list(f.outputs) == [gallery]
+                 and (lang_state._id, "change") in f.targets]
+    select = next(f for f in demo.fns.values() if (gallery._id, "select") in f.targets)
+    # The list is the one a click on the gallery reads.
+    assert list(switch.inputs) == [lang_state, select.inputs[1]]
+    for lang, mark in (("ja", "(非対応)"), ("en", "(unsupported)")):
+        captions = [cap for _img, cap in switch.fn(lang, _WITH_UNSUPPORTED)["value"]]
+        assert captions == ["turbo", f"odd {mark}", "legacy"]
 
 
 def test_model_load_chain_refreshes_the_style_gallery():

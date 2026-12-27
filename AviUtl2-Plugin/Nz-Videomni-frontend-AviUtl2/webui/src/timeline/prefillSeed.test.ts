@@ -233,15 +233,24 @@ describe("resolvePrefillSeed — DURATION (materialClampedToCeiling intents, W4 
     expect(s.numFrames).toBe(161);
   });
 
-  it("#7 audio-to-video: seeds from the object's timeline SPAN, not the full-file duration", () => {
-    // Audio has no media resolution (0) -> derived falls back to the project
-    // default 1280x768 (ceiling 273). Span 121 frames @24fps -> 121 (< 273). The
+  it("#7 audio-to-video: keeps the panel's size and seeds from the object's timeline SPAN, not the full-file duration", () => {
+    // Audio has no media resolution (0) -> the panel's 896x1152 stays, with no
+    // source note. Span 121 frames @24fps -> 121 (under the ceiling). The
     // full-file mediaDurationSec (999) is deliberately ignored.
-    const s = seed(
-      "audio-to-video",
-      makeSelection({ mediaWidth: 0, mediaHeight: 0, frameStart: 0, frameEnd: 120, mediaDurationSec: 999 }, { rate: 24, scale: 1 }),
-    );
-    expect(s.derived.width).toBe(cfg.generation_defaults.width);
+    const s = resolvePrefillSeed({
+      intent: "audio-to-video",
+      selection: makeSelection(
+        { mediaWidth: 0, mediaHeight: 0, frameStart: 0, frameEnd: 120, mediaDurationSec: 999 },
+        { rate: 24, scale: 1 },
+      ),
+      config: cfg,
+      sizePolicy: "material",
+      fpsPolicy: "material",
+      panel: { width: 896, height: 1152, frameRate: 24 },
+    });
+    expect(s.derived.width).toBe(896);
+    expect(s.derived.height).toBe(1152);
+    expect(s.derived.notes).toEqual([]);
     expect(s.numFrames).toBe(121);
   });
 
@@ -289,7 +298,7 @@ describe("resolvePrefillSeed — the panel policy (台帳 §1-114)", () => {
     });
     expect(s.derived.width).toBe(832);
     expect(s.derived.height).toBe(448);
-    expect(s.derived.notes.some((n) => n.includes("プロジェクト設定"))).toBe(false);
+    expect(s.derived.notes.some((n) => n.kind === "fromProject")).toBe(false);
     // The fps axis is independent: still the material's own rate.
     expect(s.frameRate).toBe(25);
   });

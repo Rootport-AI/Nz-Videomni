@@ -179,9 +179,9 @@ def reference_pixel_dims(scale: int | None, cond_height: int, cond_width: int) -
     Transcribed from 2.3's ``LTXFastVideoPipeline._reference_pixel_dims``
     (``engine/pipeline/fast_video_pipeline.py``). The divisibility guard
     is the same one the official ``append_ic_lora_reference_video_conditionings``
-    applies, and it is why every reference-carrying request is held to
-    ``width/height % 128 == 0`` at the API: a factor-2 adapter at an odd
-    half-resolution has no integral reference size.
+    applies. ``/generate`` and ``/generate/chain`` hold a reference-carrying
+    request to a stricter ``width/height % 128 == 0``: the VAE encode takes only
+    multiples of 32, and a factor-2 reference is a quarter of width/height.
     """
     if scale is None or scale < 1:
         raise ValueError(

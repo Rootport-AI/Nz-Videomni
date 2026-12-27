@@ -137,6 +137,15 @@ export const DURATION_POLICY_BY_INTENT: Readonly<Record<string, DurationPolicy>>
  */
 export const END_SOURCE_SEED_MAX_FRAMES = pxFromVLatent(STAGE2_WINDOW_PRESETS[STAGE2_WINDOW_DEFAULT].vTile);
 
+/** `numFrames` under the intent's own cap: {@link END_SOURCE_SEED_MAX_FRAMES}
+ * for `end-with-this`, none for any other intent. A value already on the 8n+1
+ * grid needs no re-snap, because the cap is on that grid too (169 = 8x21 + 1).
+ * `ChainedScreen`'s `project` overwrite, which works clip 0's length out again
+ * at the project's size, goes through this as well. */
+export function capSeedNumFrames(intent: string, numFrames: number): number {
+  return intent === "end-with-this" ? Math.min(numFrames, END_SOURCE_SEED_MAX_FRAMES) : numFrames;
+}
+
 /**
  * The inclusive timeline SPAN of a selected object, in seconds — the trimmed
  * (ribbon) length the object actually occupies on the timeline, NOT the whole
@@ -311,10 +320,11 @@ export interface ResolvePrefillSeedArgs {
 }
 
 export interface PrefillSeed {
-  /** The full `deriveGenerationParams` result (width/height + `notes`/`source`/
-   * `clamped`), returned whole so the caller's existing references to
-   * `derived.notes`/`derived.width`/… keep working unchanged. */
-  derived: DerivedGenerationParams;
+  /** The `deriveGenerationParams` result (width/height + `source`/`clamped`).
+   * Its `notes` are left out: they are the screen's, worked out on the grid the
+   * form is on when they are shown (`SingleScreen`). `source: "project"` here
+   * means the size is not the material's but the panel's own (or the default). */
+  derived: Omit<DerivedGenerationParams, "notes">;
   /** The generation fps to seed the form with, or `undefined` to keep the
    * form's current value (the `panel` policy without a `panel`, or an
    * unresolvable rate/scale).
@@ -348,7 +358,7 @@ export interface PrefillSeed {
  * {@link DurationPolicy} + {@link materialDurationForIntent} fed
  * into `computeTargetNumFrames` (which owns the grid snap and the comfort-
  * ceiling clamp) → the one intent-specific DURATION cap
- * ({@link END_SOURCE_SEED_MAX_FRAMES}). `computeTargetNumFrames`'s `null` (policy
+ * ({@link capSeedNumFrames}). `computeTargetNumFrames`'s `null` (policy
  * resolved nothing) is surfaced as `undefined` so the caller falls back to the
  * config default.
  */
@@ -397,7 +407,7 @@ export function resolvePrefillSeed(args: ResolvePrefillSeedArgs): PrefillSeed {
   // The panel's size goes in as `deriveGenerationParams`'s "project" input,
   // which it reads when the material's size is ignored or unknown, so it is
   // rounded onto the intent's grid (128 for IC-LoRA) and clamped like any other.
-  const derivedRaw = deriveGenerationParams({
+  const derived = deriveGenerationParams({
     mediaWidth: useMaterialSize ? (primarySel?.mediaWidth ?? null) : null,
     mediaHeight: useMaterialSize ? (primarySel?.mediaHeight ?? null) : null,
     projectWidth: panel?.width ?? config.generation_defaults.width,
@@ -411,11 +421,6 @@ export function resolvePrefillSeed(args: ResolvePrefillSeedArgs): PrefillSeed {
       maxHeight: config.limits.max_height,
     },
   });
-  // A size that is not the material's is the panel's own, so the source note
-  // ("the project settings, W×H") would be wrong — it is always `notes[0]`, and
-  // only it is dropped; the rounding/clamp notes stay.
-  const derived: DerivedGenerationParams =
-    derivedRaw.source === "project" ? { ...derivedRaw, notes: derivedRaw.notes.slice(1) } : derivedRaw;
 
   // fps seed (§3-13, contract v11) — three tiers, tried in order:
   //  1. `material`: the selected object's OWN framerate. Native probes it off the
@@ -560,14 +565,7 @@ export function resolvePrefillSeed(args: ResolvePrefillSeedArgs): PrefillSeed {
       genFps,
     }) ?? undefined;
 
-  // 素材（末尾）: the one intent whose seed gets a SECOND ceiling on top of the
-  // policy's. `Math.min` on a value the policy already snapped onto the 8n+1 grid
-  // is safe without a re-snap, because {@link END_SOURCE_SEED_MAX_FRAMES} is
-  // itself on that grid (169 = 8x21 + 1) — `pxFromVLatent` produces nothing else.
-  const numFrames =
-    intent === "end-with-this" && targetNumFrames !== undefined
-      ? Math.min(targetNumFrames, END_SOURCE_SEED_MAX_FRAMES)
-      : targetNumFrames;
+  const numFrames = targetNumFrames !== undefined ? capSeedNumFrames(intent, targetNumFrames) : undefined;
 
   return { derived, frameRate, frameRateSnappedFrom, numFrames };
 }

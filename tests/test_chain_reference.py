@@ -101,8 +101,8 @@ def chain_ref_client(tmp_path):
         yield c
 
 
-# ÷128-clean base (384x256): the reference is consumed at half output resolution
-# on the 64-grid, so all CONTROL adapters need width/height divisible by 128.
+# ÷128-clean base (384x256): every reference-video request needs width/height
+# divisible by 128 (api/generate.py states why).
 BASE = {
     "prompt": "a bustling town square at dusk, cinematic trailer",
     "width": 384,

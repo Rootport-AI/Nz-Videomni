@@ -745,12 +745,12 @@ def alpha_gen_unsupported() -> APIError:
 
 
 def reference_resolution_invalid(width: int, height: int) -> APIError:
-    """The reference video is consumed on the VAE's 64-grid, at the size set by
-    the control adapter's ``reference_downscale_factor`` metadata. Under a
-    factor of 2 a width/height not divisible by 128 puts the reference off the
-    64-grid and the worker's VAE encode fails with an unfriendly einops error
-    deep in the job -- reject it up front instead. The check applies to every
-    reference-video request, whatever the factor."""
+    """The reference video is read at stage 1's size (half of width/height)
+    divided by the control adapter's ``reference_downscale_factor``. Under a
+    factor of 2 a width/height not divisible by 128 puts that size off the
+    multiples of 32 the VAE takes, and its encode fails with an unfriendly
+    einops error deep in the job -- reject it up front instead. The check
+    applies to every reference-video request, whatever the factor."""
     return APIError(
         "REFERENCE_RESOLUTION_INVALID",
         "reference-video jobs require width/height divisible by 128",

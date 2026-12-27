@@ -7,7 +7,7 @@ import { LanguageProvider } from "../../i18n/LanguageContext";
 import { en } from "../../i18n/strings";
 import { JobsProvider } from "../../jobs/JobsContext";
 import { ToastProvider } from "../../shell/ToastContext";
-import { PrefillPolicyProvider } from "../../shell/PrefillPolicyContext";
+import { PREFILL_SIZE_POLICY_STORAGE_KEY, PrefillPolicyProvider } from "../../shell/PrefillPolicyContext";
 import { ShowNoteProvider } from "../../shell/NoteArea";
 import type { GenerationPrefill } from "../../timeline/generationPrefill";
 import { END_SOURCE_SEED_MAX_FRAMES } from "../../timeline/prefillSeed";
@@ -168,6 +168,7 @@ describe("ChainedScreen — 素材（末尾）", () => {
   // fixture and no stale `order` array is still being written to.
   beforeEach(async () => {
     vi.restoreAllMocks();
+    window.localStorage.clear();
     resetProvisionalReservation();
     await drainDefaultBridgeJobs();
   });
@@ -251,6 +252,36 @@ describe("ChainedScreen — 素材（末尾）", () => {
       // …and the seeded clip is inside the ceiling, so the warning is silent.
       expect(qualityWarning(container)).toBeNull();
     });
+
+    // The served table's comfort ceiling is 273 frames at 1280x768 and 161 at
+    // 1920x1088. The material (960x540) differs from both projects, so the size
+    // fields show when the project's size has landed.
+    it.each([
+      { project: { width: 1280, height: 720 }, size: ["1280", "768"], frames: END_SOURCE_SEED_MAX_FRAMES },
+      { project: { width: 1920, height: 1080 }, size: ["1920", "1088"], frames: 161 },
+    ])(
+      "keeps clip 0 at $frames frames when the project's size ($project.width x $project.height) replaces the material's",
+      async ({ project, size, frames }) => {
+        window.localStorage.setItem(PREFILL_SIZE_POLICY_STORAGE_KEY, "project");
+        const selection = selectionWithFile("C:\\v\\ending.mp4");
+        Object.assign(selection.selected[0]!, { mediaWidth: 960, mediaHeight: 540 });
+        const { container } = renderChain(
+          { intent: "end-with-this", targetMode: "chained", selection },
+          { editInfo: project },
+        );
+        await waitFor(
+          () => {
+            const fields = container.querySelectorAll<HTMLInputElement>('.size-field-stack .field input[type="number"]');
+            expect([...fields].slice(0, 2).map((input) => input.value)).toEqual(size);
+            expect(predictedOutput(container).tail).toBe(END_SOURCE_CONTEXT_FRAMES);
+          },
+          { timeout: 5_000 },
+        );
+
+        expect(predictedOutput(container).total).toBe(frames);
+        expect(qualityWarning(container)).toBeNull();
+      },
+    );
   });
 
   /**

@@ -284,10 +284,10 @@ def generate_chain(
     if request.reference_video_id is not None:
         context.video_upload_store.path_for(request.reference_video_id)  # 404 if missing
         # CONTROL adapters declare reference_downscale_factor=2 (union-control
-        # family) or 1 (deblur). Under factor 2 the reference is consumed at half
-        # output resolution on the 64-grid, so width/height not divisible by 128
-        # crashes the worker's VAE encode. The check is applied to every reference
-        # request (merely conservative for factor 1, which needs only 64) --
+        # family) or 1 (deblur). Factor 2 reads the reference at half of stage 1,
+        # a quarter of width/height, and the VAE encode takes only multiples of
+        # 32, so width/height must be multiples of 128. The check is applied to
+        # every reference request (factor 1 reads at stage 1: 64 is enough) --
         # mirrors api/generate.py.
         if request.width % 128 != 0 or request.height % 128 != 0:
             raise reference_resolution_invalid(request.width, request.height)

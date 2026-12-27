@@ -32,7 +32,8 @@ import { isChainStage1OverBudget } from "../../shell/tokenBudget";
 import { STAGE2_WINDOW_OPTIONS } from "../../shell/tokenBudget";
 import type { Stage2Window } from "../../shell/tokenBudget";
 import { computeTargetNumFrames } from "../../timeline/deriveDuration";
-import { resolvePrefillSeed } from "../../timeline/prefillSeed";
+import { deriveGenerationParams } from "../../timeline/deriveGenerationParams";
+import { capSeedNumFrames, resolvePrefillSeed } from "../../timeline/prefillSeed";
 import type { GenerationPrefill } from "../../timeline/generationPrefill";
 import {
   bindToJob,
@@ -64,7 +65,7 @@ import { RepeatCountField } from "../single/RepeatCountField";
 import { submissionFingerprint } from "../single/repeatRun";
 import type { ReferenceAccordionA2v } from "../single/ReferenceAccordion";
 import { useGenerationSubmit } from "../single/useGeneration";
-import { clamp, roundToMultiple, snapFrameRate } from "../single/paramUtils";
+import { clamp, snapFrameRate } from "../single/paramUtils";
 import type { FrameGrid } from "../single/paramUtils";
 import { useConfig } from "../single/useConfig";
 import { useRepeatRun, useRepeatRunDriver } from "../single/useRepeatRun";
@@ -1245,14 +1246,20 @@ function ChainedScreenBody({
       const bridge = nativeBridge ?? defaultBridge;
       try {
         const editInfo = await bridge.request("getEditInfo", {});
+        // Rounded up onto the intent's grid, like the seed. `form` is the
+        // mount's: its setters round on the base model's multiple even once the
+        // reference video is ready, which leaves a multiple of 128 as it is.
+        const { width, height } = deriveGenerationParams({
+          projectWidth: editInfo.width,
+          projectHeight: editInfo.height,
+          isICLora: initialIntent.intent === "reference-video-chain",
+          generalMultiple: form.sizeMultiple,
+          limits: form.limits,
+        });
         if (sizePolicy === "project") {
-          form.setWidth(editInfo.width);
-          form.setHeight(editInfo.height);
-          const { minWidth, maxWidth, minHeight, maxHeight } = form.limits;
-          autoValuesRef.current.size = {
-            width: roundToMultiple(editInfo.width, form.sizeMultiple, minWidth, maxWidth),
-            height: roundToMultiple(editInfo.height, form.sizeMultiple, minHeight, maxHeight),
-          };
+          form.setWidth(width);
+          form.setHeight(height);
+          autoValuesRef.current.size = { width, height };
         }
         if (fpsPolicy === "project" && editInfo.scale > 0 && editInfo.rate > 0) {
           form.setFrameRate(editInfo.rate / editInfo.scale);
@@ -1265,8 +1272,9 @@ function ChainedScreenBody({
         // (and therefore the ceiling) untouched. Ledger §1-276: an engine with a
         // sequence-rows line (H3) re-derives clip 0's marker at the project size
         // on the served grid, exactly as `resolvePrefillSeed` seeded it; every
-        // other engine keeps the legacy table. Leaves the seed in place when the
-        // ceiling can't be resolved (null).
+        // other engine keeps the legacy table. The intent's own cap holds here
+        // as it does for the seed. Leaves the seed in place when the ceiling
+        // can't be resolved (null).
         // §1-120 (plan §10): not on H3's assign mode — clip 0 keeps the default
         // length the audio is assigned from (and stays intact for the y/n rule).
         if (sizePolicy === "project" && !h3LongA2vAssign) {
@@ -1276,19 +1284,15 @@ function ChainedScreenBody({
             const rules = constraints?.chain != null ? constraints : LTX_GENERATION_CONSTRAINTS;
             const frameLimits = frameLimitsFor(rules, config.limits.max_num_frames);
             const comfortCeilingFrames = h3ComfortFrames(
-              {
-                width: editInfo.width,
-                height: editInfo.height,
-                ...H3_NO_CONDITIONING,
-              },
+              { width, height, ...H3_NO_CONDITIONING },
               rowsBudget,
               frameLimits.minNumFrames,
               frameLimits.maxNumFrames,
             );
             target = computeTargetNumFrames({
               policy: "comfortCeiling",
-              width: editInfo.width,
-              height: editInfo.height,
+              width,
+              height,
               spillFreeFrames: null,
               minNumFrames: frameLimits.minNumFrames,
               maxNumFrames: frameLimits.maxNumFrames,
@@ -1298,8 +1302,8 @@ function ChainedScreenBody({
           } else {
             target = computeTargetNumFrames({
               policy: "comfortCeiling",
-              width: editInfo.width,
-              height: editInfo.height,
+              width,
+              height,
               spillFreeFrames: config.limits.spill_free_frames,
               minNumFrames: MIN_NUM_FRAMES,
               maxNumFrames: config.limits.max_num_frames,
@@ -1307,11 +1311,12 @@ function ChainedScreenBody({
           }
           const clip0 = form.clips[0];
           if (target !== null && clip0) {
-            form.setClipNumFrames(clip0.id, target);
+            const numFrames = capSeedNumFrames(initialIntent.intent, target);
+            form.setClipNumFrames(clip0.id, numFrames);
             autoValuesRef.current.clipFrames.set(
               clip0.id,
               snapClipNumFrames(
-                target,
+                numFrames,
                 clipFrameMax,
                 { step: clipGridStep, offset: clipGridOffset },
                 clipFrameMin,

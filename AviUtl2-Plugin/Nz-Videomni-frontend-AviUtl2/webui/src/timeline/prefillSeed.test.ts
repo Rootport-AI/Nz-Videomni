@@ -137,8 +137,6 @@ describe("resolvePrefillSeed — width/height/fps", () => {
     expect(s.derived.width).toBe(832);
     expect(s.derived.height).toBe(640);
     expect(s.frameRate).toBe(30);
-    // `derived` is returned whole (notes etc. survive for the caller).
-    expect(Array.isArray(s.derived.notes)).toBe(true);
   });
 
   it("rounds IC-LoRA (reference-video) width/height to the 128 grid", () => {
@@ -234,9 +232,9 @@ describe("resolvePrefillSeed — DURATION (materialClampedToCeiling intents, W4 
   });
 
   it("#7 audio-to-video: keeps the panel's size and seeds from the object's timeline SPAN, not the full-file duration", () => {
-    // Audio has no media resolution (0) -> the panel's 896x1152 stays, with no
-    // source note. Span 121 frames @24fps -> 121 (under the ceiling). The
-    // full-file mediaDurationSec (999) is deliberately ignored.
+    // Audio has no media resolution (0) -> the panel's 896x1152 stays. Span 121
+    // frames @24fps -> 121 (under the ceiling). The full-file mediaDurationSec
+    // (999) is deliberately ignored.
     const s = resolvePrefillSeed({
       intent: "audio-to-video",
       selection: makeSelection(
@@ -250,7 +248,7 @@ describe("resolvePrefillSeed — DURATION (materialClampedToCeiling intents, W4 
     });
     expect(s.derived.width).toBe(896);
     expect(s.derived.height).toBe(1152);
-    expect(s.derived.notes).toEqual([]);
+    expect(s.derived.source).toBe("project");
     expect(s.numFrames).toBe(121);
   });
 
@@ -287,7 +285,7 @@ describe("resolvePrefillSeed — the panel policy (台帳 §1-114)", () => {
     { rate: 24, scale: 1 },
   );
 
-  it("size=panel keeps the panel's width/height (not the material's) and drops the source note", () => {
+  it("size=panel keeps the panel's width/height (not the material's)", () => {
     const s = resolvePrefillSeed({
       intent: "image-to-video",
       selection: sel,
@@ -298,7 +296,7 @@ describe("resolvePrefillSeed — the panel policy (台帳 §1-114)", () => {
     });
     expect(s.derived.width).toBe(832);
     expect(s.derived.height).toBe(448);
-    expect(s.derived.notes.some((n) => n.kind === "fromProject")).toBe(false);
+    expect(s.derived.source).toBe("project");
     // The fps axis is independent: still the material's own rate.
     expect(s.frameRate).toBe(25);
   });

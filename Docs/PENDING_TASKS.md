@@ -28,9 +28,9 @@
 #### 3-280. 軽微なデバッグ（受け皿）（起票：2026-11-11）
 
 - **概要**: 実害が小さい、または窓が狭いと分かっている既知の不整合を溜め、ある程度の数が溜まったところでまとめて直す受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
-  - (ba) LTX で、設定の「サイズはどれに合わせる？」が「プロジェクト」のとき、参照動画を右クリックで Single に送ると、操作パネルの高さや幅が、毎回同じ値にならないことがある。丸める倍数が、参照動画のアップロードが終わると 64 から 128 に変わり、プロジェクトの値が届くのがその前か後かで、丸めの回数が変わるため（例: 高さ 1080 は、後なら 1024、前なら 1088 を経て 1152）。`AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/modes/single/` の `SingleScreen.tsx`（`applyProjectOverwrite`）と `useGenerationForm.ts`。コードの読みで分かったもので、動かしては確かめていない。
-  - (bb) LTX で、参照動画が Single に入ったまま、画像を右クリックで Single に送ると、幅と高さは 128 の倍数に丸まるのに、説明は「64の倍数に丸め」と出ることがある。説明の倍数を、欄の状態ではなく、選んだ項目で決めているため（同 `webui/src/timeline/deriveGenerationParams.ts`）。コードの読みで分かったもので、動かしては確かめていない。
-- **留意**: 新しい件が見つかったら本項に足し（次の記号は (bc) から）、別番号を立てません。
+  - (bc) LTX で、設定の「サイズはどれに合わせる？」が「プロジェクト」のとき、右クリックで素材（末尾）に送ると、クリップの長さが 169 フレームの上限を超えることがある（1280×720 のプロジェクトで 273 フレーム）。右クリックでは品質の警告が出ない長さまで丸める決まりだが、プロジェクトの値で長さを計算し直す所に、この上限が無いため。`AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/modes/chained/ChainedScreen.tsx`（`projectOverwriteConsumedRef` の effect）。上限の正本は同 `webui/src/timeline/prefillSeed.ts` の `END_SOURCE_SEED_MAX_FRAMES`。
+  - (bd) 参照動画つきの生成が 128 の倍数を求める理由のコメントが不正確（`api/generate.py`・`api/generate_chain.py`・`api/errors.py`）。参照を「生成サイズの半分で、64 の倍数の格子で」読むと書いているが、実際は Stage-1 のさらに半分で、32 の倍数。正本は [`ALPHAGEN_DESIGN.md`](ALPHAGEN_DESIGN.md) §14。動きには影響しない。
+- **留意**: 新しい件が見つかったら本項に足し（次の記号は (be) から）、別番号を立てません。
 - **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11。
 
 #### 3-281. 軽い症状の原因究明（受け皿）（起票：2026-11-11）

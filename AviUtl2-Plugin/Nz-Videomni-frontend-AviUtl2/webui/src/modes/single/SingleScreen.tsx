@@ -102,6 +102,16 @@ const NO_REFERENCE_RULES: ReferenceRules = {
   clipMinSec: 0,
 };
 
+/** The size the latest `prefillMaterial` (its seed, or the `project` overwrite
+ * after it) started from, before any rounding. */
+interface SizeOrigin {
+  /** `panel` = the panel's own size, which has no source to name. */
+  source: "media" | "project" | "panel";
+  width: number;
+  height: number;
+  intent: string;
+}
+
 /** The form setters the `project` overwrite writes through. */
 type ProjectOverwriteSetters = Pick<UseGenerationFormResult, "setWidth" | "setHeight" | "setFrameRate" | "setNumFrames">;
 
@@ -126,8 +136,8 @@ interface ProjectOverwriteArgs {
    * when the size grid changes (e.g. a #2 reference video turning ready), so
    * the ones captured at dispatch time could round on a stale grid. */
   getSetters: () => ProjectOverwriteSetters;
-  /** Replaces the resolution's reasons, once its size is the project's. */
-  setResolutionNotes: (notes: ResolutionNote[]) => void;
+  /** Replaces where the size came from, once it is the project's. */
+  setSizeOrigin: (origin: SizeOrigin) => void;
   /** False once a newer right-click has arrived: its own seed wins, and this
    * late `getEditInfo` answer is dropped. */
   isCurrent: () => boolean;
@@ -137,7 +147,8 @@ interface ProjectOverwriteArgs {
  * W7 `project` policy: read the AviUtl2 project's own resolution/fps via
  * `getEditInfo` and overwrite the form's width/height/frameRate (and the
  * reasons shown for the resolution), then recompute DURATION off the effective
- * values. Runs once per `prefillMaterial`
+ * values. The size is rounded up onto the intent's grid first, so it does not
+ * depend on whether #2's video is up yet. Runs once per `prefillMaterial`
  * whose size or fps policy is `project` (台帳 §1-114: formerly a one-shot mount
  * effect of the remounted Create). A `getEditInfo` failure leaves the seed in
  * place (③ fallback).
@@ -157,42 +168,41 @@ async function applyProjectOverwrite(a: ProjectOverwriteArgs): Promise<void> {
     // `setFrameRate` call is itself guarded on a resolvable rate/scale, i.e.
     // exactly the case where `snapFrameRate` returns a number.
     const projectGenFps = snapFrameRate(editInfo.rate / editInfo.scale) ?? config.generation_defaults.frame_rate;
+    const rules = a.constraints ?? LTX_GENERATION_CONSTRAINTS;
     // W1: apply only the axis (or axes) whose policy is `project`.
+    let effectiveSize: { width: number; height: number } = a.seeded;
     if (sizePolicy === "project") {
-      form.setWidth(editInfo.width);
-      form.setHeight(editInfo.height);
-      a.setResolutionNotes(
-        deriveGenerationParams({
-          projectWidth: editInfo.width,
-          projectHeight: editInfo.height,
-          isICLora: a.intent === "reference-video",
-          generalMultiple: (a.constraints ?? LTX_GENERATION_CONSTRAINTS).dimensionMultiple,
-          limits: {
-            minWidth: MIN_WIDTH,
-            maxWidth: config.limits.max_width,
-            minHeight: MIN_HEIGHT,
-            maxHeight: config.limits.max_height,
-          },
-        }).notes,
-      );
+      effectiveSize = deriveGenerationParams({
+        projectWidth: editInfo.width,
+        projectHeight: editInfo.height,
+        isICLora: a.intent === "reference-video",
+        generalMultiple: rules.dimensionMultiple,
+        limits: {
+          minWidth: MIN_WIDTH,
+          maxWidth: config.limits.max_width,
+          minHeight: MIN_HEIGHT,
+          maxHeight: config.limits.max_height,
+        },
+      });
+      form.setWidth(effectiveSize.width);
+      form.setHeight(effectiveSize.height);
+      a.setSizeOrigin({ source: "project", width: editInfo.width, height: editInfo.height, intent: a.intent });
     }
     if (fpsPolicy === "project" && editInfo.scale > 0 && editInfo.rate > 0) {
       form.setFrameRate(projectGenFps);
     }
     // W1/W8 (② project policy): keep DURATION consistent with the just-applied
     // axes. The DURATION target is recomputed off the EFFECTIVE resolution +
-    // fps: the `project` axis takes the getEditInfo value, while a non-project
-    // axis reads back the seed this right-click applied. This is the only way
-    // the crossing cases (size=project × fps=material, and the reverse) land
-    // correctly (adversarial review R4). The material duration input still goes
-    // through `materialDurationForIntent` (M-1) so the span semantics match the
-    // seed. Leaves the seed in place when the policy can't resolve a value
-    // (null) or the intent has no DURATION policy.
-    const effectiveWidth = sizePolicy === "project" ? editInfo.width : a.seeded.width;
-    const effectiveHeight = sizePolicy === "project" ? editInfo.height : a.seeded.height;
+    // fps: the `project` axis takes the getEditInfo value (the size rounded),
+    // while a non-project axis reads back the seed this right-click applied.
+    // This is the only way the crossing cases (size=project × fps=material, and
+    // the reverse) land correctly (adversarial review R4). The material duration
+    // input still goes through `materialDurationForIntent` (M-1) so the span
+    // semantics match the seed. Leaves the seed in place when the policy can't
+    // resolve a value (null) or the intent has no DURATION policy.
+    const { width: effectiveWidth, height: effectiveHeight } = effectiveSize;
     // A fixed engine rate is what the form holds and what the request carries,
     // whatever the `project` policy read.
-    const rules = a.constraints ?? LTX_GENERATION_CONSTRAINTS;
     const effectiveGenFps = fixedFrameRate(rules) ?? (fpsPolicy === "project" ? projectGenFps : a.seeded.frameRate);
     const policy = DURATION_POLICY_BY_INTENT[a.intent];
     if (!policy) return;
@@ -613,10 +623,27 @@ function SingleScreenBody({
     referenceVideoUnavailable: sectionsUnavailable?.referenceVideo,
     sequenceShape,
   });
-  // 台帳 §1-114: how the latest `prefillMaterial` (its seed, or the `project`
-  // overwrite after it) decided the size (`deriveGenerationParams`'s notes),
-  // shown in the IC-LoRA block. Empty until a right-click arrives.
-  const [resolutionNotes, setResolutionNotes] = useState<ResolutionNote[] | undefined>(undefined);
+  // How the latest right-click decided the size (`deriveGenerationParams`'s
+  // notes), shown in the IC-LoRA block. Empty until a right-click arrives.
+  // Worked out from the grid the form is on NOW, so the reasons follow a
+  // reference video attached before or after the right-click; #2's own size is on
+  // the 128 grid from the start, while its video is still uploading.
+  const [sizeOrigin, setSizeOrigin] = useState<SizeOrigin | null>(null);
+  const { isICLora, dimensionStep, limits: sizeLimits } = form;
+  const resolutionNotes = useMemo((): ResolutionNote[] | undefined => {
+    if (sizeOrigin === null) return undefined;
+    const { source, width, height, intent } = sizeOrigin;
+    const { notes } = deriveGenerationParams({
+      ...(source === "media" ? { mediaWidth: width, mediaHeight: height } : {}),
+      projectWidth: width,
+      projectHeight: height,
+      isICLora: isICLora || intent === "reference-video",
+      generalMultiple: dimensionStep,
+      limits: sizeLimits,
+    });
+    // The first note names the source.
+    return source === "panel" ? notes.slice(1) : notes;
+  }, [sizeOrigin, isICLora, dimensionStep, sizeLimits]);
   // Right-click redesign W2: counters the `prefillMaterial` handler bumps to
   // open the IC-LoRA (#2) / A2V (#7) accordion where the material landed.
   const [icLoraOpenSignal, setIcLoraOpenSignal] = useState(0);
@@ -837,12 +864,18 @@ function SingleScreenBody({
       });
 
       // (2) Apply it. `derived` is already on the intent's grid (128 for #2),
-      // which the current grid's setters leave unchanged.
+      // which the setters leave unchanged unless a reference video or a control
+      // LoRA has the form on the 128 grid.
       liveForm.setWidth(seed.derived.width);
       liveForm.setHeight(seed.derived.height);
       if (seed.frameRate !== undefined) liveForm.setFrameRate(seed.frameRate);
       if (seed.numFrames !== undefined) applyNumFrames(seed.numFrames);
-      setResolutionNotes(seed.derived.notes);
+      const item = selection.selected[0];
+      setSizeOrigin(
+        item && seed.derived.source === "media"
+          ? { source: "media", width: item.mediaWidth, height: item.mediaHeight, intent }
+          : { source: "panel", width: panel.width, height: panel.height, intent },
+      );
       // 台帳§3-71/§3-72: tell the user when the project's (or the material's)
       // frame rate had to be rounded — the value they get is not their
       // project's. The `project` overwrite below stays silent (it would only
@@ -876,13 +909,12 @@ function SingleScreenBody({
             frameRate: seed.frameRate ?? panel.frameRate,
           },
           getSetters: () => ({ ...prefillCtxRef.current.form, setNumFrames: applyNumFrames }),
-          setResolutionNotes,
+          setSizeOrigin,
           isCurrent: () => prefillSeqRef.current === seq,
         });
       }
 
       // (4)–(6) Attach the material.
-      const item = selection.selected[0];
       if (intent === "audio-to-video") {
         // §3-4 #7 (台帳 §1-113): the selected audio OR video object's own sound
         // over its ribbon range is rendered to a wav in SOLO mode
@@ -971,7 +1003,7 @@ function SingleScreenBody({
       prefillSeqRef.current += 1;
       recipeLoadsRef.current += 1;
       setMaterialWatch(null);
-      setResolutionNotes(undefined);
+      setSizeOrigin(null);
       const { form: liveForm, keyframes: kf } = prefillCtxRef.current;
       for (const card of kf.items) kf.remove(card.id);
       const cards = referenceRef.current;

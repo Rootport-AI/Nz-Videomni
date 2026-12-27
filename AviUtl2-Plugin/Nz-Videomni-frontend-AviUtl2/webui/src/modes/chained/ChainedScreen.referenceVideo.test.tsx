@@ -1,14 +1,16 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { createMockBridge } from "../../bridge/mockBridge";
 import { LanguageProvider } from "../../i18n/LanguageContext";
 import { en } from "../../i18n/strings";
 import { JobsProvider } from "../../jobs/JobsContext";
 import { ToastProvider } from "../../shell/ToastContext";
-import { PrefillPolicyProvider } from "../../shell/PrefillPolicyContext";
+import { PREFILL_SIZE_POLICY_STORAGE_KEY, PrefillPolicyProvider } from "../../shell/PrefillPolicyContext";
 import { ShowNoteProvider } from "../../shell/NoteArea";
+import { holdAnswers, serveLargeSizeLimits } from "../../test/bridgeHelpers";
+import type { GenerationPrefill } from "../../timeline/generationPrefill";
 import { ChainedScreen } from "./ChainedScreen";
 
 /**
@@ -34,13 +36,17 @@ function Providers({ children, nativeBridge }: { children: ReactNode; nativeBrid
 const CONTROL_NAMES = new Set(["canny-control"]);
 const DOWNSCALE_FACTORS = new Map([["canny-control", 2]]);
 
-async function renderChain(options: { probeMediaInfoWidth?: number; probeMediaInfoHeight?: number } = {}) {
-  const nativeBridge = createMockBridge({ delayMs: 0, ...options });
+async function renderChain(
+  options: Parameters<typeof createMockBridge>[0] = {},
+  initialIntent?: GenerationPrefill,
+  nativeBridge = createMockBridge({ delayMs: 0, ...options }),
+) {
   const view = render(
     <Providers nativeBridge={nativeBridge}>
       <ChainedScreen
         prompt="a cat riding a skateboard"
         baseUrl={null}
+        initialIntent={initialIntent}
         nativeBridge={nativeBridge}
         highlightedJobId={null}
         onJobSubmitted={() => {}}
@@ -106,6 +112,85 @@ describe("ChainedScreen — §1-15 参照動画", () => {
       // Non-blocking: Generate stays enabled (the reference is attached, a
       // control LoRA is selected, everything else about the default chain is
       // still valid).
+      expect(screen.getByRole("button", { name: en.chained.generateButton })).toBeEnabled();
+    });
+  });
+
+  describe("the project's size on a right-click", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+      window.localStorage.clear();
+    });
+
+    const prefill: GenerationPrefill = {
+      intent: "reference-video-chain",
+      targetMode: "chained",
+      selection: {
+        hasRange: true,
+        rangeStart: 0,
+        rangeEnd: 120,
+        selected: [
+          {
+            layer: 1,
+            frameStart: 0,
+            frameEnd: 120,
+            effectName: "動画ファイル",
+            filePath: "C:\\v\\ref.mp4",
+            objectName: "a",
+            textContent: null,
+            mediaWidth: 1280,
+            mediaHeight: 768,
+            mediaDurationSec: 4,
+          },
+        ],
+        cursorFrame: 0,
+        cursorLayer: 1,
+        rate: 30,
+        scale: 1,
+        sampleRate: 44100,
+      },
+    };
+
+    const size = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll<HTMLInputElement>('.size-field-stack .field input[type="number"]'))
+        .slice(0, 2)
+        .map((input) => input.value);
+
+    it("sets clip 1's length for the rounded size, not the project's own", async () => {
+      window.localStorage.setItem(PREFILL_SIZE_POLICY_STORAGE_KEY, "project");
+      // The served table's nearest entry by area is 273 frames at 1920x790 and
+      // 161 at 1920x896.
+      const { container } = await renderChain({ editInfo: { width: 1920, height: 790 } }, prefill);
+
+      await waitFor(() => expect(size(container)).toEqual(["1920", "896"]));
+      expect(container.querySelector<HTMLInputElement>('.clip-card input[type="number"]')!.value).toBe("161");
+    });
+
+    it.each([
+      { order: "the project's size first", methods: ["getEditInfo", "backend.uploadFile"] },
+      { order: "the upload first", methods: ["backend.uploadFile", "getEditInfo"] },
+    ])("rounds 1080 up to 1152, which Generate accepts ($order)", async ({ methods }) => {
+      window.localStorage.setItem(PREFILL_SIZE_POLICY_STORAGE_KEY, "project");
+      serveLargeSizeLimits();
+      const nativeBridge = createMockBridge({ delayMs: 0, editInfo: { width: 1920, height: 1080 } });
+      const { release } = holdAnswers(nativeBridge, methods);
+      const { container } = await renderChain({}, prefill, nativeBridge);
+      const landed: Record<string, () => Promise<unknown>> = {
+        getEditInfo: () => waitFor(() => expect(size(container)[0]).toBe("1920")),
+        "backend.uploadFile": () => screen.findByAltText(en.chained.referenceVideo.videoPlaceholderAlt),
+      };
+
+      for (const method of methods) {
+        release(method);
+        await landed[method]!();
+      }
+
+      expect(size(container)).toEqual(["1920", "1152"]);
+      const user = userEvent.setup();
+      await user.selectOptions(
+        screen.getByRole("combobox", { name: en.chained.referenceVideo.controlLoraLabel }),
+        "canny-control",
+      );
       expect(screen.getByRole("button", { name: en.chained.generateButton })).toBeEnabled();
     });
   });

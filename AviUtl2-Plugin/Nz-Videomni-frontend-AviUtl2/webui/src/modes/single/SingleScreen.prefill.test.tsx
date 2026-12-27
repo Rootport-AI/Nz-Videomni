@@ -11,6 +11,7 @@ import {
   PrefillPolicyProvider,
 } from "../../shell/PrefillPolicyContext";
 import { ShowNoteProvider } from "../../shell/NoteArea";
+import { holdAnswers, serveLargeSizeLimits } from "../../test/bridgeHelpers";
 import { dispatchCreateCommand, resetCreateLiveCommands } from "../../timeline/createLiveCommands";
 import type { TimelineSelection } from "../../timeline/menuSelection";
 import { SingleScreen } from "./SingleScreen";
@@ -104,6 +105,7 @@ function selectionRibbon31to120(filePath: string): TimelineSelection {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   resetCreateLiveCommands();
   window.localStorage.clear();
 });
@@ -114,8 +116,10 @@ async function waitForCreate() {
   await screen.findByRole("button", { name: /^generate$/i }, { timeout: 5_000 });
 }
 
-function mountCreate(options: { reactStrictMode?: boolean } = {}) {
-  const nativeBridge = createMockBridge({ delayMs: 0 });
+function mountCreate(
+  options: { reactStrictMode?: boolean } = {},
+  nativeBridge = createMockBridge({ delayMs: 0 }),
+) {
   const requestSpy = vi.spyOn(nativeBridge, "request");
   const rendered = render(
     <Providers nativeBridge={nativeBridge}>
@@ -295,5 +299,100 @@ describe("SingleScreen — prefillMaterial `project` overwrite (台帳 §1-114)"
       pending[0]!({ width: 640, height: 384, rate: 30, scale: 1 });
     });
     expect(width()).toBe("1024");
+  });
+});
+
+/** An image of the given size, selected on the timeline. */
+function selectionImage(mediaWidth: number, mediaHeight: number): TimelineSelection {
+  const base = selectionWholeFile("C:\\i\\a.png");
+  return { ...base, selected: [{ ...base.selected[0]!, effectName: "画像ファイル", mediaWidth, mediaHeight }] };
+}
+
+function prefillImage(selection: TimelineSelection) {
+  act(() => {
+    dispatchCreateCommand({ type: "prefillMaterial", intent: "image-to-video", selection });
+  });
+}
+
+const sizeSlider = (name: RegExp) => (screen.getByRole("slider", { name }) as HTMLInputElement).value;
+const referenceReady = () => screen.findByAltText("Reference video", undefined, { timeout: 5_000 });
+
+describe("SingleScreen — a reference video under the `project` size policy", () => {
+  it.each([
+    { order: "the project's size first", methods: ["getEditInfo", "backend.uploadFile"] },
+    { order: "the upload first", methods: ["backend.uploadFile", "getEditInfo"] },
+  ])("rounds the project's 1080 up to 1152, and says so ($order)", async ({ methods }) => {
+    window.localStorage.setItem(PREFILL_SIZE_POLICY_STORAGE_KEY, "project");
+    serveLargeSizeLimits();
+    const nativeBridge = createMockBridge({ delayMs: 0, editInfo: { width: 1920, height: 1080 } });
+    const { release } = holdAnswers(nativeBridge, methods);
+    const landed: Record<string, () => Promise<unknown>> = {
+      getEditInfo: async () => {
+        await screen.findByText(/^Set from the project settings/);
+        // Already on the 128 grid, whether or not the upload has finished.
+        expect(sizeSlider(/height/i)).toBe("1152");
+      },
+      "backend.uploadFile": referenceReady,
+    };
+    mountCreate({}, nativeBridge);
+    await waitForCreate();
+    prefillReferenceVideo(selectionWholeFile("C:\\v\\ref.mp4"));
+
+    for (const method of methods) {
+      release(method);
+      await landed[method]!();
+    }
+
+    expect(sizeSlider(/width/i)).toBe("1920");
+    expect(sizeSlider(/height/i)).toBe("1152");
+    expect(
+      screen.getByText("Set from the project settings, 1920×1080 / Rounded to a multiple of 128 for IC-LoRA"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("SingleScreen — the multiple named for an image's resolution is the one the form is on", () => {
+  const cases = [
+    // On the 64 grid already, so only the 128 grid moves it.
+    { width: 1280, height: 704, alone: "", referenced: " / Rounded to a multiple of 128 for IC-LoRA", rounded: "768" },
+    {
+      width: 1280,
+      height: 720,
+      alone: " / Rounded to a multiple of 64",
+      referenced: " / Rounded to a multiple of 128 for IC-LoRA",
+      rounded: "768",
+    },
+    // The mock's 1088 limit is 1024 on the 128 grid.
+    {
+      width: 1920,
+      height: 1080,
+      alone: " / Rounded to a multiple of 64",
+      referenced: " / Rounded to a multiple of 128 for IC-LoRA / Limited to the maximum, 1920×1024",
+      rounded: "1024",
+    },
+  ];
+  const reasons = (size: { width: number; height: number }, rest: string) =>
+    `Set from the selected material's resolution, ${size.width}×${size.height}${rest}`;
+
+  it.each(cases)("$width×$height sent while a reference video is attached", async (size) => {
+    await renderCreate();
+    prefillReferenceVideo(selectionWholeFile("C:\\v\\ref.mp4"));
+    await referenceReady();
+    prefillImage(selectionImage(size.width, size.height));
+
+    expect(await screen.findByText(reasons(size, size.referenced))).toBeInTheDocument();
+    expect(sizeSlider(/height/i)).toBe(size.rounded);
+  });
+
+  it.each(cases)("$width×$height sent first, the reference video attached afterwards", async (size) => {
+    await renderCreate();
+    prefillImage(selectionImage(size.width, size.height));
+    expect(await screen.findByText(reasons(size, size.alone))).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Choose reference video…" }));
+    await referenceReady();
+
+    await waitFor(() => expect(sizeSlider(/height/i)).toBe(size.rounded));
+    expect(screen.getByText(reasons(size, size.referenced))).toBeInTheDocument();
   });
 });

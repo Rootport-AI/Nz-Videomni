@@ -22,7 +22,7 @@ import {
   reservePlacement,
 } from "../../timeline/provisionalReservation";
 import { nextAddPosition, placeableSlotCount } from "../single/keyframeGrid";
-import { ceilToMultiple, roundToMultiple } from "../single/paramUtils";
+import { ceilToMultiple } from "../single/paramUtils";
 import type { FrameGrid } from "../single/paramUtils";
 import { snapClipNumFrames } from "./chainUtils";
 import type { ClipKeyframeEntry } from "./ClipKeyframes";
@@ -95,15 +95,14 @@ function fitToFirstImage(command: ChainClipImageCommand, deps: ClipCommandsDeps)
   let size: { width: number; height: number } | null = null;
   if (seedInputs.sizePolicy !== "panel" && (isSize(pristineCommon) || isSize(auto.size))) {
     const item = command.selection.selected[0];
-    if (seedInputs.sizePolicy === "project" && command.projectSize) {
+    const material =
+      item && item.mediaWidth > 0 && item.mediaHeight > 0 ? { width: item.mediaWidth, height: item.mediaHeight } : null;
+    // An unreadable project falls back to the material.
+    const source = (seedInputs.sizePolicy === "project" ? command.projectSize : null) ?? material;
+    if (source) {
       size = {
-        width: roundToMultiple(command.projectSize.width, sizeMultiple, limits.minWidth, limits.maxWidth),
-        height: roundToMultiple(command.projectSize.height, sizeMultiple, limits.minHeight, limits.maxHeight),
-      };
-    } else if (item && item.mediaWidth > 0 && item.mediaHeight > 0) {
-      size = {
-        width: ceilToMultiple(item.mediaWidth, sizeMultiple, limits.minWidth, limits.maxWidth),
-        height: ceilToMultiple(item.mediaHeight, sizeMultiple, limits.minHeight, limits.maxHeight),
+        width: ceilToMultiple(source.width, sizeMultiple, limits.minWidth, limits.maxWidth),
+        height: ceilToMultiple(source.height, sizeMultiple, limits.minHeight, limits.maxHeight),
       };
     }
   }

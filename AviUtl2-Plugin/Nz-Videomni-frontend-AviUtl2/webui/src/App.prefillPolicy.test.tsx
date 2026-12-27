@@ -240,9 +240,9 @@ describe("App / right-click prefill size & fps policies (W1)", () => {
     15_000,
   );
 
-  it(
-    "② size=project with acceleration all-on: DURATION is RE-derived at the project's own resolution using the SMART ceiling (1280x768 -> 345, not the legacy 273)",
-    async () => {
+  it.each([768, 720])(
+    "② size=project with acceleration all-on: DURATION is RE-derived at the project's own resolution, rounded up, using the SMART ceiling (1280x%i -> 1280x768 -> 345, not the legacy 273)",
+    async (projectHeight) => {
       // Post-review fix A-1 (2026-08-31): `SingleScreen.tsx`'s size=project
       // overwrite must recompute the smart ceiling at the OVERWRITTEN
       // (project) width/height, not reuse whatever `resolvePrefillSeed`
@@ -266,7 +266,10 @@ describe("App / right-click prefill size & fps policies (W1)", () => {
       // `spill_free_frames` legacy table's key with the widest gap to the
       // smart value (273 vs. 345 — the 2.3 4bit all-on line, since the mock
       // `GET /models` names the active transformer 4bit, §1-31).
-      const bridge = await renderReady({ delayMs: 0, editInfo: { width: 1280, height: 768, rate: 24, scale: 1 } });
+      const bridge = await renderReady({
+        delayMs: 0,
+        editInfo: { width: 1280, height: projectHeight, rate: 24, scale: 1 },
+      });
 
       act(() => {
         bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToVideo", selection: imageSel(800, 600, 30, 1) });
@@ -373,25 +376,29 @@ describe("App / right-click prefill size & fps policies (W1)", () => {
     15_000,
   );
 
-  it(
-    "② project (an image for a clip): the project's size, and every clip's length follows that size, not the image's",
-    async () => {
+  it.each([
+    { width: 1024, height: 512, roundedHeight: 512, frames: "481" },
+    { width: 1280, height: 720, roundedHeight: 768, frames: "273" },
+  ])(
+    "② project (an image for a clip): the project's size rounded up ($width×$height -> $width×$roundedHeight), and every clip's length follows that size, not the image's",
+    async ({ width, height, roundedHeight, frames }) => {
       setSizePolicy("project");
-      const bridge = await renderReady({ delayMs: 0, editInfo: { width: 1024, height: 512, rate: 30, scale: 1 } });
+      const bridge = await renderReady({ delayMs: 0, editInfo: { width, height, rate: 30, scale: 1 } });
       const lengths = () =>
         Array.from(panel().querySelectorAll(".clip-card")).map(
           (card) => card.querySelector<HTMLInputElement>("input[type='number']")!.value,
         );
 
-      // At 3840x2160 the comfort ceiling is far below the one at 1024x512.
+      // At 3840x2160 the comfort ceiling is far below the one at either size.
       act(() => {
         bridge.emit(TIMELINE_MENU_INVOKED_EVENT, { action: "imageToClip2", selection: imageSel(3840, 2160, 30, 1) });
       });
       await screen.findByText("Added the image to Clip 2: a.png", undefined, { timeout: 5_000 });
-      expect(within(panel()).getAllByDisplayValue("1024").length).toBeGreaterThan(0);
-      expect(within(panel()).getAllByDisplayValue("512").length).toBeGreaterThan(0);
+      const slider = (name: RegExp) => within(panel()).getByRole("slider", { name }) as HTMLInputElement;
+      expect(slider(/^width/i).value).toBe(String(width));
+      expect(slider(/^height/i).value).toBe(String(roundedHeight));
       expect(fpsInput().value).toBe("30");
-      expect(lengths()).toEqual(["481", "481"]);
+      expect(lengths()).toEqual([frames, frames]);
     },
     15_000,
   );

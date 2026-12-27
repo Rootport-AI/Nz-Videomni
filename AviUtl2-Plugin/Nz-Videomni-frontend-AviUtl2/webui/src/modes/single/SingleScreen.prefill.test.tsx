@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { createMockBridge } from "../../bridge/mockBridge";
-import { LanguageProvider } from "../../i18n/LanguageContext";
+import { LanguageProvider, useLanguage } from "../../i18n/LanguageContext";
 import { JobsProvider } from "../../jobs/JobsContext";
 import { ToastProvider } from "../../shell/ToastContext";
 import {
@@ -27,9 +27,16 @@ import { SingleScreen } from "./SingleScreen";
 // `SingleScreen` レンダリング越しに固定する。判定そのものの網羅は
 // `timeline/sourceTrim.test.ts`（純関数）側。
 
+/** Stands in for the settings panel's language toggle. */
+function JapaneseButton() {
+  const { setLang } = useLanguage();
+  return <button onClick={() => setLang("ja")}>日本語</button>;
+}
+
 function Providers({ children, nativeBridge }: { children: ReactNode; nativeBridge: ReturnType<typeof createMockBridge> }) {
   return (
     <LanguageProvider>
+      <JapaneseButton />
       <ToastProvider>
         <PrefillPolicyProvider>
           <ShowNoteProvider showNote={() => {}}>
@@ -157,6 +164,23 @@ describe("SingleScreen — #2 reference-video ribbon trim (§1-6 拡張)", () =>
       filePath: "C:\\v\\ref.mp4",
       query: { trim_start_sec: "1.000", trim_duration_sec: "3.000" },
     });
+  });
+});
+
+describe("SingleScreen — the reasons for a right-click's resolution", () => {
+  it("are shown in the screen's language, also after switching it", async () => {
+    await renderCreate();
+    prefillReferenceVideo(selectionWholeFile("C:\\v\\ref.mp4"));
+
+    expect(
+      screen.getByText(
+        "Set from the selected material's resolution, 1280×720 / Rounded to a multiple of 128 for IC-LoRA",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "日本語" }));
+    expect(
+      screen.getByText("選択素材の解像度 1280×720 に合わせて決定 / IC-LoRAのため128の倍数に丸め"),
+    ).toBeInTheDocument();
   });
 });
 

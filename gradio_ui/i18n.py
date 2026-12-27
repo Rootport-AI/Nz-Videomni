@@ -881,10 +881,11 @@ LABELS: dict[str, dict[str, str]] = {
                        "(0–2.0; 1.0 = the strength the LoRA was trained for). To change only the "
                        "audio, add one more number after it (e.g. <lora:name:1.0:0.5>). "
                        "The list follows the loaded base model; "
-                       "a LoRA marked (非対応) has an unsupported format and may have no effect. "
-                       "Control LoRAs "
+                       "a LoRA marked (unsupported) has an unsupported format and may "
+                       "have no effect. Control LoRAs "
                        "(canny / pose / upscaler) are not shown here — use them from "
                        "\"Control adapter\" on the Generate tab."),
+        "style_unsupported": "(unsupported)",
         "style_added": "Added to the prompt: {name}",
         "style_reload_done": ("LoRAs reloaded: {total} total ({styles} style, "
                               "{controls} control)."),
@@ -951,6 +952,11 @@ LABELS: dict[str, dict[str, str]] = {
         "batch_skip_wavonly": "Alpha supports .wav only",
         "batch_warn_spill": ("{n} row(s) exceed the comfortable limit for {res} ({frames}f); "
                              "generation may be slow."),
+        "batch_warn_done_skip": ("{wav}: the rescan marked this row as Skip "
+                                 "(reason={reason}), but it is already Done, so it "
+                                 "stays in the list."),
+        "batch_warn_done_missing": ("{wav}: the audio file was not found, but the row is "
+                                    "Done, so it stays in the list."),
         "batch_msg_running_locked": "Table editing is locked while the batch is running.",
         "batch_msg_no_rows": "No rows to process (all done or skipped).",
         "batch_msg_wav_dir_missing": "Audio folder not found.",
@@ -1679,6 +1685,7 @@ LABELS: dict[str, dict[str, str]] = {
                        "（非対応）と付いたLoRAは形式が非対応で、効果がない可能性があります。"
                        "canny／pose／アップスケーラなどの制御LoRAはここには表示されません。"
                        "生成タブの「制御アダプタ」から使ってください。"),
+        "style_unsupported": "(非対応)",
         "style_added": "プロンプトに追加しました: {name}",
         "style_reload_done": "LoRAを再読込しました: 合計{total}件（画風{styles}件・制御{controls}件）。",
         "style_reload_failed": "LoRAの再読込に失敗しました: {err}",
@@ -1742,6 +1749,10 @@ LABELS: dict[str, dict[str, str]] = {
         "batch_skip_wavonly": "α版は.wavのみ対応",
         "batch_warn_spill": ("{res}の快適上限（{frames}f）を超える行が{n}件あります。"
                              "生成が低速になる可能性があります。"),
+        "batch_warn_done_skip": ("{wav}: 再スキャンでSkip判定 (理由={reason}) になりましたが、"
+                                 "既にDoneのため一覧に保持します。"),
+        "batch_warn_done_missing": ("{wav}: 音声ファイルが見つかりませんが、Done実績があるため"
+                                    "一覧に残します。"),
         "batch_msg_running_locked": "バッチ実行中は表の編集はできません。",
         "batch_msg_no_rows": "実行対象の行がありません（全て完了済みまたは除外です）。",
         "batch_msg_wav_dir_missing": "音声フォルダが見つかりません。",

@@ -34,6 +34,8 @@ import type { SingleSectionsDisabled, SingleSectionsHidden } from "../../shell/f
 import { fixedFrameRate, frameLimitsFor, LTX_GENERATION_CONSTRAINTS } from "../../shell/generationConstraints";
 import type { GenerationConstraints } from "../../shell/generationConstraints";
 import { computeTargetNumFrames } from "../../timeline/deriveDuration";
+import { deriveGenerationParams } from "../../timeline/deriveGenerationParams";
+import type { ResolutionNote } from "../../timeline/deriveGenerationParams";
 import {
   DURATION_POLICY_BY_INTENT,
   materialDurationForIntent,
@@ -63,6 +65,7 @@ import { GenerateReasonsNote } from "./GenerateReasonsNote";
 import { RepeatCountField } from "./RepeatCountField";
 import { submissionFingerprint } from "./repeatRun";
 import { GenerationForm } from "./GenerationForm";
+import { MIN_HEIGHT, MIN_WIDTH } from "./defaultConfig";
 import { snapFrameRate, snapNumFrames } from "./paramUtils";
 import { useConfig } from "./useConfig";
 import { useDurationShrinkGuard } from "./useDurationShrinkGuard";
@@ -123,6 +126,8 @@ interface ProjectOverwriteArgs {
    * when the size grid changes (e.g. a #2 reference video turning ready), so
    * the ones captured at dispatch time could round on a stale grid. */
   getSetters: () => ProjectOverwriteSetters;
+  /** Replaces the resolution's reasons, once its size is the project's. */
+  setResolutionNotes: (notes: ResolutionNote[]) => void;
   /** False once a newer right-click has arrived: its own seed wins, and this
    * late `getEditInfo` answer is dropped. */
   isCurrent: () => boolean;
@@ -130,8 +135,9 @@ interface ProjectOverwriteArgs {
 
 /**
  * W7 `project` policy: read the AviUtl2 project's own resolution/fps via
- * `getEditInfo` and overwrite the form's width/height/frameRate, then
- * recompute DURATION off the effective values. Runs once per `prefillMaterial`
+ * `getEditInfo` and overwrite the form's width/height/frameRate (and the
+ * reasons shown for the resolution), then recompute DURATION off the effective
+ * values. Runs once per `prefillMaterial`
  * whose size or fps policy is `project` (台帳 §1-114: formerly a one-shot mount
  * effect of the remounted Create). A `getEditInfo` failure leaves the seed in
  * place (③ fallback).
@@ -155,6 +161,20 @@ async function applyProjectOverwrite(a: ProjectOverwriteArgs): Promise<void> {
     if (sizePolicy === "project") {
       form.setWidth(editInfo.width);
       form.setHeight(editInfo.height);
+      a.setResolutionNotes(
+        deriveGenerationParams({
+          projectWidth: editInfo.width,
+          projectHeight: editInfo.height,
+          isICLora: a.intent === "reference-video",
+          generalMultiple: (a.constraints ?? LTX_GENERATION_CONSTRAINTS).dimensionMultiple,
+          limits: {
+            minWidth: MIN_WIDTH,
+            maxWidth: config.limits.max_width,
+            minHeight: MIN_HEIGHT,
+            maxHeight: config.limits.max_height,
+          },
+        }).notes,
+      );
     }
     if (fpsPolicy === "project" && editInfo.scale > 0 && editInfo.rate > 0) {
       form.setFrameRate(projectGenFps);
@@ -593,10 +613,10 @@ function SingleScreenBody({
     referenceVideoUnavailable: sectionsUnavailable?.referenceVideo,
     sequenceShape,
   });
-  // 台帳 §1-114: what the latest `prefillMaterial` seed decided about the size
-  // (`deriveGenerationParams`'s notes), shown in the IC-LoRA block. Empty until
-  // a right-click arrives.
-  const [resolutionNotes, setResolutionNotes] = useState<string[] | undefined>(undefined);
+  // 台帳 §1-114: how the latest `prefillMaterial` (its seed, or the `project`
+  // overwrite after it) decided the size (`deriveGenerationParams`'s notes),
+  // shown in the IC-LoRA block. Empty until a right-click arrives.
+  const [resolutionNotes, setResolutionNotes] = useState<ResolutionNote[] | undefined>(undefined);
   // Right-click redesign W2: counters the `prefillMaterial` handler bumps to
   // open the IC-LoRA (#2) / A2V (#7) accordion where the material landed.
   const [icLoraOpenSignal, setIcLoraOpenSignal] = useState(0);
@@ -856,6 +876,7 @@ function SingleScreenBody({
             frameRate: seed.frameRate ?? panel.frameRate,
           },
           getSetters: () => ({ ...prefillCtxRef.current.form, setNumFrames: applyNumFrames }),
+          setResolutionNotes,
           isCurrent: () => prefillSeqRef.current === seq,
         });
       }

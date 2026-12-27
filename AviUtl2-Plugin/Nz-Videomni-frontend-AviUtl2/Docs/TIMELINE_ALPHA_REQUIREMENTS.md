@@ -463,7 +463,7 @@ timeline.menuInvoked 受領
 
 いずれに決めても、結線先は `getEditInfo`（プロジェクト解像度／fps）、選択範囲、`ProjectFramesForPixels`（仮オブジェクト尺）です。どの案でも、バックエンド制約（64の倍数・8n+1・481上限。第2節）への丸めを忘れないでください。とくに案1・案2はプロジェクト由来の生の値が制約外になり得るため、フォーム反映前の丸めが必須です。
 
-**実装状況（本セッションで対応済み）**：解像度決定は新規の純粋関数 `deriveGenerationParams`（`webui/src/timeline/deriveGenerationParams.ts`）に一元化して実装しました。選択素材の実解像度（`mediaWidth`/`mediaHeight`。後述 7-2/第6節の native `get_media_info` 由来）を最優先し、無ければプロジェクト既定へフォールバックします。÷64（IC-LoRA 使用時は÷128）へ丸め、上限は（一般は64／IC-LoRAは128の）それぞれの倍数へ切り下げます（`max_height`=1088→1024のクランプ破綻を回避）。調整理由は `notes` に日本語で提示します。fps／num_frames は従来どおりフォーム既定＋ユーザー調整のままです（案3寄りの実装に、選択素材からの解像度反映を足した形）。詳細は [DEVLOG.md](DEVLOG.md) §7.2 を参照してください。
+**実装状況（本セッションで対応済み）**：解像度決定は新規の純粋関数 `deriveGenerationParams`（`webui/src/timeline/deriveGenerationParams.ts`）に一元化して実装しました。選択素材の実解像度（`mediaWidth`/`mediaHeight`。後述 7-2/第6節の native `get_media_info` 由来）を最優先し、無ければプロジェクト既定へフォールバックします。÷64（IC-LoRA 使用時は÷128）へ丸め、上限は（一般は64／IC-LoRAは128の）それぞれの倍数へ切り下げます（`max_height`=1088→1024のクランプ破綻を回避）。調整理由は種類と数値で `notes` に入れ、Single が画面の言語の文にして表示します。fps／num_frames は従来どおりフォーム既定＋ユーザー調整のままです（案3寄りの実装に、選択素材からの解像度反映を足した形）。詳細は [DEVLOG.md](DEVLOG.md) §7.2 を参照してください。
 
 ### 7-4. 次の担当が触る主なファイル
 

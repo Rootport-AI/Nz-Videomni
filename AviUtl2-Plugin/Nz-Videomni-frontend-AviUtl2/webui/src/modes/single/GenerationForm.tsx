@@ -21,6 +21,7 @@ import { PresetDropdown } from "./PresetDropdown";
 import { ReferenceStrengthField } from "./ReferenceStrengthField";
 import { ReferenceAccordion, type ReferenceAccordionProps } from "./ReferenceAccordion";
 import type { GenerationConstraints } from "../../shell/generationConstraints";
+import type { ResolutionNote } from "../../timeline/deriveGenerationParams";
 import type { UseGenerationFormResult } from "./useGenerationForm";
 import type { UseKeyframesResult } from "./useKeyframes";
 
@@ -62,10 +63,10 @@ export interface GenerationFormProps {
    * separately via `serverBusy`). */
   disabled: boolean;
   configFallbackWarning: boolean;
-  /** `deriveGenerationParams`'s human-readable reasons for the auto-chosen
+  /** `deriveGenerationParams`'s reasons for the auto-chosen
    * resolution (set by the latest right-click prefill). Surfaced in the
    * IC-LoRA reference block to explain the 128-multiple rounding. */
-  resolutionNotes?: string[] | undefined;
+  resolutionNotes?: ResolutionNote[] | undefined;
   /** Read by `PresetDropdown`. The IC-LoRA control-LoRA dropdown (below) no
    * longer reads this directly — it uses `form.controlLoraNames` instead
    * (第5波: state-owned selection, not a `config.model.ic_loras` lookup at
@@ -389,7 +390,7 @@ function ReferenceVideoSection({
 }: {
   form: UseGenerationFormResult;
   disabled: boolean;
-  resolutionNotes?: string[] | undefined;
+  resolutionNotes?: ResolutionNote[] | undefined;
   nativeBridge?: NativeBridge | undefined;
 }) {
   const strings = useStrings();
@@ -577,7 +578,7 @@ function ReferenceVideoSection({
       {state.status === "idle" && <p className="field-hint">{t.none}</p>}
       {state.status === "error" && <p className="field-hint field-hint-error">{state.errorCode}</p>}
       {resolutionNotes && resolutionNotes.length > 0 && (
-        <p className="field-hint">{resolutionNotes.join(" / ")}</p>
+        <p className="field-hint">{resolutionNotes.map((note) => t.resolutionNote(note)).join(" / ")}</p>
       )}
       {form.controlLoraNeedsReferenceVideo && (
         <p className="warning-banner">{t.referenceVideoRequiredWarning}</p>

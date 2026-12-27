@@ -1,6 +1,7 @@
 """Unit tests for the Batch A2V CSV manifest module (gradio_ui/manifest.py).
 
-Pure-Python, filesystem-only (tmp_path) — no Gradio, no HTTP, no live server.
+Filesystem-only (tmp_path) — no HTTP, no live server; only the wording of the
+merge warnings goes through the Gradio UI's "Set audios".
 Mirrors the flat-function style of tests/test_gradio_handlers.py.
 """
 
@@ -10,8 +11,10 @@ import csv
 import wave
 from pathlib import Path
 
+import gradio as gr
 import pytest
 
+from gradio_ui import build_ui
 from gradio_ui.manifest import (
     ALLOWED_AUDIO_EXTENSIONS,
     AUTOSAVE_NAME,
@@ -316,9 +319,33 @@ def test_merge_rows_all_four_rules():
     assert [r.queue for r in merged] == [1, 2, 3, 4]
     assert merged[-1].wav == "gone_done.wav"
 
-    assert len(warnings) == 2
-    assert any("a.wav" in w for w in warnings)
-    assert any("gone_done.wav" in w for w in warnings)
+    assert warnings == [
+        ("batch_warn_done_skip", {"wav": "a.wav", "reason": "over-cap"}),
+        ("batch_warn_done_missing", {"wav": "gone_done.wav"}),
+    ]
+
+
+@pytest.mark.parametrize("lang, texts", [
+    ("en", ["a.mp3: the rescan marked this row as Skip (reason=wav-only-alpha), "
+            "but it is already Done, so it stays in the list.",
+            "gone.wav: the audio file was not found, but the row is Done, "
+            "so it stays in the list."]),
+    ("ja", ["a.mp3: 再スキャンでSkip判定 (理由=wav-only-alpha) になりましたが、"
+            "既にDoneのため一覧に保持します。",
+            "gone.wav: 音声ファイルが見つかりませんが、Done実績があるため一覧に残します。"]),
+])
+def test_set_audios_shows_the_merge_warnings_in_the_language_of_the_page(
+        tmp_path, monkeypatch, lang, texts):
+    shown: list[str] = []
+    monkeypatch.setattr(gr, "Warning", lambda msg, *a, **k: shown.append(str(msg)))
+    (tmp_path / "a.mp3").write_bytes(b"x")
+    write_manifest_atomic(tmp_path, [
+        BatchRow(queue=1, wav="a.mp3", stat=STAT_DONE, output="a.mp4"),
+        BatchRow(queue=2, wav="gone.wav", stat=STAT_DONE, output="gone.mp4"),
+    ])
+    demo = build_ui("http://127.0.0.1:8000", api_key=None)
+    demo.on_batch_set_audios(str(tmp_path), "", 512, 320, 24, 481, {}, lang)
+    assert shown == texts
 
 
 def test_merge_rows_rescan_clears_a_stale_skip():

@@ -46,6 +46,13 @@ export interface DeriveParamsInput {
   limits: GenerationParamLimits;
 }
 
+/** One reason behind the chosen resolution, as data: the screen turns it into
+ * a sentence in its own language (`i18n/strings.ts`'s
+ * `single.referenceVideo.resolutionNote`). */
+export type ResolutionNote =
+  | { kind: "fromMaterial" | "fromProject" | "limitedToMax" | "raisedToMin"; width: number; height: number }
+  | { kind: "roundedForICLora" | "rounded"; multiple: number };
+
 export interface DerivedGenerationParams {
   width: number;
   height: number;
@@ -56,9 +63,9 @@ export interface DerivedGenerationParams {
   /** True if either dimension had to be pulled in from its naively-rounded
    * value to satisfy `limits` (min or max). */
   clamped: boolean;
-  /** Human-readable (Japanese) reasons for the chosen value, in the spirit of
-   * LTX's "surface the reasoning behind an adjustment" good practice. */
-  notes: string[];
+  /** Reasons for the chosen value, in the spirit of LTX's "surface the
+   * reasoning behind an adjustment" good practice. */
+  notes: ResolutionNote[];
 }
 
 /**
@@ -91,7 +98,7 @@ function alignedMaxBound(max: number, multiple: number): number {
 export function deriveGenerationParams(input: DeriveParamsInput): DerivedGenerationParams {
   const { mediaWidth, mediaHeight, projectWidth, projectHeight, isICLora, limits, generalMultiple = 64 } = input;
   const multiple = isICLora ? 128 : generalMultiple;
-  const notes: string[] = [];
+  const notes: ResolutionNote[] = [];
 
   let rawWidth: number;
   let rawHeight: number;
@@ -100,12 +107,12 @@ export function deriveGenerationParams(input: DeriveParamsInput): DerivedGenerat
     rawWidth = mediaWidth;
     rawHeight = mediaHeight;
     source = "media";
-    notes.push(`選択素材の解像度 ${mediaWidth}×${mediaHeight} に合わせて決定`);
+    notes.push({ kind: "fromMaterial", width: mediaWidth, height: mediaHeight });
   } else {
     rawWidth = projectWidth;
     rawHeight = projectHeight;
     source = "project";
-    notes.push(`選択素材の解像度が無いため、プロジェクト設定 ${projectWidth}×${projectHeight} に合わせて決定`);
+    notes.push({ kind: "fromProject", width: projectWidth, height: projectHeight });
   }
 
   const minWidth = alignedMinBound(limits.minWidth, multiple);
@@ -122,19 +129,19 @@ export function deriveGenerationParams(input: DeriveParamsInput): DerivedGenerat
   const height = ceilToMultiple(rawHeight, multiple, minHeight, maxHeight);
 
   if (isICLora) {
-    notes.push(`IC-LoRAのため${multiple}の倍数に丸め`);
+    notes.push({ kind: "roundedForICLora", multiple });
   } else if (width !== rawWidth || height !== rawHeight) {
-    notes.push(`${multiple}の倍数に丸め`);
+    notes.push({ kind: "rounded", multiple });
   }
 
   let clamped = false;
   if (naiveWidth > maxWidth || naiveHeight > maxHeight) {
     clamped = true;
-    notes.push(`上限 ${maxWidth}×${maxHeight} にクランプ`);
+    notes.push({ kind: "limitedToMax", width: maxWidth, height: maxHeight });
   }
   if (naiveWidth < minWidth || naiveHeight < minHeight) {
     clamped = true;
-    notes.push(`下限 ${minWidth}×${minHeight} にクランプ`);
+    notes.push({ kind: "raisedToMin", width: minWidth, height: minHeight });
   }
 
   return { width, height, multiple, source, clamped, notes };

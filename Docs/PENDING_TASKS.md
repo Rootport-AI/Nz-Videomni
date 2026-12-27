@@ -11,24 +11,6 @@
 
 ---
 
-## 2. 実装済み・ユーザーのテスト待ち
-
-実装は済んでいて、オーナー本人の実機・目視・実GPUテストが未了のもの。各項目は「何を操作して確認するか → どうなれば合格か」のチェックリストで書く。全項目が合格して空になったら、本節は見出しごと削除する。
-
-### 3-331. Gradio の目安の計算・矢印キー・タブの出入りの、実機での確認（起票：2026-12-26）
-
-- **概要**: 続けて行う 1 つの操作で、生成は不要。モデルは LTX と MiniMax H3 を 1 回ずつ読み込む。
-- **出典**: 記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §292、[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md) 3-330・3-280（(av)〜(ax) のみ）。
-
-#### Gradio（生成なし。かっこの中は英語の画面での名前）
-
-- [ ] (3-331) サーバーを起動し直して LTX を読み込み、Gradio を開き直して、次の 1〜3 を続けて行う → 各行の「→」のとおりなら合格
-  1. 「生成」（Generate）の「幅 (64の倍数)」（Width (multiple of 64)）に 1024 と打つ → 生成ボタンの下の「快適上限の目安」（Comfort-limit guide）の行が落ち着き、そのあと画面が重くならない。
-  2. 「クリップ連結」（Clip Chain。ページを開いて数秒たってから出る）で、クリップ 1 の「フレーム数 (8n+1)」（Frames (8n+1)）を選び、↑ キーを 1 回押す → 345 なら 353 になる。ほかの値のときも、8 で割って 1 余る値だけに動く。
-  3. 「設定」（Settings）の「ベースモデル」（Base model）で MiniMax H3 を選び、「選択したモデルを読込」（Load selected models）を押す → 「クリップ連結（MiniMax H3）」（Clip Chain (MiniMax H3)）と「Edit（MiniMax H3）」（Edit (MiniMax H3)）のタブが出て、「クリップ連結」と「Edit（LTX）」（Edit (LTX)）のタブが消える。
-
----
-
 ## 3. 将来の研究課題
 
 調査・検討段階の大きめのテーマ。着手時期は未定。欠番の対応は[`PENDING_TASKS_CLOSED.md`](PENDING_TASKS_CLOSED.md)冒頭を参照。
@@ -46,11 +28,9 @@
 #### 3-280. 軽微なデバッグ（受け皿）（起票：2026-11-11）
 
 - **概要**: 実害が小さい、または窓が狭いと分かっている既知の不整合を溜め、ある程度の数が溜まったところでまとめて直す受け皿です（オーナー指示 2026-11-11）。いま溜まっているもの。
-  - (ay) 英語の画面に、日本語が出る所がある。どれも、画面の言語を見ずに日本語を直書きしているためで、直すにはコードの変更が要る（①と②は、日本語を直書きした試験も）。
-    - ① 操作パネルで、右クリックで Single に素材を送ったときの、解像度の説明（`webui/src/timeline/deriveGenerationParams.ts`）。英文の案: "Set from the selected material's resolution, W×H"／"No material resolution, so set from the project settings, W×H"／"Rounded to a multiple of 128 for IC-LoRA"／"Rounded to a multiple of N"／"Limited to the maximum, W×H"／"Raised to the minimum, W×H"。
-    - ② Gradio の画風LoRA タブで、非対応の LoRA の名前に付く「(非対応)」（`gradio_ui/adapters.py`）。案: "(unsupported)"。英語の `style_note`（`gradio_ui/i18n.py`）の中の「(非対応)」も、一緒に直す。
-    - ③ Gradio のバッチA2V で、音声を読み込み直したときの注意の 2 文（`gradio_ui/manifest.py`）。案: "{wav}: the rescan marked this row as Skip, but it is already Done, so it stays in the list."／"{wav}: the audio file was not found, but the row is Done, so it stays in the list."。
-- **留意**: 新しい件が見つかったら本項に足し（次の記号は (az) から）、別番号を立てません。
+  - (ba) LTX で、設定の「サイズはどれに合わせる？」が「プロジェクト」のとき、参照動画を右クリックで Single に送ると、操作パネルの高さや幅が、毎回同じ値にならないことがある。丸める倍数が、参照動画のアップロードが終わると 64 から 128 に変わり、プロジェクトの値が届くのがその前か後かで、丸めの回数が変わるため（例: 高さ 1080 は、後なら 1024、前なら 1088 を経て 1152）。`AviUtl2-Plugin/Nz-Videomni-frontend-AviUtl2/webui/src/modes/single/` の `SingleScreen.tsx`（`applyProjectOverwrite`）と `useGenerationForm.ts`。コードの読みで分かったもので、動かしては確かめていない。
+  - (bb) LTX で、参照動画が Single に入ったまま、画像を右クリックで Single に送ると、幅と高さは 128 の倍数に丸まるのに、説明は「64の倍数に丸め」と出ることがある。説明の倍数を、欄の状態ではなく、選んだ項目で決めているため（同 `webui/src/timeline/deriveGenerationParams.ts`）。コードの読みで分かったもので、動かしては確かめていない。
+- **留意**: 新しい件が見つかったら本項に足し（次の記号は (bc) から）、別番号を立てません。
 - **出典**: オーナー指示 2026-11-11。記録簿 [`VERIFICATION_LOG.md`](VERIFICATION_LOG.md) §206.11。
 
 #### 3-281. 軽い症状の原因究明（受け皿）（起票：2026-11-11）

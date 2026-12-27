@@ -227,13 +227,15 @@ def _style_lora_entries(loras: list[dict] | None) -> list[dict]:
     ]
 
 
-def build_style_gallery(loras: list[dict] | None, base_url: str | None) -> list[tuple]:
+def build_style_gallery(loras: list[dict] | None, base_url: str | None,
+                        lang: str = _DEFAULT_LANG) -> list[tuple]:
     """gr.Gallery ``value`` for the Style LoRA tab: ``[(image, caption), ...]``
     over the style LoRAs only. ``image`` is the thumbnail URL when the entry has
     one (fetched by the browser from ``base_url``), else the neutral
-    placeholder; ``caption`` is the LoRA name, with ``(非対応)`` when the server
-    judged its format unsupported (``supported: false``; it can still be
-    picked — on MiniMax H3 it still runs, but may have no effect)."""
+    placeholder; ``caption`` is the LoRA name, with ``style_unsupported`` in
+    ``lang`` when the server judged its format unsupported (``supported:
+    false``; it can still be picked — on MiniMax H3 it still runs, but may
+    have no effect)."""
     base = (base_url or "").rstrip("/")
     items: list[tuple] = []
     for entry in _style_lora_entries(loras):
@@ -242,7 +244,8 @@ def build_style_gallery(loras: list[dict] | None, base_url: str | None) -> list[
             image: object = f"{base}/api/v1/loras/{name}/thumbnail"
         else:
             image = _STYLE_PLACEHOLDER
-        caption = f"{name} (非対応)" if entry.get("supported") is False else name
+        caption = (f"{name} {L('style_unsupported', lang)}"
+                   if entry.get("supported") is False else name)
         items.append((image, caption))
     return items
 

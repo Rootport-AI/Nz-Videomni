@@ -137,6 +137,15 @@ export const DURATION_POLICY_BY_INTENT: Readonly<Record<string, DurationPolicy>>
  */
 export const END_SOURCE_SEED_MAX_FRAMES = pxFromVLatent(STAGE2_WINDOW_PRESETS[STAGE2_WINDOW_DEFAULT].vTile);
 
+/** `numFrames` under the intent's own cap: {@link END_SOURCE_SEED_MAX_FRAMES}
+ * for `end-with-this`, none for any other intent. A value already on the 8n+1
+ * grid needs no re-snap, because the cap is on that grid too (169 = 8x21 + 1).
+ * `ChainedScreen`'s `project` overwrite, which works clip 0's length out again
+ * at the project's size, goes through this as well. */
+export function capSeedNumFrames(intent: string, numFrames: number): number {
+  return intent === "end-with-this" ? Math.min(numFrames, END_SOURCE_SEED_MAX_FRAMES) : numFrames;
+}
+
 /**
  * The inclusive timeline SPAN of a selected object, in seconds — the trimmed
  * (ribbon) length the object actually occupies on the timeline, NOT the whole
@@ -349,7 +358,7 @@ export interface PrefillSeed {
  * {@link DurationPolicy} + {@link materialDurationForIntent} fed
  * into `computeTargetNumFrames` (which owns the grid snap and the comfort-
  * ceiling clamp) → the one intent-specific DURATION cap
- * ({@link END_SOURCE_SEED_MAX_FRAMES}). `computeTargetNumFrames`'s `null` (policy
+ * ({@link capSeedNumFrames}). `computeTargetNumFrames`'s `null` (policy
  * resolved nothing) is surfaced as `undefined` so the caller falls back to the
  * config default.
  */
@@ -556,14 +565,7 @@ export function resolvePrefillSeed(args: ResolvePrefillSeedArgs): PrefillSeed {
       genFps,
     }) ?? undefined;
 
-  // 素材（末尾）: the one intent whose seed gets a SECOND ceiling on top of the
-  // policy's. `Math.min` on a value the policy already snapped onto the 8n+1 grid
-  // is safe without a re-snap, because {@link END_SOURCE_SEED_MAX_FRAMES} is
-  // itself on that grid (169 = 8x21 + 1) — `pxFromVLatent` produces nothing else.
-  const numFrames =
-    intent === "end-with-this" && targetNumFrames !== undefined
-      ? Math.min(targetNumFrames, END_SOURCE_SEED_MAX_FRAMES)
-      : targetNumFrames;
+  const numFrames = targetNumFrames !== undefined ? capSeedNumFrames(intent, targetNumFrames) : undefined;
 
   return { derived, frameRate, frameRateSnappedFrom, numFrames };
 }

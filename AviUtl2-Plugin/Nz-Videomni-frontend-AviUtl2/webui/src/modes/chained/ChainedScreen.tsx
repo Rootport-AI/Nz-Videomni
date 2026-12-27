@@ -33,7 +33,7 @@ import { STAGE2_WINDOW_OPTIONS } from "../../shell/tokenBudget";
 import type { Stage2Window } from "../../shell/tokenBudget";
 import { computeTargetNumFrames } from "../../timeline/deriveDuration";
 import { deriveGenerationParams } from "../../timeline/deriveGenerationParams";
-import { resolvePrefillSeed } from "../../timeline/prefillSeed";
+import { capSeedNumFrames, resolvePrefillSeed } from "../../timeline/prefillSeed";
 import type { GenerationPrefill } from "../../timeline/generationPrefill";
 import {
   bindToJob,
@@ -1272,8 +1272,9 @@ function ChainedScreenBody({
         // (and therefore the ceiling) untouched. Ledger §1-276: an engine with a
         // sequence-rows line (H3) re-derives clip 0's marker at the project size
         // on the served grid, exactly as `resolvePrefillSeed` seeded it; every
-        // other engine keeps the legacy table. Leaves the seed in place when the
-        // ceiling can't be resolved (null).
+        // other engine keeps the legacy table. The intent's own cap holds here
+        // as it does for the seed. Leaves the seed in place when the ceiling
+        // can't be resolved (null).
         // §1-120 (plan §10): not on H3's assign mode — clip 0 keeps the default
         // length the audio is assigned from (and stays intact for the y/n rule).
         if (sizePolicy === "project" && !h3LongA2vAssign) {
@@ -1310,11 +1311,12 @@ function ChainedScreenBody({
           }
           const clip0 = form.clips[0];
           if (target !== null && clip0) {
-            form.setClipNumFrames(clip0.id, target);
+            const numFrames = capSeedNumFrames(initialIntent.intent, target);
+            form.setClipNumFrames(clip0.id, numFrames);
             autoValuesRef.current.clipFrames.set(
               clip0.id,
               snapClipNumFrames(
-                target,
+                numFrames,
                 clipFrameMax,
                 { step: clipGridStep, offset: clipGridOffset },
                 clipFrameMin,
